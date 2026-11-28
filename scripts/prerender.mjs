@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { AREAS, TERMS } from "../src/data/terms.ts";
 
-const DIST = "dist";
+const DIST = process.argv[2];
 const SITE = "So you wanna gamedev";
 const ORIGIN = "https://soyouwannagame.dev";
 const shell = fs.readFileSync(path.join(DIST, "index.html"), "utf8");

@@ -1,0 +1,16 @@
+# Existing locked versions published within 24 hours of the pnpm 12 migration.
+minimumReleaseAgeExclude:
+  - '@babel/core@7.29.16'
+  - '@babel/generator@7.29.16'
+  - '@babel/helper-module-transforms@7.29.16'
+  - '@babel/helpers@7.29.16'
+  - '@babel/traverse@7.29.16'
+  - 'miniflare@5.20261127.0-beta'
+  - '@cloudflare/build-output-utils@1.0.0-rc.5'
+  - '@cloudflare/config@1.0.0-rc.5'
+  - '@cloudflare/runtime-types@0.1.35'
+  - '@cloudflare/vite-plugin@2.0.0-rc.6'
+
+allowBuilds:
+  esbuild: true
+  workerd: true
