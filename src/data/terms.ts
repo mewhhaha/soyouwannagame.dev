@@ -1,5 +1,5 @@
 export type AreaId = "sprites" | "tiles" | "shadows" | "light" | "camera" | "motion" | "collision" | "look";
-export type Area = { id: AreaId; name: string; kw: string };
+export type Area = { id: AreaId; guide: string; name: string; kw: string };
 export type Control =
   | { key: string; label: string; type: "toggle"; def: boolean }
   | { key: string; label: string; type: "range"; def: number; min: number; max: number; step: number };
@@ -18,6 +18,7 @@ export type Term = {
   kw?: string;
   short: string;
   body: string;
+  prompt: string;
   hint?: string;
   controls?: Control[];
   related?: string[];
@@ -25,14 +26,34 @@ export type Term = {
 
 // The vocabulary. Each word: a one-line answer, a short explanation, and a live demo.
 export const AREAS: Area[] = [
-  { id: "sprites", name: "Sprites and images", kw: "sprite image picture art graphic texture" },
-  { id: "tiles", name: "Tiles and worlds", kw: "tile level map world background layer depth" },
-  { id: "shadows", name: "Shadows", kw: "shadow shade dark" },
-  { id: "light", name: "Light and glow", kw: "light lighting glow lamp bright" },
-  { id: "camera", name: "Camera", kw: "camera view screen scroll" },
-  { id: "motion", name: "Motion and feel", kw: "motion movement animation feel juice jump physics move" },
-  { id: "collision", name: "Collision", kw: "collision collide hit touch overlap physics detect" },
-  { id: "look", name: "Pixel look", kw: "pixel art look style edges crisp" },
+  {
+    id: "sprites",
+    guide: "Sprite-tan",
+    name: "Sprites and images",
+    kw: "sprite image picture art graphic texture",
+  },
+  {
+    id: "tiles",
+    guide: "Tile-tan",
+    name: "Tiles and worlds",
+    kw: "tile level map world background layer depth",
+  },
+  { id: "shadows", guide: "Shadow-tan", name: "Shadows", kw: "shadow shade dark" },
+  { id: "light", guide: "Light-tan", name: "Light and glow", kw: "light lighting glow lamp bright" },
+  { id: "camera", guide: "Camera-tan", name: "Camera", kw: "camera view screen scroll" },
+  {
+    id: "motion",
+    guide: "Motion-tan",
+    name: "Motion and feel",
+    kw: "motion movement animation feel juice jump physics move",
+  },
+  {
+    id: "collision",
+    guide: "Collision-tan",
+    name: "Collision",
+    kw: "collision collide hit touch overlap physics detect",
+  },
+  { id: "look", guide: "Pixel-tan", name: "Pixel look", kw: "pixel art look style edges crisp" },
 ];
 
 export const ASKS: [label: string, query: string][] = [
@@ -58,6 +79,7 @@ export const TERMS: Term[] = [
   /* ---------- sprites ---------- */
   {
     id: "sprite",
+    prompt: "Drag the character into a corner. Which empty pixels travel with it inside the magenta box?",
     name: "Sprite",
     area: "sprites",
     kids: "Working with sprites",
@@ -70,6 +92,7 @@ export const TERMS: Term[] = [
   },
   {
     id: "sprite-sheet",
+    prompt: "Pause the walk. Match the feet on the right to the highlighted cell on the left.",
     name: "Sprite sheet",
     area: "sprites",
     parent: "sprite",
@@ -81,6 +104,7 @@ export const TERMS: Term[] = [
   },
   {
     id: "animation-frame",
+    prompt: "Set the animation to one frame per second. Watch the feet for a whole cycle, then try twelve.",
     name: "Animation frame",
     area: "sprites",
     parent: "sprite",
@@ -93,6 +117,8 @@ export const TERMS: Term[] = [
   },
   {
     id: "texture-atlas",
+    prompt:
+      "Find the smallest character on the sheet. Which rectangle would you copy to draw just that pose?",
     name: "Texture atlas",
     area: "sprites",
     aka: ["atlas", "packed texture", "sprite atlas"],
@@ -103,6 +129,7 @@ export const TERMS: Term[] = [
   },
   {
     id: "pivot",
+    prompt: "Switch the pivot while watching one foot. Which setting keeps it planted as the body tilts?",
     name: "Pivot",
     area: "sprites",
     parent: "sprite",
@@ -115,6 +142,8 @@ export const TERMS: Term[] = [
   },
   {
     id: "nine-slice",
+    prompt:
+      "Watch one pink corner stud as the panel grows. Toggle nine-slice and see when the stud stretches.",
     name: "Nine-slice",
     area: "sprites",
     aka: ["9-slice", "9-patch", "nine patch", "slice scaling"],
@@ -126,6 +155,7 @@ export const TERMS: Term[] = [
   },
   {
     id: "alpha",
+    prompt: "Place the character over the tree and lower opacity until you can see the trunk through it.",
     name: "Alpha",
     area: "sprites",
     aka: ["transparency", "opacity", "alpha channel"],
@@ -137,6 +167,7 @@ export const TERMS: Term[] = [
   },
   {
     id: "palette-swap",
+    prompt: "Pick a patch of the character’s coat. Follow its colour through all four palettes.",
     name: "Palette swap",
     area: "sprites",
     parent: "sprite",
@@ -148,6 +179,8 @@ export const TERMS: Term[] = [
   },
   {
     id: "texture-filtering",
+    prompt:
+      "Pause and compare the edge of the same foot on both sides. Where do the intermediate colours appear?",
     name: "Texture filtering",
     area: "look",
     aka: ["nearest neighbour", "nearest neighbor", "point filtering", "bilinear", "linear filtering"],
@@ -160,6 +193,7 @@ export const TERMS: Term[] = [
   /* ---------- tiles ---------- */
   {
     id: "tile",
+    prompt: "Pick out one grass tile. Move sideways until the highlight jumps to its neighbour.",
     name: "Tile",
     area: "tiles",
     kids: "Built from tiles",
@@ -172,6 +206,8 @@ export const TERMS: Term[] = [
   },
   {
     id: "tileset",
+    prompt:
+      "Choose one tile from the strip. When its turn comes, count how many places light up in the level.",
     name: "Tileset",
     area: "tiles",
     parent: "tile",
@@ -183,6 +219,7 @@ export const TERMS: Term[] = [
   },
   {
     id: "tilemap",
+    prompt: "Watch the magenta cursor rebuild the level. Can you spot two cells that reuse the same drawing?",
     name: "Tilemap",
     area: "tiles",
     parent: "tile",
@@ -194,6 +231,7 @@ export const TERMS: Term[] = [
   },
   {
     id: "autotile",
+    prompt: "Raise a patch of terrain, then switch autotiling off. Look at the tiles along its new edge.",
     name: "Autotile",
     area: "tiles",
     parent: "tile",
@@ -207,6 +245,8 @@ export const TERMS: Term[] = [
   },
   {
     id: "parallax",
+    prompt:
+      "Pick a foreground landmark and a distant one. Which crosses the screen first? Switch parallax off and compare.",
     name: "Parallax scrolling",
     area: "tiles",
     aka: ["parallax", "parallax background", "background layers"],
@@ -218,6 +258,8 @@ export const TERMS: Term[] = [
   },
   {
     id: "y-sort",
+    prompt:
+      "Walk around the tree with sorting on. Watch the feet to find the point where the trunk starts to cover the character.",
     name: "Y-sorting",
     area: "tiles",
     aka: ["y sort", "depth sorting", "sort by y"],
@@ -230,6 +272,8 @@ export const TERMS: Term[] = [
   },
   {
     id: "draw-order",
+    prompt:
+      "Follow the card with three pips for one beat. Which card covers the others after the order changes?",
     name: "Draw order",
     area: "tiles",
     aka: ["z-order", "z-index", "layers", "sorting layer", "render order", "painter’s algorithm"],
@@ -240,6 +284,7 @@ export const TERMS: Term[] = [
   },
   {
     id: "isometric",
+    prompt: "Step along one row of diamonds. Which way does the character travel on screen?",
     name: "Isometric",
     area: "tiles",
     aka: ["iso", "2.5D", "dimetric", "three-quarter view"],
@@ -253,6 +298,7 @@ export const TERMS: Term[] = [
   /* ---------- shadows ---------- */
   {
     id: "shadow",
+    prompt: "Cover the left half for one hop. Where would you mark the landing spot on the right?",
     name: "Shadow",
     area: "shadows",
     kids: "Kinds of shadow",
@@ -264,6 +310,7 @@ export const TERMS: Term[] = [
   },
   {
     id: "blob-shadow",
+    prompt: "Lift the character to its highest point. Use the oval to predict where its feet will land.",
     name: "Blob shadow",
     area: "shadows",
     parent: "shadow",
@@ -276,6 +323,8 @@ export const TERMS: Term[] = [
   },
   {
     id: "drop-shadow",
+    prompt:
+      "Bring the shadow close to the feet, then pull it away. Which version looks higher off the surface?",
     name: "Drop shadow",
     area: "shadows",
     parent: "shadow",
@@ -288,6 +337,8 @@ export const TERMS: Term[] = [
   },
   {
     id: "cast-shadow",
+    prompt:
+      "Move the light from left to right. Predict which way the shadow will lean before you cross the character.",
     name: "Cast shadow",
     area: "shadows",
     parent: "shadow",
@@ -300,6 +351,8 @@ export const TERMS: Term[] = [
   },
   {
     id: "shadow-casting",
+    prompt:
+      "Place the light beside a block. Trace a dark edge back toward the light and see which corner made it.",
     name: "Shadow casting",
     area: "shadows",
     parent: "shadow",
@@ -312,6 +365,8 @@ export const TERMS: Term[] = [
   },
   {
     id: "soft-shadow",
+    prompt:
+      "Hold the light still on one side of the block and toggle softness. Look for the band between light and dark.",
     name: "Soft shadow",
     area: "shadows",
     parent: "shadow",
@@ -327,6 +382,7 @@ export const TERMS: Term[] = [
   /* ---------- light ---------- */
   {
     id: "point-light",
+    prompt: "Carry the light across a tile. When is the tile brightest, and when does it start to fade?",
     name: "Point light",
     area: "light",
     aka: ["2D light", "light source", "torch", "radial light"],
@@ -338,6 +394,8 @@ export const TERMS: Term[] = [
   },
   {
     id: "ambient-light",
+    prompt:
+      "Watch the ground farthest from the lamp as you raise ambient light. Can you reveal it without moving the lamp?",
     name: "Ambient light",
     area: "light",
     aka: ["global light", "base light", "darkness level"],
@@ -349,6 +407,7 @@ export const TERMS: Term[] = [
   },
   {
     id: "normal-map",
+    prompt: "Sweep the light across one groove. Which edge brightens first? Repeat with the normal map off.",
     name: "Normal map",
     area: "light",
     aka: ["normals", "bump map", "2D normal map"],
@@ -361,6 +420,8 @@ export const TERMS: Term[] = [
   },
   {
     id: "additive-blending",
+    prompt:
+      "Watch the spot where two lights cross. Toggle additive blending and compare that spot with either light alone.",
     name: "Additive blending",
     area: "light",
     aka: ["additive", "add blend", "blend mode", "blending"],
@@ -372,6 +433,8 @@ export const TERMS: Term[] = [
   },
   {
     id: "bloom",
+    prompt:
+      "Watch the dark pixels just outside a bright shape. Toggle bloom and see how far its glow reaches.",
     name: "Bloom",
     area: "light",
     aka: ["glow", "light bleed"],
@@ -385,6 +448,8 @@ export const TERMS: Term[] = [
   /* ---------- camera ---------- */
   {
     id: "camera",
+    prompt:
+      "Pick a landmark in the upper view. Predict when it will enter the lower view as the camera rectangle moves.",
     name: "Camera",
     area: "camera",
     kids: "Camera techniques",
@@ -396,6 +461,8 @@ export const TERMS: Term[] = [
   },
   {
     id: "camera-follow",
+    prompt:
+      "Watch the centre line when the character reverses direction. How long does the camera take to catch up?",
     name: "Camera follow",
     area: "camera",
     parent: "camera",
@@ -408,6 +475,8 @@ export const TERMS: Term[] = [
   },
   {
     id: "dead-zone",
+    prompt:
+      "Watch a background landmark while the character moves inside the box. What finally makes the landmark shift?",
     name: "Dead zone",
     area: "camera",
     parent: "camera",
@@ -419,6 +488,8 @@ export const TERMS: Term[] = [
   },
   {
     id: "screen-shake",
+    prompt:
+      "Set strength to zero for one landing, then raise it. Watch the horizon at the instant the feet touch down.",
     name: "Screen shake",
     area: "camera",
     parent: "camera",
@@ -431,6 +502,8 @@ export const TERMS: Term[] = [
   },
   {
     id: "culling",
+    prompt:
+      "Slide a single tree across the camera boundary. Keep an eye on the count as it enters and leaves.",
     name: "Culling",
     area: "camera",
     parent: "camera",
@@ -445,6 +518,8 @@ export const TERMS: Term[] = [
   /* ---------- motion ---------- */
   {
     id: "delta-time",
+    prompt:
+      "Follow the two runners as the frame rate falls. Which one still covers the same distance per second?",
     name: "Delta time",
     area: "motion",
     aka: ["dt", "frame time", "frame rate independence", "time step"],
@@ -455,6 +530,8 @@ export const TERMS: Term[] = [
   },
   {
     id: "lerp",
+    prompt:
+      "Put the marker a quarter of the way across the bar. Find the matching point between the two rings.",
     name: "Lerp",
     area: "motion",
     aka: ["linear interpolation", "interpolation", "mix", "blend"],
@@ -466,6 +543,8 @@ export const TERMS: Term[] = [
   },
   {
     id: "easing",
+    prompt:
+      "Watch the last stretch of each ball’s journey. Which one crosses its destination and comes back?",
     name: "Easing",
     area: "motion",
     aka: ["ease in", "ease out", "easing curve", "easing function"],
@@ -476,6 +555,8 @@ export const TERMS: Term[] = [
   },
   {
     id: "tween",
+    prompt:
+      "Pause halfway between the dashed squares. Besides position, which properties are halfway through a change?",
     name: "Tween",
     area: "motion",
     aka: ["tweening", "in-betweening", "keyframe"],
@@ -486,6 +567,7 @@ export const TERMS: Term[] = [
   },
   {
     id: "squash-and-stretch",
+    prompt: "Pause at the landing. Toggle the effect and compare the width of the two poses.",
     name: "Squash and stretch",
     area: "motion",
     aka: ["squash", "stretch"],
@@ -497,6 +579,7 @@ export const TERMS: Term[] = [
   },
   {
     id: "gravity",
+    prompt: "Watch the velocity arrow at the top of the jump. Which part of its motion changes direction?",
     name: "Gravity",
     area: "motion",
     aka: ["velocity", "acceleration", "jump arc"],
@@ -508,6 +591,8 @@ export const TERMS: Term[] = [
   },
   {
     id: "coyote-time",
+    prompt:
+      "Watch the jump indicator just after the feet leave the ledge. Try the same late press with the grace period off.",
     name: "Coyote time",
     area: "motion",
     aka: ["ledge forgiveness", "grace period", "jump forgiveness", "jump buffer"],
@@ -519,6 +604,8 @@ export const TERMS: Term[] = [
   },
   {
     id: "hit-stop",
+    prompt:
+      "Watch the instant of contact twice, once with hit stop and once without. When can you see the impact pose most clearly?",
     name: "Hit stop",
     area: "motion",
     aka: ["hit pause", "freeze frame", "hitlag", "hit freeze"],
@@ -530,6 +617,7 @@ export const TERMS: Term[] = [
   },
   {
     id: "particles",
+    prompt: "Move the emitter suddenly. Follow one spark that was already in the air when you moved.",
     name: "Particles",
     area: "motion",
     aka: ["particle system", "particle emitter", "emitter", "vfx"],
@@ -541,6 +629,7 @@ export const TERMS: Term[] = [
   },
   {
     id: "trail",
+    prompt: "Draw a sharp turn and hold still. Which part of the trail disappears first?",
     name: "Trail",
     area: "motion",
     aka: ["motion trail", "afterimage", "ghost trail", "ribbon"],
@@ -554,6 +643,7 @@ export const TERMS: Term[] = [
   /* ---------- collision ---------- */
   {
     id: "hitbox",
+    prompt: "Pause during the lunge. Find the first moment the red attack box reaches the green target box.",
     name: "Hitbox",
     area: "collision",
     aka: ["hit box", "attack box", "collision box", "collider"],
@@ -564,6 +654,8 @@ export const TERMS: Term[] = [
   },
   {
     id: "hurtbox",
+    prompt:
+      "Watch the green outline before the swing. Is the target vulnerable all the way to the edge of its artwork?",
     name: "Hurtbox",
     area: "collision",
     demo: "hitbox",
@@ -575,6 +667,8 @@ export const TERMS: Term[] = [
   },
   {
     id: "aabb",
+    prompt:
+      "Line the boxes up horizontally while keeping one above the other. Which overlap test still fails?",
     name: "AABB",
     area: "collision",
     aka: ["axis-aligned bounding box", "bounding box", "box collider", "rectangle collision", "overlap test"],
@@ -586,6 +680,7 @@ export const TERMS: Term[] = [
   },
   {
     id: "circle-collider",
+    prompt: "Bring the circles together slowly. Watch where the two coloured radius lines meet.",
     name: "Circle collider",
     area: "collision",
     aka: ["circle collision", "radius check", "distance check"],
@@ -597,6 +692,8 @@ export const TERMS: Term[] = [
   },
   {
     id: "raycast",
+    prompt:
+      "Aim through two walls. Which wall stops the solid line, and where does the dotted line continue?",
     name: "Raycast",
     area: "collision",
     aka: ["ray", "line cast", "line of sight", "hitscan"],
@@ -608,6 +705,7 @@ export const TERMS: Term[] = [
   },
   {
     id: "trigger",
+    prompt: "Walk into the dashed zone and out the far side. At which boundary does the lamp switch off?",
     name: "Trigger",
     area: "collision",
     aka: ["trigger zone", "trigger volume", "sensor", "area"],
@@ -621,6 +719,8 @@ export const TERMS: Term[] = [
   /* ---------- look ---------- */
   {
     id: "dithering",
+    prompt:
+      "Look at the lower gradient from a little farther away. Where do individual dots start to look like a third colour?",
     name: "Dithering",
     area: "look",
     aka: ["dither", "ordered dither", "bayer"],
@@ -631,6 +731,8 @@ export const TERMS: Term[] = [
   },
   {
     id: "outline",
+    prompt:
+      "Move the green character onto a patch of grass. Toggle the outline while watching the edge of its head.",
     name: "Outline",
     area: "look",
     aka: ["stroke", "sprite outline", "selection outline"],
@@ -643,6 +745,8 @@ export const TERMS: Term[] = [
   },
   {
     id: "anti-aliasing",
+    prompt:
+      "Pause the circles. Pick one stair-step on the left and find the same spot on the right. What colour fills the edge pixel?",
     name: "Anti-aliasing",
     area: "look",
     aka: ["AA", "jaggies", "aliasing", "smoothing"],

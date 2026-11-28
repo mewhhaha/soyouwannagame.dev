@@ -706,16 +706,8 @@ canvas.demo {
 }
 .avatar {
   flex: none;
-  display: grid;
-  place-items: center;
-  inline-size: var(--avatar);
-  block-size: var(--avatar);
+  display: block;
   border-radius: 50%;
-}
-.avatar img {
-  inline-size: 56%;
-  block-size: auto;
-  image-rendering: pixelated;
 }
 
 .video.layout-row {

@@ -96,8 +96,10 @@ function WatchPage(props: { term: Term; openCode: boolean }) {
           <Link to="/" search={{ area: props.term.area }} class="owner">
             <AreaAvatar area={props.term.area} size={40} />
             <span class="owner-text">
-              <span class="owner-name">{area().name}</span>
-              <span class="owner-count">{inArea(props.term.area).length} words</span>
+              <span class="owner-name">{area().guide}</span>
+              <span class="owner-count">
+                {area().name} · {inArea(props.term.area).length} words
+              </span>
             </span>
           </Link>
           <Link to="/" search={{ area: props.term.area }} class="pill-button dark">
@@ -125,6 +127,8 @@ function WatchPage(props: { term: Term; openCode: boolean }) {
             </button>
           </div>
         </div>
+
+        <p class="lesson-prompt">{props.term.prompt}</p>
 
         <section class={["description", { expanded: expanded() }]} aria-label="Description">
           <p class="description-top">
