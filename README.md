@@ -7,11 +7,11 @@ https://soyouwannagame.dev/
 ## Develop
 
 ```sh
-npm install
-npm run dev
+pnpm install
+pnpm run dev
 ```
 
-`npm run build` type-checks, builds, and writes one HTML file per page into `dist` for deep links on Cloudflare Workers.
+`pnpm run build` type-checks, builds, and writes one HTML file per page into `dist` for deep links on Cloudflare Workers.
 
 ## Where things live
 
@@ -24,8 +24,8 @@ Built with Solid 2, TanStack Router and Vite.
 
 GitHub Actions checks the build on pushes to `main`. To publish through Cloudflare,
 connect this repository to the existing `soyouwannagame` Worker, select `main` as
-the production branch, and disable non-production branch builds. Use Node 24,
-`npm run build` as the build command, and `npx wrangler deploy` as the deploy command.
+the production branch, and disable non-production branch builds. The repository pins Node 26 and pnpm. Use
+`pnpm run build` as the build command, and `pnpm exec wrangler deploy` as the deploy command.
 
 Video comments use giscus and GitHub sign-in. Each video ID maps to a thread in
 the repository's Announcements discussion category.
