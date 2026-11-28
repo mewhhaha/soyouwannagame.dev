@@ -1,12 +1,11 @@
-// GitHub Pages serves files, not routes. Write an index.html for every page so deep links
-// load with status 200 and carry their own title and description for link previews.
+// Write route-specific titles and descriptions for deep links and link previews.
 import fs from "node:fs";
 import path from "node:path";
 import { AREAS, TERMS } from "../src/data/terms.ts";
 
 const DIST = "dist";
 const SITE = "So you wanna gamedev";
-const ORIGIN = "https://mewhhaha.github.io/soyouwannagame.dev";
+const ORIGIN = "https://soyouwannagame.dev";
 const shell = fs.readFileSync(path.join(DIST, "index.html"), "utf8");
 const esc = (s) =>
   s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
