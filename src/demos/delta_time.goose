@@ -6,6 +6,7 @@ import math;
 fn bounce(distance: f64) -> f64 { 126.0 - abs(distance % 252.0 - 126.0) }
 
 export "delta-time" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
+    artwork("draft");
     let t = time % 4.0;
     let cycle = floor(time / 4);
     let slow = t >= 2;

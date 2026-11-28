@@ -6,14 +6,15 @@ import math;
 var pixels: u8[64000] = [0;64000];
 
 export "light-attenuation" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
+    load_texture("studio");
     let lamp_z = number_control("distance", 50);
     let lamp_x = if hover { px } else { 78 + 50 * sin(time * 0.6) };
     for y in 100 {
         for x in 160 {
             let n = sphere_surface(x, y);
             if n.radius == 0 {
-                let v = studio_backdrop(x, y);
-                put_rgb(pixels[..], x, y, v * 125, v * 160, v * 188);
+                let backdrop = studio_colour(x, y);
+                put_rgb(pixels[..], x, y, backdrop[0], backdrop[1], backdrop[2]);
                 continue;
             }
             let dx = lamp_x - x;

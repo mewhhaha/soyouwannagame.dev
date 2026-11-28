@@ -13,6 +13,7 @@ fn curve(index: i64, t: f64) -> f64 {
 }
 
 export "easing" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
+    artwork("draft");
     let u = clamp((time % 2.6) / 1.9, 0.0, 1.0);
     for i in 3 {
         let y = 20 + i * 30;
@@ -21,7 +22,8 @@ export "easing" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
             rect(7 + k, y + 7 - curve(i, k / 24.0) * 13, 1, 1, WHITE);
         }
         rect(7 + u * 24, y - 10, 1, 20, MAG);
-        rect(44, y, 106, 1, LINE);
-        ell(46 + curve(i, u) * 96, y, 5, 5, match i { 0 => SUN, 1 => MOSS, _ => SKY });
+        rect(44, y, 106, 1, "#698797");
+        ring(142, y, 4, "#77909b", 1, 2);
+        draw_prop("marble", 40 + curve(i, u) * 96, y - 6, 12, 12);
     }
 }

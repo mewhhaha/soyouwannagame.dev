@@ -13,6 +13,7 @@ fn sample(t: f64, hover: bool, x: f64, y: f64) {
 }
 
 export "trail" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
+    artwork("draft");
     if dt > 0 {
         sample(time, hover, px, py);
     }

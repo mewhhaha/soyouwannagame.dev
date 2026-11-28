@@ -74,25 +74,6 @@ fn facet(a: f64[3], b: f64[3], c: f64[3], colour: const u8[:]) {
     if winding > 0 { quad(a[0], a[1], b[0], b[1], c[0], c[1], a[0], a[1], colour); }
 }
 
-var water: u8[64000] = [0;64000];
-var water_ready = false;
-fn draw_water() {
-    if !water_ready {
-        for y in 100 {
-            for x in 160 {
-                let depth = y / 100.0;
-                let ray = max(0.0, sin(x * 0.18 + y * 0.075) + sin(x * 0.061 + y * 0.025) - 0.45);
-                let light = (1 - depth) * (1 - depth) * (0.7 + 0.3 * ray);
-                let reef = y > 92 + 5 * sin(x * 0.08) - 0.0017 * (x - 82) * (x - 82);
-                if reef { put_rgb(water[..], x, y, 12, 50, 59); }
-                else { put_rgb(water[..], x, y, 15 + 30 * light, 61 + 96 * light, 75 + 83 * light); }
-            }
-        }
-        water_ready = true;
-    }
-    pixel_buffer(water[..], 160, 100);
-}
-
 export "boids" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     let target = floor(time * 30) as i64;
     if tick < 0 || target < tick { initialize(); }
@@ -103,7 +84,7 @@ export "boids" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     let angle = if hover { (px / 160 - 0.5) * 2 * PI } else { time * 0.12 + 0.25 };
     let cs = cos(angle);
     let sn = sin(angle);
-    draw_water();
+    artwork("reef");
     for i in 8 {
         let x = (i * 31 + 6 * sin(time + i)) % 170;
         let y = 99 - (time * 7 + i * 21) % 100;
@@ -149,5 +130,10 @@ export "boids" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
         facet(tail, left, belly, "#608e9d");
         facet(tail, belly, right, "#74a4ae");
         facet(tail, right, top, "#8dc5ba");
+        let flank = if left[2] > right[2] { left } else { right };
+        let fin_tip = project(fish.pos - f * [2.0;3] + up * [3.0;3], cs, sn);
+        quad(top[0], top[1], fin_tip[0], fin_tip[1], tail[0], tail[1], top[0], top[1], "#e89c61");
+        ell(mix_value(flank[0], nose[0], 0.63), mix_value(flank[1], nose[1], 0.63),
+            0.47 * nose[2], 0.47 * nose[2], "#172e39");
     }
 }

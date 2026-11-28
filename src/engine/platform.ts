@@ -1,10 +1,16 @@
+import { terrainTile } from "./art";
 // Scenery and input cues for the side-view platformer lessons.
 import { C, rect, type Ctx } from "./engine";
 
 export function ledge(c: Ctx, x: number, top: number, width: number, height = 100 - top) {
-  rect(c, x, top, width, height, "#28434b");
-  rect(c, x, top, width, 3, "#54d0ab");
-  for (let i = 4; i < width - 3; i += 10) rect(c, x + i, top + 4, 3, 1, "#41656b");
+  c.save();
+  c.beginPath();
+  c.rect(x, top, width, height);
+  c.clip();
+  for (let y = 0; y < height; y += 26) {
+    for (let col = 0; col < width; col += 38) terrainTile(c, y === 0 ? 0 : 1, x + col, top + y, 38, 26);
+  }
+  c.restore();
 }
 
 export function jumpSignal(c: Ctx, active: boolean) {

@@ -4,6 +4,7 @@ import std;
 import math;
 
 export "lerp" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
+    artwork("draft");
     let amount = if hover { clamp((px - 24) / 112.0, 0.0, 1.0) } else { ease_in_out(pingpong(time * 0.45)) };
     line(24, 62, 136, 30, LINE, 3, 3);
     ring(24, 62, 5, SKY);

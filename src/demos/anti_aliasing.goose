@@ -4,6 +4,7 @@ import std;
 import math;
 
 export "anti-aliasing" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
+    artwork("draft");
     let radius = 6 + sin(time * 0.9) * 1.6;
     let cx = 8 + cos(time * 0.5) * 0.8;
     for half in 2 {

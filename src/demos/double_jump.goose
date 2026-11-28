@@ -16,6 +16,7 @@ fn double_jump_height(time: f64, second: f64, enabled: bool) -> f64 {
 }
 
 export "double-jump" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
+    artwork("cave");
     let t = time % 2.6;
     let second = 0.65;
     let enabled = toggle("on");

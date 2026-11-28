@@ -6,6 +6,7 @@ import math;
 var pixels: u8[64000] = [0;64000];
 
 export "material-roughness" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
+    load_texture("studio");
     let roughness = number_control("roughness", 0.32);
     let lx = if hover { (px - 80) / 70 } else { 0.8 * sin(time * 0.55) };
     let light_len = sqrt(lx * lx + 1.0);
@@ -18,8 +19,8 @@ export "material-roughness" fn draw(time: f64, dt: f64, px: f64, py: f64, hover:
         for x in 160 {
             let n = sphere_surface(x, y);
             if n.radius == 0 {
-                let v = studio_backdrop(x, y);
-                put_rgb(pixels[..], x, y, v * 125, v * 160, v * 188);
+                let backdrop = studio_colour(x, y);
+                put_rgb(pixels[..], x, y, backdrop[0], backdrop[1], backdrop[2]);
                 continue;
             }
             // Blinn highlight around the half-vector between light and viewer.

@@ -9,6 +9,7 @@ fn jump_height(time: f64, speed: f64, gravity: f64) -> f64 {
 }
 
 export "gravity" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
+    artwork("hall", 0, 0, W, 125);
     let gravity = number_control("g", 600);
     let speed = 150.0;
     let air = 2 * speed / gravity;
@@ -17,7 +18,7 @@ export "gravity" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     ground();
     for k in 17 {
         let t = air * k / 16;
-        rect(34 + vx * t, GY - jump_height(t, speed, gravity) - 12, 1, 1, LINE);
+        ell(34 + vx * t, GY - jump_height(t, speed, gravity) - 12, 0.9, 0.9, GOLD);
     }
     let t = min(elapsed, air);
     let x = 34 + vx * t;

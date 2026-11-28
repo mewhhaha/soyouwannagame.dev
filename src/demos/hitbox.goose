@@ -4,6 +4,7 @@ import std;
 import math;
 
 export "hitbox" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
+    artwork("hall", 0, 0, W, 112);
     let t = time % 1.5;
     let attack = t > 0.55 && t < 0.85;
     let lunge = if attack { 6 } else { 0 };

@@ -10,6 +10,7 @@ fn coyote_accepts(edge: f64, press: f64, grace: f64) -> bool {
 }
 
 export "coyote-time" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
+    artwork("valley");
     let t = time % 3.2;
     let x = 8 + 50 * t;
     let edge = (60.0 - 8.0) / 50.0;

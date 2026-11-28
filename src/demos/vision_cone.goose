@@ -36,7 +36,7 @@ fn block_cabinet(c: Cabinet) {
 export "vision-cone" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     let aim = if hover { atan2(py - eye_y, px - eye_x) } else { 0.18 * sin(time * 0.9) };
     room();
-    rect(0, 0, W, H, "rgba(10,12,28,0.42)");
+    rect(0, 0, W, H, "rgba(10,19,32,0.65)");
 
     // Reveal a second copy of the room and its moving occupant through the remaining mask.
     save();
@@ -45,6 +45,7 @@ export "vision-cone" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) 
         for c in cabinets { block_cabinet(c); }
     }
     room();
+    rect(0, 0, W, H, "rgba(163,236,213,0.27)");
     let phase = time * 0.85;
     let facing = atan2(23 * cos(phase), -6 * sin(phase));
     courier(102 + 6 * cos(phase), 52 + 23 * sin(phase), facing, facing, sin(time * 7));

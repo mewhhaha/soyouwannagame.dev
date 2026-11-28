@@ -4,7 +4,8 @@ import std;
 import math;
 
 export "tile" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
-    rect(0, 0, W, H, SKY_BG);
+    artwork("valley");
+    rect(0, 0, W, H, "rgba(26,43,55,0.43)");
     draw_map(cell_count(), -1);
     grid(0.35);
     let col = clamp(floor(px / 8.0), 0.0, 19.0);

@@ -4,6 +4,7 @@ import std;
 import math;
 
 export "pivot" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
+    artwork("hall", 0, 0, W, 125);
     ground();
     let feet = toggle("feet");
     let y = if feet { GY } else { GY - 24 };

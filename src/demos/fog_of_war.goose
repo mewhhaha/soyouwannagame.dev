@@ -17,7 +17,7 @@ fn explored_tile(x: f64, y: f64, ax: f64, ay: f64, bx: f64, by: f64, radius: f64
 
 export "fog-of-war" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     let route = [[17.0, 75.0], [50.0, 75.0], [50.0, 28.0], [103.0, 28.0], [103.0, 66.0], [142.0, 66.0]];
-    let progress = min(time % 6.0, 5.0);
+    let progress = min((time + 2.0) % 6.0, 5.0);
     let leg = min(progress as i64, 4);
     let a = route[leg];
     let b = route[leg + 1];

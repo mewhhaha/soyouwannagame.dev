@@ -10,6 +10,7 @@ fn steered_x(time: f64, steer: f64) -> f64 {
 }
 
 export "air-control" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
+    artwork("valley");
     let t = min(time % 2.3, 1.6);
     let x = steered_x(t, number_control("steer", 0));
     ledge(0, 85, 160, 15);

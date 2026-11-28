@@ -9,7 +9,7 @@ fn emitters() {
 }
 
 export "bloom" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
-    rect(0, 0, W, H, "#14152f");
+    artwork("hall", 0, 0, W, 125);
     for i in 16 {
         rect((i * 47) % 160, (i * 29) % 56, 1, 1, WHITE);
     }

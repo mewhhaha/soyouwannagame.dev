@@ -16,14 +16,15 @@ fn wall_jump_x(time: f64, enabled: bool) -> f64 {
 }
 
 export "wall-jump" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
+    artwork("cave");
     let t = time % 2.8;
     let launch = 0.75;
     let elapsed = max(0.0, t - launch);
     let enabled = toggle("on");
-    var y = 83 - rise(t, 108, 172);
-    if t >= launch { y = 83 - rise(launch, 108, 172) - rise(elapsed, if enabled { 105.0 } else { 0.0 }, 172); }
+    var y = 91 - rise(t, 108, 172);
+    if t >= launch { y = 91 - rise(launch, 108, 172) - rise(elapsed, if enabled { 105.0 } else { 0.0 }, 172); }
     ledge(99, 6, 24, 94);
-    ledge(0, 83, 160, 17);
+    ledge(0, 91, 160, 9);
     signal_jump(t < 0.1 || (t >= launch && elapsed < 0.1));
-    actor(wall_jump_x(t, enabled), min(83.0, y), 1, 2, "base", "runner", enabled && t >= launch);
+    actor(wall_jump_x(t, enabled), min(91.0, y), 1, 2, "base", "runner", enabled && t >= launch);
 }

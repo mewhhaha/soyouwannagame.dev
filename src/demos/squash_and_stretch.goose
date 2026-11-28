@@ -4,6 +4,7 @@ import std;
 import math;
 
 export "squash-and-stretch" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
+    artwork("hall", 0, 0, W, 106);
     let t = time % 1.0;
     let height = 184 * t * (1 - t);
     let near = min(t, 1.0 - t) / 0.1;

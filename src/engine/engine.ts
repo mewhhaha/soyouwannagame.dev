@@ -1,7 +1,8 @@
+import { studioFloor, explorer, prop, terrainTile } from "./art";
 // Pixel-demo engine: a 160 × 100 logical stage and the drawing helpers every demo uses.
 export const W = 160;
 export const H = 100;
-export const SCALE = 2;
+export const SCALE = 4;
 export const GY = 78;
 
 export type Ctx = CanvasRenderingContext2D;
@@ -53,32 +54,7 @@ export function ctxOf(cv: Img): Ctx {
 }
 
 /* ---------- the monkey ---------- */
-// The tail curls up on the left. Keep the feet on the last row so every
-// costume shares the same pivot, shadow silhouette, and animation bounds.
-const BODY = [
-  ".......yy...",
-  ".....yyyyy..",
-  "....yywwwwy.",
-  "...ywywkwwk.",
-  "yy.yywwwwww.",
-  "y.y..ywwky..",
-  "y.yy..pppp..",
-  "y....pyyyyw.",
-  ".yyyyyywyy..",
-  ".....yyyyy..",
-];
-const LEGS = [
-  [".....yy.yy..", "....www.www."],
-  ["....yy...yy.", "...www....ww"],
-  ["......yyyy..", ".....ww.ww.."],
-  [".......yyy..", "......ww.www"],
-];
 export type Costume = "plain" | "runner" | "director" | "knight";
-const HATS: Record<Exclude<Costume, "plain">, { colour: string; rows: string[] }> = {
-  runner: { colour: "#f65388", rows: ["", "...aa.aaaa", "..aa.aaaaaa"] },
-  director: { colour: "#435da4", rows: ["......aaaa", ".....aawaaa", ".....aaaaaaa"] },
-  knight: { colour: "#869ab4", rows: ["......paak", ".....awaakk", "....aawaaaa", "....aa"] },
-};
 type Swatch = { k: string; y: string; w: string; p: string };
 export const PALS = {
   base: { k: "#392431", y: "#a55e37", w: "#ffe2a2", p: "#168983" },
@@ -91,31 +67,74 @@ export const PALS = {
 export type Pal = keyof typeof PALS;
 
 const baked = new Map<string, Img>();
-/** The 12 × 12 monkey, walk-cycle frame 0–3, in any palette. */
-export function monkey(frame = 0, pal: Pal = "base", costume: Costume = "plain"): Img {
-  const key = [frame % 4, pal, costume].join("/");
+// Each frame occupies a 12-unit game-space square, independent of texture resolution.
+export function monkey(frame = 0, pal: Pal = "base", costume: Costume = "plain", lowRes = false): Img {
+  const key = [frame % 4, pal, costume, lowRes].join("/");
   const hit = baked.get(key);
   if (hit) return hit;
-  const rows = [...BODY, ...LEGS[frame % 4]];
-  const cv = canvasOf(12, 12);
-  const x = ctxOf(cv);
-  const p: Swatch = PALS[pal];
-  rows.forEach((row, j) =>
-    [...row].forEach((ch, i) => {
-      if (ch === ".") return;
-      x.fillStyle = p[ch as keyof Swatch];
-      x.fillRect(i, j, 1, 1);
-    }),
-  );
+  const size = lowRes ? 16 : 64;
+  const cv = canvasOf(size, size);
+  const c = ctxOf(cv);
+  explorer(c, frame % 4, size);
   if (costume !== "plain") {
-    const hat = HATS[costume];
-    hat.rows.forEach((row, j) =>
-      [...row].forEach((ch, i) => {
-        if (ch === ".") return;
-        x.fillStyle = ch === "a" ? (pal === "base" ? hat.colour : p.y) : p[ch as keyof Swatch];
-        x.fillRect(i, j, 1, 1);
-      }),
-    );
+    c.save();
+    c.scale(size / 64, size / 64);
+    if (costume === "runner") {
+      poly(
+        c,
+        [
+          [32, 11],
+          [44, 8],
+          [53, 10],
+          [54, 13],
+          [43, 12],
+          [32, 16],
+          [25, 21],
+          [28, 16],
+          [22, 16],
+        ],
+        "#e75258",
+      );
+      line(c, 34, 12, 46, 10, "#ffae72");
+    } else {
+      const steel = costume === "knight";
+      poly(
+        c,
+        [
+          [31, 12],
+          [33, 7],
+          [39, 3],
+          [47, 3],
+          [52, 7],
+          [53, 12],
+          [59, 14],
+          [57, 16],
+          [45, 13],
+          [30, 16],
+        ],
+        steel ? "#8ea8b1" : "#35465f",
+      );
+      line(c, 34, 10, 44, 6, steel ? "#ded9bc" : "#8793aa");
+    }
+    c.restore();
+  }
+  if (pal !== "base") {
+    const rgba = c.getImageData(0, 0, size, size);
+    const ramp = PALS[pal];
+    const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+    const [dark, mid, light, accent] = [ramp.k, ramp.y, ramp.w, ramp.p].map(rgb);
+    for (let i = 0; i < rgba.data.length; i += 4) {
+      const r = rgba.data[i],
+        g = rgba.data[i + 1],
+        b = rgba.data[i + 2];
+      const value = (0.3 * r + 0.59 * g + 0.11 * b) / 255;
+      const tint = g > r && g > b * 0.85 ? accent : mid;
+      const from = value < 0.5 ? dark : tint;
+      const to = value < 0.5 ? tint : light;
+      const t = value < 0.5 ? value * 2 : value * 2 - 1;
+      for (let k = 0; k < 3; k++) rgba.data[i + k] = lerp(from[k], to[k], t);
+    }
+    c.putImageData(rgba, 0, 0);
   }
   baked.set(key, cv);
   return cv;
@@ -182,7 +201,7 @@ export function checker(c: Ctx, x: number, y: number, w: number, h: number, s = 
         y + j,
         Math.min(s, w - i),
         Math.min(s, h - j),
-        ((i + j) / s) % 2 ? "#2a2a2a" : "#1c1c1c",
+        ((i + j) / s) % 2 ? "#35495a" : "#293a49",
       );
 }
 export function cross(c: Ctx, x: number, y: number, col = C.mag, r = 3) {
@@ -190,8 +209,8 @@ export function cross(c: Ctx, x: number, y: number, col = C.mag, r = 3) {
   rect(c, x, y - r, 1, r * 2 + 1, col);
 }
 export function ground(c: Ctx, y = GY) {
-  rect(c, 0, y, W, H - y, C.bg2);
-  rect(c, 0, y, W, 1, C.line);
+  studioFloor(c, y);
+  rect(c, 0, y, W, 1, "#ae8f73");
 }
 
 export type SprOpts = {
@@ -201,12 +220,14 @@ export type SprOpts = {
   flip?: boolean;
   alpha?: number;
   rot?: number;
-  /** pivot, in source pixels */
+  /** Destination width and height in game units before scaling. */
+  extent?: number;
+  /** Pivot in the same units. */
   ox?: number;
   oy?: number;
 };
 /** Draw an image at whole-pixel positions, optionally scaled, flipped, rotated around a pivot. */
-export function spr(c: Ctx, img: CanvasImageSource, x: number, y: number, o: SprOpts = {}) {
+export function spr(c: Ctx, img: Img, x: number, y: number, o: SprOpts = {}) {
   const sx = o.sx ?? o.scale ?? 1;
   const sy = o.sy ?? o.scale ?? 1;
   c.save();
@@ -214,7 +235,7 @@ export function spr(c: Ctx, img: CanvasImageSource, x: number, y: number, o: Spr
   c.translate(Math.round(x), Math.round(y));
   if (o.rot) c.rotate(o.rot);
   c.scale(o.flip ? -sx : sx, sy);
-  c.drawImage(img, -(o.ox ?? 0), -(o.oy ?? 0));
+  c.drawImage(img, -(o.ox ?? 0), -(o.oy ?? 0), o.extent ?? img.width, o.extent ?? img.height);
   c.restore();
 }
 
@@ -225,50 +246,16 @@ const tileCache = new Map<TileKind, Img>();
 export function tile(kind: TileKind): Img {
   const hit = tileCache.get(kind);
   if (hit) return hit;
-  const cv = canvasOf(8, 8);
-  const x = ctxOf(cv);
-  const f = (col: string, a: number, b: number, w = 1, h = 1) => {
-    x.fillStyle = col;
-    x.fillRect(a, b, w, h);
-  };
-  if (kind === "grass") {
-    f(C.dirt, 0, 0, 8, 8);
-    f(C.dirt2, 1, 5);
-    f(C.dirt2, 5, 4);
-    f(C.dirt2, 3, 7);
-    f(C.moss, 0, 0, 8, 3);
-    f(C.leaf, 0, 2, 8, 1);
-    f(C.moss, 1, 3);
-    f(C.moss, 4, 3);
-    f(C.moss, 6, 3);
-  } else if (kind === "dirt") {
-    f(C.dirt, 0, 0, 8, 8);
-    f(C.dirt2, 1, 1);
-    f(C.dirt2, 5, 2);
-    f(C.dirt2, 2, 5);
-    f(C.dirt2, 6, 6);
-  } else if (kind === "stone") {
-    f(C.stone, 0, 0, 8, 8);
-    f(C.stone2, 0, 3, 8, 1);
-    f(C.stone2, 0, 7, 8, 1);
-    f(C.stone2, 3, 0, 1, 3);
-    f(C.stone2, 6, 4, 1, 3);
-  } else {
-    f(C.water, 0, 0, 8, 8);
-    f(C.sky, 1, 2, 3, 1);
-    f(C.sky, 5, 5, 2, 1);
-  }
+  const cv = canvasOf(32, 32);
+  terrainTile(ctxOf(cv), ["grass", "dirt", "stone", "water"].indexOf(kind), 0, 0, 32, 32);
   tileCache.set(kind, cv);
   return cv;
 }
 export function tree(c: Ctx, x: number, y: number, s = 1, dim?: string | null) {
-  rect(c, x - 1 * s, y - 6 * s, 3 * s, 6 * s, dim || C.dirt2);
-  rect(c, x - 5 * s, y - 14 * s, 11 * s, 9 * s, dim || C.leaf);
-  rect(c, x - 3 * s, y - 17 * s, 7 * s, 4 * s, dim || C.leaf);
-  if (!dim) {
-    rect(c, x - 3 * s, y - 13 * s, 3 * s, 2 * s, C.moss);
-    rect(c, x + 1 * s, y - 16 * s, 2 * s, 1 * s, C.moss);
-  }
+  c.save();
+  if (dim) c.globalAlpha *= 0.22;
+  prop(c, "fir", x - 7 * s, y - 20 * s, 14 * s, 20 * s);
+  c.restore();
 }
 
 /** A side-on strip of world, WORLD px wide, used by the camera demos. */
@@ -276,9 +263,9 @@ export const WORLD = 420;
 export const TREES = [30, 95, 150, 215, 262, 330, 395];
 export function drawWorld(c: Ctx, gy = GY, cull?: (x: number) => boolean) {
   for (let i = 0; i < WORLD; i += 8) {
-    c.drawImage(tile("grass"), i, gy);
-    c.drawImage(tile("dirt"), i, gy + 8);
-    c.drawImage(tile("dirt"), i, gy + 16);
+    c.drawImage(tile("grass"), i, gy, 8, 8);
+    c.drawImage(tile("dirt"), i, gy + 8, 8, 8);
+    c.drawImage(tile("dirt"), i, gy + 16, 8, 8);
   }
   TREES.forEach((x, i) => tree(c, x, gy, 1 + (i % 2), !cull || cull(x) ? null : C.line));
   [60, 180, 300, 360].forEach((x) => {

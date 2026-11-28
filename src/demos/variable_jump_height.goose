@@ -15,6 +15,7 @@ fn held_jump_height(time: f64, release: f64) -> f64 {
 }
 
 export "variable-jump-height" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
+    artwork("valley");
     let t = time % 2.0;
     let release = number_control("hold", 180) / 1000.0;
     ledge(0, 83, 160, 17);

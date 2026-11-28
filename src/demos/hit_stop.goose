@@ -4,6 +4,7 @@ import std;
 import math;
 
 export "hit-stop" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
+    artwork("hall", 0, 0, W, 125);
     let t = time % 2.4;
     let hold = 0.22;
     let enabled = toggle("on");

@@ -4,6 +4,7 @@ import std;
 import math;
 
 export "tween" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
+    artwork("draft");
     let raw = clamp((time % 3.2) / 2.2, 0.0, 1.0);
     let u = ease_in_out(raw);
     save();

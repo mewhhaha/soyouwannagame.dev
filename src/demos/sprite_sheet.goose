@@ -4,6 +4,7 @@ import std;
 import math;
 
 export "sprite-sheet" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
+    artwork("draft");
     let frame = (time * 6) as i64 % 4;
     checker(12, 22, 56, 56, 7);
     for i in 4 {

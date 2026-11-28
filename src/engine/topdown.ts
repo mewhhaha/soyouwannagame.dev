@@ -1,5 +1,6 @@
+import { backdrop, prop } from "./art";
 // Overhead drawings use radians measured clockwise from the right edge of the stage.
-import { box, ell, line, rect, ring, type Ctx } from "./engine";
+import { rect, ring, type Ctx } from "./engine";
 
 export const plum = "#36243e",
   floor = "#2b3544",
@@ -9,9 +10,7 @@ export const mint = "#8ae2cf",
   gold = "#ffda83";
 
 export function tiles(c: Ctx, width = 160, height = 100) {
-  rect(c, 0, 0, width, height, floor);
-  for (let x = 0; x < width; x += 16) line(c, x, 0, x, height, grid);
-  for (let y = 0; y < height; y += 16) line(c, 0, y, width, y, grid);
+  backdrop(c, "slate", 0, 0, width, height);
 }
 
 export function lightCone(c: Ctx, x: number, y: number, angle: number, spread: number, radius: number) {
@@ -19,9 +18,9 @@ export function lightCone(c: Ctx, x: number, y: number, angle: number, spread: n
   c.moveTo(x, y);
   c.arc(x, y, radius, angle - spread / 2, angle + spread / 2);
   c.closePath();
-  c.fillStyle = "rgba(217,249,122,0.23)";
+  c.fillStyle = "rgba(161,249,221,0.31)";
   c.fill();
-  c.strokeStyle = "#a8c888";
+  c.strokeStyle = "#b8ffe1";
   c.lineWidth = 0.7;
   c.stroke();
 }
@@ -46,22 +45,10 @@ export function courier(c: Ctx, x: number, y: number, travel: number, facing: nu
     rect(c, 1 + step, side * 4 - 1, 3, 2, "#ffdf9b");
   }
   c.rotate(facing - travel);
-  ell(c, 0, 0, 4.3, 6.2, "#bd5071");
-  rect(c, -2, -4, 3, 8, "#56bcb1");
-  ell(c, 0, -4.3, 2, 1.6, "#c0875a");
-  ell(c, 0, 4.3, 2, 1.6, "#c0875a");
-  ell(c, 0.5, 0, 3.8, 3.6, "#94532f");
-  ell(c, 2.7, 0, 2.3, 2.5, "#ffda91");
-  rect(c, 3, -1.5, 1, 1, "#392533");
-  rect(c, 3, 0.9, 1, 1, "#392533");
-  rect(c, 3, 3, 4, 2, "#ffda91");
-  rect(c, 6, 3, 4, 2, "#6b5363");
-  rect(c, 9, 2, 2, 4, gold);
+  prop(c, "courier", -6, -6, 18, 12);
   c.restore();
 }
 
 export function cabinet(c: Ctx, x: number, y: number, w: number, h: number) {
-  rect(c, x, y, w, h, "#825b59");
-  box(c, x, y, w, h, "#cc9a7b");
-  line(c, x + 2, y + h / 2, x + w - 2, y + h / 2, plum);
+  prop(c, "chest", x, y, w, h);
 }

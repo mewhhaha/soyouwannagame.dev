@@ -27,6 +27,9 @@ let MINT = "#8ae2cf";
 let PINK = "#ff769d";
 let GOLD = "#ffda83";
 
+extern fn artwork(name: const u8[:], x: f64 = 0, y: f64 = 0, w: f64 = 160, h: f64 = 100);
+extern fn draw_prop(name: const u8[:], x: f64, y: f64, w: f64, h: f64);
+extern fn read_art(name: const u8[:], dest: u8[:]);
 extern fn rect(x: f64, y: f64, w: f64, h: f64, color: const u8[:]);
 extern fn box(x: f64, y: f64, w: f64, h: f64, color: const u8[:]);
 extern fn ell(x: f64, y: f64, rx: f64, ry: f64, color: const u8[:]);
@@ -118,11 +121,28 @@ fn sphere_surface(x: i64, y: i64) -> Surface {
     let z2 = 1.0 - nx * nx - ny * ny;
     return Surface { nx: nx, ny: ny, nz: sqrt(max(0.0, z2)), radius: if z2 >= 0.0 { radius } else { 0.0 } };
 }
-fn studio_backdrop(x: i64, y: i64) -> f64 {
-    if y < 69 { return 0.22 + 0.25 * y / 69.0; }
-    let depth = 170.0 / (y - 63);
-    let tile = floor((x - 80) * depth / 38) + floor(depth);
-    return if (abs(tile) as i64) % 2 == 0 { 0.45 } else { 0.35 };
+// Sample the lesson's image in Goose so post-processing and lighting act on the artwork.
+var source_pixels: u8[64000] = [0;64000];
+var texture_ready = false;
+fn load_texture(name: const u8[:]) {
+    if !texture_ready {
+        read_art(name, source_pixels[..]);
+        texture_ready = true;
+    }
+}
+fn texel(x: i64, y: i64) -> f64[3] {
+    let i = (clamp(y, 0, 99) * 160 + clamp(x, 0, 159)) * 4;
+    return [source_pixels[i] as f64, source_pixels[i + 1] as f64, source_pixels[i + 2] as f64];
+}
+fn contact_shadow(x: i64, y: i64, cx: f64, width: f64) -> f64 {
+    let dx = (x - cx) / width;
+    let dy = (y - 76) / 3.8;
+    return max(0.0, 1 - dx * dx - dy * dy);
+}
+fn studio_colour(x: i64, y: i64) -> f64[3] {
+    let rgb = texel(x, y);
+    let shade = 1 - 0.7 * max(contact_shadow(x, y, 63, 24), contact_shadow(x, y, 120, 13));
+    return [rgb[0] * shade, rgb[1] * shade, rgb[2] * shade];
 }
 fn put_rgb(buf: u8[:], x: i64, y: i64, r: f64, g: f64, b: f64) {
     let i = 4 * (160 * y + x);
@@ -135,15 +155,7 @@ fn bayer_threshold(x: i64, y: i64) -> f64 {
     let ranks = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
     return (ranks[(y % 4) * 4 + x % 4] + 0.5) / 16.0;
 }
-// An already-composed image for the screen-space passes. All three channels travel together.
-fn signal_rgb(x: i64, y: i64, sun_x: f64) -> f64[3] {
-    let sky = (88.0 - y) / 100;
-    var color = [72.0 + 85 * sky, 58.0 + 30 * sky, 145.0 + 55 * sky];
-    if (x - sun_x) * (x - sun_x) + (y - 40) * (y - 40) < 24 * 24 {
-        color = [255.0, 205.0 - y, 70.0];
-    }
-    let ridge = abs((x + 16) % 80 - 40);
-    if y > 52 + ridge / 2 { color = [58.0, 44.0, 105.0]; }
-    if y > 83 - abs(x % 70 - 35) / 2 { color = [26.0, 26.0, 53.0]; }
-    return color;
+// Pan across the coast while the shader's coordinates stay fixed to the screen.
+fn coast_sample(x: i64, y: i64, pan: f64) -> f64[3] {
+    return texel((x * 0.85 + pan * 0.15) as i64, y);
 }

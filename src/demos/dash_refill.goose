@@ -4,6 +4,7 @@ import std;
 import math;
 
 export "dash-refill" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
+    artwork("cave");
     let t = time % 3.4;
     let refill = toggle("refill");
     let first = clamp((t - 0.45) / 0.32, 0.0, 1.0);
@@ -13,7 +14,7 @@ export "dash-refill" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) 
     let feet = min(if x >= 121 { 65.0 } else { 130.0 }, 75 - 35 * first - 13 * second + 28 * drop * drop);
     ledge(0, 76, 40, 24);
     ledge(120, 65, 40, 35);
-    if refill && first < 1.0 { quad(80, 28, 86, 35, 80, 42, 74, 35, MINT); }
+    if refill && first < 1.0 { draw_prop("crystal", 73, 26, 14, 18); }
     actor(x, feet, walk(time), 1.5, "base", "runner");
     let charged = t < 0.45 || (refill && t >= 0.77 && t < 1.1) || (x >= 121 && feet >= 65);
     box(6, 6, 13, 6, WHITE);

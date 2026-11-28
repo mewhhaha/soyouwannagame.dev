@@ -4,6 +4,7 @@ import std;
 import math;
 
 export "circle-collider" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
+    artwork("draft");
     let dx = px - 62;
     let dy = py - 50;
     let distance = hypot(dx, dy);
@@ -11,6 +12,8 @@ export "circle-collider" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bo
     let divisor = if distance == 0 { 1.0 } else { distance };
     let ux = dx / divisor;
     let uy = dy / divisor;
+    draw_prop("compass", 41, 29, 42, 42);
+    draw_prop("marble", px - 13, py - 13, 26, 26);
     ell(62, 50, 21, 21, if hit { "rgba(255,43,214,.35)" } else { "rgba(111,168,255,.3)" });
     ell(px, py, 13, 13, if hit { "rgba(255,43,214,.35)" } else { "rgba(255,212,71,.3)" });
     ring(62, 50, 21, SKY);

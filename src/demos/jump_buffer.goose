@@ -10,6 +10,7 @@ fn buffer_accepts(pressed: f64, landing: f64, window: f64) -> bool {
 }
 
 export "jump-buffer" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
+    artwork("valley");
     let t = time % 2.8;
     let landing = 1.0;
     let pressed = 0.89;

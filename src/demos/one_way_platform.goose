@@ -15,6 +15,7 @@ fn one_way_feet(time: f64, top: f64) -> f64 {
 }
 
 export "one-way-platform" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
+    artwork("valley");
     let t = time % 2.5;
     let top = 55.0;
     var y = one_way_feet(t, top);

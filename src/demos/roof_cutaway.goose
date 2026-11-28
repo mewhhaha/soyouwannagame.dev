@@ -9,24 +9,6 @@ const right = 126.0;
 var roof_alpha = 1.0;
 var last_time = -1.0;
 var last_target = 1.0;
-var painted = false;
-
-fn paint_roof() {
-    // Composite the tiles once so their seams fade along with the roof.
-    buffer_start(160, 100, 1);
-    rect(left, 23, right - left, 52, "#53415a");
-    for row in 6 {
-        let y = 24 + row * 8;
-        line(53, y, 124, y, PINK);
-        var rx = 59 + (row % 2) * 8;
-        while rx < 125 {
-            line(rx, y, rx, y + 6, "#94627a");
-            rx += 16;
-        }
-    }
-    buffer_end();
-}
-
 export "roof-cutaway" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     let phase = (time / 4.0) % 2.0;
     let x = if hover { px } else { 20 + 136 * pingpong(phase) };
@@ -51,17 +33,11 @@ export "roof-cutaway" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool)
     }
     last_target = target;
     last_time = time;
-    tiles();
-    rect(left, 23, right - left, 52, "#65475b");
-    rect(67, 43, 39, 23, "#956776");
-    cabinet(99, 26, 19, 10);
+    artwork("clearing");
+    artwork("cabin", left, 23, right - left, 52);
     courier(x, 55, 0, 0, sin(time * 9) * 2);
-    if !painted {
-        paint_roof();
-        painted = true;
-    }
     save();
     opacity(roof_alpha);
-    buffer_draw(0, 0, W, H);
+    artwork("roof", left, 23, right - left, 52);
     restore();
 }

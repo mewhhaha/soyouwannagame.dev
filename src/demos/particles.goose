@@ -23,15 +23,19 @@ fn advance(x: f64, y: f64, dt: f64) {
 }
 
 export "particles" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
+    artwork("cave");
     let x = if hover { px } else { 80 + sin(time) * 30 };
     let y = if hover { py } else { 66.0 };
     if dt > 0 {
         advance(x, y, dt);
     }
     else if particles.len == 0 { for i in 40 { advance(x, y, 0.03); } }
+    draw_prop("crystal", x - 6, y - 4, 12, 16);
     for p in particles {
         opacity(clamp(p.life * 1.5, 0.0, 1.0));
-        rect(p.x, p.y, 2, 2, if p.life > 0.65 { WHITE } else if p.life > 0.35 { SUN } else { MAG });
+        let size = 0.5 + 1.2 * p.life;
+        quad(p.x, p.y - size, p.x + size * 0.55, p.y, p.x, p.y + size, p.x - size * 0.55, p.y,
+             if p.life > 0.65 { WHITE } else if p.life > 0.35 { SUN } else { MAG });
     }
     opacity(1);
     ring(x, y, 5, LINE, 2, 2);

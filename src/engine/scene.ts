@@ -1,3 +1,4 @@
+import { backdrop, prop } from "./art";
 // Scene helpers shared by several demos: the little tile level, shadows, darkness, cameras.
 import {
   C,
@@ -12,7 +13,6 @@ import {
   mod,
   poly,
   rect,
-  box,
   ell,
   ring,
   spr,
@@ -41,7 +41,7 @@ export function buf(s: DemoState, key: string, w = W, h = H): { cv: Img; x: Ctx 
 export const walk = (t: number, pal?: Pal, costume?: Costume) => monkey(Math.floor(t * 8) % 4, pal, costume);
 /** Draw the monkey centred on x, standing on feetY. */
 export function hero(c: Ctx, img: Img, x: number, feetY: number, scale = 2, flip = false, o: SprOpts = {}) {
-  spr(c, img, x + (flip ? 6 : -6) * scale, feetY - 12 * scale, { scale, flip, ...o });
+  spr(c, img, x + (flip ? 6 : -6) * scale, feetY - 12 * scale, { scale, flip, extent: 12, ...o });
 }
 
 /* ---------- the little level ---------- */
@@ -65,7 +65,7 @@ export function drawMap(c: Ctx, n = Infinity, alphaFor?: (k: TileKind) => number
   CELLS.forEach(([i, j, k], idx) => {
     if (idx >= n) return;
     if (alphaFor) c.globalAlpha = alphaFor(k);
-    c.drawImage(tile(k), i * 8, MY + j * 8);
+    c.drawImage(tile(k), i * 8, MY + j * 8, 8, 8);
   });
   c.globalAlpha = 1;
 }
@@ -107,16 +107,15 @@ export function castShadows(c: Ctx, boxes: readonly Box[], lx: number, ly: numbe
 }
 export function litFloor(c: Ctx, lx: number, ly: number) {
   const g = c.createRadialGradient(lx, ly, 2, lx, ly, 120);
-  g.addColorStop(0, "#99a2f2");
-  g.addColorStop(1, "#2f3370");
+  backdrop(c, "parquet");
+  g.addColorStop(0, "rgba(255,215,147,.52)");
+  g.addColorStop(1, "rgba(16,24,39,.68)");
   c.fillStyle = g;
   c.fillRect(0, 0, W, H);
 }
 export function blocks(c: Ctx, boxes: readonly Box[]) {
   for (const [x, y, w, h] of boxes) {
-    rect(c, x, y, w, h, C.stone);
-    box(c, x, y, w, h, C.ink);
-    rect(c, x + 2, y + 2, w - 4, 2, "#b9bedb");
+    prop(c, "chest", x, y, w, h);
   }
 }
 export function lamp(c: Ctx, x: number, y: number) {
@@ -126,9 +125,7 @@ export function lamp(c: Ctx, x: number, y: number) {
 
 /* ---------- light ---------- */
 export function litScene(c: Ctx, s: DemoState) {
-  rect(c, 0, 0, W, H, "#5d6fd6");
-  ell(c, 34, 22, 14, 5, "#8fa0f0");
-  ell(c, 118, 14, 18, 5, "#8fa0f0");
+  backdrop(c, "valley");
   drawMap(c);
   tree(c, 146, MY + 32, 2);
   hero(c, walk(s.t), 16, MY + 40, 2);

@@ -16,7 +16,7 @@ export "y-sort" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     let enabled = toggle("on");
     let x = if hover { px } else { 80 + cos(time) * 34 };
     let y = if hover { py + 12 } else { 60 + sin(time) * 18 };
-    rect(0, 0, W, H, "#2f7d62");
+    artwork("clearing");
     for i in 24 {
         rect((i * 37) % 160, (i * 53) % 100, 2, 1, MOSS);
     }

@@ -39,7 +39,8 @@ export "normal-map" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
             let normal = sqrt(nx * nx + ny * ny + 1);
             let diffuse = max(0.0, (nx * dx + ny * dy + 22) / (normal * distance));
             let light = 0.16 + diffuse * clamp(1.25 - distance / 110, 0.0, 1.0) * 1.25;
-            let rgb = if heights[index] < 0.2 { [84, 80, 112] } else { [196, 104, 80] };
+            let kiln = 0.91 + 0.08 * sin(floor(x / 32.0) * 3.8 + floor(y / 16.0) * 5.2);
+            let rgb = if heights[index] < 0.2 { [109.0, 103.0, 95.0] } else { [218.0 * kiln, 142.0 * kiln, 94.0 * kiln] };
             for channel in 3 {
                 pixels[index * 4 + channel] = clamp(floor(rgb[channel] * light + 0.5), 0.0, 255.0) as u8;
             }

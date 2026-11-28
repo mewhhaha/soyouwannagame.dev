@@ -1,4 +1,5 @@
 import * as engine from "./engine";
+import { backdrop, texture, prop, type StageArt } from "./art";
 import * as scene from "./scene";
 import * as platform from "./platform";
 import * as topdown from "./topdown";
@@ -9,42 +10,16 @@ let panelImg: engine.Img | undefined;
 /** An 18 × 18 panel: dark border, rounded corners, a stud in each corner. */
 function panel(): engine.Img {
   if (panelImg) return panelImg;
-  const cv = engine.canvasOf(18, 18),
-    x = engine.ctxOf(cv);
-  x.fillStyle = engine.C.ink;
-  x.fillRect(0, 0, 18, 18);
-  for (const [a, b] of [
-    [0, 0],
-    [16, 0],
-    [0, 16],
-    [16, 16],
-  ])
-    x.clearRect(a, b, 2, 2);
-  x.fillStyle = "#dfe4ff";
-  x.fillRect(2, 2, 14, 14);
-  x.fillStyle = engine.C.ink;
-  for (const [a, b] of [
-    [2, 2],
-    [14, 2],
-    [2, 14],
-    [14, 14],
-  ])
-    x.fillRect(a, b, 2, 2);
-  x.fillStyle = engine.C.mag;
-  for (const [a, b] of [
-    [4, 4],
-    [11, 4],
-    [4, 11],
-    [11, 11],
-  ])
-    x.fillRect(a, b, 3, 3);
+  // Draw at atlas resolution. The lesson's 18-unit source grid maps to 90 pixels.
+  const cv = engine.canvasOf(90, 90);
+  prop(engine.ctxOf(cv), "panel", 0, 0, 90, 90);
   return (panelImg = cv);
 }
 
 const compiled = await WebAssembly.compileStreaming(fetch(wasmUrl));
 const decoder = new TextDecoder();
 
-function player(canvas: engine.Ctx, state: DemoState) {
+function player(canvas: engine.Ctx, state: DemoState, id: string) {
   let ctx = canvas;
   let memory: WebAssembly.Memory;
   const strings = new Map<bigint, string>();
@@ -58,6 +33,12 @@ function player(canvas: engine.Ctx, state: DemoState) {
     return text;
   }
   const env: WebAssembly.ModuleImports = {
+    artwork: (name: bigint, x: number, y: number, w: number, h: number) => backdrop(ctx, str(name) as StageArt, x, y, w, h),
+    draw_prop: (name: bigint, x: number, y: number, w: number, h: number) => prop(ctx, str(name) as Parameters<typeof prop>[1], x, y, w, h),
+    read_art: (name: bigint, dest: bigint) => {
+      const bytes = new Uint8Array(memory.buffer, Number(dest & 0xffffffffn), Number(dest >> 32n));
+      bytes.set(texture(str(name) as StageArt));
+    },
     rect: (x: number, y: number, w: number, h: number, color: bigint) => engine.rect(ctx, x, y, w, h, str(color)),
     box: (x: number, y: number, w: number, h: number, color: bigint) => engine.box(ctx, x, y, w, h, str(color)),
     ell: (x: number, y: number, rx: number, ry: number, color: bigint) =>
@@ -135,7 +116,7 @@ function player(canvas: engine.Ctx, state: DemoState) {
     beam: (x: number, y: number, angle: number, width: number, reach: number) =>
       topdown.lightCone(ctx, x, y, angle, width, reach),
     tile_image: (kind: number, x: number, y: number, size: number) =>
-      engine.spr(ctx, engine.tile(scene.KINDS[kind]!), x, y, { scale: size }),
+      engine.spr(ctx, engine.tile(scene.KINDS[kind]!), x, y, { scale: size, extent: 8 }),
     grid: (alpha: number) => scene.gridLines(ctx, alpha),
     draw_map: (count: number, highlight: number) =>
       scene.drawMap(ctx, count, highlight < 0 ? undefined : (k) => (k === scene.KINDS[highlight] ? 1 : 0.3)),
@@ -152,7 +133,8 @@ function player(canvas: engine.Ctx, state: DemoState) {
       oy: number,
       flip: number,
     ) =>
-      engine.spr(ctx, engine.monkey(frame, str(palette) as engine.Pal, str(costume) as engine.Costume), x, y, {
+      engine.spr(ctx, engine.monkey(frame, str(palette) as engine.Pal, str(costume) as engine.Costume, id === "texture-filtering"), x, y, {
+        extent: 12,
         sx,
         sy,
         rot: angle,
@@ -174,7 +156,7 @@ function player(canvas: engine.Ctx, state: DemoState) {
       ctx.beginPath();
       ctx.rect(0, y, engine.W, engine.H - y);
       ctx.clip();
-      engine.rect(ctx, 0, y, engine.W, engine.H - y, scene.SKY);
+      backdrop(ctx, "valley", 0, y, engine.W, engine.H - y);
       ctx.translate(-Math.round(cam), 0);
     },
     dash_box: (x: number, y: number, w: number, h: number, color: bigint, dash: number) => {
@@ -234,13 +216,15 @@ function player(canvas: engine.Ctx, state: DemoState) {
       y: number,
       w: number,
       h: number,
-    ) => ctx.drawImage(panel(), sx, sy, sw, sh, x, y, w, h),
+    ) => ctx.drawImage(panel(), sx * 5, sy * 5, sw * 5, sh * 5, x, y, w, h),
     mix_square: (x: number, y: number, size: number, angle: number, fraction: number) => {
       ctx.save();
       ctx.translate(x, y);
       ctx.rotate(angle);
       ctx.fillStyle = scene.mix([111, 168, 255], [255, 212, 71], fraction);
       ctx.fillRect(-size / 2, -size / 2, size, size);
+      ctx.globalAlpha *= 0.68;
+      prop(ctx, "crate", -size / 2 + 1, -size / 2 + 1, size - 2, size - 2);
       ctx.restore();
     },
   };
@@ -264,7 +248,7 @@ function player(canvas: engine.Ctx, state: DemoState) {
 // A restart replaces runner scratch storage, giving the lesson fresh Goose globals.
 export function gooseDemo(id: string): Demo {
   return (canvas, state) => {
-    const exports = (state.m.goose ??= player(canvas, state));
+    const exports = (state.m.goose ??= player(canvas, state, id));
     exports[id](state.t, state.dt, state.px, state.py, state.hover ? 1 : 0);
   };
 }

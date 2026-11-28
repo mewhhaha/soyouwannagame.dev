@@ -5,7 +5,8 @@ import math;
 
 export "tileset" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     let kind = (time / 1.3) as i64 % 4;
-    rect(0, 0, W, H, SKY_BG);
+    artwork("valley");
+    rect(0, 0, W, H, "rgba(26,43,55,0.43)");
     draw_map(cell_count(), kind);
     for i in cell_count() {
         if cell_kind(i) == kind {

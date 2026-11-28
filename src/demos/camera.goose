@@ -10,7 +10,7 @@ export "camera" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     save();
     translate(10, 6);
     scale(1.0 / 3.0, 1.0 / 3.0);
-    rect(0, 0, 420, 84, SKY_BG);
+    artwork("valley", 0, 0, 420, 84);
     world(60, -1000, 1000);
     actor(x, 60, 0, 3, "base", "director", flip);
     restore();

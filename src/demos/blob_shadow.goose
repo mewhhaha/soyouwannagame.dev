@@ -4,6 +4,7 @@ import std;
 import math;
 
 export "blob-shadow" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
+    artwork("hall", 0, 0, W, 99);
     ground(62);
     let height = if hover { clamp(78.0 - py, 0.0, 44.0) } else { abs(sin(time * 2)) * 40 };
     let size = 1 - height / 70;

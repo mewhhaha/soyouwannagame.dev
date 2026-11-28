@@ -8,6 +8,7 @@ fn palette(index: i64) -> const u8[:] {
 }
 
 export "palette-swap" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
+    artwork("draft");
     let selected = (time / 0.9) as i64 % 4;
     ground(62);
     actor(80, 62, walk(time), 4, palette(selected));

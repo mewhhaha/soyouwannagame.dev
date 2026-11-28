@@ -13,6 +13,7 @@ fn slide_distance(time: f64, gravity: f64, cap: f64, limited: bool) -> f64 {
 }
 
 export "wall-slide" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
+    artwork("cave");
     let t = time % 3.3;
     let fallen = slide_distance(t, 126.0, 24.0, toggle("on"));
     ledge(98, 6, 31, 94);

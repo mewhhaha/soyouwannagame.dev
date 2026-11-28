@@ -4,6 +4,7 @@ import std;
 import math;
 
 export "trigger" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
+    artwork("hall", 0, 0, W, 125);
     let x = if hover { px } else { 80 + sin(time * 0.9) * 68 };
     let inside = x > 58 && x < 104;
     ground();

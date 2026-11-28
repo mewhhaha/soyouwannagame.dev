@@ -6,6 +6,7 @@ import math;
 var pixels: u8[64000] = [0;64000];
 
 export "affine-texturing" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
+    load_texture("studio");
     let correct = toggle("perspective");
     let near_z = 1.0;
     let far_z = if hover { 1.2 + px / 44 } else { 3.5 + sin(time * 0.65) };
@@ -17,7 +18,8 @@ export "affine-texturing" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: b
             let height = 76 * inv_z;
             let v = 0.5 + (y - 51) / max(1.0, height);
             if u_screen < 0 || u_screen > 1 || v < 0 || v > 1 {
-                put_rgb(pixels[..], x, y, 34, 35 + y * 0.18, 58);
+                let bg = texel(x, y);
+                put_rgb(pixels[..], x, y, bg[0], bg[1], bg[2]);
                 continue;
             }
             // Interpolate UVs across the two projected triangles.

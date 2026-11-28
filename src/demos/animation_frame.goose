@@ -4,6 +4,7 @@ import std;
 import math;
 
 export "animation-frame" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
+    artwork("draft");
     let progress = time * number_control("fps", 4);
     let frame = progress as i64 % 4;
     image(frame, 56, 6, 4);

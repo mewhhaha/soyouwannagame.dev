@@ -6,7 +6,8 @@ import math;
 export "autotile" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     let enabled = toggle("on");
     let t = time * 0.6;
-    rect(0, 0, W, H, SKY_BG);
+    artwork("valley");
+    rect(0, 0, W, H, "rgba(26,43,55,0.43)");
     for i in 20 {
         var height = 4 + 2 * sin(i * 0.6 + t) + 1.5 * sin(i * 0.23 - t * 0.7);
         if hover {

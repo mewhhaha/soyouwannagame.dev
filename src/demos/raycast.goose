@@ -4,6 +4,7 @@ import std;
 import math;
 
 export "raycast" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
+    tiles();
     let walls = [[70, 8, 10, 36], [112, 38, 12, 44], [58, 72, 30, 8], [140, 6, 8, 30]];
     let length = hypot(px - 22, py - 50);
     let divisor = if length == 0 { 1.0 } else { length };
@@ -26,7 +27,7 @@ export "raycast" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
         }
     }
     for w in walls {
-        rect(w[0], w[1], w[2], w[3], STONE);
+        cabinet(w[0], w[1], w[2], w[3]);
         box(w[0], w[1], w[2], w[3], INK);
     }
     line(x, y, 22 + ux * 240, 50 + uy * 240, LINE, 2, 3);

@@ -9,6 +9,7 @@ fn platform_offset(time: f64) -> f64 {
 }
 
 export "moving-platform" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
+    artwork("cave");
     let t = time % 4.0;
     let dx = platform_offset(t);
     rect(32, 75, 92, 2, "#586376");

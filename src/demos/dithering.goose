@@ -19,7 +19,8 @@ export "dithering" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
         buffer_end();
         painted = true;
     }
-    buffer_draw(0, 0, W, H);
-    rect(0, 49, W, 2, INK);
-    rect(floor(px + 0.5), 0, 1, H, MAG);
+    artwork("draft");
+    buffer_draw(9, 10, 142, 80);
+    rect(9, 49, 142, 2, INK);
+    rect(clamp(floor(px + 0.5), 9.0, 150.0), 10, 1, 80, MAG);
 }

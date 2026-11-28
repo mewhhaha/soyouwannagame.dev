@@ -4,10 +4,13 @@ import std;
 import math;
 
 export "aabb" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
+    artwork("draft");
     let bx = floor(px - 14 + 0.5);
     let by = floor(py - 11 + 0.5);
     let overlap_x = 52 < bx + 28 && bx < 92;
     let overlap_y = 32 < by + 22 && by < 64;
+    draw_prop("crate", 52, 32, 40, 32);
+    draw_prop("crate", bx, by, 28, 22);
     opacity(0.3);
     rect(52, 32, 40, 32, SKY);
     rect(bx, by, 28, 22, SUN);

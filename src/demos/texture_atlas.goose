@@ -14,6 +14,7 @@ fn draw_entry(id: i64, x: f64, y: f64, size: f64) {
 }
 
 export "texture-atlas" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
+    artwork("draft");
     // Each atlas entry carries its own origin and scale.
     let packed = [[0, 3, 0, 0], [1, 2, 36, 0], [2, 3, 36, 24], [3, 3, 0, 36],
                 [4, 1, 60, 0], [5, 1, 60, 12], [6, 1, 24, 36], [5, 1, 24, 44]];

@@ -5,7 +5,8 @@ import math;
 
 export "alpha" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     let alpha = number_control("alpha", 0.5);
-    rect(0, 0, W, H, SKY_BG);
+    artwork("valley");
+    rect(0, 0, W, H, "rgba(26,43,55,0.43)");
     draw_map(cell_count(), -1);
     tree(60, MY + 32, 2);
     let x = if hover { px } else { 48 + sin(time) * 22 };

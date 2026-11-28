@@ -4,7 +4,8 @@ import std;
 import math;
 
 export "additive-blending" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
-    rect(0, 0, W, H, "#14152f");
+    artwork("hall");
+    rect(0, 0, W, H, "rgba(9,15,30,0.68)");
     additive(toggle("on"));
     let colors = [[255, 93, 108], [62, 213, 152], [111, 168, 255]];
     let phases = [0.0, 2.09, 4.19];
