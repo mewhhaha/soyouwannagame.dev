@@ -12,13 +12,6 @@ const fade = (a: number, b: number, d: number, say: string): Shot => {
 const tOf = (_u: number, p: Pt) => `t = ${clamp((p[0] - 24) / 112).toFixed(1)}`;
 
 export const TRAILERS: Record<string, Trailer> = {
-  "pre-rendered-sprites": {
-    cursor: false,
-    shots: [
-      { d: 6, at: 0, set: { fps: 16 }, tag: "16 poses / sec", say: "One camera captures the whole turn." },
-      { d: 6, at: 0, set: { fps: 4 }, tag: "4 poses / sec", say: "Fewer poses, same six-second dance." },
-    ],
-  },
   "vision-cone": {
     shots: [
       {

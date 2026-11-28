@@ -26,10 +26,6 @@ const PLATFORM_MOVEMENT: EngineDocs = {
 };
 
 export const ENGINES: Record<string, EngineDocs> = {
-  "pre-rendered-sprites": {
-    godot: [["2D sprite animation", gt("2d/2d_sprite_animation")]],
-    unity: [["Cut out sprites from a texture", um("sprite/sprite-editor/use-editor")]],
-  },
   sprite: {
     godot: [["Sprite2D", gc("sprite2d")]],
     unity: [

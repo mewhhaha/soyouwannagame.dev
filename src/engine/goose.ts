@@ -34,15 +34,6 @@ export function loadEngine(): Promise<void> {
 }
 
 const decoder = new TextDecoder();
-let dancerSheet: HTMLImageElement | undefined;
-function dancerImage(redraw: () => void) {
-  if (!dancerSheet) {
-    dancerSheet = new Image();
-    dancerSheet.src = `${import.meta.env.BASE_URL}films/winter-fox/sprites.png`;
-  }
-  if (!dancerSheet.complete) dancerSheet.addEventListener("load", redraw, { once: true });
-  return dancerSheet;
-}
 
 function player(canvas: engine.Ctx, state: DemoState, id: string) {
   let ctx = canvas;
@@ -233,13 +224,6 @@ function player(canvas: engine.Ctx, state: DemoState, id: string) {
       img.data.set(new Uint8Array(memory.buffer, Number(ptr & 0xffffffffn), w * h * 4));
       b.x.putImageData(img, 0, 0);
       ctx.drawImage(b.cv, 0, 0);
-    },
-    dancer_cell: (column: number, row: number, x: number, y: number, size: number) => {
-      const sheet = dancerImage(state.redraw);
-      if (sheet.complete && sheet.naturalWidth) {
-        const cell = sheet.naturalWidth / 12;
-        ctx.drawImage(sheet, column * cell, row * cell, cell, cell, x, y, size, size);
-      }
     },
     panel_slice: (
       sx: number,

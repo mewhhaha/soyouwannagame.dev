@@ -105,40 +105,6 @@ const range = (key: string, label: string, min: number, max: number, step: numbe
 
 export const TERMS: Term[] = [
   {
-    id: "pre-rendered-sprites",
-    name: "Pre-rendered sprites",
-    area: "sprites",
-    film: {
-      slug: "winter-fox",
-      title: "Winter Fox",
-      credits:
-        "Original fox sculpt, surface paint, animation edit and score. The face and dress paintings and winter scenery use GPT Image artwork. The performance adapts CMU Graphics Lab ballet take 05_07, cleaned by EntVista Studio. The database was created with funding from NSF EIA-0196217.",
-      sources: [
-        {
-          label: "Vertex Arcade’s Chun-Li artwork breakdown",
-          url: "https://www.youtube.com/watch?v=CPu8KhSCamI",
-        },
-        {
-          label: "Grishko pointe shoe anatomy, page 3",
-          url: "https://nikolay-world.com/App_Firma/img/catalogs/2025_Shoes%20and%20Accessories_G.pdf#page=3",
-        },
-        { label: "CMU Graphics Lab motion capture", url: "https://mocap.cs.cmu.edu/" },
-        {
-          label: "EntVista’s BVH conversion",
-          url: "https://huggingface.co/datasets/EntVista/metrixel-cmu-mocap-clean",
-        },
-      ],
-    },
-    aka: ["3D-to-2D animation"],
-    kw: "Winter Fox pirouette arabesque UV texture paint ballet Blender orthographic rig motion capture mocap model artwork illustration",
-    short: "Paint a rigged 3D character, shape its movement for one camera, and render the performance as 2D sprites.",
-    body: "Winter Fox follows a six-second dance from the capture rig to the sprite sheet. The face, ribbons and gold embroidery are painted on the model’s UV maps. Each arm and leg has a continuous surface, with the bend shared across the joint. In the arabesque, the far arm opens toward the camera to give the wrist a clear arc. The skirt lifts over the reaching thigh and the tail follows the turn. The supporting foot rises onto the flat platform of its satin shoe. Brush pressure varies slightly with each drawing. A fixed orthographic camera captures 16 poses per second on transparency. Keeping the same frame bounds preserves the dancer’s step across the stage. In the sprite player, change the sampling rate to see which poses carry the turn.",
-    prompt:
-      "Watch the planted foot through the turn. In the sprite player, drop the sampling rate to four poses per second. Which part of the turn disappears?",
-    controls: [range("fps", "Poses per second", 1, 16, 1, 16)],
-    related: ["sprite-sheet", "animation-frame", "pivot"],
-  },
-  {
     id: "boids",
     name: "Boids · a 3D school of fish",
     area: "motion",
