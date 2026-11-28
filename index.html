@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'self'">
+  <title>So you wanna game: game dev words you can see</title>
+  <meta name="description" content="Ask what a game development word means and see it move. Sprites, shadows, cameras, collisions and more, each explained with a live 2D demo.">
+  <meta property="og:title" content="So you wanna game">
+  <meta property="og:description" content="Game dev words you can see. Ask what a word means and watch it work.">
+  <meta property="og:type" content="website">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/jersey-25-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="modulepreload" href="js/engine.js">
+  <link rel="modulepreload" href="js/terms.js">
+  <link rel="modulepreload" href="js/demos-a.js">
+  <link rel="modulepreload" href="js/demos-b.js">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <header class="top">
+    <a class="wordmark" href="./">so you wanna game</a>
+  </header>
+
+  <main>
+    <section class="ask">
+      <h1><label for="q">What do you want to understand?</label></h1>
+      <search>
+        <form id="ask" action="./" method="get">
+          <canvas class="walker" id="walker" height="14" aria-hidden="true"></canvas>
+          <div class="field">
+            <input id="q" name="q" type="search" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"
+                   placeholder="shadow, sprite, screen shake…" aria-describedby="status" autofocus>
+            <button type="submit">Show me</button>
+          </div>
+        </form>
+      </search>
+      <p id="status" class="status" role="status"></p>
+    </section>
+
+    <div id="view"></div>
+
+    <noscript>
+      <p class="noscript">The demos on this site are drawn with JavaScript, so it needs JavaScript turned on to work.</p>
+    </noscript>
+  </main>
+
+  <footer class="foot">
+    <p><span id="count">52</span> words so far, all about 2D. Every demo is drawn live in your browser.</p>
+  </footer>
+</body>
+</html>
