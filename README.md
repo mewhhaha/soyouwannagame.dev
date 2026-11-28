@@ -11,7 +11,7 @@ pnpm install
 pnpm run dev
 ```
 
-`pnpm run build` type-checks, builds, and writes one HTML file per page into the Cloudflare build output for deep links on Cloudflare Workers.
+`pnpm run build` type-checks and builds the client assets and SSR Worker bundle into the Cloudflare build output.
 
 The Vite build compiles the lessons with `goosew v2026.4-7`. Linux x64 builds can fetch the checksum-pinned compiler automatically. On other platforms install the matching release on PATH.
 
@@ -24,8 +24,7 @@ The Vite build compiles the lessons with `goosew v2026.4-7`. Linux x64 builds ca
 
 Built with Solid 2, TanStack Router and Vite.
 
-GitHub Actions checks the build on pushes to `main`. To publish through Cloudflare,
-connect this repository to the existing `soyouwannagame` Worker, select `main` as
+Cloudflare Workers Builds handles building and publishing on pushes to `main`. Connect this repository to the existing `soyouwannagame` Worker, select `main` as
 the production branch, and disable non-production branch builds. The repository pins Node 26 and pnpm 12. Use
 `pnpm run build` as the build command, and `pnpm exec cf deploy --prebuilt --mode production` as the deploy command.
 

@@ -1129,6 +1129,17 @@ canvas.demo {
   position: relative;
   aspect-ratio: 16 / 9;
   inline-size: 100%;
+  background: #000;
+}
+.demo-poster {
+  position: absolute;
+  inset: 0;
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+  pointer-events: none;
 }
 .player.fullscreen .screen {
   block-size: 100%;
@@ -1138,7 +1149,6 @@ canvas.demo {
   position: absolute;
 }
 .screen canvas.demo {
-  background: #000;
   touch-action: pan-y;
 }
 .player.idle:not(.paused) {
@@ -1718,4 +1728,18 @@ canvas.demo {
     max-inline-size: none;
     block-size: 2.25rem;
   }
+}
+
+.lesson-film {
+  display: block;
+  inline-size: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: inherit;
+  background: #171717;
+}
+.film-views {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.75rem;
 }

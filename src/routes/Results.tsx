@@ -3,8 +3,7 @@ import { createMemo, For, Show } from "solid-js";
 import { VideoCard } from "../components/VideoCard";
 import { search, searchPlaylists } from "../data/search";
 import { ASKS } from "../data/terms";
-import { useTitle } from "../lib/site";
-
+import { usePageHead } from "../lib/site";
 import { PlaylistCards } from "./Playlists";
 
 const route = getRouteApi("/results");
@@ -14,7 +13,11 @@ export function Results() {
   const q = () => params().q ?? "";
   const results = createMemo(() => search(q()));
   const playlists = createMemo(() => searchPlaylists(q()));
-  useTitle(() => (q() ? `“${q()}”` : "Search"));
+
+  usePageHead(() => ({
+    title: q() ? `“${q()}”` : "Search",
+    description: "Search game dev words.",
+  }));
 
   return (
     <div class="results">
@@ -26,7 +29,7 @@ export function Results() {
       <Show when={playlists().length}>
         <section>
           <h2>Playlists</h2>
-          <PlaylistCards lists={playlists()} />
+          <PlaylistCards lists={playlists()} eager />
         </section>
       </Show>
       <Show when={results().length}>
@@ -53,9 +56,9 @@ export function Results() {
       >
         <ul class="list">
           <For each={results()}>
-            {(t) => (
+            {(t, i) => (
               <li>
-                <VideoCard term={t} layout="row" />
+                <VideoCard term={t} layout="row" eager={i() < 6} />
               </li>
             )}
           </For>

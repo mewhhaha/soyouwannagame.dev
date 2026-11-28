@@ -1,11 +1,11 @@
-import { Link } from "@tanstack/solid-router";
+import { Link, useRouterState } from "@tanstack/solid-router";
 import { createSignal, onSettled, Show } from "solid-js";
 import { areaById, type Term } from "../data/terms";
-import { AreaAvatar } from "./AreaAvatar";
-import { Thumbnail } from "./Thumbnail";
+import { usePrefs } from "../lib/prefs";
 import { reducedMotion } from "../lib/site";
 import { watchForTouchPreview } from "../lib/touchPreview";
-import { captions } from "../lib/ui";
+import { AreaAvatar } from "./AreaAvatar";
+import { Thumbnail } from "./Thumbnail";
 
 export const isInteractive = (t: Term) => !!(t.hint || t.controls?.length);
 
@@ -13,7 +13,17 @@ export const isInteractive = (t: Term) => !!(t.hint || t.controls?.length);
  * A word as a video. The thumbnail is the live demo: still until you point at it or focus it,
  * then it plays like a preview. On touch screens the card nearest the middle of the screen plays.
  */
-export function VideoCard(props: { term: Term; playlist?: string; layout?: "grid" | "row" | "compact" }) {
+export function VideoCard(props: {
+  term: Term;
+  playlist?: string;
+  layout?: "grid" | "row" | "compact";
+  eager?: boolean;
+}) {
+  const { captions } = usePrefs();
+  const transitioning = useRouterState({
+    select: (s) =>
+      props.layout !== "compact" && /^\/watch\/([\w-]+)\/?$/.exec(s.location.pathname)?.[1] === props.term.id,
+  });
   const [hovered, setHovered] = createSignal(false);
   const [inView, setInView] = createSignal(false);
   const playing = () => hovered() || inView();
@@ -38,12 +48,18 @@ export function VideoCard(props: { term: Term; playlist?: string; layout?: "grid
       onFocus={() => setHovered(true)}
       onBlur={() => setHovered(false)}
     >
-      <span class="thumb" style={{ "view-transition-name": hovered() ? `demo-${props.term.id}` : "none" }}>
+      <span
+        class="thumb"
+        style={{
+          "view-transition-name": transitioning() ? `demo-${props.term.id}` : "none",
+        }}
+      >
         <Thumbnail
           term={props.term}
           playing={playing()}
           captions={captions()}
           size={props.layout === "compact" ? "small" : "large"}
+          eager={props.eager}
         />
         <Show when={isInteractive(props.term)}>
           <span class="badge">Interactive</span>

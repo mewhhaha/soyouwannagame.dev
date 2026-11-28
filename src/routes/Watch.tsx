@@ -7,10 +7,13 @@ import { EngineLinks } from "../components/EngineLinks";
 import { CloseIcon, CodeIcon, ShareIcon } from "../components/Icons";
 import { Player } from "../components/Player";
 import { isInteractive, VideoCard } from "../components/VideoCard";
-import { areaById, byId, demoOf, inArea, kidsOf, TERMS, type Term } from "../data/terms";
 import { playlistById, playlistsFor } from "../data/playlists";
-import { useTitle } from "../lib/site";
-import { theater } from "../lib/ui";
+import { areaById, byId, demoOf, inArea, kidsOf, TERMS, type Term } from "../data/terms";
+import type { CommentsLoadResult } from "../lib/comments";
+import { loadSource } from "../lib/demoSource";
+import { highlight } from "../lib/highlight";
+import { usePrefs } from "../lib/prefs";
+import { ORIGIN, usePageHead } from "../lib/site";
 
 const route = getRouteApi("/watch/$id");
 const hashtag = (name: string) =>
@@ -27,20 +30,52 @@ function upNext(t: Term): Term[] {
 export function Watch() {
   const params = route.useParams();
   const search = route.useSearch();
+  const loaderData = route.useLoaderData();
   const term = () => byId[params().id];
-  useTitle(() => term()?.name ?? "");
+
+  usePageHead(() => {
+    const t = term();
+    if (!t) return {};
+    return {
+      title: t.name,
+      description: t.short,
+      ogTitle: t.name,
+      ogDescription: t.short,
+      ogImage: `${ORIGIN}/covers/${t.id}.webp`,
+      author: areaById[t.area]?.guide,
+      canonical: `/watch/${t.id}/`,
+    };
+  });
+
   return (
     <Show when={term()} keyed>
-      {(t: Term) => <WatchPage term={t} openCode={!!search().code} playlist={search().playlist} />}
+      {(t: Term) => (
+        <WatchPage
+          term={t}
+          openCode={!!search().code}
+          playlist={search().playlist}
+          comments={loaderData().comments}
+          codeHtml={loaderData().codeHtml}
+        />
+      )}
     </Show>
   );
 }
 
 type Filter = "all" | "area" | "related";
 
-function WatchPage(props: { term: Term; openCode: boolean; playlist?: string }) {
+function WatchPage(props: {
+  term: Term;
+  openCode: boolean;
+  playlist?: string;
+  comments: CommentsLoadResult;
+  codeHtml?: string;
+}) {
+  const { theater } = usePrefs();
+  const [showSprite, setShowSprite] = createSignal(false);
   const [expanded, setExpanded] = createSignal(false);
-  const [codeOpen, setCodeOpen] = createSignal(false);
+  const [codeOpen, setCodeOpen] = createSignal(() => props.openCode);
+  const [prefetchedCode, setPrefetchedCode] = createSignal<string | undefined>(undefined);
   const [shared, setShared] = createSignal("");
   const [filter, setFilter] = createSignal<Filter>("all");
   const area = () => areaById[props.term.area]!;
@@ -64,8 +99,31 @@ function WatchPage(props: { term: Term; openCode: boolean; playlist?: string }) 
     return list.slice(0, 20);
   });
   let codePanel: HTMLElement | undefined;
+  let warmingCode = false;
+
+  const warmCode = () => {
+    if (warmingCode || props.codeHtml !== undefined || prefetchedCode() !== undefined) return;
+    warmingCode = true;
+    void loadSource(demoOf(props.term))
+      .then(highlight)
+      .then((html) => setPrefetchedCode(html))
+      .catch(() => {
+        warmingCode = false;
+      });
+  };
+
+  const scrollToCode = () => {
+    requestAnimationFrame(() => {
+      codePanel?.scrollIntoView({
+        block: "start",
+        behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+      });
+      codePanel?.focus({ preventScroll: true });
+    });
+  };
+
   onSettled(() => {
-    if (props.openCode) showCode();
+    if (props.openCode) scrollToCode();
   });
 
   const share = async () => {
@@ -81,25 +139,69 @@ function WatchPage(props: { term: Term; openCode: boolean; playlist?: string }) 
       /* the share sheet was dismissed */
     }
   };
+
   const showCode = () => {
     setCodeOpen(true);
-    requestAnimationFrame(() => {
-      codePanel?.scrollIntoView({
-        block: "start",
-        behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
-      });
-      codePanel?.focus({ preventScroll: true });
-    });
+    scrollToCode();
   };
+
+  const resolvedCodeHtml = () => props.codeHtml ?? prefetchedCode();
 
   return (
     <div class={["watch", { theater: theater() }]}>
       <div class="watch-player">
-        <Player
-          term={props.term}
-          next={activeList() ? playlistNext() : all()[0]}
-          playlist={activeList()?.id}
-        />
+        <Show
+          when={!showSprite() && props.term.film}
+          fallback={
+            <Player
+              term={props.term}
+              next={activeList() ? playlistNext() : all()[0]}
+              playlist={activeList()?.id}
+            />
+          }
+        >
+          {(film) => (
+            <video
+              class="lesson-film"
+              style={{ "view-transition-name": `demo-${props.term.id}` }}
+              controls
+              playsinline
+              preload="metadata"
+              aria-label={`${film().title}. ${props.term.short}`}
+              poster={`${import.meta.env.BASE_URL}covers/${props.term.id}.webp`}
+              src={`${import.meta.env.BASE_URL}films/${film().slug}/${film().slug}.mp4`}
+            >
+              <track
+                kind="captions"
+                srclang="en"
+                label="English"
+                src={`${import.meta.env.BASE_URL}films/${film().slug}/captions.vtt`}
+              />
+            </video>
+          )}
+        </Show>
+        <Show when={props.term.film}>
+          {(film) => (
+            <div class="film-views" role="group" aria-label="Lesson view">
+              <button
+                type="button"
+                class="chip"
+                aria-pressed={showSprite() ? "false" : "true"}
+                onClick={() => setShowSprite(false)}
+              >
+                {film().title} · Film
+              </button>
+              <button
+                type="button"
+                class="chip"
+                aria-pressed={showSprite() ? "true" : "false"}
+                onClick={() => setShowSprite(true)}
+              >
+                Try the sprite
+              </button>
+            </div>
+          )}
+        </Show>
       </div>
 
       <div class="watch-primary">
@@ -188,6 +290,34 @@ function WatchPage(props: { term: Term; openCode: boolean; playlist?: string }) 
                   </For>
                 </p>
               </Show>
+              <Show when={props.term.film}>
+                {(film) => (
+                  <>
+                    <p>
+                      <a
+                        href={`${import.meta.env.BASE_URL}films/${film().slug}/${film().slug}.blend`}
+                        download
+                      >
+                        Rigged Blender scene
+                      </a>
+                      {" · "}
+                      <a href={`${import.meta.env.BASE_URL}films/${film().slug}/sprites.png`} download>
+                        Sprite sheet (12 × 8)
+                      </a>
+                    </p>
+                    <p>{film().credits}</p>
+                    <ul>
+                      <For each={film().sources}>
+                        {(source) => (
+                          <li>
+                            <a href={source.url}>{source.label}</a>
+                          </li>
+                        )}
+                      </For>
+                    </ul>
+                  </>
+                )}
+              </Show>
               <EngineLinks id={props.term.id} />
             </Show>
           </div>
@@ -207,6 +337,8 @@ function WatchPage(props: { term: Term; openCode: boolean; playlist?: string }) 
             class="pill-button"
             aria-expanded={codeOpen() ? "true" : "false"}
             aria-controls="code-panel"
+            onPointerEnter={warmCode}
+            onFocus={warmCode}
             onClick={showCode}
           >
             <CodeIcon />
@@ -233,11 +365,11 @@ function WatchPage(props: { term: Term; openCode: boolean; playlist?: string }) 
                 <CloseIcon />
               </button>
             </header>
-            <CodeView demo={demoOf(props.term)} />
+            <CodeView demo={demoOf(props.term)} initialHtml={resolvedCodeHtml()} />
           </section>
         </Show>
 
-        <Comments video={props.term.id} />
+        <Comments video={props.term.id} initial={props.comments} />
       </div>
 
       <aside class="watch-secondary" aria-labelledby="up-next">
@@ -290,9 +422,9 @@ function WatchPage(props: { term: Term; openCode: boolean; playlist?: string }) 
                 .map((id) => byId[id]!) ?? next()
             }
           >
-            {(t) => (
+            {(t, i) => (
               <li>
-                <VideoCard term={t} layout="compact" playlist={activeList()?.id} />
+                <VideoCard term={t} layout="compact" playlist={activeList()?.id} eager={i() < 6} />
               </li>
             )}
           </For>

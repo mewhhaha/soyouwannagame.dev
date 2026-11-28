@@ -1,9 +1,10 @@
-import { Link, useNavigate } from "@tanstack/solid-router";
-import { createSignal, For, onSettled, Show } from "solid-js";
+import { isServer } from "@solidjs/web";
+import { Link, useNavigate, useRouter } from "@tanstack/solid-router";
+import { createEffect, createSignal, For, onSettled, Show } from "solid-js";
 import { demoOf, type Term } from "../data/terms";
 import type { DemoHandle, Value } from "../engine/runner";
+import { usePrefs } from "../lib/prefs";
 import { reducedMotion } from "../lib/site";
-import { setTheater, theater } from "../lib/ui";
 import { DemoCanvas } from "./DemoCanvas";
 import {
   DefaultViewIcon,
@@ -18,6 +19,7 @@ import {
 
 /** The timeline loops every LOOP seconds; the demo itself runs forever. */
 const LOOP = 30;
+const START = 1.3;
 const SPEEDS = [0.25, 0.5, 1, 1.5, 2];
 const FRAME = 1 / 30;
 const clock = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
@@ -25,10 +27,12 @@ const clock = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60))
 /** The watch-page player: the demo with video-player controls that really drive it. */
 export function Player(props: { term: Term; next?: Term; playlist?: string }) {
   const navigate = useNavigate();
-  const [playing, setPlaying] = createSignal(!reducedMotion());
+  const router = useRouter();
+  const { theater, setTheater } = usePrefs();
+  const [playing, setPlaying] = createSignal(true);
   const [values, setValues] = createSignal<Record<string, Value>>({});
   const [speed, setSpeed] = createSignal(1);
-  const [now, setNow] = createSignal("0:01");
+  const [now, setNow] = createSignal(clock(START));
   const [fullscreen, setFullscreen] = createSignal(false);
   const [idle, setIdle] = createSignal(false);
   let handle: DemoHandle | undefined;
@@ -36,6 +40,7 @@ export function Player(props: { term: Term; next?: Term; playlist?: string }) {
   let scrub: HTMLInputElement | undefined;
   let scrubbing = false;
   let idleTimer = 0;
+  let pendingSeek: number | undefined;
 
   const initial = () => Object.fromEntries((props.term.controls ?? []).map((c) => [c.key, c.def]));
   const value = (key: string, def: Value) => values()[key] ?? def;
@@ -49,8 +54,14 @@ export function Player(props: { term: Term; next?: Term; playlist?: string }) {
     handle?.setPlaying(next);
   };
   const seek = (t: number) => {
-    handle?.seek(((t % LOOP) + LOOP) % LOOP);
-    if (handle) onFrame(handle.time);
+    const wrapped = ((t % LOOP) + LOOP) % LOOP;
+    if (handle) {
+      handle.seek(wrapped);
+      onFrame(handle.time);
+    } else {
+      pendingSeek = wrapped;
+      onFrame(wrapped);
+    }
   };
   const onFrame = (t: number) => {
     const p = t % LOOP;
@@ -69,7 +80,19 @@ export function Player(props: { term: Term; next?: Term; playlist?: string }) {
     idleTimer = window.setTimeout(() => setIdle(true), 2500);
   };
 
+  createEffect(
+    () => [props.next?.id, props.playlist] as const,
+    ([id, playlist]) => {
+      if (isServer || !id) return;
+      void router.preloadRoute({ to: "/watch/$id", params: { id }, search: { playlist } }).catch(() => {});
+    },
+  );
+
   onSettled(() => {
+    if (reducedMotion()) {
+      setPlaying(false);
+      handle?.setPlaying(false);
+    }
     // Stop drawing while the player is scrolled away.
     const io = new IntersectionObserver(([e]) => handle?.setVisible(e.isIntersecting));
     if (root) io.observe(root);
@@ -83,7 +106,7 @@ export function Player(props: { term: Term; next?: Term; playlist?: string }) {
         return;
       const key = e.key.toLowerCase();
       if (key === " " && t.closest("button, a, summary")) return;
-      const step = (by: number) => (e.preventDefault(), seek((handle?.time ?? 0) + by));
+      const step = (by: number) => (e.preventDefault(), seek((handle?.time ?? pendingSeek ?? START) + by));
       if (key === "k" || key === " ") (e.preventDefault(), togglePlay());
       else if (key === "j" || e.key === "ArrowLeft") step(-5);
       else if (key === "l" || e.key === "ArrowRight") step(5);
@@ -112,17 +135,34 @@ export function Player(props: { term: Term; next?: Term; playlist?: string }) {
       onPointerMove={wake}
       onPointerLeave={() => setIdle(true)}
     >
-      <div class="screen" onDblClick={toggleFullscreen}>
+      <div
+        class="screen"
+        style={{ "view-transition-name": `demo-${props.term.id}` }}
+        onDblClick={toggleFullscreen}
+      >
+        <img
+          class="demo-poster"
+          src={`${import.meta.env.BASE_URL}covers/${props.term.id}.webp`}
+          alt=""
+          aria-hidden="true"
+          fetchpriority="high"
+        />
         <DemoCanvas
           demo={demoOf(props.term)}
           active
           values={initial()}
-          transitionName={`demo-${props.term.id}`}
           label={`Animated demo of ${props.term.name}. ${props.term.short}`}
           onFrame={onFrame}
           onHandle={(h) => {
             handle = h;
-            h.setPlaying(playing());
+            for (const [k, v] of Object.entries(values())) h.set(k, v);
+            h.setSpeed(speed());
+            if (pendingSeek !== undefined) {
+              h.seek(pendingSeek);
+              onFrame(h.time);
+              pendingSeek = undefined;
+            }
+            h.setPlaying(playing() && !reducedMotion());
           }}
         />
         <Show when={props.term.hint}>{(hint) => <p class="player-hint">{hint()}</p>}</Show>
@@ -136,7 +176,8 @@ export function Player(props: { term: Term; next?: Term; playlist?: string }) {
           min="0"
           max={LOOP}
           step="any"
-          value="0"
+          defaultValue={String(START)}
+          style={{ "--progress": String(START / LOOP) }}
           aria-label="Seek"
           aria-valuetext={`${now()} of ${clock(LOOP)}`}
           onPointerDown={() => (scrubbing = true)}
@@ -144,7 +185,11 @@ export function Player(props: { term: Term; next?: Term; playlist?: string }) {
           onInput={(e) => {
             const t = Number(e.currentTarget.value);
             e.currentTarget.style.setProperty("--progress", String(t / LOOP));
-            handle?.seek(t);
+            if (handle) handle.seek(t);
+            else {
+              pendingSeek = t;
+              onFrame(t);
+            }
           }}
         />
         <div class="chrome-row">
@@ -195,7 +240,7 @@ export function Player(props: { term: Term; next?: Term; playlist?: string }) {
                     min={c.min}
                     max={c.max}
                     step={c.step}
-                    value={c.def}
+                    defaultValue={c.def}
                     onInput={(e) => set(c.key, Number(e.currentTarget.value))}
                   />
                   <output>{String(value(c.key, c.def))}</output>

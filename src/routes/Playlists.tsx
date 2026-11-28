@@ -3,16 +3,20 @@ import { For, Show } from "solid-js";
 import { VideoCard } from "../components/VideoCard";
 import { PLAYLISTS, playlistById, type Playlist } from "../data/playlists";
 import { byId } from "../data/terms";
-import { useTitle } from "../lib/site";
+import { usePageHead } from "../lib/site";
 
-export function PlaylistCards(props: { lists: Playlist[] }) {
+export function PlaylistCards(props: { lists: Playlist[]; eager?: boolean }) {
   return (
     <ul class="playlist-cards">
       <For each={props.lists}>
-        {(list) => (
+        {(list, i) => (
           <li>
             <Link to="/playlist/$id" params={{ id: list.id }} class="playlist-card">
-              <img src={`${import.meta.env.BASE_URL}covers/${list.lessons[0]}.webp`} alt="" loading="lazy" />
+              <img
+                src={`${import.meta.env.BASE_URL}covers/${list.lessons[0]}.webp`}
+                alt=""
+                loading={props.eager || i() < 6 ? "eager" : "lazy"}
+              />
               <span>
                 <strong>{list.name}</strong>
                 <small>{list.lessons.length} lessons</small>
@@ -26,15 +30,19 @@ export function PlaylistCards(props: { lists: Playlist[] }) {
 }
 
 export function PlaylistIndex() {
-  useTitle(() => "Playlists");
+  usePageHead(() => ({
+    title: "Playlists",
+    description: "Browse lessons by game, rendering technique or technology era.",
+    canonical: "/playlists/",
+  }));
   return (
     <div class="results">
       <h1>Playlists</h1>
       <For each={["Games", "Rendering", "Technology and eras"] as const}>
-        {(group) => (
+        {(group, i) => (
           <section>
             <h2>{group}</h2>
-            <PlaylistCards lists={PLAYLISTS.filter((p) => p.group === group)} />
+            <PlaylistCards lists={PLAYLISTS.filter((p) => p.group === group)} eager={i() === 0} />
           </section>
         )}
       </For>
@@ -46,7 +54,13 @@ const route = getRouteApi("/playlist/$id");
 export function PlaylistPage() {
   const params = route.useParams();
   const list = () => playlistById.get(params().id)!;
-  useTitle(() => list().name);
+
+  usePageHead(() => ({
+    title: list().name,
+    description: list().description,
+    canonical: `/playlist/${list().id}/`,
+  }));
+
   return (
     <div class="results">
       <Link to="/playlists">All playlists</Link>
@@ -61,9 +75,9 @@ export function PlaylistPage() {
       </Show>
       <ol class="playlist-queue">
         <For each={list().lessons}>
-          {(id) => (
+          {(id, i) => (
             <li>
-              <VideoCard term={byId[id]!} layout="row" playlist={list().id} />
+              <VideoCard term={byId[id]!} layout="row" playlist={list().id} eager={i() < 6} />
             </li>
           )}
         </For>

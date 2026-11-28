@@ -1,18 +1,18 @@
 import { Link, useNavigate } from "@tanstack/solid-router";
 import { For } from "solid-js";
 import { AREAS, TERMS } from "../data/terms";
+import { usePrefs } from "../lib/prefs";
 import { REPO } from "../lib/site";
 import { AreaAvatar } from "./AreaAvatar";
 import {
-  PlaylistIcon,
   BookmarkIcon,
   CodeIcon,
   HomeFilledIcon,
   HomeIcon,
+  PlaylistIcon,
   PlusIcon,
   ShuffleIcon,
 } from "./Icons";
-import { saved } from "../lib/saved";
 
 export function useRandomWord() {
   const navigate = useNavigate();
@@ -23,13 +23,14 @@ export function useRandomWord() {
 /** The full guide: home, the areas as channels, and links about the project. */
 export function Guide(props: { onPick?: () => void }) {
   const random = useRandomWord();
+  const { saved } = usePrefs();
   return (
     <nav class="guide" aria-label="Main">
       <ul class="guide-section">
         <li>
           <Link
             to="/"
-            search={{ area: undefined }}
+            search={{ area: undefined, list: undefined }}
             activeOptions={{ explicitUndefined: true }}
             class="guide-item"
             onClick={() => props.onPick?.()}

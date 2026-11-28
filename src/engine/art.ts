@@ -11,13 +11,37 @@ async function decode(url: string) {
   await image.decode();
   return image;
 }
-const [scenery, sprites, terrain, explorerSheet, courierSheet] = await Promise.all([
-  decode(sceneryUrl),
-  decode(spriteUrl),
-  decode(terrainUrl),
-  decode(explorerUrl),
-  decode(courierUrl),
-]);
+
+let scenery!: HTMLImageElement;
+let sprites!: HTMLImageElement;
+let terrain!: HTMLImageElement;
+let explorerSheet!: HTMLImageElement;
+let courierSheet!: HTMLImageElement;
+let artLoaded = false;
+let artPromise: Promise<void> | undefined;
+
+export function isArtReady() {
+  return artLoaded;
+}
+
+export function loadArt(): Promise<void> {
+  if (artLoaded) return Promise.resolve();
+  return (artPromise ??= Promise.all([
+    decode(sceneryUrl),
+    decode(spriteUrl),
+    decode(terrainUrl),
+    decode(explorerUrl),
+    decode(courierUrl),
+  ]).then(([sc, sp, te, ex, co]) => {
+    scenery = sc;
+    sprites = sp;
+    terrain = te;
+    explorerSheet = ex;
+    courierSheet = co;
+    artLoaded = true;
+  }));
+}
+
 const stages = [
   "valley",
   "parquet",
@@ -70,7 +94,7 @@ export function explorer(c: Context, frame: number, size: number, costume: Costu
   const pose = Math.round(frame * 2) % 8;
   c.drawImage(explorerSheet, pose * 96, 0, 96, 96, 0, 0, size, size);
   if (costume !== "plain") {
-    const y = bodyBob[pose % 4] * size / 96;
+    const y = (bodyBob[pose % 4] * size) / 96;
     c.drawImage(explorerSheet, headwear[costume] * 96, 96, 96, 96, 0, y, size, size);
   }
 }
@@ -112,10 +136,11 @@ export function cabinetArt(c: Context, x: number, y: number, w: number, h: numbe
   c.save();
   c.translate(x + w / 2, y + h / 2);
   if (h > w) c.rotate(Math.PI / 2);
-  const length = Math.max(w, h), depth = Math.min(w, h);
+  const length = Math.max(w, h),
+    depth = Math.min(w, h);
   const sections = Math.max(1, Math.round(length / (depth * 2.2)));
   for (let i = 0; i < sections; i++)
-    prop(c, "cabinet", -length / 2 + i * length / sections, -depth / 2, length / sections, depth);
+    prop(c, "cabinet", -length / 2 + (i * length) / sections, -depth / 2, length / sections, depth);
   c.restore();
 }
 

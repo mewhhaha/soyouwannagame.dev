@@ -1,7 +1,8 @@
+import { isServer } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, Show } from "solid-js";
 import { demoOf, type AreaId, type Term } from "../data/terms";
-import { DEMOS } from "../demos";
-import { mount, type DemoHandle } from "../engine/runner";
+import type { DemoHandle } from "../engine/runner";
+import { getDemoRuntime, loadDemoRuntime, type DemoRuntime } from "../lib/demoClient";
 import { direct, type Tone, type Trailer } from "./trailer";
 import { TRAILERS } from "./trailers";
 
@@ -34,26 +35,37 @@ export function Preview(props: { term: Term; captions: boolean }) {
   createEffect(
     () => [props.term, trailer()] as const,
     ([term, trailer]) => {
-      if (!canvas) return;
+      if (isServer || !canvas) return;
+      const el = canvas;
       let handle: DemoHandle | undefined;
-      const tick = direct(trailer, () => handle, {
-        canvas,
-        cursor: trailer.cursor === false ? undefined : cursor,
-        bar,
-        tag(text, t) {
-          setTag(text);
-          setTone(t);
-        },
-        say: setLine,
-      });
-      handle = mount(canvas, DEMOS[demoOf(term)], {
-        values: Object.fromEntries((term.controls ?? []).map((c) => [c.key, c.def])),
-        onTick: tick,
-        backdrop: BACKDROP[term.area],
-      });
-      tick(0);
-      handle.setVisible(true);
-      return () => handle.destroy();
+      let cancelled = false;
+      const start = (rt: DemoRuntime) => {
+        if (cancelled) return;
+        const tick = direct(trailer, () => handle, {
+          canvas: el,
+          cursor: trailer.cursor === false ? undefined : cursor,
+          bar,
+          tag(text, t) {
+            setTag(text);
+            setTone(t);
+          },
+          say: setLine,
+        });
+        handle = rt.mount(el, rt.DEMOS[demoOf(term)], {
+          values: Object.fromEntries((term.controls ?? []).map((c) => [c.key, c.def])),
+          onTick: tick,
+          backdrop: BACKDROP[term.area],
+        });
+        tick(0);
+        handle.setVisible(true);
+      };
+      const rt = getDemoRuntime();
+      if (rt) start(rt);
+      else void loadDemoRuntime().then(start);
+      return () => {
+        cancelled = true;
+        handle?.destroy();
+      };
     },
   );
 

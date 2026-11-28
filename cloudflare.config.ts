@@ -13,6 +13,10 @@ export default defineConfig({
     domains: ["soyouwannagame.dev"],
     workersDev: false,
     previewUrls: false,
-    assets: { runWorkerFirst: ["/api/*"], notFoundHandling: "404-page" },
+    assets: {
+      runWorkerFirst: ["/api/*"],
+      htmlHandling: "none",
+      notFoundHandling: "none",
+    },
   },
 });

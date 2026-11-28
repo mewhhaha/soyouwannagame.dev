@@ -15,16 +15,18 @@ export default defineConfig({
           execFileSync(process.execPath, ["scripts/build-goose.mjs"], { stdio: "inherit" });
       },
     },
-    solid(),
-    cloudflare(),
-    {
-      name: "prerender-watch-pages",
-      applyToEnvironment: (environment) => environment.name === "client",
-      writeBundle({ dir }) {
-        if (!dir) throw new Error("Prerendering requires an output directory.");
-        execFileSync(process.execPath, ["scripts/prerender.mjs", dir], { stdio: "inherit" });
+    solid({
+      ssr: true,
+      start: {
+        externalServer: true,
+        renderMode: "async",
+        app: "src/App.tsx",
+        document: "src/Document.tsx",
+        serverRenderSetup: "src/server-render.tsx",
+        clientSetup: "src/client-setup.ts",
       },
-    },
+    }),
+    cloudflare(),
   ],
   build: { target: "es2023" },
 });

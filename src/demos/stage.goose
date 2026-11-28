@@ -87,6 +87,7 @@ extern fn buffer_start(w: f64, h: f64, factor: f64);
 extern fn buffer_end();
 extern fn buffer_draw(x: f64, y: f64, w: f64, h: f64);
 extern fn pixel_buffer(ptr: const u8[:], w: i32, h: i32);
+extern fn dancer_cell(column: f64, row: f64, x: f64, y: f64, size: f64);
 extern fn panel_slice(sx: f64, sy: f64, sw: f64, sh: f64, x: f64, y: f64, w: f64, h: f64);
 extern fn mix_square(x: f64, y: f64, size: f64, angle: f64, fraction: f64);
 struct CourierLeg { hip_y: f64, heel_x: f64, heel_y: f64, lift: f64, toe: f64 }

@@ -1,13 +1,15 @@
-import { createMemo, createSignal, Loading } from "solid-js";
-import { blob, REPO } from "../lib/site";
-import { loadSource, sourceFile } from "../demos";
+import { createMemo, createSignal, Loading, Show } from "solid-js";
+import { loadSource, sourceFile } from "../lib/demoSource";
 import { highlight } from "../lib/highlight";
+import { blob, REPO } from "../lib/site";
 import { CheckIcon, CopyIcon, ExternalIcon } from "./Icons";
 
 /** The exact file that draws the demo, highlighted, with a copy button. */
-export function CodeView(props: { demo: string }) {
-  const source = createMemo(() => loadSource(props.demo));
-  const html = createMemo(() => highlight(source()));
+export function CodeView(props: { demo: string; initialHtml?: string }) {
+  const html = createMemo(() => {
+    if (props.initialHtml !== undefined) return props.initialHtml;
+    return loadSource(props.demo).then(highlight);
+  });
   const [copied, setCopied] = createSignal<"" | "Copied" | "Copy failed">("");
   let timer = 0;
 
@@ -42,9 +44,16 @@ export function CodeView(props: { demo: string }) {
           </span>
         </span>
       </div>
-      <Loading fallback={<pre class="code-wait">Loading code…</pre>}>
-        <div class="code-body" innerHTML={html()} />
-      </Loading>
+      <Show
+        when={props.initialHtml !== undefined}
+        fallback={
+          <Loading fallback={<pre class="code-wait">Loading code…</pre>}>
+            <div class="code-body" innerHTML={html()} />
+          </Loading>
+        }
+      >
+        <div class="code-body" innerHTML={props.initialHtml!} />
+      </Show>
       <p class="code-note">
         <a href={blob("src/demos/stage.goose")}>Stage drawing helpers</a> ·{" "}
         <a href={`${REPO}/tree/main/src/demos`}>

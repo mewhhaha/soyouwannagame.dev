@@ -1,14 +1,20 @@
-import { Link, Outlet, useLocation } from "@tanstack/solid-router";
+import { httpStatus } from "@solidjs/web";
+import { Link, Outlet, useRouterState } from "@tanstack/solid-router";
 import { createSignal, onSettled } from "solid-js";
 import { Guide, MiniGuide } from "../components/Guide";
 import { CloseIcon, GitHubIcon, Mark, MenuIcon, PlusIcon } from "../components/Icons";
 import { SearchBox } from "../components/SearchBox";
-import { REPO } from "../lib/site";
-import { guideCollapsed, setGuideCollapsed, WIDE } from "../lib/ui";
+import { usePrefs, WIDE } from "../lib/prefs";
+import { REPO, usePageHead } from "../lib/site";
 
 function Logo() {
   return (
-    <Link to="/" search={{ area: undefined }} class="logo" aria-label="So you wanna gamedev, home">
+    <Link
+      to="/"
+      search={{ area: undefined, list: undefined }}
+      class="logo"
+      aria-label="So you wanna gamedev, home"
+    >
       <Mark />
       <span class="logo-name">
         soyouwannagame<sup>dev</sup>
@@ -18,8 +24,10 @@ function Logo() {
 }
 
 export function Layout() {
-  const location = useLocation();
-  const watching = () => location().pathname.includes("/watch/");
+  const { guideCollapsed, setGuideCollapsed } = usePrefs();
+  const watching = useRouterState({
+    select: (s) => (s.resolvedLocation ?? s.location).pathname.includes("/watch/"),
+  });
   const [drawerOpen, setDrawerOpen] = createSignal(false);
   let drawer: HTMLDialogElement | undefined;
 
@@ -116,11 +124,13 @@ export function Layout() {
 }
 
 export function NotFound() {
+  httpStatus(404);
+  usePageHead(() => ({ title: "Page not found" }));
   return (
     <div class="empty">
       <h1>This page isn't available</h1>
       <p>The word may have moved, or the link is mistyped. Search for it above, or browse every word.</p>
-      <Link to="/" search={{ area: undefined }} class="pill-button dark">
+      <Link to="/" search={{ area: undefined, list: undefined }} class="pill-button dark">
         Go to home
       </Link>
     </div>

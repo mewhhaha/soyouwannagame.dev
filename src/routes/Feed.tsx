@@ -1,14 +1,15 @@
 import { getRouteApi, Link } from "@tanstack/solid-router";
 import { For, Show } from "solid-js";
 import { FeedCard } from "../components/FeedCard";
-import { saved } from "../lib/saved";
 import { AREAS, areaById, TERMS } from "../data/terms";
-import { useTitle } from "../lib/site";
+import { usePrefs } from "../lib/prefs";
+import { usePageHead } from "../lib/site";
 
 const route = getRouteApi("/");
 
 /** Every word as a grid of live previews, filtered by area. */
 export function Feed() {
+  const { saved } = usePrefs();
   const search = route.useSearch();
   const area = () => search().area;
   const showSaved = () => search().list === "saved";
@@ -18,7 +19,19 @@ export function Feed() {
       : area()
         ? TERMS.filter((t) => t.area === area())
         : TERMS;
-  useTitle(() => (showSaved() ? "Saved" : area() ? (areaById[area()!]?.name ?? "") : ""));
+
+  usePageHead(() => {
+    if (showSaved()) return { title: "Saved" };
+    const currentArea = area();
+    if (currentArea) {
+      const info = areaById[currentArea];
+      return { title: info?.name ?? "" };
+    }
+    return {
+      ogDescription: "Game dev words you can see. Ask what a word means and watch it work.",
+      canonical: "/",
+    };
+  });
 
   return (
     <div class="feed">
@@ -56,9 +69,9 @@ export function Feed() {
       >
         <ul class="grid">
           <For each={terms()}>
-            {(t) => (
+            {(t, i) => (
               <li>
-                <FeedCard term={t} />
+                <FeedCard term={t} eager={i() < 12} />
               </li>
             )}
           </For>

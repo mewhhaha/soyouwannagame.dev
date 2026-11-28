@@ -1,11 +1,10 @@
-import { Link } from "@tanstack/solid-router";
+import { Link, useRouterState } from "@tanstack/solid-router";
 import { createSignal, For, onSettled, Show } from "solid-js";
 import { ENGINES } from "../data/engines";
 import { areaById, type Term } from "../data/terms";
-import { savedSet, toggleSaved } from "../lib/saved";
+import { usePrefs } from "../lib/prefs";
 import { reducedMotion } from "../lib/site";
 import { watchForTouchPreview } from "../lib/touchPreview";
-import { captions, setCaptions } from "../lib/ui";
 import {
   BookmarkFilledIcon,
   BookmarkIcon,
@@ -23,7 +22,11 @@ import { isInteractive } from "./VideoCard";
  * A word in the feed, framed like a video card: the thumbnail on top (it previews while you
  * point at it or focus it), a big title, then the channel and the card's actions.
  */
-export function FeedCard(props: { term: Term }) {
+export function FeedCard(props: { term: Term; eager?: boolean }) {
+  const { captions, setCaptions, savedSet, toggleSaved } = usePrefs();
+  const transitioning = useRouterState({
+    select: (s) => /^\/watch\/([\w-]+)\/?$/.exec(s.location.pathname)?.[1] === props.term.id,
+  });
   const [hovered, setHovered] = createSignal(false);
   const [focused, setFocused] = createSignal(false);
   const [inView, setInView] = createSignal(false);
@@ -81,7 +84,10 @@ export function FeedCard(props: { term: Term }) {
       onFocusIn={() => setFocused(true)}
       onFocusOut={(e) => setFocused(!!card?.contains(e.relatedTarget as Node | null))}
     >
-      <div class="card-media">
+      <div
+        class="card-media"
+        style={{ "view-transition-name": transitioning() ? `demo-${props.term.id}` : "none" }}
+      >
         <Link
           to="/watch/$id"
           params={{ id: props.term.id }}
@@ -89,7 +95,13 @@ export function FeedCard(props: { term: Term }) {
           tabindex="-1"
           aria-hidden="true"
         >
-          <Thumbnail term={props.term} playing={playing()} captions={captions()} size="large" />
+          <Thumbnail
+            term={props.term}
+            playing={playing()}
+            captions={captions()}
+            size="large"
+            eager={props.eager}
+          />
         </Link>
         <Show when={isInteractive(props.term)}>
           <span class="badge">Interactive</span>

@@ -1,44 +1,30 @@
 import { createSignal, For, onSettled, Show } from "solid-js";
-
+import {
+  commentApi,
+  formatCommentDate,
+  type Comment,
+  type CommentsLoadResult,
+  type Thread,
+} from "../lib/comments";
 import { GitHubIcon } from "./Icons";
 
-interface Comment {
-  id: number;
-  login: string;
-  body: string;
-  created: number;
-}
-
-interface Thread {
-  login: string | null;
-  signInAvailable: boolean;
-  comments: Comment[];
-  more: boolean;
-}
-
-async function api<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, init);
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.error || "Couldn’t reach the comments service.");
-  return data;
-}
-
-export function Comments(props: { video: string }) {
-  const url = "/api/comments/" + encodeURIComponent(props.video);
-  const [thread, setThread] = createSignal<Thread | null>(null);
-  const draftKey = "comment-draft:" + props.video;
+export function Comments(props: { video: string; initial: CommentsLoadResult }) {
+  const url = () => "/api/comments/" + encodeURIComponent(props.video);
+  const draftKey = () => "comment-draft:" + props.video;
+  const [thread, setThread] = createSignal<Thread | null>(() => props.initial.thread);
+  const [error, setError] = createSignal(() => props.initial.error);
   const [draft, setDraft] = createSignal("");
+  const [busy, setBusy] = createSignal(false);
+
   function remember(text: string) {
     setDraft(text);
     try {
-      if (text) sessionStorage.setItem(draftKey, text);
-      else sessionStorage.removeItem(draftKey);
+      if (text) sessionStorage.setItem(draftKey(), text);
+      else sessionStorage.removeItem(draftKey());
     } catch {
       /* Writing still works when browser storage is unavailable. */
     }
   }
-  const [busy, setBusy] = createSignal(false);
-  const [error, setError] = createSignal("");
 
   async function run(action: () => Promise<void>) {
     if (busy()) return;
@@ -52,23 +38,26 @@ export function Comments(props: { video: string }) {
       setBusy(false);
     }
   }
+
   async function load() {
-    setThread(await api<Thread>(url));
+    setThread(await commentApi<Thread>(url()));
   }
+
   onSettled(() => {
     try {
-      setDraft(sessionStorage.getItem(draftKey) ?? "");
+      const savedDraft = sessionStorage.getItem(draftKey());
+      if (savedDraft) setDraft(savedDraft);
     } catch {
       /* Storage is optional. */
     }
-    void run(load);
   });
+
   async function post() {
     if (!thread()?.login) {
       location.assign("/api/auth/login?video=" + encodeURIComponent(props.video));
       return;
     }
-    const comment = await api<Comment>(url, {
+    const comment = await commentApi<Comment>(url(), {
       method: "POST",
       headers: { "Content-Type": "text/plain" },
       body: draft(),
@@ -76,27 +65,23 @@ export function Comments(props: { video: string }) {
     setThread((t) => t && { ...t, comments: [comment, ...t.comments] });
     remember("");
   }
+
   async function older() {
     const before = thread()!.comments.at(-1)!.id;
-    const page = await api<Thread>(url + "?before=" + before);
+    const page = await commentApi<Thread>(url() + "?before=" + before);
     setThread((t) => t && { ...page, comments: [...t.comments, ...page.comments] });
   }
+
   async function logout() {
-    await api("/api/auth/logout", { method: "POST" });
+    await commentApi("/api/auth/logout", { method: "POST" });
     remember("");
     await load();
   }
+
   return (
     <section class="comments" id="comments" aria-labelledby="comments-title">
       <h2 id="comments-title">Comments</h2>
-      <Show
-        when={thread()}
-        fallback={
-          <Show when={!error()}>
-            <p>Loading comments…</p>
-          </Show>
-        }
-      >
+      <Show when={thread()}>
         {(data) => (
           <>
             <form
@@ -154,7 +139,7 @@ export function Comments(props: { video: string }) {
                 <article>
                   <strong>@{comment.login}</strong>{" "}
                   <time datetime={new Date(comment.created * 1000).toISOString()}>
-                    {new Date(comment.created * 1000).toLocaleDateString()}
+                    {formatCommentDate(comment.created)}
                   </time>
                   <p>{comment.body}</p>
                 </article>

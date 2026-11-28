@@ -14,7 +14,7 @@
     "verbatimModuleSyntax": true,
     "skipLibCheck": true,
     "noEmit": true,
-    "types": ["vite/client"]
+    "types": ["vite/client", "@solidjs/vite-plugin/virtual-modules"]
   },
   "include": ["worker", "src", "vite.config.ts", "cloudflare.config.ts"]
 }

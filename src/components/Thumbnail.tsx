@@ -2,9 +2,16 @@ import "../thumbs/thumbs.css";
 import { createEffect, createMemo, createSignal, Show } from "solid-js";
 import type { Term } from "../data/terms";
 import { reducedMotion } from "../lib/site";
-import { AreaAvatar } from "./AreaAvatar";
 import { Preview } from "../thumbs/Preview";
-export type ThumbnailProps = { term: Term; playing: boolean; captions: boolean; size: "large" | "small" };
+import { AreaAvatar } from "./AreaAvatar";
+
+export type ThumbnailProps = {
+  term: Term;
+  playing: boolean;
+  captions: boolean;
+  size: "large" | "small";
+  eager?: boolean;
+};
 
 /** how long a card must be wanted before its preview starts, in milliseconds */
 const HOLD = 120;
@@ -27,7 +34,8 @@ export function Thumbnail(props: ThumbnailProps) {
       <img
         class="tn-art"
         src={`${import.meta.env.BASE_URL}covers/${props.term.id}.webp`}
-        loading="lazy"
+        loading={props.eager ? "eager" : "lazy"}
+        fetchpriority={props.eager ? "high" : undefined}
         decoding="async"
         alt=""
       />

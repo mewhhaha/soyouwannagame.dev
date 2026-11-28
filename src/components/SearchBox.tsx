@@ -1,4 +1,4 @@
-import { useLocation, useNavigate } from "@tanstack/solid-router";
+import { useNavigate, useRouterState } from "@tanstack/solid-router";
 import { createMemo, createSignal, For, onSettled } from "solid-js";
 import { search, searchPlaylists } from "../data/search";
 import { areaById } from "../data/terms";
@@ -7,10 +7,11 @@ import { BackIcon, SearchIcon } from "./Icons";
 /** The top-bar search: type a question, pick a suggestion, or press Enter for all results. */
 export function SearchBox() {
   const navigate = useNavigate();
-  const location = useLocation();
+  const location = useRouterState({ select: (s) => s.resolvedLocation ?? s.location });
   const urlQuery = () => {
-    const q = (location().search as { q?: unknown }).q;
-    return location().pathname.endsWith("/results") && typeof q === "string" ? q : "";
+    const loc = location();
+    const q = (loc.search as { q?: unknown }).q;
+    return loc.pathname.replace(/\/+$/, "").endsWith("/results") && typeof q === "string" ? q : "";
   };
   const [query, setQuery] = createSignal(urlQuery);
   const [open, setOpen] = createSignal(false);
@@ -92,7 +93,7 @@ export function SearchBox() {
       >
         <BackIcon />
       </button>
-      <form action="results" method="get" onSubmit={submit}>
+      <form action={`${import.meta.env.BASE_URL}results`} method="get" onSubmit={submit}>
         <label for="q" class="visually-hidden">
           Search lessons, games or technology
         </label>

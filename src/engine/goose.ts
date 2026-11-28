@@ -1,5 +1,5 @@
 import * as engine from "./engine";
-import { courierBoot, courierTorso, backdrop, texture, prop, type StageArt } from "./art";
+import { courierBoot, courierTorso, backdrop, isArtReady, loadArt, texture, prop, type StageArt } from "./art";
 import * as scene from "./scene";
 import * as platform from "./platform";
 import * as topdown from "./topdown";
@@ -16,8 +16,33 @@ function panel(): engine.Img {
   return (panelImg = cv);
 }
 
-const compiled = await WebAssembly.compileStreaming(fetch(wasmUrl));
+let compiled: WebAssembly.Module | undefined;
+let enginePromise: Promise<void> | undefined;
+
+export function isEngineReady() {
+  return Boolean(compiled && isArtReady());
+}
+
+export function loadEngine(): Promise<void> {
+  if (compiled && isArtReady()) return Promise.resolve();
+  return (enginePromise ??= Promise.all([
+    loadArt(),
+    WebAssembly.compileStreaming(fetch(wasmUrl)).then((mod) => {
+      compiled = mod;
+    }),
+  ]).then(() => {}));
+}
+
 const decoder = new TextDecoder();
+let dancerSheet: HTMLImageElement | undefined;
+function dancerImage(redraw: () => void) {
+  if (!dancerSheet) {
+    dancerSheet = new Image();
+    dancerSheet.src = `${import.meta.env.BASE_URL}films/winter-fox/sprites.png`;
+  }
+  if (!dancerSheet.complete) dancerSheet.addEventListener("load", redraw, { once: true });
+  return dancerSheet;
+}
 
 function player(canvas: engine.Ctx, state: DemoState, id: string) {
   let ctx = canvas;
@@ -209,6 +234,13 @@ function player(canvas: engine.Ctx, state: DemoState, id: string) {
       b.x.putImageData(img, 0, 0);
       ctx.drawImage(b.cv, 0, 0);
     },
+    dancer_cell: (column: number, row: number, x: number, y: number, size: number) => {
+      const sheet = dancerImage(state.redraw);
+      if (sheet.complete && sheet.naturalWidth) {
+        const cell = sheet.naturalWidth / 12;
+        ctx.drawImage(sheet, column * cell, row * cell, cell, cell, x, y, size, size);
+      }
+    },
     panel_slice: (
       sx: number,
       sy: number,
@@ -230,8 +262,10 @@ function player(canvas: engine.Ctx, state: DemoState, id: string) {
       ctx.restore();
     },
   };
+  const mod = compiled;
+  if (!mod) throw new Error("Demo engine is not loaded yet.");
   const imports: WebAssembly.Imports = { env, goose: {} };
-  for (const { module, name } of WebAssembly.Module.imports(compiled)) {
+  for (const { module, name } of WebAssembly.Module.imports(mod)) {
     if (imports[module]?.[name]) continue;
     const math = (Math as unknown as Record<string, Function>)[name.replace(/^gs_/, "").replace(/f$/, "")];
     imports[module]![name] =
@@ -241,7 +275,7 @@ function player(canvas: engine.Ctx, state: DemoState, id: string) {
             throw new Error("Unexpected Goose host call: " + name);
           };
   }
-  const instance = new WebAssembly.Instance(compiled, imports);
+  const instance = new WebAssembly.Instance(mod, imports);
   memory = instance.exports.memory as WebAssembly.Memory;
   (instance.exports._start as () => void)();
   return instance.exports;

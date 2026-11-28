@@ -1,14 +1,40 @@
-import { createEffect } from "solid-js";
+import { isServer, useHead, type HeadTag } from "@solidjs/web";
 
 export const SITE = "So you wanna gamedev";
+export const ORIGIN = "https://soyouwannagame.dev";
 export const REPO = "https://github.com/mewhhaha/soyouwannagame.dev";
+export const DEFAULT_DESCRIPTION =
+  "Game dev words you can see. Ask what a word means and watch it work, with the code behind every demo and links to Godot and Unity.";
 export const blob = (path: string) => `${REPO}/blob/main/${path}`;
 
-export const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+export const reducedMotion = () =>
+  !isServer && typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/** Keep document.title in sync with a reactive title. */
-export function useTitle(title: () => string) {
-  createEffect(title, (t) => {
-    document.title = t ? `${t} | ${SITE}` : `${SITE}: game dev words you can see`;
+export interface PageHeadOptions {
+  title?: string;
+  description?: string;
+  ogTitle?: string;
+  ogDescription?: string;
+  ogImage?: string;
+  author?: string;
+  canonical?: string;
+}
+
+/** Keep document title and social/SEO metadata in sync during SSR and client navigation. */
+export function usePageHead(meta: () => PageHeadOptions) {
+  useHead(() => {
+    const m = meta();
+    const title = m.title ? `${m.title} | ${SITE}` : `${SITE}: game dev words you can see`;
+    const description = m.description ?? DEFAULT_DESCRIPTION;
+    const tags: HeadTag[] = [
+      { tag: "title", props: { children: title } },
+      { tag: "meta", props: { name: "description", content: description } },
+      { tag: "meta", props: { property: "og:title", content: m.ogTitle ?? (m.title || SITE) } },
+      { tag: "meta", props: { property: "og:description", content: m.ogDescription ?? description } },
+    ];
+    if (m.author) tags.push({ tag: "meta", props: { name: "author", content: m.author } });
+    if (m.ogImage) tags.push({ tag: "meta", props: { property: "og:image", content: m.ogImage } });
+    if (m.canonical) tags.push({ tag: "link", props: { rel: "canonical", href: ORIGIN + m.canonical } });
+    return tags;
   });
 }

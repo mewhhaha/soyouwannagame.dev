@@ -3,6 +3,8 @@ import { C, H, SCALE, W, clamp, ctxOf, rect, type Ctx } from "./engine";
 export type Value = number | boolean;
 /** What every demo receives each frame. */
 export type DemoState = {
+  /** Repaint after an external image finishes loading, even while paused. */
+  redraw(): void;
   /** seconds since the demo started */
   t: number;
   /** seconds since the last frame (0 when redrawn while paused) */
@@ -80,6 +82,9 @@ export function mount(canvas: HTMLCanvasElement, demo: Demo, opts: MountOptions 
   canvas.height = H * SCALE;
   const ctx = ctxOf(canvas);
   const state: DemoState = {
+    redraw: () => {
+      if (!dead) inst.draw(0);
+    },
     t: opts.start ?? 0,
     dt: 0,
     px: W / 2,
