@@ -1,5 +1,5 @@
 import * as engine from "./engine";
-import { courierTorso, backdrop, texture, prop, type StageArt } from "./art";
+import { courierBoot, courierTorso, backdrop, texture, prop, type StageArt } from "./art";
 import * as scene from "./scene";
 import * as platform from "./platform";
 import * as topdown from "./topdown";
@@ -110,8 +110,9 @@ function player(canvas: engine.Ctx, state: DemoState, id: string) {
     signal_jump: (active: number) => platform.jumpSignal(ctx, !!active),
     tiles: (w: number, h: number) => topdown.tiles(ctx, w, h),
     cabinet: (x: number, y: number, w: number, h: number) => topdown.cabinet(ctx, x, y, w, h),
-    courier_leg: (hipY: number, heelX: number, heelY: number, toe: number, lift: number) =>
-      topdown.courierLeg(ctx, hipY, heelX, heelY, toe, lift),
+    courier_boot: (lift: number) => courierBoot(ctx, lift),
+    courier_leg: (hipY: number, heelX: number, heelY: number, lift: number) =>
+      topdown.courierLeg(ctx, hipY, heelX, heelY, lift),
     courier_torso: () => courierTorso(ctx),
     key: (x: number, y: number, lit: number) => topdown.key(ctx, x, y, !!lit),
     beam: (x: number, y: number, angle: number, width: number, reach: number) =>

@@ -1,4 +1,4 @@
-import { backdrop, courierBoot, courierTrouser, prop } from "./art";
+import { backdrop, courierTrouser, prop } from "./art";
 // Overhead drawings use radians measured clockwise from the right edge of the stage.
 import { rect, ring, type Ctx } from "./engine";
 
@@ -32,7 +32,7 @@ export function key(c: Ctx, x: number, y: number, lit: boolean) {
   rect(c, x + 3, y, 2, 3, colour);
 }
 
-export function courierLeg(c: Ctx, hipY: number, heelX: number, heelY: number, toeAngle: number, lift: number) {
+export function courierLeg(c: Ctx, hipY: number, heelX: number, heelY: number, lift: number) {
   const hipX = -1.35;
   const kneeX = hipX + (heelX - hipX) * 0.34 + 1.15 * lift;
   const kneeY = hipY + (heelY - hipY) * 0.62;
@@ -45,11 +45,6 @@ export function courierLeg(c: Ctx, hipY: number, heelX: number, heelY: number, t
   c.translate(hipX, hipY);
   c.rotate(Math.atan2(kneeY - hipY, kneeX - hipX));
   courierTrouser(c, Math.hypot(kneeX - hipX, kneeY - hipY), false);
-  c.restore();
-  c.save();
-  c.translate(heelX, heelY);
-  c.rotate(toeAngle);
-  courierBoot(c, lift);
   c.restore();
 }
 

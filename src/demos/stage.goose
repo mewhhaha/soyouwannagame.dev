@@ -55,7 +55,8 @@ extern fn ledge(x: f64, y: f64, w: f64, h: f64);
 extern fn signal_jump(active: bool);
 extern fn tiles(w: f64 = 160.0, h: f64 = 100.0);
 extern fn cabinet(x: f64, y: f64, w: f64, h: f64);
-extern fn courier_leg(hip_y: f64, heel_x: f64, heel_y: f64, toe_angle: f64, lift: f64);
+extern fn courier_boot(lift: f64);
+extern fn courier_leg(hip_y: f64, heel_x: f64, heel_y: f64, lift: f64);
 extern fn courier_torso();
 extern fn key(x: f64, y: f64, lit: bool);
 extern fn beam(x: f64, y: f64, angle: f64, width: f64, reach: f64);
@@ -88,6 +89,8 @@ extern fn buffer_draw(x: f64, y: f64, w: f64, h: f64);
 extern fn pixel_buffer(ptr: const u8[:], w: i32, h: i32);
 extern fn panel_slice(sx: f64, sy: f64, sw: f64, sh: f64, x: f64, y: f64, w: f64, h: f64);
 extern fn mix_square(x: f64, y: f64, size: f64, angle: f64, fraction: f64);
+struct CourierLeg { hip_y: f64, heel_x: f64, heel_y: f64, lift: f64 }
+
 // Distance is measured along the travel axis in unscaled sprite units. On the
 // support portion of a stride the heel retreats exactly as far as the body moves.
 fn courier(x: f64, y: f64, travel: f64, aim: f64, distance: f64 = -1.0, stance: f64 = 0.0, step_length: f64 = 7.5) {
@@ -97,6 +100,7 @@ fn courier(x: f64, y: f64, travel: f64, aim: f64, distance: f64 = -1.0, stance: 
     rotate(travel + stance);
     let cycle = distance / (2 * step_length) + 0.04;
     let weight = if distance >= 0 { -sin(2 * PI * cycle) } else { 0.0 };
+    var legs = [CourierLeg { 0.0, 0.0, 0.0, 0.0 }; 2];
     for i in 2 {
         let side = if i == 0 { -1.0 } else { 1.0 };
         var reach = 0.0;
@@ -110,7 +114,16 @@ fn courier(x: f64, y: f64, travel: f64, aim: f64, distance: f64 = -1.0, stance: 
         }
         let heel_x = -5.45 + side * 0.85 * sideways + cos(stance) * reach + 0.85 * lift;
         let heel_y = side * (2.15 + 0.8 * sideways) - sin(stance) * reach;
-        courier_leg(side * 1.65 + 0.72 * weight, heel_x, heel_y, side * (0.12 + 0.10 * lift), lift);
+        legs[i] = CourierLeg { hip_y: side * 1.65 + 0.72 * weight, heel_x: heel_x, heel_y: heel_y, lift: lift };
+        save();
+        translate(heel_x, heel_y);
+        rotate(side * (0.12 + 0.10 * lift));
+        courier_boot(lift);
+        restore();
+    }
+    // Both boots sit below both trouser legs, even when the feet cross.
+    for leg in legs {
+        courier_leg(leg.hip_y, leg.heel_x, leg.heel_y, leg.lift);
     }
     translate(0.35, 0.85 * weight);
     rotate(aim - travel - stance);
