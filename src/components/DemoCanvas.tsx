@@ -1,5 +1,5 @@
 import { isServer } from "@solidjs/web";
-import { createEffect, onSettled, untrack } from "solid-js";
+import { createEffect, createSignal, onSettled, Show, untrack } from "solid-js";
 import type { DemoHandle, Value } from "../engine/runner";
 import { getDemoRuntime, loadDemoRuntime, type DemoRuntime } from "../lib/demoClient";
 import { reducedMotion } from "../lib/site";
@@ -14,27 +14,45 @@ type Props = {
   onFrame?: (t: number) => void;
 };
 
+const isHydrated = () => !isServer && Boolean((globalThis as { _$HY?: { done?: boolean } })._$HY?.done);
+
 /** A live pixel demo. Frames are only drawn while `active` and motion is allowed. */
 export function DemoCanvas(props: Props) {
   let handle: DemoHandle | undefined;
   let dead = false;
   let activeState = untrack(() => props.active);
+  const [runtime, setRuntime] = createSignal<DemoRuntime | undefined>(
+    isHydrated() ? getDemoRuntime() : undefined,
+  );
 
-  const attach = (el: HTMLCanvasElement, rt: DemoRuntime) => {
-    if (dead) return;
-    handle = rt.mount(el, rt.DEMOS[props.demo], {
-      values: props.values,
-      start: 1.3,
-      playing: !reducedMotion(),
-      onFrame: (t) => props.onFrame?.(t),
+  const attach = (el: HTMLCanvasElement, rt: DemoRuntime) =>
+    untrack(() => {
+      if (dead) return;
+      handle = rt.mount(el, rt.DEMOS[props.demo], {
+        values: props.values,
+        start: 1.3,
+        playing: !reducedMotion(),
+        onFrame: (t) => props.onFrame?.(t),
+      });
+      handle.setVisible(activeState);
+      props.onHandle?.(handle);
     });
-    handle.setVisible(activeState);
-    props.onHandle?.(handle);
-  };
 
-  onSettled(() => () => {
-    dead = true;
-    handle?.destroy();
+  onSettled(() => {
+    if (!untrack(runtime)) {
+      const ready = getDemoRuntime();
+      if (ready) setRuntime(ready);
+      else
+        void loadDemoRuntime()
+          .then((rt) => {
+            if (!dead) setRuntime(rt);
+          })
+          .catch(() => {});
+    }
+    return () => {
+      dead = true;
+      handle?.destroy();
+    };
   });
 
   createEffect(
@@ -46,17 +64,16 @@ export function DemoCanvas(props: Props) {
   );
 
   return (
-    <canvas
-      class="demo"
-      role={props.label ? "img" : undefined}
-      aria-label={props.label}
-      aria-hidden={props.label ? undefined : "true"}
-      ref={(el) => {
-        if (isServer) return;
-        const rt = getDemoRuntime();
-        if (rt) attach(el, rt);
-        else void loadDemoRuntime().then((loaded) => attach(el, loaded));
-      }}
-    />
+    <Show when={runtime()}>
+      {(rt) => (
+        <canvas
+          class="demo"
+          role={props.label ? "img" : undefined}
+          aria-label={props.label}
+          aria-hidden={props.label ? undefined : "true"}
+          ref={(el) => attach(el, rt())}
+        />
+      )}
+    </Show>
   );
 }

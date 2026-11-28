@@ -20,10 +20,10 @@ export default defineConfig({
       start: {
         externalServer: true,
         renderMode: "async",
-        app: "src/App.tsx",
-        document: "src/Document.tsx",
-        serverRenderSetup: "src/server-render.tsx",
-        clientSetup: "src/client-setup.ts",
+        entries: {
+          client: "src/entry-client.tsx",
+          server: "src/entry-server.tsx",
+        },
       },
     }),
     cloudflare(),

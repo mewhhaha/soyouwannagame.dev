@@ -1,7 +1,7 @@
 import "@fontsource-variable/roboto";
 import "@fontsource-variable/geist-mono";
 import "./styles.css";
-import { HydrationScript, type JSX } from "@solidjs/web";
+import type { JSX } from "@solidjs/web";
 
 export default function Document(props: { children?: JSX.Element }) {
   return (
@@ -14,7 +14,6 @@ export default function Document(props: { children?: JSX.Element }) {
         <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#000000" />
         <meta property="og:type" content="website" />
         <link rel="icon" href="/monkey-rgb.svg" type="image/svg+xml" />
-        <HydrationScript />
       </head>
       <body>
         <div id="app">{props.children}</div>

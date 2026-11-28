@@ -14,9 +14,12 @@ const base64url = (bytes: Uint8Array) =>
 
 const createNonce = () => base64url(crypto.getRandomValues(new Uint8Array(16)));
 
-function contentSecurityPolicy(nonce: string) {
-  const connect = import.meta.env.DEV ? " connect-src 'self' ws: wss:;" : "";
-  return `default-src 'self'; script-src 'self' 'nonce-${nonce}' 'wasm-unsafe-eval'; frame-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline';${connect} base-uri 'none'; form-action 'self'`;
+function contentSecurityPolicy(https: boolean, nonce?: string) {
+  if (import.meta.env.DEV && nonce) {
+    return `default-src 'self'; script-src 'self' 'nonce-${nonce}' 'wasm-unsafe-eval'; frame-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self' ws: wss:; base-uri 'none'; form-action 'self'`;
+  }
+  const upgrade = https ? "; upgrade-insecure-requests" : "";
+  return `default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; frame-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'${upgrade}`;
 }
 
 function sitemapResponse() {
@@ -94,14 +97,14 @@ async function handleApi(request: Request, env: Env, url: URL) {
 async function handlePage(request: Request, env: Env) {
   if (request.method !== "GET" && request.method !== "HEAD")
     return new Response("Method Not Allowed", { status: 405, headers: { Allow: "GET, HEAD" } });
-  const nonce = createNonce();
+  const nonce = import.meta.env.DEV ? createNonce() : undefined;
   const response = await handleRequest(request, {
-    nonce: { script: nonce, style: false },
+    ...(nonce ? { nonce: { script: nonce, style: false } } : {}),
     renderMode: "async",
     event: { env },
   });
   const headers = new Headers(response.headers);
-  headers.set("Content-Security-Policy", contentSecurityPolicy(nonce));
+  headers.set("Content-Security-Policy", contentSecurityPolicy(request.url.startsWith("https://"), nonce));
   if (!headers.has("Cache-Control")) headers.set("Cache-Control", "private, no-store");
   return new Response(request.method === "HEAD" ? null : response.body, {
     status: response.status,
