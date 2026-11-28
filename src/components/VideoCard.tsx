@@ -1,8 +1,8 @@
 import { Link } from "@tanstack/solid-router";
 import { createSignal, onSettled, Show } from "solid-js";
-import { areaById, demoOf, type Term } from "../data/terms";
+import { areaById, type Term } from "../data/terms";
 import { AreaAvatar } from "./AreaAvatar";
-import { DemoCanvas } from "./DemoCanvas";
+import { Thumbnail } from "./Thumbnail";
 
 export const isInteractive = (t: Term) => !!(t.hint || t.controls?.length);
 
@@ -37,10 +37,11 @@ export function VideoCard(props: { term: Term; layout?: "grid" | "row" | "compac
       onBlur={() => setHovered(false)}
     >
       <span class="thumb">
-        <DemoCanvas
-          demo={demoOf(props.term)}
-          active={playing()}
-          transitionName={hovered() ? `demo-${props.term.id}` : undefined}
+        <Thumbnail
+          term={props.term}
+          playing={playing()}
+          captions={false}
+          size={props.layout === "grid" || !props.layout ? "large" : "small"}
         />
         <Show when={isInteractive(props.term)}>
           <span class="badge">Interactive</span>
