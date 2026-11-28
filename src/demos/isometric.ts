@@ -1,4 +1,4 @@
-import { C, clamp, critter, poly, spr, type Pt, type Ctx } from "../engine/engine";
+import { C, clamp, monkey, poly, spr, type Pt, type Ctx } from "../engine/engine";
 import { type DemoState } from "../engine/runner";
 
 export default function isometric(c: Ctx, s: DemoState) {
@@ -50,6 +50,6 @@ export default function isometric(c: Ctx, s: DemoState) {
         );
         dia(x, y - 10, C.stone);
       }
-      if (i === hi && j === hj) spr(c, critter(0), x - 6, y + th / 2 - 11);
+      if (i === hi && j === hj) spr(c, monkey(0), x - 6, y + th / 2 - 11);
     }
 }

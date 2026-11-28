@@ -194,7 +194,7 @@ export function sticker(c: Ctx, img: Img, x: number, y: number, o: Stick = {}) {
   put(img);
   c.restore();
 }
-/** The close-up critter as a sticker, wearing a mood. */
+/** The close-up monkey as a sticker, wearing a mood. */
 export function host(
   c: Ctx,
   mood: MoodName | Mood,
@@ -458,7 +458,7 @@ export function shape(c: Ctx, pts: Pt[], col: string, edge = 0) {
   c.restore();
 }
 
-/* ---------- little emotes around the critter ---------- */
+/* ---------- little emotes around the monkey ---------- */
 /** A bead of sweat. */
 export function sweat(c: Ctx, x: number, y: number, s = 1, flip = false) {
   c.save();

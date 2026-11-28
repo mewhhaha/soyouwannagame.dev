@@ -1,4 +1,4 @@
-import { C, critter, type Ctx } from "../../engine/engine";
+import { C, monkey, type Ctx } from "../../engine/engine";
 import { face } from "../face";
 import {
   FIELD,
@@ -52,7 +52,7 @@ export const camera: Record<string, Still> = {
       art(c, treeArt(), 22, 138 - 68, { s: 4 });
       art(c, treeArt(), 96, 138 - 51, { s: 3 });
       art(c, treeArt(), 256, 138 - 68, { s: 4 });
-      art(c, critter(1), 196, 138 - 48, { s: 4 });
+      art(c, monkey(1), 196, 138 - 48, { s: 4 });
       layer(c, 0.68, (x) => {
         fill(x, INK);
         x.clearRect(172, 62, 126, 92);
@@ -168,7 +168,7 @@ export const camera: Record<string, Still> = {
       land(c, 140, 3);
       art(c, treeArt(), 182, 140 - 68, { s: 4 });
       art(c, treeArt(), 250, 140 - 51, { s: 3 });
-      art(c, critter(1), 218, 140 - 36, { s: 3 });
+      art(c, monkey(1), 218, 140 - 36, { s: 3 });
       c.restore();
       frame(c, X, 24, W, 136, C.mag, 5, [], 2);
       ghostTree(c, 40, 142, 3);

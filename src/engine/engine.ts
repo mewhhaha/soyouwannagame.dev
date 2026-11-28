@@ -52,28 +52,36 @@ export function ctxOf(cv: Img): Ctx {
   return x;
 }
 
-/* ---------- the critter ---------- */
+/* ---------- the monkey ---------- */
+// The tail curls up on the left. Keep the feet on the last row so every
+// costume shares the same pivot, shadow silhouette, and animation bounds.
 const BODY = [
-  "..kk....kk..",
-  ".kyyk..kyyk.",
-  ".kyyykkyyyk.",
-  ".kyyyyyyyyk.",
-  "kyyyyyyyyyyk",
-  "kywkyyyywkyk",
-  "kyyyyyyyyyyk",
-  "kyyyyppyyyyk",
-  ".kyyyyyyyyk.",
-  ".kywwwwwwyk.",
+  ".......yy...",
+  ".....yyyyy..",
+  "....yywwwwy.",
+  "...ywywkwwk.",
+  "yy.yywwwwww.",
+  "y.y..ywwky..",
+  "y.yy..pppp..",
+  "y....pyyyyw.",
+  ".yyyyyywyy..",
+  ".....yyyyy..",
 ];
 const LEGS = [
-  ["..kyk..kyk..", "..kkk..kkk.."],
-  [".kyk....kyk.", ".kkk....kkk."],
-  ["..kyk..kyk..", "..kkk..kkk.."],
-  ["...kyk.kyk..", "...kkk.kkk.."],
+  [".....yy.yy..", "....www.www."],
+  ["....yy...yy.", "...www....ww"],
+  ["......yyyy..", ".....ww.ww.."],
+  [".......yyy..", "......ww.www"],
 ];
+export type Costume = "plain" | "runner" | "director" | "knight";
+const HATS: Record<Exclude<Costume, "plain">, { colour: string; rows: string[] }> = {
+  runner: { colour: "#f65388", rows: ["", "...aa.aaaa", "..aa.aaaaaa"] },
+  director: { colour: "#435da4", rows: ["......aaaa", ".....aawaaa", ".....aaaaaaa"] },
+  knight: { colour: "#869ab4", rows: ["......paak", ".....awaakk", "....aawaaaa", "....aa"] },
+};
 type Swatch = { k: string; y: string; w: string; p: string };
 export const PALS = {
-  base: { k: C.ink, y: C.sun, w: C.white, p: "#ff7aa8" },
+  base: { k: "#392431", y: "#a55e37", w: "#ffe2a2", p: "#168983" },
   moss: { k: C.ink, y: C.moss, w: "#d9ffe9", p: C.sun },
   sky: { k: C.ink, y: C.sky, w: C.white, p: C.mag },
   rose: { k: "#3a0f2e", y: "#ff7aa8", w: "#ffe3ee", p: C.white },
@@ -83,9 +91,9 @@ export const PALS = {
 export type Pal = keyof typeof PALS;
 
 const baked = new Map<string, Img>();
-/** The 12 × 12 critter, walk-cycle frame 0–3, in any palette. */
-export function critter(frame = 0, pal: Pal = "base"): Img {
-  const key = (frame % 4) + pal;
+/** The 12 × 12 monkey, walk-cycle frame 0–3, in any palette. */
+export function monkey(frame = 0, pal: Pal = "base", costume: Costume = "plain"): Img {
+  const key = [frame % 4, pal, costume].join("/");
   const hit = baked.get(key);
   if (hit) return hit;
   const rows = [...BODY, ...LEGS[frame % 4]];
@@ -99,6 +107,16 @@ export function critter(frame = 0, pal: Pal = "base"): Img {
       x.fillRect(i, j, 1, 1);
     }),
   );
+  if (costume !== "plain") {
+    const hat = HATS[costume];
+    hat.rows.forEach((row, j) =>
+      [...row].forEach((ch, i) => {
+        if (ch === ".") return;
+        x.fillStyle = ch === "a" ? (pal === "base" ? hat.colour : p.y) : p[ch as keyof Swatch];
+        x.fillRect(i, j, 1, 1);
+      }),
+    );
+  }
   baked.set(key, cv);
   return cv;
 }

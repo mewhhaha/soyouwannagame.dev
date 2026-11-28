@@ -13,7 +13,7 @@ export default function deadZone(c: Ctx, s: DemoState) {
   const flip = Math.cos(s.t * 0.9) * 63 + Math.cos(s.t * 0.37) * 22 < 0;
   view(c, camClamp(m.cam), 0, () => {
     drawWorld(c);
-    hero(c, walk(s.t), x, GY, 2, flip);
+    hero(c, walk(s.t, "base", "director"), x, GY, 2, flip);
   });
   const edge = x - m.cam <= L + 0.5 || x - m.cam >= R - 0.5;
   c.globalAlpha = 0.18;

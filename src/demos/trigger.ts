@@ -17,5 +17,5 @@ export default function trigger(c: Ctx, s: DemoState) {
   rect(c, 130, 30, 10, 10, inside ? C.sun : C.line);
   box(c, 130, 30, 10, 10, C.ink);
   if (inside) ring(c, 135, 35, 10 + Math.sin(s.t * 8), C.sun, [2, 2]);
-  hero(c, walk(s.t), x, GY, 2, !s.hover && Math.cos(s.t * 0.9) < 0);
+  hero(c, walk(s.t, "base", "knight"), x, GY, 2, !s.hover && Math.cos(s.t * 0.9) < 0);
 }

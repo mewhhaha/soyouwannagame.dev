@@ -1,4 +1,4 @@
-import { clamp, critter, ground, type Ctx } from "../engine/engine";
+import { clamp, monkey, ground, type Ctx } from "../engine/engine";
 import { hero, lamp } from "../engine/scene";
 import { type DemoState } from "../engine/runner";
 
@@ -14,8 +14,8 @@ export default function castShadow(c: Ctx, s: DemoState) {
   c.save();
   c.globalAlpha = 0.55;
   c.transform(3, 0, -3 * sk * len, -3 * len, fx - 18 + 36 * sk * len, fy + 36 * len - 1);
-  c.drawImage(critter(0, "shade"), 0, 0);
+  c.drawImage(monkey(0, "shade"), 0, 0);
   c.restore();
-  hero(c, critter(0), fx, fy, 3);
+  hero(c, monkey(0), fx, fy, 3);
   lamp(c, lx, ly);
 }

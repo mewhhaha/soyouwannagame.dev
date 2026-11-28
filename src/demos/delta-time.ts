@@ -1,4 +1,4 @@
-import { W, C, mod, critter, rect, type Ctx } from "../engine/engine";
+import { W, C, mod, monkey, rect, type Ctx } from "../engine/engine";
 import { hero } from "../engine/scene";
 import { type DemoState } from "../engine/runner";
 
@@ -14,6 +14,6 @@ export default function deltaTime(c: Ctx, s: DemoState) {
     rect(c, 4 + i * (slow ? 12.6 : 2.52), 3, slow ? 9 : 1.6, 4, slow ? C.red : C.moss);
   rect(c, 0, 48, W, 1, C.line);
   rect(c, 0, 90, W, 1, C.line);
-  hero(c, critter(Math.floor(frames / 8) % 4, "rose"), 16 + tri(frames * 0.55), 48, 2);
-  hero(c, critter(Math.floor(tq * 7.5) % 4, "moss"), 16 + tri(tq * 33), 90, 2);
+  hero(c, monkey(Math.floor(frames / 8) % 4, "rose", "runner"), 16 + tri(frames * 0.55), 48, 2);
+  hero(c, monkey(Math.floor(tq * 7.5) % 4, "moss", "runner"), 16 + tri(tq * 33), 90, 2);
 }

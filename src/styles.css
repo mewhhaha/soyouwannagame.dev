@@ -846,6 +846,24 @@ canvas.demo {
   margin-inline: auto;
 }
 
+.lesson-coach {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  padding: 0.35rem 0.75rem;
+}
+.lesson-coach img {
+  flex: none;
+  width: clamp(3.5rem, 8vw, 5.5rem);
+  height: auto;
+  aspect-ratio: 1;
+  object-fit: contain;
+}
+.lesson-prompt {
+  max-inline-size: 60ch;
+  line-height: 1.45;
+}
+
 .watch-title {
   font-size: 1.25rem;
   line-height: 1.75rem;

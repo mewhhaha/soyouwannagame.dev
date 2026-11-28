@@ -128,7 +128,15 @@ function WatchPage(props: { term: Term; openCode: boolean }) {
           </div>
         </div>
 
-        <p class="lesson-prompt">{props.term.prompt}</p>
+        <div class="lesson-coach">
+          <img
+            src={`${import.meta.env.BASE_URL}monkey/${props.term.area}.webp`}
+            width="88"
+            height="88"
+            alt=""
+          />
+          <p class="lesson-prompt">{props.term.prompt}</p>
+        </div>
 
         <section class={["description", { expanded: expanded() }]} aria-label="Description">
           <p class="description-top">

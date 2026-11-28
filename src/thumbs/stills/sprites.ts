@@ -1,4 +1,4 @@
-import { C, canvasOf, critter, ctxOf, tile, type Ctx, type Img, type Pal } from "../../engine/engine";
+import { C, canvasOf, monkey, ctxOf, tile, type Ctx, type Img, type Pal } from "../../engine/engine";
 import { face } from "../face";
 import {
   FIELD,
@@ -110,7 +110,7 @@ export const sprites: Record<string, Still> = {
       c.rotate(0.05);
       card(c, -62, -62, 124, 124, GRID_A, 3, 5);
       checks(c, -62, -62, 124, 124, 15.5, GRID_A, GRID_B);
-      for (let i = 0; i < 4; i++) art(c, critter(i), -61 + (i % 2) * 62, -61 + (i >> 1) * 62, { s: 5 });
+      for (let i = 0; i < 4; i++) art(c, monkey(i), -61 + (i % 2) * 62, -61 + (i >> 1) * 62, { s: 5 });
       fill(c, INK, -1.5, -62, 3, 124);
       fill(c, INK, -62, -1.5, 124, 3);
       frame(c, 0, -62, 62, 62, C.mag, 5);
@@ -137,7 +137,7 @@ export const sprites: Record<string, Still> = {
         c.save();
         c.rotate(a);
         card(c, -40, -174, 80, 92, i === 3 ? PAPER : "#ffe9bd", 3, 4);
-        art(c, critter(i), -30, -160, { s: 5 });
+        art(c, monkey(i), -30, -160, { s: 5 });
         c.restore();
       });
       c.restore();
@@ -156,8 +156,8 @@ export const sprites: Record<string, Still> = {
       art(c, face("nervous"), X + 3, Y + 3, { s: 4 });
       art(c, tile("grass"), X + 102, Y + 3, { s: 6 });
       art(c, tile("stone"), X + 108, Y + 53, { s: 5 });
-      art(c, critter(1), X + 3, Y + 95, { s: 3 });
-      art(c, critter(3, "moss"), X + 41, Y + 95, { s: 3 });
+      art(c, monkey(1), X + 3, Y + 95, { s: 3 });
+      art(c, monkey(3, "moss"), X + 41, Y + 95, { s: 3 });
       art(c, tile("water"), X + 80, Y + 98, { s: 4 });
       art(c, tile("dirt"), X + 115, Y + 98, { s: 4 });
       frame(c, X + 3, Y + 3, 96, 88, C.mag, 3, [6, 5]);

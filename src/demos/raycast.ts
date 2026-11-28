@@ -1,4 +1,4 @@
-import { W, H, C, critter, rect, box, line, spr, type Ctx } from "../engine/engine";
+import { W, H, C, monkey, rect, box, line, spr, type Ctx } from "../engine/engine";
 import { type DemoState } from "../engine/runner";
 
 export default function raycast(c: Ctx, s: DemoState) {
@@ -35,5 +35,5 @@ export default function raycast(c: Ctx, s: DemoState) {
   line(c, x, y, ox + ux * 240, oy + uy * 240, C.line, [2, 3]);
   line(c, ox, oy, x, y, C.white);
   rect(c, x - 2, y - 2, 5, 5, C.mag);
-  spr(c, critter(0), ox - 6, oy - 6);
+  spr(c, monkey(0, "base", "knight"), ox - 6, oy - 6);
 }

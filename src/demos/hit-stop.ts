@@ -1,4 +1,4 @@
-import { GY, C, critter, cross, ground, type Ctx } from "../engine/engine";
+import { GY, C, monkey, cross, ground, type Ctx } from "../engine/engine";
 import { hero } from "../engine/scene";
 import { flag, type DemoState } from "../engine/runner";
 
@@ -11,10 +11,10 @@ export default function hitStop(c: Ctx, s: DemoState) {
     a = Math.max(0, te - 1);
   ground(c);
   const ax = te < 1 ? 20 + 54 * te ** 3 : Math.max(58, 74 - a * 40);
-  hero(c, critter(te < 1 ? 1 : 0, frozen ? "white" : "base"), ax, GY, 2);
+  hero(c, monkey(te < 1 ? 1 : 0, frozen ? "white" : "base", "knight"), ax, GY, 2);
   hero(
     c,
-    critter(0, frozen ? "white" : "rose"),
+    monkey(0, frozen ? "white" : "rose", "knight"),
     98 + a * 110,
     GY - Math.max(0, 70 * a - 120 * a * a),
     2,

@@ -9,8 +9,8 @@ export default function paletteSwap(c: Ctx, s: DemoState) {
   hero(c, walk(s.t, pals[k]), 80, 62, 4);
   pals.forEach((p, i) => {
     const x = 26 + i * 30;
-    const { k: ink, y: body, w: belly, p: nose } = PALS[p];
-    [ink, body, belly, nose].forEach((col, j) => rect(c, x + j * 6, 76, 6, 8, col));
+    const { k: ink, y: fur, w: face, p: scarf } = PALS[p];
+    [ink, fur, face, scarf].forEach((col, j) => rect(c, x + j * 6, 76, 6, 8, col));
     box(c, x - 1, 75, 26, 10, i === k ? C.mag : C.line);
   });
 }

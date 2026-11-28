@@ -6,7 +6,7 @@ import {
   W,
   WORLD,
   canvasOf,
-  critter,
+  monkey,
   ctxOf,
   lerp,
   mod,
@@ -19,6 +19,7 @@ import {
   tile,
   tree,
   clamp,
+  type Costume,
   type Ctx,
   type Img,
   type Pal,
@@ -36,9 +37,9 @@ export function buf(s: DemoState, key: string, w = W, h = H): { cv: Img; x: Ctx 
   }
   return s.m[key];
 }
-/** The critter's walk cycle at 8 frames per second. */
-export const walk = (t: number, pal?: Pal) => critter(Math.floor(t * 8) % 4, pal);
-/** Draw the critter centred on x, standing on feetY. */
+/** The monkey's walk cycle at 8 frames per second. */
+export const walk = (t: number, pal?: Pal, costume?: Costume) => monkey(Math.floor(t * 8) % 4, pal, costume);
+/** Draw the monkey centred on x, standing on feetY. */
 export function hero(c: Ctx, img: Img, x: number, feetY: number, scale = 2, flip = false, o: SprOpts = {}) {
   spr(c, img, x + (flip ? 6 : -6) * scale, feetY - 12 * scale, { scale, flip, ...o });
 }

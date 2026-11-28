@@ -1,4 +1,4 @@
-import { C, critter, tile, type Pt, type TileKind } from "../../engine/engine";
+import { C, monkey, tile, type Pt, type TileKind } from "../../engine/engine";
 import {
   FIELD,
   INK,
@@ -185,7 +185,7 @@ export const tilesArea: Record<string, Still> = {
         tiles(c, "grass", 0, H - 24, 7, 3);
         art(c, treeArt(), 14, H - 24 - 51, { s: 3 });
         art(c, treeArt(), 112, H - 24 - 68, { s: 4 });
-        art(c, critter(1), 62, H - 24 - 36, { s: 3 });
+        art(c, monkey(1), 62, H - 24 - 36, { s: 3 });
       });
     },
   },
@@ -301,7 +301,7 @@ export const tilesArea: Record<string, Still> = {
             here = i === 1 && j === 3;
           shape(c, diamond(x, y), here ? C.mag : (i + j) % 2 ? C.moss : C.leaf);
           if (i === 3 && j === 1) cube(i, j, 22);
-          if (here) sticker(c, critter(0), x - 18, y + th / 2 - 34, { s: 3, edge: 2, drop: 0 });
+          if (here) sticker(c, monkey(0), x - 18, y + th / 2 - 34, { s: 3, edge: 2, drop: 0 });
         }
     },
   },

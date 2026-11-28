@@ -1,4 +1,4 @@
-import { W, H, C, critter, rect, box, spr, type Ctx } from "../engine/engine";
+import { W, H, C, monkey, rect, box, spr, type Ctx } from "../engine/engine";
 import { type DemoState } from "../engine/runner";
 
 export default function dropShadow(c: Ctx, s: DemoState) {
@@ -11,6 +11,6 @@ export default function dropShadow(c: Ctx, s: DemoState) {
   rect(c, 24, 42, 30, 3, C.ink);
   rect(c, 24, 50, 42, 3, C.stone);
   rect(c, 24, 57, 20, 3, C.stone);
-  spr(c, critter(0, "shade"), 94 + dx, 30 + dy, { scale: 4, alpha: 0.5 });
-  spr(c, critter(0), 94, 30, { scale: 4 });
+  spr(c, monkey(0, "shade"), 94 + dx, 30 + dy, { scale: 4, alpha: 0.5 });
+  spr(c, monkey(0), 94, 30, { scale: 4 });
 }

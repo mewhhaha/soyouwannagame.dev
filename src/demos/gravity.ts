@@ -1,4 +1,4 @@
-import { GY, C, critter, rect, line, ground, type Pt, type Ctx } from "../engine/engine";
+import { GY, C, monkey, rect, line, ground, type Pt, type Ctx } from "../engine/engine";
 import { hero } from "../engine/scene";
 import { num, type DemoState } from "../engine/runner";
 
@@ -17,7 +17,7 @@ export default function gravity(c: Ctx, s: DemoState) {
   }
   const t = Math.min(tt, air),
     [x, y] = at(t);
-  hero(c, critter(0), x, y, 2);
+  hero(c, monkey(0, "base", "runner"), x, y, 2);
   if (tt < air) {
     const vy = v0 - g * t,
       ex = x + vx * 0.1,

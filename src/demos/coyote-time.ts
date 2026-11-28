@@ -1,4 +1,4 @@
-import { C, critter, rect, box, line, type Ctx } from "../engine/engine";
+import { C, monkey, rect, box, line, type Ctx } from "../engine/engine";
 import { walk, hero } from "../engine/scene";
 import { flag, type DemoState } from "../engine/runner";
 
@@ -18,7 +18,7 @@ export default function coyoteTime(c: Ctx, s: DemoState) {
     const j = t - PRESS;
     if (j > 0 && j < AIR) y = 60 - (110 * j - 137.5 * j * j);
   } else if (t > EDGE) y = 60 + 320 * (t - EDGE) ** 2;
-  hero(c, y === 60 && t < 2.9 ? walk(s.t) : critter(1), x, y, 2);
+  hero(c, y === 60 && t < 2.9 ? walk(s.t, "base", "runner") : monkey(1, "base", "runner"), x, y, 2);
   if (on && t > EDGE && t < EDGE + 0.2) {
     rect(c, x - 10, y - 32, 20, 3, C.ink);
     rect(c, x - 10, y - 32, 20 * (1 - (t - EDGE) / 0.2), 3, C.moss);

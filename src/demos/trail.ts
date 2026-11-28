@@ -1,4 +1,4 @@
-import { C, critter, rect, spr, type Pt, type Ctx } from "../engine/engine";
+import { C, monkey, rect, spr, type Pt, type Ctx } from "../engine/engine";
 import { type DemoState } from "../engine/runner";
 
 export default function trail(c: Ctx, s: DemoState) {
@@ -15,5 +15,5 @@ export default function trail(c: Ctx, s: DemoState) {
   });
   c.globalAlpha = 1;
   const [x, y] = h[h.length - 1];
-  spr(c, critter(0), x - 6, y - 6);
+  spr(c, monkey(0, "base", "runner"), x - 6, y - 6);
 }

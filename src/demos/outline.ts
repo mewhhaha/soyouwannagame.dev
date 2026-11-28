@@ -1,4 +1,4 @@
-import { critter, spr, tile, type Ctx } from "../engine/engine";
+import { monkey, spr, tile, type Ctx } from "../engine/engine";
 import { flag, type DemoState } from "../engine/runner";
 
 export default function outline(c: Ctx, s: DemoState) {
@@ -16,6 +16,6 @@ export default function outline(c: Ctx, s: DemoState) {
       [0, -4],
       [0, 4],
     ])
-      spr(c, critter(f, "white"), x + dx, y + dy, { scale: 4 });
-  spr(c, critter(f, "moss"), x, y, { scale: 4 });
+      spr(c, monkey(f, "white"), x + dx, y + dy, { scale: 4 });
+  spr(c, monkey(f, "moss"), x, y, { scale: 4 });
 }

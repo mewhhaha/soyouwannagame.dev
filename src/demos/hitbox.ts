@@ -1,4 +1,4 @@
-import { C, critter, rect, box, poly, ground, type Ctx } from "../engine/engine";
+import { C, monkey, rect, box, poly, ground, type Ctx } from "../engine/engine";
 import { hero, hitRect, type Box } from "../engine/scene";
 import { type DemoState } from "../engine/runner";
 
@@ -11,8 +11,8 @@ export default function hitbox(c: Ctx, s: DemoState) {
     hurtB: Box = [102, 46, 30, 34],
     hit: Box = [56 + lunge, 54, 50, 14];
   const struck = atk && hitRect(hit, hurtB);
-  hero(c, critter(atk ? 1 : 0), 37 + lunge, 82, 3);
-  hero(c, critter(0, struck ? "white" : "rose"), 117 + (struck ? 3 : 0), 82, 3, true);
+  hero(c, monkey(atk ? 1 : 0, "base", "knight"), 37 + lunge, 82, 3);
+  hero(c, monkey(0, struck ? "white" : "rose", "knight"), 117 + (struck ? 3 : 0), 82, 3, true);
   if (atk) {
     poly(
       c,

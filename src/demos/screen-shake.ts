@@ -1,4 +1,4 @@
-import { GY, C, critter, rect, drawWorld, type Ctx } from "../engine/engine";
+import { GY, C, monkey, rect, drawWorld, type Ctx } from "../engine/engine";
 import { hero, SKY, view } from "../engine/scene";
 import { num, type DemoState } from "../engine/runner";
 
@@ -13,7 +13,7 @@ export default function screenShake(c: Ctx, s: DemoState) {
   view(c, 130, -10, () => {
     rect(c, 120, -10, 180, 10, SKY);
     drawWorld(c);
-    hero(c, critter(0), 210, GY - h, 3);
+    hero(c, monkey(0, "base", "director"), 210, GY - h, 3);
     if (tl >= air && tl < air + 0.3) {
       const d = (tl - air) * 60;
       rect(c, 190 - d, GY - 3, 4, 3, C.white);

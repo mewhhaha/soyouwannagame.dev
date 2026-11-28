@@ -38,7 +38,7 @@ export const TRAILERS: Record<string, Trailer> = {
     shots: [
       { d: 3, say: "One image holds every walk frame." },
       { d: 3.2, speed: 0.4, cam: [42, 46, 1.7], say: "The game shows one cell at a time…" },
-      { d: 3, cam: [118, 46, 1.6], say: "…fast enough that the critter walks." },
+      { d: 3, cam: [118, 46, 1.6], say: "…fast enough that the monkey walks." },
     ],
   },
   "animation-frame": {
@@ -70,7 +70,7 @@ export const TRAILERS: Record<string, Trailer> = {
         set: { feet: true },
         tag: "Pivot: feet",
         tone: "on",
-        say: ["Put the pivot at the feet…", "…and the critter stays planted."],
+        say: ["Put the pivot at the feet…", "…and the monkey stays planted."],
       },
     ],
   },
@@ -200,7 +200,7 @@ export const TRAILERS: Record<string, Trailer> = {
         tag: "Without",
         tone: "off",
         point: orbit(80, 48, 34, 18),
-        say: ["Without sorting, the critter", "is always drawn on top."],
+        say: ["Without sorting, the monkey", "is always drawn on top."],
       },
       {
         d: 4.6,
@@ -240,7 +240,7 @@ export const TRAILERS: Record<string, Trailer> = {
   /* ---------- shadows ---------- */
   shadow: {
     shots: [
-      { d: 3, say: "Both critters hop exactly the same." },
+      { d: 3, say: "Both monkeys hop exactly the same." },
       {
         d: 3,
         cam: [40, 60, 1.8],
@@ -269,7 +269,7 @@ export const TRAILERS: Record<string, Trailer> = {
         d: 4.2,
         cam: [84, 100, 1.3],
         point: path([112, 44], [112, 76], [112, 48], [112, 78]),
-        say: ["It stays on the ground…", "…and shrinks as the critter rises."],
+        say: ["It stays on the ground…", "…and shrinks as the monkey rises."],
       },
     ],
   },
@@ -441,7 +441,7 @@ export const TRAILERS: Record<string, Trailer> = {
   },
   "dead-zone": {
     shots: [
-      { d: 4.4, say: ["Inside the box, the critter moves", "and the camera holds still."] },
+      { d: 4.4, say: ["Inside the box, the monkey moves", "and the camera holds still."] },
       { d: 4.4, say: ["Push against an edge,", "and the camera scrolls."] },
     ],
   },
@@ -726,7 +726,7 @@ export const TRAILERS: Record<string, Trailer> = {
         tag: "Without",
         tone: "off",
         point: path([50, 46], [90, 40], [120, 54]),
-        say: ["A green critter on green grass", "disappears."],
+        say: ["A green monkey on green grass", "disappears."],
       },
       {
         d: 4.6,
