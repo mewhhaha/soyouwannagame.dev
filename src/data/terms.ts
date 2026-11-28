@@ -1,5 +1,14 @@
 export type AreaId =
-  "sprites" | "tiles" | "shadows" | "light" | "camera" | "motion" | "collision" | "look" | "platformer";
+  | "sprites"
+  | "tiles"
+  | "shadows"
+  | "light"
+  | "camera"
+  | "motion"
+  | "collision"
+  | "look"
+  | "platformer"
+  | "top-down";
 export type Area = { id: AreaId; guide: string; name: string; kw: string };
 export type Control =
   | { key: string; label: string; type: "toggle"; def: boolean }
@@ -27,6 +36,12 @@ export type Term = {
 
 // The vocabulary. Each word: a one-line answer, a short explanation, and a live demo.
 export const AREAS: Area[] = [
+  {
+    id: "top-down",
+    guide: "Top-down-tan",
+    name: "Top-down",
+    kw: "overhead top down topdown bird’s eye Darkwood Hotline Miami",
+  },
   {
     id: "platformer",
     guide: "Platformer-tan",
@@ -850,6 +865,113 @@ export const TERMS: Term[] = [
     short: "Softening jagged edges with in-between shades.",
     body: "A pixel grid can’t draw a true curve, so edges come out as staircases. Anti-aliasing shades each edge pixel by how much of it the shape covers. Left: every pixel is on or off. Right: partial pixels are partly filled.",
     related: ["texture-filtering", "dithering"],
+  },
+  /* ---------- top-down ---------- */
+  {
+    id: "vision-cone",
+    name: "Vision cone",
+    area: "top-down",
+    aka: ["field of view", "FOV cone", "view cone", "perception cone"],
+    short: "A sector that marks how far and how wide a character can see.",
+    body: "Each key turns gold when it is both within reach and inside the viewing angle. Widening the cone admits keys off to the side. The farthest key stays grey even when it is straight ahead. Walls need a separate line-of-sight test.",
+    prompt:
+      "Aim straight right and widen the beam. Which keys change colour, and which one stays out of reach?",
+    hint: "Point across the floor to aim the beam.",
+    controls: [range("width", "Cone (°)", 20, 140, 2, 66)],
+    related: ["line-of-sight", "point-light", "fog-of-war"],
+  },
+  {
+    id: "independent-upper-body",
+    name: "Independent upper body",
+    area: "top-down",
+    aka: [
+      "split-body animation",
+      "independent torso rotation",
+      "upper and lower body separation",
+      "independent upper body rotation",
+    ],
+    short: "The feet can keep walking one way while the torso turns another way.",
+    body: "Watch the boots along the teal track. Their orientation and stride follow travel. The shoulders and lamp rotate together toward the ring. Lock the layers and the lamp swings around whenever the courier reverses.",
+    prompt: "Aim above the walkway and watch one reversal. Which parts turn when the feet change direction?",
+    hint: "Point to turn the shoulders toward the ring.",
+    controls: [toggle("split", "Split body")],
+    related: ["twin-stick", "strafing", "pivot"],
+  },
+  {
+    id: "line-of-sight",
+    name: "Line of sight",
+    area: "top-down",
+    aka: ["LOS", "visibility ray", "occlusion test"],
+    short: "An observer can see a target when nothing blocks the straight line between them.",
+    body: "The courier is always facing the key. When the segment hits the cabinet, the solid line stops at the near face and the key goes grey. Move the key past a corner to open a clear path.",
+    prompt:
+      "Put the key directly across from the courier. Remove the cabinet, then put it back. Does the key light up even though the courier keeps facing it?",
+    hint: "Move up and down to slide the key along the far side.",
+    controls: [toggle("wall", "Cabinet")],
+    related: ["vision-cone", "raycast", "shadow-casting"],
+  },
+  {
+    id: "twin-stick",
+    name: "Twin-stick controls",
+    area: "top-down",
+    aka: ["twin-stick aiming", "dual-stick controls", "move and aim independently"],
+    short: "Two directional inputs let a character travel one way and face another.",
+    body: "The teal stick sets travel direction. The pink stick points the lamp. Each pass starts the courier on the same short track, so you can change one input and see exactly what the other one still controls.",
+    prompt:
+      "Set travel to 90° and aim right. Can the courier keep walking down while the lamp points across the room?",
+    hint: "Point relative to the centre to set the pink stick.",
+    controls: [range("move", "Travel (°)", -180, 180, 15, 0)],
+    related: ["independent-upper-body", "strafing", "camera-look-ahead"],
+  },
+  {
+    id: "strafing",
+    name: "Strafing",
+    area: "top-down",
+    aka: ["circle strafing", "sidestep", "target lock"],
+    short: "Moving sideways relative to the direction a character is facing.",
+    body: "The courier follows a circular path around a record player. With target lock, the lamp points inward while the feet move along the circle. Release the lock and the same walk becomes ordinary forward movement.",
+    prompt:
+      "Pause at the right side of the circle. Compare the direction of the lamp with the direction of the feet.",
+    controls: [toggle("lock", "Target lock")],
+    related: ["twin-stick", "independent-upper-body"],
+  },
+  {
+    id: "camera-look-ahead",
+    name: "Camera look-ahead",
+    area: "top-down",
+    aka: ["aim look-ahead", "camera lead", "look ahead offset"],
+    short:
+      "Shifting the camera toward a point of interest gives the player more screen space in that direction.",
+    body: "The dashed line marks screen centre. The courier stands on the same floor tile throughout. Aim right and the camera shifts ahead, revealing more of the room beyond the lamp. Lead sets the maximum shift in pixels.",
+    prompt:
+      "Point right and compare zero lead with maximum lead. Which key enters the frame while the courier stands still?",
+    hint: "Point left or right to choose which side to look toward.",
+    controls: [range("lead", "Lead (px)", 0, 42, 2, 30)],
+    related: ["camera-follow", "dead-zone", "twin-stick"],
+  },
+  {
+    id: "roof-cutaway",
+    name: "Roof cutaway",
+    area: "top-down",
+    aka: ["roof fade", "interior reveal", "roof hiding"],
+    short: "Hiding the roof over an occupied room lets a player see the interior from above.",
+    body: "The roof is a separate drawing over the furniture and character. When the courier crosses the room boundary, the game skips drawing the roof. Toggle the cutaway off to see how easily an opaque roof hides the player.",
+    prompt:
+      "Move slowly through the left edge of the cabin. Can you find the point where its roof disappears?",
+    hint: "Move left or right to walk through the cabin.",
+    controls: [toggle("cut", "Cutaway")],
+    related: ["draw-order", "trigger", "y-sort"],
+  },
+  {
+    id: "fog-of-war",
+    name: "Fog of war",
+    area: "top-down",
+    aka: ["exploration memory", "unexplored map", "fog of war visibility"],
+    short: "A map can distinguish places visible now, explored earlier, and still unknown.",
+    body: "The courier reveals nearby floor tiles. As the courier moves on, memory keeps explored floor dimly visible while distant unexplored tiles stay black. The route restarts with a fresh map each loop.",
+    prompt: "Wait for the second corner, then switch memory off. Which part of the map disappears?",
+    controls: [toggle("memory", "Remember tiles")],
+    related: ["vision-cone", "tilemap", "line-of-sight"],
   },
 ];
 

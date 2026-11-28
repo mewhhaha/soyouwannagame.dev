@@ -12,6 +12,113 @@ const fade = (a: number, b: number, d: number, say: string): Shot => {
 const tOf = (_u: number, p: Pt) => `t = ${clamp((p[0] - 24) / 112).toFixed(1)}`;
 
 export const TRAILERS: Record<string, Trailer> = {
+  "vision-cone": {
+    shots: [
+      {
+        d: 3,
+        set: { width: 32 },
+        point: () => [127, 52],
+        tag: "Narrow",
+        say: "Only the key straight ahead lights up.",
+      },
+      { d: 3, set: { width: 120 }, point: () => [127, 52], tag: "Wide", say: "More angle. Same reach." },
+    ],
+  },
+  "independent-upper-body": {
+    shots: [
+      {
+        d: 3,
+        set: { split: false },
+        point: () => [80, 18],
+        tag: "Locked",
+        say: "The lamp turns with the feet.",
+      },
+      {
+        d: 3,
+        set: { split: true },
+        point: () => [80, 18],
+        tag: "Split",
+        say: "Now the torso tracks the ring.",
+      },
+    ],
+  },
+  "line-of-sight": {
+    shots: [
+      { d: 3, point: () => [140, 50], tag: "Blocked", say: "The cabinet interrupts the segment." },
+      {
+        d: 3,
+        point: path([140, 50], [140, 8]),
+        tag: "Move the key",
+        say: "Clear the corner to restore sight.",
+      },
+    ],
+  },
+  "twin-stick": {
+    shots: [
+      {
+        d: 3,
+        set: { move: 90 },
+        point: () => [140, 48],
+        tag: "Travel down",
+        say: "Move down while aiming right.",
+      },
+      {
+        d: 3,
+        set: { move: 0 },
+        point: () => [80, 9],
+        tag: "Travel right",
+        say: "Change either direction independently.",
+      },
+    ],
+  },
+  strafing: {
+    shots: [
+      { d: 3, set: { lock: false }, tag: "Forward", say: "The lamp leads the walk." },
+      { d: 3, set: { lock: true }, tag: "Strafe", say: "The feet circle. The lamp stays on target." },
+    ],
+  },
+  "camera-look-ahead": {
+    shots: [
+      {
+        d: 3,
+        set: { lead: 0 },
+        point: () => [140, 52],
+        tag: "Centred",
+        say: "The courier stays in the middle.",
+      },
+      {
+        d: 3,
+        set: { lead: 40 },
+        point: () => [140, 52],
+        tag: "Look ahead",
+        say: "The camera reveals more to the right.",
+      },
+    ],
+  },
+  "roof-cutaway": {
+    shots: [
+      {
+        d: 3,
+        set: { cut: false },
+        point: path([32, 55], [82, 55]),
+        tag: "Roof on",
+        say: "The courier disappears under the roof.",
+      },
+      {
+        d: 3,
+        set: { cut: true },
+        point: path([32, 55], [82, 55]),
+        tag: "Cutaway",
+        say: "Cross the boundary to reveal the room.",
+      },
+    ],
+  },
+  "fog-of-war": {
+    shots: [
+      { d: 3, at: 0, set: { memory: false }, tag: "Visible now", say: "Only nearby tiles are visible." },
+      { d: 3, at: 0, set: { memory: true }, tag: "Explored", say: "Tiles along the path stay on the map." },
+    ],
+  },
   "jump-buffer": {
     shots: [
       { d: 3.2, at: 0, set: { on: false }, tag: "Buffer off", say: "The press arrives before touchdown." },

@@ -3,7 +3,10 @@ import type { Demo } from "./engine/runner";
 
 const modules = import.meta.glob<{ default: Demo }>("./demos/*.ts", { eager: true });
 const sources = import.meta.glob<string>("./demos/*.ts", { query: "?raw", import: "default" });
-const helpers = import.meta.glob<string>("./engine/{engine,scene,platform}.ts", { query: "?raw", import: "default" });
+const helpers = import.meta.glob<string>("./engine/{engine,scene,platform,topdown}.ts", {
+  query: "?raw",
+  import: "default",
+});
 
 const idOf = (path: string) => path.slice(path.lastIndexOf("/") + 1, -3);
 

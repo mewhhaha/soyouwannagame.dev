@@ -256,6 +256,41 @@ export const ENGINES: Record<string, EngineDocs> = {
       ["Physics2D.gravity", us("Physics2D-gravity")],
     ],
   },
+  "vision-cone": {
+    godot: [["Vector2.dot", gc("vector2", "method-dot")]],
+    unity: [["Vector2.Angle", us("Vector2.Angle")]],
+  },
+  "independent-upper-body": {
+    godot: [["Node2D.look_at", gc("node2d", "method-look-at")]],
+    unity: [["Transform.rotation", us("Transform-rotation")]],
+  },
+  "line-of-sight": {
+    godot: [["RayCast2D", gc("raycast2d")]],
+    unity: [["Physics2D.Linecast", us("Physics2D.Linecast")]],
+  },
+  "twin-stick": {
+    godot: [["Input.get_vector", gc("input", "method-get-vector")]],
+    unity: [["Vector2", us("Vector2")]],
+  },
+  strafing: {
+    godot: [["CharacterBody2D", gc("characterbody2d")]],
+    unity: [["Rigidbody2D.linearVelocity", us("Rigidbody2D-linearVelocity")]],
+  },
+  "camera-look-ahead": {
+    godot: [["Camera2D.offset", gc("camera2d", "property-offset")]],
+    unity: [["Camera", us("Camera")]],
+  },
+  "roof-cutaway": {
+    godot: [
+      ["Area2D", gc("area2d")],
+      ["CanvasItem.visible", gc("canvasitem", "property-visible")],
+    ],
+    unity: [TRIGGER_ENTER],
+  },
+  "fog-of-war": {
+    godot: [["TileMapLayer", gc("tilemaplayer")]],
+    unity: [["Tilemap", us("Tilemaps.Tilemap")]],
+  },
   "jump-buffer": PLATFORM_MOVEMENT,
   "variable-jump-height": PLATFORM_MOVEMENT,
   "double-jump": PLATFORM_MOVEMENT,
