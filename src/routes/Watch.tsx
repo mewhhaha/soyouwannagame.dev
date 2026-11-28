@@ -1,5 +1,5 @@
 import { getRouteApi, Link } from "@tanstack/solid-router";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import { AreaAvatar } from "../components/AreaAvatar";
 import { CodeView } from "../components/CodeView";
 import { EngineLinks } from "../components/EngineLinks";
@@ -24,18 +24,19 @@ function upNext(t: Term): Term[] {
 
 export function Watch() {
   const params = route.useParams();
+  const search = route.useSearch();
   const term = () => byId[params().id];
   useTitle(() => term()?.name ?? "");
   return (
     <Show when={term()} keyed>
-      {(t: Term) => <WatchPage term={t} />}
+      {(t: Term) => <WatchPage term={t} openCode={!!search().code} />}
     </Show>
   );
 }
 
 type Filter = "all" | "area" | "related";
 
-function WatchPage(props: { term: Term }) {
+function WatchPage(props: { term: Term; openCode: boolean }) {
   const [expanded, setExpanded] = createSignal(false);
   const [codeOpen, setCodeOpen] = createSignal(false);
   const [shared, setShared] = createSignal("");
@@ -53,6 +54,9 @@ function WatchPage(props: { term: Term }) {
     return list.slice(0, 20);
   });
   let codePanel: HTMLElement | undefined;
+  onSettled(() => {
+    if (props.openCode) showCode();
+  });
 
   const share = async () => {
     const data = { title: props.term.name, text: props.term.short, url: location.href };

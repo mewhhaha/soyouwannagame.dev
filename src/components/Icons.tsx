@@ -81,3 +81,14 @@ export const Mark = () => (
     </g>
   </svg>
 );
+export const BookmarkIcon = () => <Icon d="M6 3h12v18l-6-4.2L6 21zm1.5 1.5v13.6l4.5-3.15 4.5 3.15V4.5z" />;
+export const BookmarkFilledIcon = () => <Icon d="M6 3h12v18l-6-4.2L6 21z" />;
+export const MoreIcon = () => (
+  <Icon d="M5 10.25a1.75 1.75 0 1 1 0 3.5 1.75 1.75 0 0 1 0-3.5zm7 0a1.75 1.75 0 1 1 0 3.5 1.75 1.75 0 0 1 0-3.5zm7 0a1.75 1.75 0 1 1 0 3.5 1.75 1.75 0 0 1 0-3.5z" />
+);
+export const CaptionsIcon = () => (
+  <Icon d="M3 5h18v14H3zm1.5 1.5v11h15v-11zM6 9.5h5V11H7.5v2H11v1.5H6zm7 0h5V11h-3.5v2H18v1.5h-5z" />
+);
+export const LinkIcon = () => (
+  <Icon d="M10.6 13.4a3.5 3.5 0 0 1 0-4.95l3-3a3.5 3.5 0 0 1 4.95 4.95l-1.4 1.4-1.06-1.06 1.4-1.4a2 2 0 0 0-2.83-2.83l-3 3a2 2 0 0 0 0 2.83zm2.8-2.8a3.5 3.5 0 0 1 0 4.95l-3 3a3.5 3.5 0 0 1-4.95-4.95l1.4-1.4 1.06 1.06-1.4 1.4a2 2 0 0 0 2.83 2.83l3-3a2 2 0 0 0 0-2.83z" />
+);

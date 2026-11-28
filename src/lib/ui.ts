@@ -6,8 +6,10 @@ const remember = (key: string, v: boolean) => localStorage.setItem(key, v ? "1" 
 
 const [guideCollapsed, setGuideCollapsedRaw] = createSignal(stored("guide-collapsed"));
 const [theater, setTheaterRaw] = createSignal(stored("theater"));
+const [captions, setCaptionsRaw] = createSignal(stored("captions"));
 
-export { guideCollapsed, theater };
+export { captions, guideCollapsed, theater };
+export const setCaptions = (v: boolean) => (setCaptionsRaw(v), remember("captions", v));
 export const setGuideCollapsed = (v: boolean) => (setGuideCollapsedRaw(v), remember("guide-collapsed", v));
 export const setTheater = (v: boolean) => (setTheaterRaw(v), remember("theater", v));
 

@@ -10,8 +10,10 @@ const root = createRootRoute({ component: Layout, notFoundComponent: NotFound })
 const feed = createRoute({
   getParentRoute: () => root,
   path: "/",
-  validateSearch: (s: Record<string, unknown>): { area?: AreaId } =>
-    typeof s.area === "string" && areaById[s.area] ? { area: s.area as AreaId } : {},
+  validateSearch: (s: Record<string, unknown>): { area?: AreaId; list?: "saved" } => ({
+    ...(typeof s.area === "string" && areaById[s.area] ? { area: s.area as AreaId } : {}),
+    ...(s.list === "saved" ? { list: "saved" as const } : {}),
+  }),
   component: Feed,
 });
 
@@ -26,6 +28,8 @@ const results = createRoute({
 const watch = createRoute({
   getParentRoute: () => root,
   path: "/watch/$id",
+  validateSearch: (s: Record<string, unknown>): { code?: boolean } =>
+    s.code === true || s.code === "true" ? { code: true } : {},
   beforeLoad: ({ params }) => {
     if (!byId[params.id]) throw notFound();
   },

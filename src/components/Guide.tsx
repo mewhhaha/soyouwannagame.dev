@@ -3,7 +3,8 @@ import { For } from "solid-js";
 import { AREAS, TERMS } from "../data/terms";
 import { REPO } from "../lib/site";
 import { AreaAvatar } from "./AreaAvatar";
-import { CodeIcon, HomeFilledIcon, HomeIcon, PlusIcon, ShuffleIcon } from "./Icons";
+import { BookmarkIcon, CodeIcon, HomeFilledIcon, HomeIcon, PlusIcon, ShuffleIcon } from "./Icons";
+import { saved } from "../lib/saved";
 
 export function useRandomWord() {
   const navigate = useNavigate();
@@ -34,6 +35,13 @@ export function Guide(props: { onPick?: () => void }) {
           </Link>
         </li>
         <li>
+          <Link to="/" search={{ list: "saved" }} class="guide-item" onClick={() => props.onPick?.()}>
+            <BookmarkIcon />
+            <span>Saved</span>
+            <span class="guide-count">{saved().length || ""}</span>
+          </Link>
+        </li>
+        <li>
           <button type="button" class="guide-item" onClick={() => (props.onPick?.(), random())}>
             <ShuffleIcon />
             <span>Random word</span>
@@ -45,7 +53,12 @@ export function Guide(props: { onPick?: () => void }) {
         <For each={AREAS}>
           {(a) => (
             <li>
-              <Link to="/" search={{ area: a.id }} class="guide-item" onClick={() => props.onPick?.()}>
+              <Link
+                to="/"
+                search={{ area: a.id, list: undefined }}
+                class="guide-item"
+                onClick={() => props.onPick?.()}
+              >
                 <AreaAvatar area={a.id} size={24} />
                 <span>{a.name}</span>
               </Link>
@@ -80,7 +93,12 @@ export function MiniGuide() {
   const random = useRandomWord();
   return (
     <nav class="mini-guide" aria-label="Main">
-      <Link to="/" search={{ area: undefined }} activeOptions={{ explicitUndefined: true }} class="mini-item">
+      <Link
+        to="/"
+        search={{ area: undefined, list: undefined }}
+        activeOptions={{ explicitUndefined: true }}
+        class="mini-item"
+      >
         {(state: { isActive: boolean }) => (
           <>
             {state.isActive ? <HomeFilledIcon /> : <HomeIcon />}
