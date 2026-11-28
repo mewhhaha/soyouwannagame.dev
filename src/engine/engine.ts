@@ -69,13 +69,13 @@ export type Pal = keyof typeof PALS;
 const baked = new Map<string, Img>();
 // Each frame occupies a 12-unit game-space square, independent of texture resolution.
 export function monkey(frame = 0, pal: Pal = "base", costume: Costume = "plain", lowRes = false): Img {
-  const key = [frame % 4, pal, costume, lowRes].join("/");
+  const key = [frame, pal, costume, lowRes].join("/");
   const hit = baked.get(key);
   if (hit) return hit;
   const size = lowRes ? 16 : 144;
   const cv = canvasOf(size, size);
   const c = ctxOf(cv);
-  explorer(c, frame % 4, size, costume);
+  explorer(c, frame, size, costume);
   if (pal !== "base") {
     const rgba = c.getImageData(0, 0, size, size);
     const ramp = PALS[pal];
@@ -184,13 +184,14 @@ export type SprOpts = {
   ox?: number;
   oy?: number;
 };
-/** Draw an image at whole-pixel positions, optionally scaled, flipped, rotated around a pivot. */
+/** Draw an image around its pivot, preserving fractional positions during movement. */
 export function spr(c: Ctx, img: Img, x: number, y: number, o: SprOpts = {}) {
   const sx = o.sx ?? o.scale ?? 1;
   const sy = o.sy ?? o.scale ?? 1;
   c.save();
   if (o.alpha != null) c.globalAlpha *= o.alpha;
-  c.translate(Math.round(x), Math.round(y));
+  c.translate(x, y);
+  if (img.width >= 96 && o.extent === 12) c.imageSmoothingEnabled = true;
   if (o.rot) c.rotate(o.rot);
   c.scale(o.flip ? -sx : sx, sy);
   c.drawImage(img, -(o.ox ?? 0), -(o.oy ?? 0), o.extent ?? img.width, o.extent ?? img.height);

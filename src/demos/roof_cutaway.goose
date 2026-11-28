@@ -3,6 +3,8 @@ import stage;
 import std;
 import math;
 
+var ranger = CourierTurn {};
+
 const fade_seconds = 0.55;
 const left = 52.0;
 const right = 126.0;
@@ -35,7 +37,10 @@ export "roof-cutaway" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool)
     last_time = time;
     artwork("clearing");
     artwork("cabin", left, 23, right - left, 52);
-    courier(x, 55, 0, 0, if hover { -1.0 } else { x - 20 });
+    var travel = if phase < 1 { 0.0 } else { PI };
+    if hover { travel = if x < ranger.x { PI } else if x > ranger.x { 0.0 } else { ranger.last_aim }; }
+    steer_courier(ranger, time, x, 55, travel, travel, travel);
+    draw_steering_courier(ranger);
     save();
     opacity(roof_alpha);
     artwork("roof", left, 23, right - left, 52);

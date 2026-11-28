@@ -15,7 +15,9 @@ export "dash-refill" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) 
     ledge(0, 76, 40, 24);
     ledge(120, 65, 40, 35);
     if refill && first < 1.0 { draw_prop("crystal", 73, 26, 14, 18); }
-    actor(x, feet, walk(time), 1.5, "base", "runner");
+    let dashing = (first > 0 && first < 1) || (second > 0 && second < 1);
+    let pose = if dashing { DASH } else if t < 0.45 || (x >= 121 && feet == 65) { STAND } else { DESCEND };
+    actor(x, feet, pose, 1.5, "base", "runner");
     let charged = t < 0.45 || (refill && t >= 0.77 && t < 1.1) || (x >= 121 && feet >= 65);
     box(6, 6, 13, 6, WHITE);
     if charged { rect(8, 8, 9, 2, MINT); }

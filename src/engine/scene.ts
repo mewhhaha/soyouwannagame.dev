@@ -1,4 +1,4 @@
-import { backdrop, prop } from "./art";
+import { backdrop, cabinetArt, prop } from "./art";
 // Scene helpers shared by several demos: the little tile level, shadows, darkness, cameras.
 import {
   C,
@@ -13,8 +13,6 @@ import {
   mod,
   poly,
   rect,
-  ell,
-  ring,
   spr,
   tile,
   tree,
@@ -115,12 +113,11 @@ export function litFloor(c: Ctx, lx: number, ly: number) {
 }
 export function blocks(c: Ctx, boxes: readonly Box[]) {
   for (const [x, y, w, h] of boxes) {
-    prop(c, "chest", x, y, w, h);
+    cabinetArt(c, x, y, w, h);
   }
 }
 export function lamp(c: Ctx, x: number, y: number) {
-  ell(c, x, y, 3, 3, C.sun);
-  ring(c, x, y, 6, C.sun, [2, 2]);
+  prop(c, "lantern", x - 3.2, y - 8, 6.4, 12.5);
 }
 
 /* ---------- light ---------- */

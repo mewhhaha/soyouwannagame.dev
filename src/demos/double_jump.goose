@@ -28,5 +28,7 @@ export "double-jump" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) 
     ledge(0, 83, 43, 17);
     ledge(86, 59, 74, 41);
     signal_jump(t < 0.1 || (t >= second && t < second + 0.1));
-    actor(x, feet, 1, 2, "base", "runner");
+    let since_launch = if enabled && t >= second { t - second } else { t };
+    let pose = if enabled && x >= 86 && feet == 59 { walk(t) } else { air_pose(108 - 195 * since_launch) };
+    actor(x, feet, pose, 2, "base", "runner");
 }

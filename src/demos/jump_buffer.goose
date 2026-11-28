@@ -24,5 +24,6 @@ export "jump-buffer" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) 
     }
     ledge(0, 78, 160, 22);
     signal_jump(t >= pressed && t < pressed + 0.1);
-    actor(40 + 28 * t, y, 1, 2, "base", "runner");
+    let pose = if t < landing { DESCEND } else if y == 78 { walk(t) } else { air_pose(105 - 170 * (t - landing)) };
+    actor(40 + 28 * t, y, pose, 2, "base", "runner");
 }

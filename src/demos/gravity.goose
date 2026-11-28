@@ -23,7 +23,7 @@ export "gravity" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     let t = min(elapsed, air);
     let x = 34 + vx * t;
     let y = GY - jump_height(t, speed, gravity);
-    actor(x, y, 0, 2, "base", "runner");
+    actor(x, y, if elapsed >= air { LAND } else { air_pose(speed - gravity * t) }, 2, "base", "runner");
     if elapsed < air {
         let vy = speed - gravity * t;
         let ex = x + vx * 0.1;

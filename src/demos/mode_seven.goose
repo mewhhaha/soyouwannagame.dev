@@ -24,14 +24,21 @@ export "mode-seven" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
             let v = forward * cs - side * sn + time * 32;
             let lane = abs(u - 9 * sin(v / 38));
             let stripe = (floor(v / 8) as i64) % 2 == 0;
-            if lane < 0.45 && stripe { put_rgb(pixels[..], x, y, 235, 216, 159); }
-            else if lane < 17 {
-                let asphalt = 40 + 5 * sin(u * 17 + floor(v) * 3);
-                put_rgb(pixels[..], x, y, asphalt, asphalt + 4, asphalt + 15);
+            let gravel = abs(floor(u * 2) + floor(v * 3)) % 4.0;
+            var rgb = [0.0;3];
+            if lane < 0.45 && stripe { rgb = [247.0, 222.0, 158.0]; }
+            else if lane < 16.4 {
+                let tar = 48 + gravel * 1.8 + 3 * sin(u * 0.7);
+                rgb = [tar, tar + 9, tar + 15];
+            } else if lane < 17 { rgb = [238.0, 217.0, 172.0]; }
+            else if lane < 20 { rgb = if stripe { [185.0, 82.0, 57.0] } else { [234.0, 205.0, 156.0] }; }
+            else if lane < 22 { rgb = [150.0 + gravel * 3, 125.0, 84.0]; }
+            else {
+                let field = (abs(floor(u / 17) + floor(v / 24)) as i64) % 2;
+                rgb = [68.0 + field * 9 + gravel, 117.0 + field * 12, 95.0 + field * 3];
             }
-            else if lane < 20 && stripe { put_rgb(pixels[..], x, y, 255, 197, 72); }
-            else { let grid = (abs(floor(u / 9) + floor(v / 9)) as i64) % 2;
-                put_rgb(pixels[..], x, y, 46, 115 + grid * 27, 109); }
+            let haze = min(0.62, forward / 330.0);
+            put_rgb(pixels[..], x, y, mix_value(rgb[0], 150, haze), mix_value(rgb[1], 156, haze), mix_value(rgb[2], 155, haze));
         }
     }
     pixel_buffer(pixels[..], 160, 100);

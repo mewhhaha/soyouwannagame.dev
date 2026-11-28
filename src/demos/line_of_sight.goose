@@ -3,6 +3,8 @@ import stage;
 import std;
 import math;
 
+var observer = CourierTurn {};
+
 // Intersect the segment with both slabs of an axis-aligned cabinet.
 fn cabinet_entry(eye_x: f64, eye_y: f64, target_x: f64, target_y: f64) -> f64 {
     let dx = target_x - eye_x;
@@ -49,6 +51,7 @@ export "line-of-sight" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool
     if portion < 1 {
         line(x_hit, y_hit, 140, y, "#8995a3", 1, 3);
     }
-    courier(22, 50, 0, atan2(y - 50, 118.0));
+    steer_courier(observer, time, 22, 50, 0, 0, atan2(y - 50, 118.0));
+    draw_steering_courier(observer);
     key(140, y, portion == 1);
 }

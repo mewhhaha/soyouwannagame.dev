@@ -14,5 +14,5 @@ export "air-control" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) 
     let t = min(time % 2.3, 1.6);
     let x = steered_x(t, number_control("steer", 0));
     ledge(0, 85, 160, 15);
-    actor(x, 85 - rise(t, 136, 170), 1, 2, "base", "runner");
+    actor(x, 85 - rise(t, 136, 170), if t >= 1.6 { STAND } else { air_pose(136 - 170 * t) }, 2, "base", "runner");
 }

@@ -28,7 +28,15 @@ export "affine-texturing" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: b
             let affine_v = if sy <= u_screen / far_z { sy * far_z } else { sy + u_screen * (1 - 1 / far_z) };
             let texture_v = if correct { v } else { affine_v };
             let tile = ((floor(u * 12) + floor(texture_v * 6)) as i64) % 2;
-            put_rgb(pixels[..], x, y, 87 + tile * 142, 66 + tile * 100, 111 + tile * 15);
+            let tx = u * 12 - floor(u * 12);
+            let ty = texture_v * 6 - floor(texture_v * 6);
+            let seam = min(min(tx, 1 - tx), min(ty, 1 - ty));
+            let diamond = abs(tx - 0.5) + abs(ty - 0.5);
+            let pigment = if seam < 0.055 { [52.0, 66.0, 65.0] }
+                else if abs(diamond - 0.29) < 0.035 { [204.0, 160.0, 91.0] }
+                else if tile == 0 { [44.0, 111.0, 118.0] } else { [234.0, 207.0, 157.0] };
+            let light = 0.77 + inv_z * 0.23;
+            put_rgb(pixels[..], x, y, pigment[0] * light, pigment[1] * light, pigment[2] * light);
         }
     }
     pixel_buffer(pixels[..], 160, 100);

@@ -3,6 +3,8 @@ import stage;
 import std;
 import math;
 
+var scout = CourierTurn {};
+
 // A tile was explored if a traversed segment passed within sight radius.
 fn explored_tile(x: f64, y: f64, ax: f64, ay: f64, bx: f64, by: f64, radius: f64) -> bool {
     let dx = bx - ax;
@@ -48,9 +50,6 @@ export "fog-of-war" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
         }
     }
     let face = atan2(b[1] - a[1], b[0] - a[0]);
-    var distance = hypot(x - a[0], y - a[1]);
-    for i in 0..leg {
-        distance += hypot(route[i + 1][0] - route[i][0], route[i + 1][1] - route[i][1]);
-    }
-    courier(x, y, face, face, if progress < 5 { distance } else { -1.0 });
+    steer_courier(scout, time, x, y, face, face, face);
+    draw_steering_courier(scout);
 }

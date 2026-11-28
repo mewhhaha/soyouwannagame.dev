@@ -25,7 +25,8 @@ export "light-attenuation" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: 
             let energy = 2200 * facing / distance2;
             // Compress highlights for display.
             let v = 0.08 + 0.92 * energy / (1 + energy);
-            put_rgb(pixels[..], x, y, 245 * v, 190 * v, 110 * v);
+            let clay = if n.radius > 20 { [237.0, 182.0, 124.0] } else { [138.0, 191.0, 172.0] };
+            put_rgb(pixels[..], x, y, clay[0] * v, clay[1] * v, clay[2] * v);
         }
     }
     pixel_buffer(pixels[..], 160, 100);

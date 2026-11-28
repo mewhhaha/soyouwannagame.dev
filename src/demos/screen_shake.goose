@@ -14,7 +14,7 @@ export "screen-shake" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool)
     view_start(130, -10);
     rect(120, -10, 180, 10, SKY_BG);
     world(GY, -1000, 1000);
-    actor(210, GY - height, 0, 3, "base", "director");
+    actor(210, GY - height, if t < air { air_pose(184 * (1 - 2 * t / air) / air) } else if t < air + 0.12 { LAND } else { STAND }, 3, "base", "director");
     if t >= air && t < air + 0.3 {
         let d = (t - air) * 60;
         rect(190 - d, GY - 3, 4, 3, WHITE);

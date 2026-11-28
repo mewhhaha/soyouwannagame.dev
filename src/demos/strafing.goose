@@ -3,6 +3,8 @@ import stage;
 import std;
 import math;
 
+var skater = CourierTurn {};
+
 // Travel is tangent to the orbit; locked aim points toward its centre.
 fn strafe_angle(orbit: f64, locked: bool) -> f64 {
     let pi = 3.141592653589793;
@@ -22,6 +24,7 @@ export "strafing" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     ell(80, 50, 8, 8, "#151622");
     ring(80, 50, 6, PINK);
     ell(80, 50, 2, 2, GOLD);
-    beam(x, y, face, 0.23, 34);
-    courier(x, y, angle + PI / 2, face, 34 * angle, face - (angle + PI / 2), if toggle("lock") { 3.75 } else { 7.5 });
+    let facing = steer_courier(skater, time, x, y, angle + PI / 2, face, face);
+    beam(x, y, facing, 0.23, 34);
+    draw_steering_courier(skater);
 }

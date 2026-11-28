@@ -258,6 +258,18 @@ fn image(frame: f64, x: f64, y: f64, size: f64, pal: const u8[:] = "base", costu
 }
 fn rise(t: f64, speed: f64, gravity: f64) -> f64 { speed * t - gravity * t * t / 2.0 }
 fn mix_value(a: f64, b: f64, t: f64) -> f64 { a + (b - a) * t }
+// The first four frames sample the walk cycle. Action cells share its hip and foot anchors.
+let STAND = 4.0;
+let ASCEND = 5.0;
+let TUCK = 6.0;
+let DESCEND = 7.0;
+let BRACE = 8.0;
+let DASH = 9.0;
+let REACH = 10.0;
+let LAND = 11.0;
+fn air_pose(upward_speed: f64) -> f64 {
+    if upward_speed > 18 { ASCEND } else if upward_speed < -18 { DESCEND } else { TUCK }
+}
 fn walk(t: f64) -> f64 { (((t * 16.0) as i64 % 8) as f64) / 2.0 }
 fn pingpong(t: f64) -> f64 { let p = t % 2.0; if p < 1.0 { p } else { 2.0 - p } }
 fn ease_in_out(t: f64) -> f64 {

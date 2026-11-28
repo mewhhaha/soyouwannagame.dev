@@ -26,9 +26,10 @@ export "trail" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
         let p = history[(next - count + i + 16) % 16];
         let k = i / (count as f64);
         opacity(k * 0.7);
-        rect(p[0] - 2 - k * 3, p[1] - 2 - k * 3, 4 + k * 6, 4 + k * 6, if k > 0.6 { SUN } else { MAG });
+        let span = 2 + 6 * k;
+        draw_prop("crystal", p[0] - span / 2, p[1] - span * 0.64, span, span * 1.28);
     }
     opacity(1);
     let latest = history[(next + 15) % 16];
-    image(0, latest[0] - 6, latest[1] - 6, 1, "base", "runner");
+    draw_prop("crystal", latest[0] - 5, latest[1] - 7, 10, 14);
 }

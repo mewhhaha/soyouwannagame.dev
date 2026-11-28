@@ -14,5 +14,5 @@ export "squash-and-stretch" fn draw(time: f64, dt: f64, px: f64, py: f64, hover:
     }
     ground(66);
     ell(80, 82, 16 * (1 - height / 90), 4 * (1 - height / 90), "rgba(14,15,38,.55)");
-    sprite(0, 80, 83 - height, 3 / stretch, 3 * stretch, "base", "runner", 0, 6, 12, false);
+    sprite(if near < 0.7 { LAND } else { air_pose(184 * (1 - 2 * t)) }, 80, 83 - height, 3 / stretch, 3 * stretch, "base", "runner", 0, 6, 12, false);
 }

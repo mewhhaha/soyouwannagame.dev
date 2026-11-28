@@ -11,5 +11,5 @@ export "blob-shadow" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) 
     opacity(0.35 + 0.4 * size);
     ell(80, 80, 17 * size, 4.5 * size, INK);
     opacity(1);
-    actor(80, 81 - height, 0, 3);
+    actor(80, 81 - height, if height < 2 { LAND } else if hover { TUCK } else { air_pose(sin(time * 2) * cos(time * 2) * 160) }, 3);
 }

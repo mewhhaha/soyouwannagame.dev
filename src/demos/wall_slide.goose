@@ -18,5 +18,5 @@ export "wall-slide" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     let fallen = slide_distance(t, 126.0, 24.0, toggle("on"));
     ledge(98, 6, 31, 94);
     ledge(0, 90, 160, 10);
-    actor(87, min(90.0, 26.0 + fallen), 1, 2, "base", "runner");
+    actor(90.5, min(90.0, 26.0 + fallen), if fallen >= 64 { STAND } else { BRACE }, 2, "base", "runner");
 }

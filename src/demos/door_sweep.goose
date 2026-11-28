@@ -3,6 +3,8 @@ import stage;
 import std;
 import math;
 
+var opener = CourierTurn {};
+
 export "door-sweep" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     let t = time % 3.0;
     let angle = clamp((t - 0.7) / 0.42, 0.0, 1.0) * PI / 2;
@@ -17,7 +19,8 @@ export "door-sweep" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     artwork("parquet", 111, 33, 49, 6);
     line(111, 39, 160, 39, "#a4896a");
     let walk = min(t / 0.9, 1.0) * 24;
-    courier(91, 14 + walk, PI / 2, PI / 2, if t < 0.9 { walk } else { -1.0 });
+    steer_courier(opener, time, 91, 14 + walk, PI / 2, PI / 2, PI / 2);
+    draw_steering_courier(opener);
     save();
     translate(76, 39);
     rotate(angle);

@@ -27,8 +27,11 @@ export "material-roughness" fn draw(time: f64, dt: f64, px: f64, py: f64, hover:
             let diffuse = max(0.0, (n.nx * lx + n.ny * 0.8 + n.nz * 0.6) / light_len);
             let nh = max(0.0, (n.nx * hx + n.ny * hy + n.nz * hz) / half_len);
             let spec = pow(nh, exponent) * (1.0 - roughness * 0.75);
-            let v = 0.09 + 0.85 * diffuse;
-            put_rgb(pixels[..], x, y, 196 * v + spec * 170, 95 * v + spec * 175, 46 * v + spec * 185);
+            let base = if n.radius > 20 { [191.0, 95.0, 49.0] } else { [224.0, 208.0, 165.0] };
+            let bounce = max(0.0, -n.ny) * (0.14 + 0.09 * n.nz);
+            let v = 0.13 + 0.78 * diffuse + bounce;
+            put_rgb(pixels[..], x, y, base[0] * v + spec * 196, base[1] * v + spec * 188,
+                base[2] * v + 12 * bounce + spec * 168);
         }
     }
     pixel_buffer(pixels[..], 160, 100);

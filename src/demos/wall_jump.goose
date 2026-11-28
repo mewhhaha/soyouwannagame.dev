@@ -26,5 +26,7 @@ export "wall-jump" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     ledge(99, 6, 24, 94);
     ledge(0, 91, 160, 9);
     signal_jump(t < 0.1 || (t >= launch && elapsed < 0.1));
-    actor(wall_jump_x(t, enabled), min(91.0, y), 1, 2, "base", "runner", enabled && t >= launch);
+    let velocity = if t < launch { 108 - 172 * t } else { (if enabled { 105.0 } else { 0.0 }) - 172 * elapsed };
+    let pose = if y >= 91 { STAND } else if !enabled && t >= launch { BRACE } else { air_pose(velocity) };
+    actor(wall_jump_x(t, enabled) + 3, min(91.0, y), pose, 2, "base", "runner", enabled && t >= launch);
 }

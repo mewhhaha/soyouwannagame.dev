@@ -38,7 +38,10 @@ type Context = CanvasRenderingContext2D;
 
 export function backdrop(c: Context, name: StageArt, x = 0, y = 0, w = 160, h = 100) {
   const cell = stages.indexOf(name);
-  c.drawImage(scenery, (cell % 4) * 320, Math.floor(cell / 4) * 200, 320, 200, x, y, w, h);
+  c.save();
+  c.imageSmoothingEnabled = true;
+  c.drawImage(scenery, (cell % 4) * 480, Math.floor(cell / 4) * 300, 480, 300, x, y, w, h);
+  c.restore();
 }
 
 const samples = new Map<StageArt, Uint8ClampedArray>();
@@ -59,6 +62,11 @@ const headwear = { runner: 0, director: 1, knight: 2 };
 const bodyBob = [0, 1.6, -0.2, -1.3];
 
 export function explorer(c: Context, frame: number, size: number, costume: Costume) {
+  if (frame >= 4) {
+    const row = costume === "plain" ? 2 : 3 + headwear[costume];
+    c.drawImage(explorerSheet, (frame - 4) * 96, row * 96, 96, 96, 0, 0, size, size);
+    return;
+  }
   const pose = Math.round(frame * 2) % 8;
   c.drawImage(explorerSheet, pose * 96, 0, 96, 96, 0, 0, size, size);
   if (costume !== "plain") {
@@ -84,7 +92,10 @@ export function courierTrouser(c: Context, length: number, calf: boolean) {
 // Bounds exclude the transparent padding in the prop row.
 const props = {
   fir: [12, 1, 72, 94],
-  chest: [193, 21, 94, 54],
+  cabinet: [192, 20, 96, 44],
+  lantern: [0, 192, 49, 96],
+  key: [53, 192, 112, 48],
+  lift: [170, 192, 210, 60],
   crystal: [300, 1, 72, 94],
   compass: [0, 96, 96, 96],
   crate: [96, 96, 96, 96],
@@ -96,10 +107,22 @@ export function prop(c: Context, name: keyof typeof props, x: number, y: number,
   c.drawImage(sprites, sx, sy, sw, sh, x, y, w, h);
 }
 
+// Lay cabinets along their long axis. Vertical barriers keep their hardware upright in plan view.
+export function cabinetArt(c: Context, x: number, y: number, w: number, h: number) {
+  c.save();
+  c.translate(x + w / 2, y + h / 2);
+  if (h > w) c.rotate(Math.PI / 2);
+  const length = Math.max(w, h), depth = Math.min(w, h);
+  const sections = Math.max(1, Math.round(length / (depth * 2.2)));
+  for (let i = 0; i < sections; i++)
+    prop(c, "cabinet", -length / 2 + i * length / sections, -depth / 2, length / sections, depth);
+  c.restore();
+}
+
 export function terrainTile(c: Context, cell: number, x: number, y: number, w: number, h: number) {
   c.drawImage(terrain, (cell % 2) * 128, Math.floor(cell / 2) * 128, 128, 128, x, y, w, h);
 }
 
 export function studioFloor(c: Context, y: number) {
-  c.drawImage(scenery, 320, 353, 320, 47, 0, y, 160, 100 - y);
+  c.drawImage(scenery, 480, 521, 480, 72, 0, y, 160, 100 - y);
 }

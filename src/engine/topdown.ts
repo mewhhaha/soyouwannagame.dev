@@ -1,6 +1,6 @@
-import { backdrop, courierTrouser, prop } from "./art";
+import { backdrop, cabinetArt, courierTrouser, prop } from "./art";
 // Overhead drawings use radians measured clockwise from the right edge of the stage.
-import { rect, ring, type Ctx } from "./engine";
+import { type Ctx } from "./engine";
 
 export const plum = "#36243e",
   floor = "#2b3544",
@@ -26,10 +26,10 @@ export function lightCone(c: Ctx, x: number, y: number, angle: number, spread: n
 }
 
 export function key(c: Ctx, x: number, y: number, lit: boolean) {
-  const colour = lit ? gold : "#838d9a";
-  ring(c, x - 2, y, 2.4, colour);
-  rect(c, x, y - 1, 6, 2, colour);
-  rect(c, x + 3, y, 2, 3, colour);
+  c.save();
+  if (!lit) c.globalAlpha *= 0.45;
+  prop(c, "key", x - 6, y - 2.7, 13, 5.6);
+  c.restore();
 }
 
 export function courierLeg(c: Ctx, hipY: number, heelX: number, heelY: number, lift: number) {
@@ -49,5 +49,5 @@ export function courierLeg(c: Ctx, hipY: number, heelX: number, heelY: number, l
 }
 
 export function cabinet(c: Ctx, x: number, y: number, w: number, h: number) {
-  prop(c, "chest", x, y, w, h);
+  cabinetArt(c, x, y, w, h);
 }

@@ -18,9 +18,15 @@ export "depth-fog" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
                 let z = [8.0, 4.0, 2.0][layer];
                 let col = (x + 190 + drift / z + layer * 12) % (110 / z);
                 let base = 54 + 42 / z;
-                if (col < 16 / z && y < base) || y >= base {
+                let foot = y > base - 10 / z;
+                let arch_y = 37 - 15 / z;
+                let span = min(col, 110 / z - col) * z;
+                let arch = abs(hypot(span - 27, (y - arch_y) * z) - 23) < 3.5 && y < arch_y;
+                let post = col < (if foot { 20.0 } else { 12.0 }) / z;
+                if post || arch || y >= base {
                     depth = z;
-                    stone = if y >= base { 0.30 } else { 0.13 };
+                    stone = if y >= base { 0.34 + 0.06 * cos((y - base) * 0.65) }
+                            else if arch { 0.24 } else { 0.10 + 0.21 * max(0.0, 1 - col * z / 8) };
                 }
             }
             let iron = texel(x, y);

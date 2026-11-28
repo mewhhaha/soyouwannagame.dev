@@ -18,6 +18,6 @@ export "delta-time" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     }
     rect(0, 48, W, 1, LINE);
     rect(0, 90, W, 1, LINE);
-    actor(16 + bounce(frames * 0.55), 48, floor(frames / 8) % 4.0, 2, "rose", "runner");
-    actor(16 + bounce(seconds * 33), 90, floor(seconds * 7.5) % 4.0, 2, "moss", "runner");
+    actor(16 + bounce(frames * 0.55), 48, floor(frames / 8) % 4.0, 2, "rose", "runner", (frames * 0.55) % 252 >= 126);
+    actor(16 + bounce(seconds * 33), 90, floor(seconds * 7.5) % 4.0, 2, "moss", "runner", (seconds * 33) % 252 >= 126);
 }

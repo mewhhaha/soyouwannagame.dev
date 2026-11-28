@@ -17,9 +17,6 @@ export "y-sort" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     let x = if hover { px } else { 80 + cos(time) * 34 };
     let y = if hover { py + 12 } else { 60 + sin(time) * 18 };
     artwork("clearing");
-    for i in 24 {
-        rect((i * 37) % 160, (i * 53) % 100, 2, 1, MOSS);
-    }
     if enabled && y < 60 {
         draw_actor(x, y, time);
         draw_tree();

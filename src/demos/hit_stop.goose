@@ -16,8 +16,8 @@ export "hit-stop" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     let elapsed = max(0.0, action - 1);
     ground();
     let x = if action < 1 { 20 + 54 * action * action * action } else { max(58.0, 74 - elapsed * 40) };
-    actor(x, GY, if action < 1 { 1 } else { 0 }, 2, if frozen { "white" } else { "base" }, "knight");
-    actor(98 + elapsed * 110, GY - max(0.0, 70 * elapsed - 120 * elapsed * elapsed), 0, 2, if frozen { "white" } else { "rose" }, "knight", true);
+    actor(x, GY, if action < 0.8 { walk(action) } else if action <= 1 { REACH } else { LAND }, 2, if frozen { "white" } else { "base" }, "knight");
+    actor(98 + elapsed * 110, GY - max(0.0, 70 * elapsed - 120 * elapsed * elapsed), if action < 1 { STAND } else { DESCEND }, 2, if frozen { "white" } else { "rose" }, "knight", true);
     if frozen {
         cross(86, GY - 12, MAG, 9);
         cross(86, GY - 12, WHITE, 5);

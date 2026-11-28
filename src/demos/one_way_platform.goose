@@ -28,5 +28,8 @@ export "one-way-platform" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: b
     }
     ledge(0, 91, 160, 9);
     ledge(48, top, 65, 7);
-    actor(80, min(91.0, y), 1, 2, "base", "runner");
+    let pose = if y >= 91 || (t >= 134.0 / 168.0 && y == top) { STAND }
+               else if !toggle("on") && y >= top + 7 + 24 && t > 0.15 { DESCEND }
+               else { air_pose(134 - 168 * t) };
+    actor(80, min(91.0, y), pose, 2, "base", "runner");
 }

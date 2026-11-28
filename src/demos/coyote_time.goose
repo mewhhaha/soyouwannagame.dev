@@ -26,7 +26,7 @@ export "coyote-time" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) 
     }
     ledge(0, 60, 60, 40);
     ledge(104, 60, 56, 40);
-    actor(x, y, if y == 60 { walk(t) } else { 1.0 }, 2, "base", "runner");
+    actor(x, y, if y == 60 { walk(t) } else if enabled && t >= press { air_pose(110 - 275 * (t - press)) } else { DESCEND }, 2, "base", "runner");
     if enabled && t > edge && since < 0.2 {
         rect(x - 10, y - 32, 20, 3, INK);
         rect(x - 10, y - 32, 20 * (1 - since / 0.2), 3, MOSS);
