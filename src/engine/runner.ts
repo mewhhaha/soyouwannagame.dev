@@ -1,0 +1,142 @@
+import { C, H, SCALE, W, clamp, ctxOf, rect, type Ctx } from "./engine";
+
+export type Value = number | boolean;
+/** What every demo receives each frame. */
+export type DemoState = {
+  /** seconds since the demo started */
+  t: number;
+  /** seconds since the last frame (0 when redrawn while paused) */
+  dt: number;
+  /** pointer position in stage pixels; follows a gentle path when there is no pointer */
+  px: number;
+  py: number;
+  hover: boolean;
+  /** values from the demo's controls */
+  v: Record<string, Value>;
+  /** scratch memory that survives between frames */
+  m: Record<string, any>;
+};
+export type Demo = (c: Ctx, s: DemoState) => void;
+
+export const num = (s: DemoState, key: string, fallback: number) => {
+  const v = s.v[key];
+  return typeof v === "number" ? v : fallback;
+};
+export const flag = (s: DemoState, key: string, fallback = true) => {
+  const v = s.v[key];
+  return typeof v === "boolean" ? v : fallback;
+};
+
+type Instance = { draw(dt: number): void };
+const live = new Set<Instance>();
+let raf = 0;
+let last = 0;
+
+function frame(now: number) {
+  raf = 0;
+  const dt = Math.min(0.05, (now - last) / 1000 || 0);
+  last = now;
+  for (const inst of live) inst.draw(dt);
+  if (live.size) raf = requestAnimationFrame(frame);
+}
+function kick() {
+  if (raf || !live.size) return;
+  last = performance.now();
+  raf = requestAnimationFrame(frame);
+}
+
+export type DemoHandle = {
+  setVisible(v: boolean): void;
+  setPlaying(v: boolean): void;
+  set(key: string, v: Value): void;
+  destroy(): void;
+};
+
+/** Attach a demo to a canvas. All mounted demos share one requestAnimationFrame loop. */
+export function mount(
+  canvas: HTMLCanvasElement,
+  demo: Demo,
+  opts: { values?: Record<string, Value>; start?: number; playing?: boolean } = {},
+): DemoHandle {
+  canvas.width = W * SCALE;
+  canvas.height = H * SCALE;
+  const ctx = ctxOf(canvas);
+  const state: DemoState = {
+    t: opts.start ?? 0,
+    dt: 0,
+    px: W / 2,
+    py: H / 2,
+    hover: false,
+    v: { ...opts.values },
+    m: {},
+  };
+  let visible = false;
+  let playing = opts.playing ?? true;
+  let dead = false;
+  let failed = false;
+
+  const inst: Instance = {
+    draw(dt) {
+      state.t += dt;
+      state.dt = dt;
+      if (!state.hover) {
+        state.px = W / 2 + Math.cos(state.t * 0.7) * 52;
+        state.py = H / 2 + Math.sin(state.t * 1.1) * 26;
+      }
+      ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = "source-over";
+      ctx.imageSmoothingEnabled = false;
+      rect(ctx, 0, 0, W, H, C.bg);
+      try {
+        demo(ctx, state);
+      } catch (e) {
+        if (!failed) console.error(e);
+        failed = true;
+        ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
+        rect(ctx, 0, 0, W, 2, C.red);
+      }
+    },
+  };
+  const sync = () => {
+    if (!dead && visible && playing) {
+      live.add(inst);
+      kick();
+    } else live.delete(inst);
+  };
+  const point = (e: PointerEvent) => {
+    const r = canvas.getBoundingClientRect();
+    state.px = clamp((e.clientX - r.left) / r.width) * W;
+    state.py = clamp((e.clientY - r.top) / r.height) * H;
+    state.hover = true;
+    if (!playing) inst.draw(0);
+  };
+  const leave = () => (state.hover = false);
+  canvas.addEventListener("pointermove", point);
+  canvas.addEventListener("pointerdown", point);
+  canvas.addEventListener("pointerleave", leave);
+  inst.draw(0);
+
+  return {
+    setVisible(v) {
+      visible = v;
+      sync();
+    },
+    setPlaying(v) {
+      playing = v;
+      sync();
+      if (!v) inst.draw(0);
+    },
+    set(key, v) {
+      state.v[key] = v;
+      if (!playing || !visible) inst.draw(0);
+    },
+    destroy() {
+      dead = true;
+      sync();
+      canvas.removeEventListener("pointermove", point);
+      canvas.removeEventListener("pointerdown", point);
+      canvas.removeEventListener("pointerleave", leave);
+    },
+  };
+}
