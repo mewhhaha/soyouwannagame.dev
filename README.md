@@ -27,7 +27,18 @@ connect this repository to the existing `soyouwannagame` Worker, select `main` a
 the production branch, and disable non-production branch builds. The repository pins Node 26 and pnpm 12. Use
 `pnpm run build` as the build command, and `pnpm exec cf deploy --prebuilt --mode production` as the deploy command.
 
-Video comments use giscus and GitHub sign-in. Each video ID maps to a thread in
-the repository's Announcements discussion category.
+## Video comments
 
-Use `@mewhhaha/typeclasses` for server-side logic added to the Worker.
+The Worker handles GitHub OAuth and stores comments and hashed session tokens in D1.
+Each video has its own public thread. Sign-in requests public GitHub identity and
+uses an HTTP-only session cookie. The GitHub access token is used only to read the profile.
+
+Register a GitHub OAuth app with homepage `https://soyouwannagame.dev` and callback
+`https://soyouwannagame.dev/api/auth/callback`. Set `GITHUB_CLIENT_ID` and
+`GITHUB_CLIENT_SECRET` as runtime secrets on the Worker before deploying.
+
+Use a separate GitHub OAuth app for local development with the callback on your
+local dev origin. Put the two credentials in `.dev.vars`. Initialize local D1 with
+`pnpm exec cf d1 migrations apply f53ea2bc-6f30-47d7-9d48-47203ad4c141 --local`.
+Production migrations live in `migrations/`; apply them to the same database ID
+before publishing a change that needs them.

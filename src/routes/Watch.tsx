@@ -219,7 +219,7 @@ function WatchPage(props: { term: Term; openCode: boolean }) {
           </section>
         </Show>
 
-        <Comments thread={`watch/${props.term.id}`} title={props.term.name} />
+        <Comments video={props.term.id} />
       </div>
 
       <aside class="watch-secondary" aria-labelledby="up-next">

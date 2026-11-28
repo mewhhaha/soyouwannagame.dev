@@ -1091,9 +1091,13 @@ canvas.demo {
 .comments-note {
   color: var(--muted);
 }
-.giscus {
-  min-block-size: 10rem;
-}
+.comments { justify-items: start; }
+.comments form, .comments article { width: 100%; }
+.comments textarea { display: block; width: 100%; padding: .65rem; margin-block: .5rem; font: inherit; resize: vertical; }
+.comments form button + button { margin-inline-start: 1rem; }
+.comments article { padding-block: .5rem; }
+.comments article p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.comments time { font-size: .875rem; color: var(--muted); }
 
 /* ---------- player ---------- */
 .player {
