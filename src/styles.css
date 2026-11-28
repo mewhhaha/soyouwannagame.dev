@@ -1093,8 +1093,20 @@ canvas.demo {
 }
 .comments { justify-items: start; }
 .comments form, .comments article { width: 100%; }
-.comments textarea { display: block; width: 100%; padding: .65rem; margin-block: .5rem; font: inherit; resize: vertical; }
-.comments form button + button { margin-inline-start: 1rem; }
+.comment-form textarea {
+  display: block;
+  width: 100%;
+  margin-block: .5rem;
+  padding: .65rem .75rem;
+  border: 1px solid var(--border);
+  border-radius: .625rem;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+  resize: vertical;
+}
+.comment-actions { display: flex; align-items: center; justify-content: flex-end; gap: .75rem; }
+.comment-actions svg { width: 1rem; height: 1rem; }
 .comments article { padding-block: .5rem; }
 .comments article p { white-space: pre-wrap; overflow-wrap: anywhere; }
 .comments time { font-size: .875rem; color: var(--muted); }

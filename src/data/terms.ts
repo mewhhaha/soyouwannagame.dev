@@ -873,10 +873,9 @@ export const TERMS: Term[] = [
     area: "top-down",
     aka: ["field of view", "FOV cone", "view cone", "perception cone"],
     short: "A sector that marks how far and how wide a character can see.",
-    body: "Each key turns gold when it is both within reach and inside the viewing angle. Widening the cone admits keys off to the side. The farthest key stays grey even when it is straight ahead. Walls need a separate line-of-sight test.",
-    prompt:
-      "Aim straight right and widen the beam. Which keys change colour, and which one stays out of reach?",
-    hint: "Point across the floor to aim the beam.",
+    body: "This Darkwood-style view draws the floor and cabinets across the whole screen. A second pass draws the same room with the patrolling courier, clipped to the player’s vision cone. Sweep the edge across the courier to reveal part of their body while the cabinet beside them stays visible.",
+    prompt: "Follow the patrol, then aim away. Which parts of the room can you still see?",
+    hint: "Move your pointer to aim. Widen the cone to see more of the patrol.",
     controls: [range("width", "Cone (°)", 20, 140, 2, 66)],
     related: ["line-of-sight", "point-light", "fog-of-war"],
   },

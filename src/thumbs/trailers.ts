@@ -19,9 +19,9 @@ export const TRAILERS: Record<string, Trailer> = {
         set: { width: 32 },
         point: () => [127, 52],
         tag: "Narrow",
-        say: "Only the key straight ahead lights up.",
+        say: "The patrol crosses into view.",
       },
-      { d: 3, set: { width: 120 }, point: () => [127, 52], tag: "Wide", say: "More angle. Same reach." },
+      { d: 3, set: { width: 120 }, point: () => [127, 52], tag: "Wide", say: "The room stays visible outside the cone." },
     ],
   },
   "independent-upper-body": {

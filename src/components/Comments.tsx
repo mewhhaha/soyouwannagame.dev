@@ -1,5 +1,7 @@
 import { createSignal, For, onSettled, Show } from "solid-js";
 
+import { GitHubIcon } from "./Icons";
+
 interface Comment {
   id: number;
   login: string;
@@ -24,7 +26,17 @@ async function api<T>(url: string, init?: RequestInit): Promise<T> {
 export function Comments(props: { video: string }) {
   const url = "/api/comments/" + encodeURIComponent(props.video);
   const [thread, setThread] = createSignal<Thread | null>(null);
+  const draftKey = "comment-draft:" + props.video;
   const [draft, setDraft] = createSignal("");
+  function remember(text: string) {
+    setDraft(text);
+    try {
+      if (text) sessionStorage.setItem(draftKey, text);
+      else sessionStorage.removeItem(draftKey);
+    } catch {
+      /* Writing still works when browser storage is unavailable. */
+    }
+  }
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal("");
 
@@ -44,16 +56,25 @@ export function Comments(props: { video: string }) {
     setThread(await api<Thread>(url));
   }
   onSettled(() => {
+    try {
+      setDraft(sessionStorage.getItem(draftKey) ?? "");
+    } catch {
+      /* Storage is optional. */
+    }
     void run(load);
   });
   async function post() {
+    if (!thread()?.login) {
+      location.assign("/api/auth/login?video=" + encodeURIComponent(props.video));
+      return;
+    }
     const comment = await api<Comment>(url, {
       method: "POST",
       headers: { "Content-Type": "text/plain" },
       body: draft(),
     });
     setThread((t) => t && { ...t, comments: [comment, ...t.comments] });
-    setDraft("");
+    remember("");
   }
   async function older() {
     const before = thread()!.comments.at(-1)!.id;
@@ -62,7 +83,7 @@ export function Comments(props: { video: string }) {
   }
   async function logout() {
     await api("/api/auth/logout", { method: "POST" });
-    setDraft("");
+    remember("");
     await load();
   }
   return (
@@ -78,49 +99,56 @@ export function Comments(props: { video: string }) {
       >
         {(data) => (
           <>
-            <Show
-              when={data().login}
-              fallback={
-                <Show
-                  when={data().signInAvailable}
-                  fallback={<p>GitHub sign-in is currently unavailable.</p>}
-                >
-                  <a class="pill-button" href={"/api/auth/login?video=" + encodeURIComponent(props.video)}>
-                    Sign in with GitHub to comment
-                  </a>
-                </Show>
-              }
+            <form
+              class="comment-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void run(post);
+              }}
             >
-              {(login) => (
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    void run(post);
-                  }}
+              <label for="comment-body" class="visually-hidden">
+                Add a comment
+              </label>
+              <textarea
+                id="comment-body"
+                placeholder="Add a comment…"
+                rows={2}
+                maxlength={2000}
+                required
+                value={draft()}
+                disabled={busy()}
+                onInput={(e) => remember(e.currentTarget.value)}
+              />
+              <div class="comment-actions">
+                <Show when={data().login}>
+                  {(login) => (
+                    <span class="comments-note">
+                      @{login()} ·{" "}
+                      <button
+                        class="text-button"
+                        type="button"
+                        disabled={busy()}
+                        onClick={() => void run(logout)}
+                      >
+                        Sign out
+                      </button>
+                    </span>
+                  )}
+                </Show>
+                <button
+                  class="pill-button dark"
+                  type="submit"
+                  disabled={busy() || !draft().trim() || (!data().login && !data().signInAvailable)}
                 >
-                  <label for="comment-body">Comment as @{login()}</label>
-                  <textarea
-                    id="comment-body"
-                    rows={3}
-                    maxlength={2000}
-                    required
-                    value={draft()}
-                    onInput={(e) => setDraft(e.currentTarget.value)}
-                  />
-                  <button class="pill-button dark" type="submit" disabled={busy() || !draft().trim()}>
-                    Post comment
-                  </button>
-                  <button
-                    class="text-button"
-                    type="button"
-                    disabled={busy()}
-                    onClick={() => void run(logout)}
-                  >
-                    Sign out
-                  </button>
-                </form>
-              )}
-            </Show>
+                  <Show when={!data().login} fallback="Post comment">
+                    <GitHubIcon /> Sign in to post
+                  </Show>
+                </button>
+              </div>
+              <Show when={!data().login && !data().signInAvailable}>
+                <p class="comments-note">GitHub sign-in is currently unavailable.</p>
+              </Show>
+            </form>
             <For each={data().comments} fallback={<p class="comments-note">No comments yet.</p>}>
               {(comment) => (
                 <article>
