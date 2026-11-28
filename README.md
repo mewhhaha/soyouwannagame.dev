@@ -22,9 +22,10 @@ npm run dev
 
 Built with Solid 2, TanStack Router and Vite.
 
-Pushes to `main` publish the Worker through GitHub Actions using the repository variable
-`CLOUDFLARE_ACCOUNT_ID` and secret `CLOUDFLARE_API_TOKEN`. Run `npm run deploy` for
-a manual production deploy with Wrangler. Preview URLs are disabled.
+GitHub Actions checks the build on pushes to `main`. To publish through Cloudflare,
+connect this repository to the existing `soyouwannagame` Worker, select `main` as
+the production branch, and disable non-production branch builds. Use Node 24,
+`npm run build` as the build command, and `npx wrangler deploy` as the deploy command.
 
 Video comments use giscus and GitHub sign-in. Each video ID maps to a thread in
 the repository's Announcements discussion category.
