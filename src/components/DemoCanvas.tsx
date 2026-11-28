@@ -12,6 +12,7 @@ type Props = {
   values?: Record<string, Value>;
   label?: string;
   onHandle?: (h: DemoHandle) => void;
+  onFrame?: (t: number) => void;
 };
 
 /** A live pixel demo. Frames are only drawn while `active` and motion is allowed. */
@@ -34,6 +35,7 @@ export function DemoCanvas(props: Props) {
           values: props.values,
           start: 1.3,
           playing: !reducedMotion(),
+          onFrame: (t) => props.onFrame?.(t),
         });
         props.onHandle?.(handle);
       }}

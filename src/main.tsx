@@ -1,4 +1,4 @@
-import "@fontsource-variable/geist";
+import "@fontsource-variable/roboto";
 import "@fontsource-variable/geist-mono";
 import "./styles.css";
 import { render } from "@solidjs/web";

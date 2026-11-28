@@ -4,15 +4,16 @@ import { areaById, demoOf, type Term } from "../data/terms";
 import { AreaAvatar } from "./AreaAvatar";
 import { DemoCanvas } from "./DemoCanvas";
 
-const interactive = (t: Term) => !!(t.hint || t.controls?.length);
+export const isInteractive = (t: Term) => !!(t.hint || t.controls?.length);
 
 /**
- * A word as a video: the thumbnail is the live demo, still until you point at it or focus it.
- * On touch screens it plays while it's fully on screen.
+ * A word as a video. The thumbnail is the live demo: still until you point at it or focus it,
+ * then it plays like a preview. On touch screens it plays while it's fully on screen.
  */
 export function VideoCard(props: { term: Term; layout?: "grid" | "row" | "compact" }) {
   const [hovered, setHovered] = createSignal(false);
   const [inView, setInView] = createSignal(false);
+  const playing = () => hovered() || inView();
   let el: HTMLAnchorElement | undefined;
 
   onSettled(() => {
@@ -28,7 +29,7 @@ export function VideoCard(props: { term: Term; layout?: "grid" | "row" | "compac
     <Link
       to="/watch/$id"
       params={{ id: props.term.id }}
-      class={["video", props.layout ?? "grid"]}
+      class={["video", `layout-${props.layout ?? "grid"}`, { playing: playing() }]}
       ref={(a: HTMLAnchorElement) => (el = a)}
       onPointerEnter={() => setHovered(true)}
       onPointerLeave={() => setHovered(false)}
@@ -38,22 +39,30 @@ export function VideoCard(props: { term: Term; layout?: "grid" | "row" | "compac
       <span class="thumb">
         <DemoCanvas
           demo={demoOf(props.term)}
-          active={hovered() || inView()}
+          active={playing()}
           transitionName={hovered() ? `demo-${props.term.id}` : undefined}
         />
-        <Show when={interactive(props.term)}>
+        <Show when={isInteractive(props.term)}>
           <span class="badge">Interactive</span>
         </Show>
       </span>
-      <span class="meta">
-        <Show when={props.layout !== "compact"}>
+      <span class="details">
+        <Show when={props.layout === "grid"}>
           <AreaAvatar area={props.term.area} />
         </Show>
-        <span class="meta-text">
+        <span class="details-text">
           <span class="video-title">{props.term.name}</span>
-          <span class="video-channel">{areaById[props.term.area]?.name}</span>
-          <Show when={props.layout !== "compact"}>
-            <span class="video-short">{props.term.short}</span>
+          <span class="video-byline">
+            <Show when={props.layout === "row"}>
+              <AreaAvatar area={props.term.area} size={24} />
+            </Show>
+            {areaById[props.term.area]?.name}
+          </span>
+          <Show when={props.term.aka?.length && props.layout !== "row"}>
+            <span class="video-byline">Also called {props.term.aka![0]}</span>
+          </Show>
+          <Show when={props.layout === "row"}>
+            <span class="video-desc">{props.term.short}</span>
           </Show>
         </span>
       </span>

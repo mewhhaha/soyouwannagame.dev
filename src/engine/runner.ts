@@ -49,15 +49,24 @@ export type DemoHandle = {
   setVisible(v: boolean): void;
   setPlaying(v: boolean): void;
   set(key: string, v: Value): void;
+  /** jump to a time, in seconds */
+  seek(t: number): void;
+  /** playback speed; 1 is normal, 0.25 is slow motion */
+  setSpeed(v: number): void;
+  readonly time: number;
   destroy(): void;
 };
 
 /** Attach a demo to a canvas. All mounted demos share one requestAnimationFrame loop. */
-export function mount(
-  canvas: HTMLCanvasElement,
-  demo: Demo,
-  opts: { values?: Record<string, Value>; start?: number; playing?: boolean } = {},
-): DemoHandle {
+type MountOptions = {
+  values?: Record<string, Value>;
+  start?: number;
+  playing?: boolean;
+  /** called after every drawn frame with the demo's time */
+  onFrame?: (t: number) => void;
+};
+
+export function mount(canvas: HTMLCanvasElement, demo: Demo, opts: MountOptions = {}): DemoHandle {
   canvas.width = W * SCALE;
   canvas.height = H * SCALE;
   const ctx = ctxOf(canvas);
@@ -74,9 +83,11 @@ export function mount(
   let playing = opts.playing ?? true;
   let dead = false;
   let failed = false;
+  let speed = 1;
 
   const inst: Instance = {
     draw(dt) {
+      dt *= speed;
       state.t += dt;
       state.dt = dt;
       if (!state.hover) {
@@ -96,6 +107,7 @@ export function mount(
         ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
         rect(ctx, 0, 0, W, 2, C.red);
       }
+      opts.onFrame?.(state.t);
     },
   };
   const sync = () => {
@@ -130,6 +142,16 @@ export function mount(
     set(key, v) {
       state.v[key] = v;
       if (!playing || !visible) inst.draw(0);
+    },
+    seek(t) {
+      state.t = Math.max(0, t);
+      inst.draw(0);
+    },
+    setSpeed(v) {
+      speed = v;
+    },
+    get time() {
+      return state.t;
     },
     destroy() {
       dead = true;

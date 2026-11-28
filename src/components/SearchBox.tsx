@@ -2,7 +2,7 @@ import { useLocation, useNavigate } from "@tanstack/solid-router";
 import { createMemo, createSignal, For, onSettled } from "solid-js";
 import { search } from "../data/search";
 import { areaById } from "../data/terms";
-import { SearchIcon } from "./Icons";
+import { BackIcon, SearchIcon } from "./Icons";
 
 /** The top-bar search: type a question, pick a suggestion, or press Enter for all results. */
 export function SearchBox() {
@@ -15,12 +15,15 @@ export function SearchBox() {
   const [query, setQuery] = createSignal(urlQuery);
   const [open, setOpen] = createSignal(false);
   const [active, setActive] = createSignal(-1);
+  /** narrow screens: the search bar opens over the masthead */
+  const [opened, setOpened] = createSignal(false);
   const suggestions = createMemo(() => (query().trim() ? search(query()).slice(0, 8) : []));
   const expanded = () => open() && suggestions().length > 0;
   let input: HTMLInputElement | undefined;
 
   const watch = (id: string) => {
     setOpen(false);
+    setOpened(false);
     input?.blur();
     navigate({ to: "/watch/$id", params: { id } });
   };
@@ -31,6 +34,7 @@ export function SearchBox() {
     const q = query().trim();
     if (!q) return;
     setOpen(false);
+    setOpened(false);
     input?.blur();
     navigate({ to: "/results", search: { q } });
   };
@@ -56,7 +60,26 @@ export function SearchBox() {
   });
 
   return (
-    <search class="search">
+    <search class={["search", { open: opened() }]}>
+      <button
+        type="button"
+        class="icon-button search-toggle"
+        aria-label="Search"
+        onClick={() => {
+          setOpened(true);
+          requestAnimationFrame(() => input?.focus());
+        }}
+      >
+        <SearchIcon />
+      </button>
+      <button
+        type="button"
+        class="icon-button search-back"
+        aria-label="Close search"
+        onClick={() => setOpened(false)}
+      >
+        <BackIcon />
+      </button>
       <form action="results" method="get" onSubmit={submit}>
         <label for="q" class="visually-hidden">
           Search game dev words
@@ -88,6 +111,7 @@ export function SearchBox() {
             if (e.key === "ArrowDown") (e.preventDefault(), move(1));
             else if (e.key === "ArrowUp") (e.preventDefault(), move(-1));
             else if (e.key === "Escape" && expanded()) (e.preventDefault(), setOpen(false), setActive(-1));
+            else if (e.key === "Escape" && opened()) setOpened(false);
           }}
         />
         <button type="submit" class="search-go" aria-label="Search">
