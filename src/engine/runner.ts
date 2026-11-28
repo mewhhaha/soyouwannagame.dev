@@ -34,7 +34,8 @@ let last = 0;
 
 function frame(now: number) {
   raf = 0;
-  const dt = Math.min(0.05, (now - last) / 1000 || 0);
+  // the first frame after a start can carry a timestamp from just before it: never run time backwards
+  const dt = clamp((now - last) / 1000 || 0, 0, 0.05);
   last = now;
   for (const inst of live) inst.draw(dt);
   if (live.size) raf = requestAnimationFrame(frame);
@@ -53,6 +54,10 @@ export type DemoHandle = {
   seek(t: number): void;
   /** playback speed; 1 is normal, 0.25 is slow motion */
   setSpeed(v: number): void;
+  /** hold the pointer at a spot on the stage, as if someone were pointing there; no arguments lets go */
+  point(x?: number, y?: number): void;
+  /** forget what the demo remembered between frames and start again from a time, in seconds */
+  restart(t?: number): void;
   readonly time: number;
   destroy(): void;
 };
@@ -64,6 +69,10 @@ type MountOptions = {
   playing?: boolean;
   /** called after every drawn frame with the demo's time */
   onFrame?: (t: number) => void;
+  /** called before every frame with the real seconds since the last one; a script can steer the demo from here */
+  onTick?: (dt: number) => void;
+  /** the colour behind the demo, where it doesn't paint its own; the stage's near-black unless said */
+  backdrop?: string;
 };
 
 export function mount(canvas: HTMLCanvasElement, demo: Demo, opts: MountOptions = {}): DemoHandle {
@@ -84,9 +93,15 @@ export function mount(canvas: HTMLCanvasElement, demo: Demo, opts: MountOptions 
   let dead = false;
   let failed = false;
   let speed = 1;
+  let ticking = false;
 
   const inst: Instance = {
     draw(dt) {
+      if (opts.onTick && !ticking) {
+        ticking = true;
+        opts.onTick(dt);
+        ticking = false;
+      }
       dt *= speed;
       state.t += dt;
       state.dt = dt;
@@ -98,7 +113,7 @@ export function mount(canvas: HTMLCanvasElement, demo: Demo, opts: MountOptions 
       ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = "source-over";
       ctx.imageSmoothingEnabled = false;
-      rect(ctx, 0, 0, W, H, C.bg);
+      rect(ctx, 0, 0, W, H, opts.backdrop ?? C.bg);
       try {
         demo(ctx, state);
       } catch (e) {
@@ -141,14 +156,26 @@ export function mount(canvas: HTMLCanvasElement, demo: Demo, opts: MountOptions 
     },
     set(key, v) {
       state.v[key] = v;
-      if (!playing || !visible) inst.draw(0);
+      if (!ticking && (!playing || !visible)) inst.draw(0);
     },
     seek(t) {
       state.t = Math.max(0, t);
-      inst.draw(0);
+      if (!ticking) inst.draw(0);
     },
     setSpeed(v) {
       speed = v;
+    },
+    point(x, y) {
+      state.hover = x != null && y != null;
+      if (state.hover) {
+        state.px = clamp(x!, 0, W);
+        state.py = clamp(y!, 0, H);
+      }
+    },
+    restart(t = opts.start ?? 0) {
+      state.m = {};
+      state.t = Math.max(0, t);
+      if (!ticking) inst.draw(0);
     },
     get time() {
       return state.t;

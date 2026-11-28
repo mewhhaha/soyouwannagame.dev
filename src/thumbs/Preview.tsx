@@ -1,0 +1,81 @@
+import { createEffect, createMemo, createSignal, Show } from "solid-js";
+import { demoOf, type AreaId, type Term } from "../data/terms";
+import { DEMOS } from "../demos";
+import { mount, type DemoHandle } from "../engine/runner";
+import { direct, type Tone, type Trailer } from "./trailer";
+import { TRAILERS } from "./trailers";
+
+const IDLE: Trailer = { shots: [{ d: 8 }] };
+/** A dark wash of each area's colour, so a preview keeps a little of its poster's mood. */
+const BACKDROP: Record<AreaId, string> = {
+  sprites: "#3d2208",
+  tiles: "#0b2a17",
+  shadows: "#262a40",
+  light: "#0c0d28",
+  camera: "#0e1c47",
+  motion: "#3b0c26",
+  collision: "#3a0d0d",
+  look: "#231249",
+};
+
+/** The hover preview: the word's real demo, steered by its trailer script. */
+export function Preview(props: { term: Term; captions: boolean }) {
+  const [tag, setTag] = createSignal("", { ownedWrite: true });
+  const [tone, setTone] = createSignal<Tone>("plain", { ownedWrite: true });
+  const [line, setLine] = createSignal("", { ownedWrite: true });
+  let canvas: HTMLCanvasElement | undefined;
+  let cursor: HTMLElement | undefined;
+  let bar: HTMLElement | undefined;
+
+  const trailer = createMemo(() => TRAILERS[props.term.id] ?? IDLE);
+
+  createEffect(
+    () => [props.term, trailer()] as const,
+    ([term, trailer]) => {
+      if (!canvas) return;
+      let handle: DemoHandle | undefined;
+      const tick = direct(trailer, () => handle, {
+        canvas,
+        cursor: trailer.cursor === false ? undefined : cursor,
+        bar,
+        tag(text, t) {
+          setTag(text);
+          setTone(t);
+        },
+        say: setLine,
+      });
+      handle = mount(canvas, DEMOS[demoOf(term)], {
+        values: Object.fromEntries((term.controls ?? []).map((c) => [c.key, c.def])),
+        onTick: tick,
+        backdrop: BACKDROP[term.area],
+      });
+      tick(0);
+      handle.setVisible(true);
+      return () => handle.destroy();
+    },
+  );
+
+  return (
+    <span class="tn-preview" style={{ background: BACKDROP[props.term.area] }}>
+      <canvas class="tn-stage" ref={(el) => (canvas = el)} />
+      <svg class="tn-cursor" viewBox="0 0 12 18" ref={(el) => (cursor = el as unknown as HTMLElement)}>
+        <path
+          d="M1 1v13.5l3.4-3.2 2.3 5.4 2.2-1-2.3-5.3H11z"
+          fill="#fff"
+          stroke="#0e0f26"
+          stroke-width="1.2"
+          stroke-linejoin="round"
+        />
+      </svg>
+      <Show when={tag()}>
+        <span class={["tn-tag", tone(), trailer().tag]}>{tag()}</span>
+      </Show>
+      <Show when={props.captions && line()}>
+        <span class={["tn-cc", trailer().captions]}>
+          <span>{line()}</span>
+        </span>
+      </Show>
+      <span class="tn-bar" ref={(el) => (bar = el)} />
+    </span>
+  );
+}

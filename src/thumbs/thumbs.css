@@ -1,0 +1,172 @@
+/* Thumbnails: a drawn poster while still, a captioned trailer while playing. */
+@font-face {
+  font-family: "Anton";
+  font-style: normal;
+  font-weight: 400;
+  /* a poster with the wrong lettering is worse than a beat without any */
+  font-display: block;
+  src: url("@fontsource/anton/files/anton-latin-400-normal.woff2") format("woff2");
+}
+
+.tn {
+  --tn-ink: #0e0f26;
+  position: absolute;
+  inset: 0;
+  display: block;
+  overflow: hidden;
+  container-type: inline-size;
+  background: var(--tn-ink);
+  user-select: none;
+}
+.tn-art {
+  position: absolute;
+  inset: 0;
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+/* ---------- the hook: a few loud words over the art ---------- */
+.tn-hook {
+  position: absolute;
+  font-family: "Anton", Impact, "Haettenschweiler", "Arial Narrow Bold", sans-serif;
+  font-weight: 400;
+  line-height: 1.02;
+  letter-spacing: 0.012em;
+  text-transform: uppercase;
+  white-space: pre;
+  color: #fff;
+  /* a round ink edge, then the same edge again lower right as a hard shadow */
+  text-shadow:
+    0.06em 0 0 var(--tn-ink),
+    0.055em 0.023em 0 var(--tn-ink),
+    0.042em 0.042em 0 var(--tn-ink),
+    0.023em 0.055em 0 var(--tn-ink),
+    0 0.06em 0 var(--tn-ink),
+    -0.023em 0.055em 0 var(--tn-ink),
+    -0.042em 0.042em 0 var(--tn-ink),
+    -0.055em 0.023em 0 var(--tn-ink),
+    -0.06em 0 0 var(--tn-ink),
+    -0.055em -0.023em 0 var(--tn-ink),
+    -0.042em -0.042em 0 var(--tn-ink),
+    -0.023em -0.055em 0 var(--tn-ink),
+    0 -0.06em 0 var(--tn-ink),
+    0.023em -0.055em 0 var(--tn-ink),
+    0.042em -0.042em 0 var(--tn-ink),
+    0.055em -0.023em 0 var(--tn-ink),
+    0.105em 0.068em 0 var(--tn-ink),
+    0.087em 0.11em 0 var(--tn-ink),
+    0.045em 0.128em 0 var(--tn-ink),
+    0.003em 0.11em 0 var(--tn-ink),
+    -0.015em 0.068em 0 var(--tn-ink),
+    0.003em 0.025em 0 var(--tn-ink),
+    0.045em 0.008em 0 var(--tn-ink),
+    0.087em 0.025em 0 var(--tn-ink);
+}
+.tn-hook b {
+  font-weight: 400;
+  color: #ffd447;
+}
+
+/* ---------- the preview: the real demo, steered by a script ---------- */
+.tn-preview {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--tn-ink);
+  animation: tn-in 0.16s ease-out both;
+}
+@keyframes tn-in {
+  from {
+    opacity: 0;
+  }
+}
+.tn-stage {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  display: block;
+  inline-size: 100cqi;
+  block-size: 62.5cqi;
+  transform-origin: 0 0;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+.tn-cursor {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  inline-size: max(14px, 5.5cqi);
+  block-size: auto;
+  filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.5));
+  pointer-events: none;
+  visibility: hidden;
+}
+.tn-tag {
+  position: absolute;
+  inset-block-start: 3.5cqi;
+  inset-inline-start: 3.5cqi;
+  padding: 0.22em 0.55em 0.2em;
+  border: 0.12em solid var(--tn-ink);
+  border-radius: 0.3em;
+  box-shadow: 0.14em 0.18em 0 var(--tn-ink);
+  background: #fff;
+  color: var(--tn-ink);
+  font-family: "Anton", Impact, "Haettenschweiler", "Arial Narrow Bold", sans-serif;
+  font-size: max(11px, 5.4cqi);
+  line-height: 1;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.tn-tag.right {
+  inset-inline: auto 3.5cqi;
+}
+.tn-tag.off {
+  background: #ff2e4f;
+  color: #fff;
+}
+.tn-tag.on {
+  background: #3ed598;
+}
+.tn-cc {
+  position: absolute;
+  inset-inline: 3cqi;
+  inset-block-end: 3.2cqi;
+  text-align: center;
+  text-wrap: balance;
+}
+.tn-cc span {
+  padding: 0.12em 0.4em;
+  background: rgb(8 8 8 / 0.78);
+  color: #fff;
+  font-family: var(--sans, "Roboto Variable", Roboto, Arial, sans-serif);
+  font-size: clamp(11px, 4.2cqi, 22px);
+  font-weight: 400;
+  line-height: 1.35;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.tn-cc.top {
+  inset-block: 3.2cqi auto;
+}
+.tn-bar {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  block-size: max(2px, 0.9cqi);
+  background: #ff0033;
+  transform-origin: 0 50%;
+  transform: scaleX(0);
+}
+.tn-small .tn-tag {
+  inset-block-start: 2.5cqi;
+  inset-inline-start: 2.5cqi;
+  font-size: max(10px, 6.5cqi);
+}
+.tn-small .tn-tag.right {
+  inset-inline: auto 2.5cqi;
+}
+.tn-small .tn-cc {
+  inset-inline: 1.5cqi;
+}
