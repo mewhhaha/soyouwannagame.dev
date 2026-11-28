@@ -89,7 +89,7 @@ extern fn buffer_draw(x: f64, y: f64, w: f64, h: f64);
 extern fn pixel_buffer(ptr: const u8[:], w: i32, h: i32);
 extern fn panel_slice(sx: f64, sy: f64, sw: f64, sh: f64, x: f64, y: f64, w: f64, h: f64);
 extern fn mix_square(x: f64, y: f64, size: f64, angle: f64, fraction: f64);
-struct CourierLeg { hip_y: f64, heel_x: f64, heel_y: f64, lift: f64 }
+struct CourierLeg { hip_y: f64, heel_x: f64, heel_y: f64, lift: f64, toe: f64 }
 
 // Distance is measured along the travel axis in unscaled sprite units. On the
 // support portion of a stride the heel retreats exactly as far as the body moves.
@@ -100,7 +100,7 @@ fn courier(x: f64, y: f64, travel: f64, aim: f64, distance: f64 = -1.0, stance: 
     rotate(travel + stance);
     let cycle = distance / (2 * step_length) + 0.04;
     let weight = if distance >= 0 { -sin(2 * PI * cycle) } else { 0.0 };
-    var legs = [CourierLeg { 0.0, 0.0, 0.0, 0.0 }; 2];
+    var legs = [CourierLeg { 0.0, 0.0, 0.0, 0.0, 0.0 }; 2];
     for i in 2 {
         let side = if i == 0 { -1.0 } else { 1.0 };
         var reach = 0.0;
@@ -114,11 +114,18 @@ fn courier(x: f64, y: f64, travel: f64, aim: f64, distance: f64 = -1.0, stance: 
         }
         let heel_x = -5.45 + side * 0.85 * sideways + cos(stance) * reach + 0.85 * lift;
         let heel_y = side * (2.15 + 0.8 * sideways) - sin(stance) * reach;
-        legs[i] = CourierLeg { hip_y: side * 1.65 + 0.72 * weight, heel_x: heel_x, heel_y: heel_y, lift: lift };
+        legs[i] = CourierLeg { side * 1.65 + 0.72 * weight, heel_x, heel_y, lift, side * (0.12 + 0.10 * lift) };
+    }
+    paint_courier(legs, weight, aim - travel - stance);
+    restore();
+}
+
+fn paint_courier(legs: CourierLeg[2], weight: f64, twist: f64) {
+    for leg in legs {
         save();
-        translate(heel_x, heel_y);
-        rotate(side * (0.12 + 0.10 * lift));
-        courier_boot(lift);
+        translate(leg.heel_x, leg.heel_y);
+        rotate(leg.toe);
+        courier_boot(leg.lift);
         restore();
     }
     // Both boots sit below both trouser legs, even when the feet cross.
@@ -126,8 +133,118 @@ fn courier(x: f64, y: f64, travel: f64, aim: f64, distance: f64 = -1.0, stance: 
         courier_leg(leg.hip_y, leg.heel_x, leg.heel_y, leg.lift);
     }
     translate(0.35, 0.85 * weight);
-    rotate(aim - travel - stance);
+    rotate(twist);
     courier_torso();
+}
+
+// Steering uses world-space heel contacts. Only the swinging foot can change
+// position or toe angle, including when the courier turns on the spot.
+struct Heel { x: f64 = 0, y: f64 = 0, yaw: f64 = 0 }
+struct CourierTurn {
+    time: f64 = -1, x: f64 = 0, y: f64 = 0, hips: f64 = 0, facing: f64 = 0, last_aim: f64 = 0, locked: bool = false,
+    feet: Heel[2] = [Heel {}; 2], takeoff: Heel = Heel {},
+    swing: i64 = -1, progress: f64 = 0, lift: f64 = 0,
+}
+
+fn angle_delta(from: f64, to: f64) -> f64 {
+    return atan2(sin(to - from), cos(to - from));
+}
+
+fn rest_heel(x: f64, y: f64, hips: f64, sideways: f64, side: f64) -> Heel {
+    let back = -5.45 + side * 0.85 * sideways;
+    let width = side * (2.15 + 0.8 * sideways);
+    return Heel { x + back * cos(hips) - width * sin(hips),
+                  y + back * sin(hips) + width * cos(hips), hips + side * 0.12 };
+}
+
+// Allow a small aim adjustment at the waist. For a larger turn, the hips
+// take the shortest arc, with a slight bias toward the walking stance.
+fn steer_courier(r: CourierTurn&, time: f64, x: f64, y: f64, travel: f64, stance: f64,
+                 aim: f64, size: f64 = 1.0, locked: bool = false) -> f64 {
+    let cx = x / size;
+    let cy = y / size;
+    let dt = time - r.time;
+    let target = if locked { aim } else { aim + 0.34 * sin(stance - aim) };
+    let error = angle_delta(r.hips, target);
+    let slack = if locked { 0.0 } else { 0.22 };
+    let excess = error - clamp(error, -slack, slack);
+    let edit = dt == 0 && (abs(angle_delta(r.last_aim, aim)) > 0.000001 || locked != r.locked);
+    // Seeking or teleporting starts a fresh stance. Small paused pointer edits
+    // can still pivot one foot at a time, using the arc moved by the pointer.
+    let snap = r.time < 0 || dt < 0 || dt > 0.1 || hypot(cx - r.x, cy - r.y) > 6.0 || (edit && abs(error) > PI / 3);
+    let step_dt = if edit { abs(excess) / 4.5 } else { dt };
+    let old_hips = r.hips;
+    if snap {
+        r.hips = target;
+    } else if edit {
+        r.hips += excess;
+    } else {
+        r.hips += clamp(excess * (1 - exp(-12 * dt)), -4.5 * dt, 4.5 * dt);
+    }
+    r.facing = if locked { r.hips } else { r.hips + clamp(angle_delta(r.hips, aim), -PI / 3, PI / 3) };
+    let sideways = abs(sin(r.hips - travel));
+    let rest = [rest_heel(cx, cy, r.hips, sideways, -1), rest_heel(cx, cy, r.hips, sideways, 1)];
+    if snap {
+        r.feet = rest;
+        r.swing = -1;
+        r.lift = 0;
+    } else if step_dt > 0 {
+        let vx = (cx - r.x) / step_dt;
+        let vy = (cy - r.y) / step_dt;
+        let turn_rate = angle_delta(old_hips, r.hips) / step_dt;
+        let duration = clamp(0.20 - 0.0025 * hypot(vx, vy) - 0.009 * abs(turn_rate), 0.12, 0.20);
+        if r.swing < 0 {
+            var farthest = 1.75;
+            for i in 2 {
+                let foot = r.feet[i];
+                let error = hypot(rest[i].x - foot.x, rest[i].y - foot.y) + abs(angle_delta(foot.yaw, rest[i].yaw));
+                if error > farthest {
+                    farthest = error;
+                    r.swing = i;
+                }
+            }
+            if r.swing >= 0 {
+                r.takeoff = r.feet[r.swing];
+                r.progress = 0;
+            }
+        }
+        if r.swing >= 0 {
+            let i = r.swing;
+            let side = if i == 0 { -1.0 } else { 1.0 };
+            let lead = duration * 0.55;
+            let landing = rest_heel(cx + vx * lead, cy + vy * lead, r.hips + turn_rate * lead, sideways, side);
+            r.progress = min(1.0, r.progress + step_dt / duration);
+            let u = r.progress * r.progress * (3 - 2 * r.progress);
+            r.lift = sin(PI * r.progress);
+            r.feet[i] = Heel { mix_value(r.takeoff.x, landing.x, u), mix_value(r.takeoff.y, landing.y, u),
+                               r.takeoff.yaw + angle_delta(r.takeoff.yaw, landing.yaw) * u };
+            if r.progress >= 1 { r.swing = -1; r.lift = 0; }
+        }
+    }
+    r.last_aim = aim;
+    r.locked = locked;
+    r.x = cx;
+    r.y = cy;
+    r.time = time;
+    return r.facing;
+}
+
+fn draw_steering_courier(r: CourierTurn&, size: f64 = 1.0) {
+    let weight = if r.swing == 0 { r.lift } else { -r.lift };
+    var legs = [CourierLeg { 0.0, 0.0, 0.0, 0.0, 0.0 }; 2];
+    for i in 2 {
+        let side = if i == 0 { -1.0 } else { 1.0 };
+        let heel = r.feet[i];
+        let dx = heel.x - r.x;
+        let dy = heel.y - r.y;
+        legs[i] = CourierLeg { side * 1.65 + 0.72 * weight, dx * cos(r.hips) + dy * sin(r.hips),
+            -dx * sin(r.hips) + dy * cos(r.hips), if i == r.swing { r.lift } else { 0.0 }, heel.yaw - r.hips };
+    }
+    save();
+    scale(size, size);
+    translate(r.x, r.y);
+    rotate(r.hips);
+    paint_courier(legs, weight, r.facing - r.hips);
     restore();
 }
 

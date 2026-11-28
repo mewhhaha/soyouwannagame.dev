@@ -3,6 +3,8 @@ import stage;
 import std;
 import math;
 
+var body = CourierTurn {};
+
 const eye_x = 55.0;
 const eye_y = 52.0;
 const reach = 68.0;
@@ -34,7 +36,8 @@ fn block_cabinet(c: Cabinet) {
 }
 
 export "vision-cone" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
-    let aim = if hover { atan2(py - eye_y, px - eye_x) } else { 0.18 * sin(time * 0.9) };
+    let target = if hover { atan2(py - eye_y, px - eye_x) } else { 0.18 * sin(time * 0.9) };
+    let aim = steer_courier(body, time, eye_x, eye_y, 0, 0, target);
     room();
     rect(0, 0, W, H, "rgba(10,19,32,0.65)");
 
@@ -61,5 +64,5 @@ export "vision-cone" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) 
     }
     courier(102 + 6 * cos(phase), 52 + 23 * sin(phase), facing, facing, distance);
     restore();
-    courier(eye_x, eye_y, aim, aim);
+    draw_steering_courier(body);
 }
