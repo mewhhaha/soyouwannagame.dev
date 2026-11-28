@@ -5,6 +5,16 @@ import { defineConfig } from "vite";
 
 export default defineConfig({
   plugins: [
+    {
+      name: "goose-lessons",
+      config() {
+        execFileSync(process.execPath, ["scripts/build-goose.mjs"], { stdio: "inherit" });
+      },
+      handleHotUpdate({ file }) {
+        if (file.endsWith(".goose"))
+          execFileSync(process.execPath, ["scripts/build-goose.mjs"], { stdio: "inherit" });
+      },
+    },
     solid(),
     cloudflare(),
     {

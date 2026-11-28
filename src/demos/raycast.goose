@@ -1,0 +1,36 @@
+namespace raycast_lesson;
+import stage;
+import std;
+import math;
+
+export "raycast" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
+    let walls = [[70, 8, 10, 36], [112, 38, 12, 44], [58, 72, 30, 8], [140, 6, 8, 30]];
+    let length = hypot(px - 22, py - 50);
+    let divisor = if length == 0 { 1.0 } else { length };
+    let ux = (px - 22) / divisor;
+    let uy = (py - 50) / divisor;
+    var x = 22.0;
+    var y = 50.0;
+    for sample in 480 {
+        x = 22 + ux * sample * 0.5;
+        y = 50 + uy * sample * 0.5;
+        var hit = x < 0 || y < 0 || x > W || y > H;
+        for w in walls {
+            if x >= w[0] && x < w[0] + w[2] && y >= w[1] && y < w[1] + w[3] {
+                hit = true;
+                break;
+            }
+        }
+        if hit {
+            break;
+        }
+    }
+    for w in walls {
+        rect(w[0], w[1], w[2], w[3], STONE);
+        box(w[0], w[1], w[2], w[3], INK);
+    }
+    line(x, y, 22 + ux * 240, 50 + uy * 240, LINE, 2, 3);
+    line(22, 50, x, y, WHITE);
+    rect(x - 2, y - 2, 5, 5, MAG);
+    image(0, 16, 44, 1, "base", "knight");
+}

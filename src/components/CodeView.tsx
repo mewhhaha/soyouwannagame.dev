@@ -1,6 +1,6 @@
 import { createMemo, createSignal, Loading } from "solid-js";
 import { blob, REPO } from "../lib/site";
-import { helperFiles, loadSource, sourceFile } from "../demos";
+import { loadSource, sourceFile } from "../demos";
 import { highlight } from "../lib/highlight";
 import { CheckIcon, CopyIcon, ExternalIcon } from "./Icons";
 
@@ -46,14 +46,7 @@ export function CodeView(props: { demo: string }) {
         <div class="code-body" innerHTML={html()} />
       </Loading>
       <p class="code-note">
-        Helpers like <code>rect</code>, <code>spr</code> and <code>hero</code> live in{" "}
-        {helperFiles.map((f, i) => (
-          <>
-            {i > 0 && " and "}
-            <a href={blob(f)}>{f.replace("src/engine/", "")}</a>
-          </>
-        ))}
-        .{" "}
+        <a href={blob("src/demos/stage.goose")}>Stage drawing helpers</a> ·{" "}
         <a href={`${REPO}/tree/main/src/demos`}>
           All demos on GitHub <ExternalIcon />
         </a>

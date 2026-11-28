@@ -115,16 +115,6 @@ function WatchPage(props: { term: Term; openCode: boolean }) {
                 {shared()}
               </span>
             </span>
-            <button
-              type="button"
-              class="pill-button"
-              aria-expanded={codeOpen() ? "true" : "false"}
-              aria-controls="code-panel"
-              onClick={showCode}
-            >
-              <CodeIcon />
-              Code
-            </button>
           </div>
         </div>
 
@@ -179,11 +169,6 @@ function WatchPage(props: { term: Term; openCode: boolean }) {
                 </p>
               </Show>
               <EngineLinks id={props.term.id} />
-              <p>
-                <button type="button" class="text-button" onClick={showCode}>
-                  Show the code
-                </button>
-              </p>
             </Show>
           </div>
           <button
@@ -195,6 +180,19 @@ function WatchPage(props: { term: Term; openCode: boolean }) {
             {expanded() ? "Show less" : "...more"}
           </button>
         </section>
+
+        <Show when={!codeOpen()}>
+          <button
+            type="button"
+            class="pill-button"
+            aria-expanded={codeOpen() ? "true" : "false"}
+            aria-controls="code-panel"
+            onClick={showCode}
+          >
+            <CodeIcon />
+            Show the code
+          </button>
+        </Show>
 
         <Show when={codeOpen()}>
           <section

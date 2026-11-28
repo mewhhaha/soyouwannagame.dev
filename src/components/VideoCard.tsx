@@ -24,6 +24,7 @@ export function VideoCard(props: { term: Term; layout?: "grid" | "row" | "compac
   return (
     <Link
       to="/watch/$id"
+      viewTransition={props.layout === "compact" ? false : undefined}
       params={{ id: props.term.id }}
       class={[
         "video",

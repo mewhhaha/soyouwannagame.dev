@@ -13,9 +13,11 @@ pnpm run dev
 
 `pnpm run build` type-checks, builds, and writes one HTML file per page into the Cloudflare build output for deep links on Cloudflare Workers.
 
+The Vite build compiles the lessons with `goosew v2026.4-7`. Linux x64 builds can fetch the checksum-pinned compiler automatically. On other platforms install the matching release on PATH.
+
 ## Where things live
 
-- `src/demos/*.ts`: one file per demo. The watch page shows this exact file as the demo's code.
+- `src/demos/*.goose`: one Goose source file per demo, plus shared canvas declarations in `stage.goose`. The player runs the Wasm compiled from the source shown under each lesson. Run `goosew guide` for the language reference.
 - `src/engine/`: the tiny drawing engine the demos share (`engine.ts`, `scene.ts`) and the animation loop (`runner.ts`).
 - `src/data/terms.ts`: the words, their explanations and controls. `src/data/engines.ts`: Godot and Unity links.
 - `src/routes/`: the feed, search results and watch pages.

@@ -141,7 +141,7 @@ export function Comments(props: { video: string }) {
                   disabled={busy() || !draft().trim() || (!data().login && !data().signInAvailable)}
                 >
                   <Show when={!data().login} fallback="Post comment">
-                    <GitHubIcon /> Sign in to post
+                    <GitHubIcon /> Sign in and post
                   </Show>
                 </button>
               </div>
