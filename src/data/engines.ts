@@ -20,6 +20,11 @@ const URP_SHADOWS: DocLink = ["Shadows from 2D lights (URP)", urp("2DShadows")];
 const SORTING_2D: DocLink = ["2D sorting", um("2DSorting")];
 const CANVAS_SHADERS: DocLink = ["CanvasItem shaders", gt("shaders/shader_reference/canvas_item_shader")];
 
+const PLATFORM_MOVEMENT: EngineDocs = {
+  godot: [["CharacterBody2D", gc("characterbody2d")]],
+  unity: [["Rigidbody2D.linearVelocity", us("Rigidbody2D-linearVelocity")]],
+};
+
 export const ENGINES: Record<string, EngineDocs> = {
   sprite: {
     godot: [["Sprite2D", gc("sprite2d")]],
@@ -250,6 +255,17 @@ export const ENGINES: Record<string, EngineDocs> = {
       ["Rigidbody2D.gravityScale", us("Rigidbody2D-gravityScale")],
       ["Physics2D.gravity", us("Physics2D-gravity")],
     ],
+  },
+  "jump-buffer": PLATFORM_MOVEMENT,
+  "variable-jump-height": PLATFORM_MOVEMENT,
+  "double-jump": PLATFORM_MOVEMENT,
+  "wall-slide": PLATFORM_MOVEMENT,
+  "wall-jump": PLATFORM_MOVEMENT,
+  "moving-platform": PLATFORM_MOVEMENT,
+  "air-control": PLATFORM_MOVEMENT,
+  "one-way-platform": {
+    godot: [["CollisionShape2D.one_way_collision", gc("collisionshape2d", "property-one-way-collision")]],
+    unity: [["PlatformEffector2D", us("PlatformEffector2D")]],
   },
   "coyote-time": {
     note: "No engine has a coyote-time switch. Remember when the character last touched the ground and accept a jump for a few frames after.",

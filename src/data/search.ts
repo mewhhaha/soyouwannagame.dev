@@ -24,6 +24,7 @@ const INDEX = TERMS.map((t) => ({
     [(t.aka || []).flatMap((a) => words(a)), 8],
     [words(t.kw || ""), 5],
     [words(areaOf(t).name + " " + areaOf(t).kw), 2],
+    [words(areaOf(t).guide), 4],
     [words(t.short), 1.5],
   ],
   names: [t.name, ...(t.aka || [])].map((n) => words(n).join(" ")),

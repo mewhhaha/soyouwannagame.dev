@@ -57,7 +57,7 @@ export function VideoCard(props: { term: Term; layout?: "grid" | "row" | "compac
             <Show when={props.layout === "row"}>
               <AreaAvatar area={props.term.area} size={24} />
             </Show>
-            {areaById[props.term.area]?.name}
+            By {areaById[props.term.area]?.guide}
           </span>
           <Show when={props.term.aka?.length && props.layout !== "row"}>
             <span class="video-byline">Also called {props.term.aka![0]}</span>

@@ -1,4 +1,5 @@
-export type AreaId = "sprites" | "tiles" | "shadows" | "light" | "camera" | "motion" | "collision" | "look";
+export type AreaId =
+  "sprites" | "tiles" | "shadows" | "light" | "camera" | "motion" | "collision" | "look" | "platformer";
 export type Area = { id: AreaId; guide: string; name: string; kw: string };
 export type Control =
   | { key: string; label: string; type: "toggle"; def: boolean }
@@ -26,6 +27,12 @@ export type Term = {
 
 // The vocabulary. Each word: a one-line answer, a short explanation, and a live demo.
 export const AREAS: Area[] = [
+  {
+    id: "platformer",
+    guide: "Platformer-tan",
+    name: "Platformers",
+    kw: "platformer platforming movement jumps precision traversal",
+  },
   {
     id: "sprites",
     guide: "Sprite-tan",
@@ -594,13 +601,102 @@ export const TERMS: Term[] = [
     prompt:
       "Watch the jump indicator just after the feet leave the ledge. Try the same late press with the grace period off.",
     name: "Coyote time",
-    area: "motion",
-    aka: ["ledge forgiveness", "grace period", "jump forgiveness", "jump buffer"],
+    area: "platformer",
+    aka: ["ledge forgiveness", "grace period", "jump forgiveness"],
     kw: "jump feel good platformer edge ledge late forgiving responsive fair",
     short: "A split second after running off a ledge when you can still jump.",
     body: "Players press jump a few frames late more often than they realise. Honouring that press makes the game feel fair instead of fussy. The square lights when jump is pressed, just past the edge. Turn the grace period off to see that press ignored.",
     controls: [toggle("on", "Coyote time")],
-    related: ["gravity", "hit-stop"],
+    related: ["jump-buffer", "variable-jump-height", "gravity"],
+  },
+  {
+    id: "jump-buffer",
+    name: "Jump buffering",
+    area: "platformer",
+    aka: ["jump buffer", "input buffering", "early jump"],
+    short: "Remembering a jump pressed just before landing and firing it at touchdown.",
+    body: "The button flashes 110 milliseconds before the feet reach the floor. With a 150-millisecond buffer, the landing consumes that stored press and starts the next jump. With the buffer off, that early press expires in the air.",
+    prompt: "Watch the button and the feet separately. Which happens first, the press or the takeoff?",
+    related: ["coyote-time", "double-jump"],
+    controls: [toggle("on", "Buffer jump")],
+  },
+  {
+    id: "variable-jump-height",
+    name: "Variable jump height",
+    area: "platformer",
+    aka: ["jump cut", "short hop", "tap jump"],
+    short: "A jump whose height depends on how long you hold the button.",
+    body: "Here the takeoff speed is fixed. Releasing jump early caps the upward speed, so gravity brings the player down sooner. A longer hold keeps more of the original rise.",
+    prompt: "Compare a 60 ms tap with a 400 ms hold. Watch where the feet reach their highest point.",
+    related: ["gravity", "air-control"],
+    controls: [range("hold", "Hold (ms)", 60, 400, 20, 180)],
+  },
+  {
+    id: "double-jump",
+    name: "Double jump",
+    area: "platformer",
+    aka: ["air jump", "midair jump"],
+    short: "A second jump the player can spend while airborne.",
+    body: "Watch for the second button flash. When an air jump is available, that press sets a fresh upward speed. The player can reach the far ledge and recovers the spent jump on landing.",
+    prompt: "Turn the air jump off for one crossing. Does the first takeoff change?",
+    related: ["jump-buffer", "wall-jump"],
+    controls: [toggle("on", "Air jump")],
+  },
+  {
+    id: "wall-slide",
+    name: "Wall slide",
+    area: "platformer",
+    aka: ["wall sliding", "wall friction"],
+    short: "A slower descent while the player presses against a wall.",
+    body: "Both runs start beside the same wall. With sliding enabled, falling speed stops increasing at 24 pixels per second. That buys time to line up the next wall jump.",
+    prompt: "Compare the time it takes to reach the ground with the slide enabled and disabled.",
+    related: ["wall-jump", "gravity"],
+    controls: [toggle("on", "Limit fall speed")],
+  },
+  {
+    id: "wall-jump",
+    name: "Wall jump",
+    area: "platformer",
+    aka: ["wall kick", "wall rebound"],
+    short: "Pushing off a wall to jump upward and away from it.",
+    body: "The first jump reaches the right wall. At the second button flash, the wall kick sends the player left and upward. Without the kick, the player drops beside the wall.",
+    prompt: "Follow the second button flash. Which two directions of movement change at once?",
+    related: ["wall-slide", "double-jump"],
+    controls: [toggle("on", "Wall kick")],
+  },
+  {
+    id: "one-way-platform",
+    name: "One-way platform",
+    area: "platformer",
+    aka: ["semisolid platform", "pass-through platform", "jump-through platform"],
+    short: "A surface you can jump through from below and land on from above.",
+    body: "The upper face catches the player on the way down. Switch the plank to solid and its underside stops the same jump as soon as the head touches it.",
+    prompt: "Compare the same jump through the one-way plank and against a solid ceiling.",
+    related: ["moving-platform", "hitbox"],
+    controls: [toggle("on", "One-way")],
+  },
+  {
+    id: "moving-platform",
+    name: "Moving platform",
+    area: "platformer",
+    aka: ["platform carry", "riding platforms"],
+    short: "A moving surface that can carry a standing player along with it.",
+    body: "With carrying enabled, the rider receives the platform’s horizontal displacement and keeps the same spot on deck. Without it, the platform slides out from under the rider.",
+    prompt:
+      "Watch the feet against the left edge of the platform. What happens when the rider stops inheriting its movement?",
+    related: ["one-way-platform", "delta-time"],
+    controls: [toggle("on", "Carry rider")],
+  },
+  {
+    id: "air-control",
+    name: "Air control",
+    area: "platformer",
+    aka: ["air steering", "air acceleration"],
+    short: "The ability to steer sideways after leaving the ground.",
+    body: "Every run starts with the same jump. At the top, the steering input starts adding sideways acceleration. Changing that input moves the landing spot while the height and duration stay the same.",
+    prompt: "Try left, neutral and right steering. Which part of the arc is identical on all three runs?",
+    related: ["variable-jump-height", "gravity"],
+    controls: [range("steer", "Steer", -1, 1, 0.25, 0)],
   },
   {
     id: "hit-stop",

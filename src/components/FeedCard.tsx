@@ -6,7 +6,6 @@ import { savedSet, toggleSaved } from "../lib/saved";
 import { reducedMotion } from "../lib/site";
 import { watchForTouchPreview } from "../lib/touchPreview";
 import { captions, setCaptions } from "../lib/ui";
-import { AreaAvatar } from "./AreaAvatar";
 import {
   BookmarkFilledIcon,
   BookmarkIcon,
@@ -115,18 +114,9 @@ export function FeedCard(props: { term: Term }) {
           </Link>
         </h2>
         <div class="card-meta">
-          <Link
-            to="/"
-            search={{ area: props.term.area }}
-            class="card-avatar"
-            tabindex="-1"
-            aria-hidden="true"
-          >
-            <AreaAvatar area={props.term.area} size={40} />
-          </Link>
           <p class="card-byline">
             <Link to="/" search={{ area: props.term.area }}>
-              {areaById[props.term.area]?.name}
+              By {areaById[props.term.area]?.guide}
             </Link>
             <Show when={props.term.aka?.length}>
               <span>Also called {props.term.aka![0]}</span>

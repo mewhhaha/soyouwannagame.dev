@@ -19,6 +19,7 @@
   user-select: none;
 }
 .tn-art {
+  object-fit: cover;
   position: absolute;
   inset: 0;
   display: block;
@@ -26,46 +27,18 @@
   block-size: 100%;
 }
 
-/* ---------- the hook: a few loud words over the art ---------- */
-.tn-hook {
+.tn-author {
   position: absolute;
-  font-family: "Anton", Impact, "Haettenschweiler", "Arial Narrow Bold", sans-serif;
-  font-weight: 400;
-  line-height: 1.02;
-  letter-spacing: 0.012em;
-  text-transform: uppercase;
-  white-space: pre;
-  color: #fff;
-  /* a round ink edge, then the same edge again lower right as a hard shadow */
-  text-shadow:
-    0.06em 0 0 var(--tn-ink),
-    0.055em 0.023em 0 var(--tn-ink),
-    0.042em 0.042em 0 var(--tn-ink),
-    0.023em 0.055em 0 var(--tn-ink),
-    0 0.06em 0 var(--tn-ink),
-    -0.023em 0.055em 0 var(--tn-ink),
-    -0.042em 0.042em 0 var(--tn-ink),
-    -0.055em 0.023em 0 var(--tn-ink),
-    -0.06em 0 0 var(--tn-ink),
-    -0.055em -0.023em 0 var(--tn-ink),
-    -0.042em -0.042em 0 var(--tn-ink),
-    -0.023em -0.055em 0 var(--tn-ink),
-    0 -0.06em 0 var(--tn-ink),
-    0.023em -0.055em 0 var(--tn-ink),
-    0.042em -0.042em 0 var(--tn-ink),
-    0.055em -0.023em 0 var(--tn-ink),
-    0.105em 0.068em 0 var(--tn-ink),
-    0.087em 0.11em 0 var(--tn-ink),
-    0.045em 0.128em 0 var(--tn-ink),
-    0.003em 0.11em 0 var(--tn-ink),
-    -0.015em 0.068em 0 var(--tn-ink),
-    0.003em 0.025em 0 var(--tn-ink),
-    0.045em 0.008em 0 var(--tn-ink),
-    0.087em 0.025em 0 var(--tn-ink);
+  inset-inline-start: 3%;
+  inset-block-end: 5%;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 4px #17212d80;
 }
-.tn-hook b {
-  font-weight: 400;
-  color: #ffd447;
+.tn-author img {
+  width: clamp(20px, 9cqi, 42px);
+  height: auto;
 }
 
 /* ---------- the preview: the real demo, steered by a script ---------- */

@@ -14,6 +14,7 @@ const BACKDROP: Record<AreaId, string> = {
   light: "#0c0d28",
   camera: "#0e1c47",
   motion: "#3b0c26",
+  platformer: "#0b3739",
   collision: "#3a0d0d",
   look: "#231249",
 };

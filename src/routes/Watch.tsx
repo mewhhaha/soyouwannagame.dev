@@ -130,7 +130,7 @@ function WatchPage(props: { term: Term; openCode: boolean }) {
 
         <div class="lesson-coach">
           <img
-            src={`${import.meta.env.BASE_URL}monkey/${props.term.area}.webp`}
+            src={`${import.meta.env.BASE_URL}monkey/${props.term.area === "platformer" ? "motion" : props.term.area}.webp`}
             width="88"
             height="88"
             alt=""

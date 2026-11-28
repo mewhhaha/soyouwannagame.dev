@@ -1,7 +1,7 @@
 // Write route-specific titles and descriptions for deep links and link previews.
 import fs from "node:fs";
 import path from "node:path";
-import { AREAS, TERMS } from "../src/data/terms.ts";
+import { AREAS, TERMS, areaById } from "../src/data/terms.ts";
 
 const DIST = process.argv[2];
 const SITE = "So you wanna gamedev";
@@ -10,13 +10,19 @@ const shell = fs.readFileSync(path.join(DIST, "index.html"), "utf8");
 const esc = (s) =>
   s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
-function page(route, title, description) {
+function page(route, title, description, term) {
   const full = title ? `${title} | ${SITE}` : `${SITE}: game dev words you can see`;
   const html = shell
     .replace(/<title>.*?<\/title>/, `<title>${esc(full)}</title>`)
     .replace(/(<meta name="description" content=")[^"]*/, `$1${esc(description)}`)
     .replace(/(<meta property="og:title" content=")[^"]*/, `$1${esc(title || SITE)}`)
     .replace(/(<meta property="og:description" content=")[^"]*/, `$1${esc(description)}`)
+    .replace(
+      "</head>",
+      term
+        ? `<meta name="author" content="${esc(areaById[term.area].guide)}" />\n    <meta property="og:image" content="${ORIGIN}/covers/${term.id}.webp" />\n  </head>`
+        : "</head>",
+    )
     .replace("</head>", `    <link rel="canonical" href="${ORIGIN}${route}" />\n  </head>`);
   const file = path.join(DIST, route, "index.html");
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -31,7 +37,7 @@ const routes = [
     "Game dev words you can see. Ask what a word means and watch it work, with the code behind every demo and links to Godot and Unity.",
   ),
   page("/results/", "Search", "Search game dev words."),
-  ...TERMS.map((t) => page(`/watch/${t.id}/`, t.name, t.short)),
+  ...TERMS.map((t) => page(`/watch/${t.id}/`, t.name, t.short, t)),
 ];
 fs.copyFileSync(path.join(DIST, "index.html"), path.join(DIST, "404.html"));
 fs.writeFileSync(

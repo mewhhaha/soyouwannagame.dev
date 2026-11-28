@@ -1579,9 +1579,6 @@ canvas.demo {
   align-items: center;
   gap: 0.75rem;
 }
-.card-avatar {
-  flex: none;
-}
 .card-byline {
   display: grid;
   flex: 1;

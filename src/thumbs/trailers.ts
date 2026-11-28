@@ -12,6 +12,54 @@ const fade = (a: number, b: number, d: number, say: string): Shot => {
 const tOf = (_u: number, p: Pt) => `t = ${clamp((p[0] - 24) / 112).toFixed(1)}`;
 
 export const TRAILERS: Record<string, Trailer> = {
+  "jump-buffer": {
+    shots: [
+      { d: 3.2, at: 0, set: { on: false }, tag: "Buffer off", say: "The press arrives before touchdown." },
+      { d: 3.2, at: 0, set: { on: true }, tag: "Buffered", say: "The stored press fires on landing." },
+    ],
+  },
+  "variable-jump-height": {
+    shots: [
+      { d: 3.2, at: 0, set: { hold: 60 }, tag: "Tap", say: "Let go early for a short hop." },
+      { d: 3.2, at: 0, set: { hold: 400 }, tag: "Hold", say: "Keep rising to clear a higher ledge." },
+    ],
+  },
+  "double-jump": {
+    shots: [
+      { d: 3.2, at: 0, set: { on: false }, tag: "One jump", say: "The first arc falls short." },
+      { d: 3.2, at: 0, set: { on: true }, tag: "Two jumps", say: "The second press starts a fresh rise." },
+    ],
+  },
+  "wall-slide": {
+    shots: [
+      { d: 3.2, at: 0, set: { on: false }, tag: "Free fall", say: "Gravity keeps building speed." },
+      { d: 3.2, at: 0, set: { on: true }, tag: "Wall slide", say: "The wall caps the fall speed." },
+    ],
+  },
+  "wall-jump": {
+    shots: [
+      { d: 3.2, at: 0, set: { on: false }, tag: "Kick off", say: "The jump ends at the wall." },
+      { d: 3.2, at: 0, set: { on: true }, tag: "Kick on", say: "Push away and climb again." },
+    ],
+  },
+  "one-way-platform": {
+    shots: [
+      { d: 3.2, at: 0, set: { on: false }, tag: "Solid", say: "The underside stops the jump." },
+      { d: 3.2, at: 0, set: { on: true }, tag: "One-way", say: "Rise through, then land on top." },
+    ],
+  },
+  "moving-platform": {
+    shots: [
+      { d: 3.2, at: 0, set: { on: false }, tag: "Carry off", say: "The deck moves under the feet." },
+      { d: 3.2, at: 0, set: { on: true }, tag: "Carry on", say: "The rider travels with the deck." },
+    ],
+  },
+  "air-control": {
+    shots: [
+      { d: 3.2, at: 0, set: { steer: -1 }, tag: "Steer left", say: "The landing shifts left." },
+      { d: 3.2, at: 0, set: { steer: 1 }, tag: "Steer right", say: "Same height, new landing spot." },
+    ],
+  },
   /* ---------- sprites ---------- */
   sprite: {
     shots: [
