@@ -1,3 +1,4 @@
+import { PLAYLISTS, playlistsFor } from "./playlists";
 import { AREAS, TERMS, type Area, type Term } from "./terms";
 
 const areaOf = (t: Term): Area => AREAS.find((a) => a.id === t.area)!;
@@ -23,6 +24,7 @@ const INDEX = TERMS.map((t) => ({
     [words(t.name), 10],
     [(t.aka || []).flatMap((a) => words(a)), 8],
     [words(t.kw || ""), 5],
+    [playlistsFor(t.id).flatMap((p) => words(p.name)), 5],
     [words(areaOf(t).name + " " + areaOf(t).kw), 2],
     [words(areaOf(t).guide), 4],
     [words(t.short), 1.5],
@@ -37,6 +39,10 @@ export function search(query: string): Term[] {
   const tokens = q.length ? q : all;
   if (!tokens.length) return [];
   const phrase = tokens.join(" ");
+  const curated = new Map<string, number>();
+  for (const list of searchPlaylists(query)) {
+    list.lessons.forEach((id, index) => curated.set(id, Math.max(curated.get(id) ?? 0, 4 / (index + 1))));
+  }
   const out: { t: Term; score: number }[] = [];
   for (const { t, fields, names } of INDEX) {
     let score = 0,
@@ -52,8 +58,8 @@ export function search(query: string): Term[] {
       if (best) matched++;
       score += best;
     }
-    if (!matched) continue;
-    score *= matched / tokens.length;
+    score = (score * matched) / tokens.length + (curated.get(t.id) ?? 0);
+    if (!score) continue;
     if (names[0] === phrase) score += 30;
     else if (names.includes(phrase)) score += 20;
     else if (names.some((n) => n.startsWith(phrase))) score += 6;
@@ -61,4 +67,24 @@ export function search(query: string): Term[] {
     out.push({ t, score });
   }
   return out.sort((a, b) => b.score - a.score).map((r) => r.t);
+}
+
+/** Match each word within the same title or alias to keep console generations distinct. */
+export function searchPlaylists(query: string) {
+  const tokens = words(query).filter((w) => !STOP.has(w) && w !== "playlist");
+  if (!tokens.length) return words(query).includes("playlist") ? PLAYLISTS : [];
+  return PLAYLISTS.map((playlist) => {
+    const score = Math.max(
+      0,
+      ...[playlist.name, ...playlist.aliases].map((name) => {
+        const parts = words(name);
+        if (!tokens.every((tok) => parts.some((part) => part.startsWith(tok)))) return 0;
+        return parts.join(" ") === tokens.join(" ") ? 3 : tokens.every((tok) => parts.includes(tok)) ? 2 : 1;
+      }),
+    );
+    return { playlist, score };
+  })
+    .filter((p) => p.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .map((p) => p.playlist);
 }

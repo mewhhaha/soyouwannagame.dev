@@ -8,6 +8,7 @@ import { CloseIcon, CodeIcon, ShareIcon } from "../components/Icons";
 import { Player } from "../components/Player";
 import { isInteractive, VideoCard } from "../components/VideoCard";
 import { areaById, byId, demoOf, inArea, kidsOf, TERMS, type Term } from "../data/terms";
+import { playlistById, playlistsFor } from "../data/playlists";
 import { useTitle } from "../lib/site";
 import { theater } from "../lib/ui";
 
@@ -30,19 +31,27 @@ export function Watch() {
   useTitle(() => term()?.name ?? "");
   return (
     <Show when={term()} keyed>
-      {(t: Term) => <WatchPage term={t} openCode={!!search().code} />}
+      {(t: Term) => <WatchPage term={t} openCode={!!search().code} playlist={search().playlist} />}
     </Show>
   );
 }
 
 type Filter = "all" | "area" | "related";
 
-function WatchPage(props: { term: Term; openCode: boolean }) {
+function WatchPage(props: { term: Term; openCode: boolean; playlist?: string }) {
   const [expanded, setExpanded] = createSignal(false);
   const [codeOpen, setCodeOpen] = createSignal(false);
   const [shared, setShared] = createSignal("");
   const [filter, setFilter] = createSignal<Filter>("all");
   const area = () => areaById[props.term.area]!;
+  const activeList = () => {
+    const list = playlistById.get(props.playlist ?? "");
+    return list?.lessons.includes(props.term.id) ? list : undefined;
+  };
+  const playlistNext = () => {
+    const list = activeList();
+    return list && byId[list.lessons[list.lessons.indexOf(props.term.id) + 1]];
+  };
   const all = createMemo(() => upNext(props.term));
   const next = createMemo(() => {
     const t = props.term;
@@ -86,7 +95,11 @@ function WatchPage(props: { term: Term; openCode: boolean }) {
   return (
     <div class={["watch", { theater: theater() }]}>
       <div class="watch-player">
-        <Player term={props.term} next={all()[0]} />
+        <Player
+          term={props.term}
+          next={activeList() ? playlistNext() : all()[0]}
+          playlist={activeList()?.id}
+        />
       </div>
 
       <div class="watch-primary">
@@ -136,6 +149,13 @@ function WatchPage(props: { term: Term; openCode: boolean }) {
             <Link to="/" search={{ area: props.term.area }} class="hashtag">
               {hashtag(area().name)}
             </Link>
+            <For each={playlistsFor(props.term.id)}>
+              {(list) => (
+                <Link to="/playlist/$id" params={{ id: list.id }} class="hashtag">
+                  {list.name}
+                </Link>
+              )}
+            </For>
             <Show when={props.term.parent}>
               {(parent) => (
                 <Link to="/watch/$id" params={{ id: parent() }} class="hashtag">
@@ -224,37 +244,55 @@ function WatchPage(props: { term: Term; openCode: boolean }) {
         <h2 id="up-next" class="visually-hidden">
           Up next
         </h2>
-        <div class="chips" role="group" aria-label="Filter up next">
-          <button
-            type="button"
-            class="chip"
-            aria-pressed={filter() === "all" ? "true" : "false"}
-            onClick={() => setFilter("all")}
-          >
-            All
-          </button>
-          <button
-            type="button"
-            class="chip"
-            aria-pressed={filter() === "area" ? "true" : "false"}
-            onClick={() => setFilter("area")}
-          >
-            From {area().name}
-          </button>
-          <button
-            type="button"
-            class="chip"
-            aria-pressed={filter() === "related" ? "true" : "false"}
-            onClick={() => setFilter("related")}
-          >
-            Related
-          </button>
-        </div>
+        <Show when={activeList()}>
+          {(list) => (
+            <p>
+              <Link to="/playlist/$id" params={{ id: list().id }}>
+                {list().name}
+              </Link>{" "}
+              · Lesson {list().lessons.indexOf(props.term.id) + 1} of {list().lessons.length}
+            </p>
+          )}
+        </Show>
+        <Show when={!activeList()}>
+          <div class="chips" role="group" aria-label="Filter up next">
+            <button
+              type="button"
+              class="chip"
+              aria-pressed={filter() === "all" ? "true" : "false"}
+              onClick={() => setFilter("all")}
+            >
+              All
+            </button>
+            <button
+              type="button"
+              class="chip"
+              aria-pressed={filter() === "area" ? "true" : "false"}
+              onClick={() => setFilter("area")}
+            >
+              From {area().name}
+            </button>
+            <button
+              type="button"
+              class="chip"
+              aria-pressed={filter() === "related" ? "true" : "false"}
+              onClick={() => setFilter("related")}
+            >
+              Related
+            </button>
+          </div>
+        </Show>
         <ul class="list compact">
-          <For each={next()}>
+          <For
+            each={
+              activeList()
+                ?.lessons.filter((id) => id !== props.term.id)
+                .map((id) => byId[id]!) ?? next()
+            }
+          >
             {(t) => (
               <li>
-                <VideoCard term={t} layout="compact" />
+                <VideoCard term={t} layout="compact" playlist={activeList()?.id} />
               </li>
             )}
           </For>

@@ -3,6 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { AREAS, TERMS, areaById } from "../src/data/terms.ts";
 
+import { PLAYLISTS } from "../src/data/playlists.ts";
+
 const DIST = process.argv[2];
 const SITE = "So you wanna gamedev";
 const ORIGIN = "https://soyouwannagame.dev";
@@ -37,6 +39,8 @@ const routes = [
     "Game dev words you can see. Ask what a word means and watch it work, with the code behind every demo and links to Godot and Unity.",
   ),
   page("/results/", "Search", "Search game dev words."),
+  page("/playlists/", "Playlists", "Browse lessons by game, rendering technique or technology era."),
+  ...PLAYLISTS.map((p) => page(`/playlist/${p.id}/`, p.name, p.description)),
   ...TERMS.map((t) => page(`/watch/${t.id}/`, t.name, t.short, t)),
 ];
 fs.copyFileSync(path.join(DIST, "index.html"), path.join(DIST, "404.html"));

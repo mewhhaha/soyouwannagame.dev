@@ -3,7 +3,15 @@ import { For } from "solid-js";
 import { AREAS, TERMS } from "../data/terms";
 import { REPO } from "../lib/site";
 import { AreaAvatar } from "./AreaAvatar";
-import { BookmarkIcon, CodeIcon, HomeFilledIcon, HomeIcon, PlusIcon, ShuffleIcon } from "./Icons";
+import {
+  PlaylistIcon,
+  BookmarkIcon,
+  CodeIcon,
+  HomeFilledIcon,
+  HomeIcon,
+  PlusIcon,
+  ShuffleIcon,
+} from "./Icons";
 import { saved } from "../lib/saved";
 
 export function useRandomWord() {
@@ -32,6 +40,12 @@ export function Guide(props: { onPick?: () => void }) {
                 <span>Home</span>
               </>
             )}
+          </Link>
+        </li>
+        <li>
+          <Link to="/playlists" class="guide-item" onClick={() => props.onPick?.()}>
+            <PlaylistIcon />
+            <span>Playlists</span>
           </Link>
         </li>
         <li>
@@ -105,6 +119,10 @@ export function MiniGuide() {
             <span>Home</span>
           </>
         )}
+      </Link>
+      <Link to="/playlists" class="mini-item">
+        <PlaylistIcon />
+        <span>Playlists</span>
       </Link>
       <button type="button" class="mini-item" onClick={random}>
         <ShuffleIcon />

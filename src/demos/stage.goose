@@ -1,3 +1,6 @@
+import std;
+import math;
+
 // Browser drawing primitives use a 160 × 100 logical canvas.
 let W = 160.0;
 let H = 100.0;
@@ -98,4 +101,48 @@ fn ease_in_out(t: f64) -> f64 {
     }
     let tail = 2.0 - 2.0 * t;
     return 1.0 - tail * tail / 2.0;
+}
+
+// Orthographic view of two spheres. Their front surfaces satisfy x² + y² + z² = r².
+struct Surface {
+    nx: f64, ny: f64, nz: f64, radius: f64,
+}
+fn sphere_surface(x: i64, y: i64) -> Surface {
+    let small = x >= 99;
+    let radius = if small { 17.0 } else { 31.0 };
+    let cx = if small { 120 } else { 63 };
+    let nx = (x - cx) / radius;
+    let cy = if small { 59 } else { 45 };
+    let ny = (cy - y) / radius;
+    let z2 = 1.0 - nx * nx - ny * ny;
+    return Surface { nx: nx, ny: ny, nz: sqrt(max(0.0, z2)), radius: if z2 >= 0.0 { radius } else { 0.0 } };
+}
+fn studio_backdrop(x: i64, y: i64) -> f64 {
+    if y < 69 { return 0.22 + 0.25 * y / 69.0; }
+    let depth = 170.0 / (y - 63);
+    let tile = floor((x - 80) * depth / 38) + floor(depth);
+    return if (abs(tile) as i64) % 2 == 0 { 0.45 } else { 0.35 };
+}
+fn put_rgb(buf: u8[:], x: i64, y: i64, r: f64, g: f64, b: f64) {
+    let i = 4 * (160 * y + x);
+    buf[i] = clamp(r, 0.0, 255.0) as u8;
+    buf[i + 1] = clamp(g, 0.0, 255.0) as u8;
+    buf[i + 2] = clamp(b, 0.0, 255.0) as u8;
+    buf[i + 3] = 255;
+}
+fn bayer_threshold(x: i64, y: i64) -> f64 {
+    let ranks = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+    return (ranks[(y % 4) * 4 + x % 4] + 0.5) / 16.0;
+}
+// An already-composed image for the screen-space passes. All three channels travel together.
+fn signal_rgb(x: i64, y: i64, sun_x: f64) -> f64[3] {
+    let sky = (88.0 - y) / 100;
+    var color = [72.0 + 85 * sky, 58.0 + 30 * sky, 145.0 + 55 * sky];
+    if (x - sun_x) * (x - sun_x) + (y - 40) * (y - 40) < 24 * 24 {
+        color = [255.0, 205.0 - y, 70.0];
+    }
+    let ridge = abs((x + 16) % 80 - 40);
+    if y > 52 + ridge / 2 { color = [58.0, 44.0, 105.0]; }
+    if y > 83 - abs(x % 70 - 35) / 2 { color = [26.0, 26.0, 53.0]; }
+    return color;
 }

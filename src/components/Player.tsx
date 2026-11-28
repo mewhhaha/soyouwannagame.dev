@@ -23,7 +23,7 @@ const FRAME = 1 / 30;
 const clock = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
 
 /** The watch-page player: the demo with video-player controls that really drive it. */
-export function Player(props: { term: Term; next?: Term }) {
+export function Player(props: { term: Term; next?: Term; playlist?: string }) {
   const navigate = useNavigate();
   const [playing, setPlaying] = createSignal(!reducedMotion());
   const [values, setValues] = createSignal<Record<string, Value>>({});
@@ -92,7 +92,7 @@ export function Player(props: { term: Term; next?: Term }) {
       else if (key === "f") (e.preventDefault(), toggleFullscreen());
       else if (key === "t" && !fullscreen()) (e.preventDefault(), setTheater(!theater()));
       else if (e.key === "N" && e.shiftKey && props.next)
-        navigate({ to: "/watch/$id", params: { id: props.next.id } });
+        navigate({ to: "/watch/$id", params: { id: props.next.id }, search: { playlist: props.playlist } });
       else return;
       wake();
     };
@@ -161,6 +161,7 @@ export function Player(props: { term: Term; next?: Term }) {
               <Link
                 to="/watch/$id"
                 params={{ id: next().id }}
+                search={{ playlist: props.playlist }}
                 class="chrome-button"
                 aria-label={`Next: ${next().name} (Shift+N)`}
               >
@@ -190,6 +191,7 @@ export function Player(props: { term: Term; next?: Term }) {
                   <span>{c.label}</span>
                   <input
                     type="range"
+                    aria-label={c.label}
                     min={c.min}
                     max={c.max}
                     step={c.step}

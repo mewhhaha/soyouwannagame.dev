@@ -14,6 +14,7 @@ const Icon = (props: { d: string; size?: number; children?: JSX.Element }) => (
   </svg>
 );
 
+export const PlaylistIcon = () => <Icon d="M3 5h17v2H3zm0 5h12v2H3zm0 5h8v2H3zm12-2 7 4-7 4z" />;
 export const MenuIcon = () => <Icon d="M3 6h18v1.5H3zm0 5.25h18v1.5H3zm0 5.25h18V18H3z" />;
 export const HomeIcon = () => (
   <Icon d="M12 3 3 10.5V21h6.5v-6h5v6H21V10.5zm7.5 16.5h-3.5v-6h-8v6H4.5v-8.3L12 5l7.5 6.2z" />

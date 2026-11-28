@@ -13,7 +13,7 @@ export const isInteractive = (t: Term) => !!(t.hint || t.controls?.length);
  * A word as a video. The thumbnail is the live demo: still until you point at it or focus it,
  * then it plays like a preview. On touch screens the card nearest the middle of the screen plays.
  */
-export function VideoCard(props: { term: Term; layout?: "grid" | "row" | "compact" }) {
+export function VideoCard(props: { term: Term; playlist?: string; layout?: "grid" | "row" | "compact" }) {
   const [hovered, setHovered] = createSignal(false);
   const [inView, setInView] = createSignal(false);
   const playing = () => hovered() || inView();
@@ -26,6 +26,7 @@ export function VideoCard(props: { term: Term; layout?: "grid" | "row" | "compac
       to="/watch/$id"
       viewTransition={props.layout === "compact" ? false : undefined}
       params={{ id: props.term.id }}
+      search={{ playlist: props.playlist }}
       class={[
         "video",
         `layout-${props.layout ?? "grid"}`,

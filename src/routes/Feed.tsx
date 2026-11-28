@@ -34,6 +34,9 @@ export function Feed() {
         >
           All
         </Link>
+        <Link to="/playlists" class="chip">
+          Playlists
+        </Link>
         <For each={AREAS}>
           {(a) => (
             <Link to="/" search={{ area: a.id, list: undefined }} class="chip">

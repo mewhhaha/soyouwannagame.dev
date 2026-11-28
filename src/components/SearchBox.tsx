@@ -1,6 +1,6 @@
 import { useLocation, useNavigate } from "@tanstack/solid-router";
 import { createMemo, createSignal, For, onSettled } from "solid-js";
-import { search } from "../data/search";
+import { search, searchPlaylists } from "../data/search";
 import { areaById } from "../data/terms";
 import { BackIcon, SearchIcon } from "./Icons";
 
@@ -17,20 +17,32 @@ export function SearchBox() {
   const [active, setActive] = createSignal(-1);
   /** narrow screens: the search bar opens over the masthead */
   const [opened, setOpened] = createSignal(false);
-  const suggestions = createMemo(() => (query().trim() ? search(query()).slice(0, 8) : []));
+  const suggestions = createMemo(() =>
+    [
+      ...searchPlaylists(query())
+        .slice(0, 3)
+        .map((p) => ({ id: p.id, name: p.name, label: "Playlist", playlist: true })),
+      ...search(query()).map((t) => ({
+        id: t.id,
+        name: t.name,
+        label: areaById[t.area]?.name,
+        playlist: false,
+      })),
+    ].slice(0, 8),
+  );
   const expanded = () => open() && suggestions().length > 0;
   let input: HTMLInputElement | undefined;
 
-  const watch = (id: string) => {
+  const select = (item: ReturnType<typeof suggestions>[number]) => {
     setOpen(false);
     setOpened(false);
     input?.blur();
-    navigate({ to: "/watch/$id", params: { id } });
+    navigate({ to: item.playlist ? "/playlist/$id" : "/watch/$id", params: { id: item.id } });
   };
   const submit = (e: SubmitEvent) => {
     e.preventDefault();
     const pick = suggestions()[active()];
-    if (pick) return watch(pick.id);
+    if (pick) return select(pick);
     const q = query().trim();
     if (!q) return;
     setOpen(false);
@@ -82,7 +94,7 @@ export function SearchBox() {
       </button>
       <form action="results" method="get" onSubmit={submit}>
         <label for="q" class="visually-hidden">
-          Search game dev words
+          Search lessons, games or technology
         </label>
         <input
           id="q"
@@ -98,7 +110,7 @@ export function SearchBox() {
           autocomplete="off"
           spellcheck={false}
           enterkeyhint="search"
-          placeholder="What's a sprite?"
+          placeholder="Search lessons, games or technology"
           value={query()}
           onInput={(e) => {
             setQuery(e.currentTarget.value);
@@ -130,11 +142,11 @@ export function SearchBox() {
               aria-selected={i() === active() ? "true" : "false"}
               onPointerDown={(e) => e.preventDefault()}
               onPointerMove={() => setActive(i())}
-              onClick={() => watch(t.id)}
+              onClick={() => select(t)}
             >
               <SearchIcon />
               <span class="s-name">{t.name}</span>
-              <span class="s-area">{areaById[t.area]?.name}</span>
+              <span class="s-area">{t.label}</span>
             </li>
           )}
         </For>
