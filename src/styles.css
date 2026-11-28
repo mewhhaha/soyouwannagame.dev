@@ -1065,22 +1065,6 @@ canvas.demo {
   color: var(--link);
 }
 
-.comments {
-  display: grid;
-  gap: 0.5rem;
-  margin-block-start: 1.5rem;
-}
-.comments h2 {
-  font-size: 1.25rem;
-  font-weight: 700;
-}
-.comments-note {
-  color: var(--muted);
-}
-.giscus {
-  min-block-size: 10rem;
-}
-
 /* ---------- player ---------- */
 .player {
   position: relative;

@@ -2,7 +2,6 @@ import { getRouteApi, Link } from "@tanstack/solid-router";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { AreaAvatar } from "../components/AreaAvatar";
 import { CodeView } from "../components/CodeView";
-import { Comments } from "../components/Comments";
 import { EngineLinks } from "../components/EngineLinks";
 import { CloseIcon, CodeIcon, ShareIcon } from "../components/Icons";
 import { Player } from "../components/Player";
@@ -202,8 +201,6 @@ function WatchPage(props: { term: Term }) {
             <CodeView demo={demoOf(props.term)} />
           </section>
         </Show>
-
-        <Comments thread={`watch/${props.term.id}`} title={props.term.name} />
       </div>
 
       <aside class="watch-secondary" aria-labelledby="up-next">

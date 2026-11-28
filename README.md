@@ -20,4 +20,4 @@ npm run dev
 - `src/data/terms.ts`: the words, their explanations and controls. `src/data/engines.ts`: Godot and Unity links.
 - `src/routes/`: the feed, search results and watch pages.
 
-Built with Solid 2, TanStack Router and Vite. Comments are GitHub Discussions threads shown with giscus.
+Built with Solid 2, TanStack Router and Vite.
