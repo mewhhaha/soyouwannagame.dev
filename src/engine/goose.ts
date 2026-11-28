@@ -105,6 +105,16 @@ function player(canvas: engine.Ctx, state: DemoState) {
     additive: (enabled: number) => {
       ctx.globalCompositeOperation = enabled ? "lighter" : "source-over";
     },
+    clip_out_quad: (ax: number, ay: number, bx: number, by: number, cx: number, cy: number, dx: number, dy: number) => {
+      ctx.beginPath();
+      ctx.rect(0, 0, engine.W, engine.H);
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(bx, by);
+      ctx.lineTo(cx, cy);
+      ctx.lineTo(dx, dy);
+      ctx.closePath();
+      ctx.clip("evenodd");
+    },
     clip_sector: (x: number, y: number, angle: number, width: number, radius: number) => {
       ctx.beginPath();
       ctx.moveTo(x, y);

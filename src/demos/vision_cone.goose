@@ -3,24 +3,51 @@ import stage;
 import std;
 import math;
 
+const eye_x = 55.0;
+const eye_y = 52.0;
+const reach = 68.0;
+struct Cabinet { x: f64, y: f64, w: f64, h: f64 }
+let cabinets = [Cabinet { x: 23, y: 20, w: 20, h: 12 },
+                Cabinet { x: 79, y: 46, w: 11, h: 12 },
+                Cabinet { x: 71, y: 78, w: 16, h: 12 }];
+
 fn room() {
     tiles();
-    cabinet(23, 20, 20, 12);
-    cabinet(94, 32, 18, 10);
-    cabinet(78, 74, 23, 12);
+    for c in cabinets { cabinet(c.x, c.y, c.w, c.h); }
+}
+
+// Extend a near edge away from the eye until its far edge lies beyond the cone.
+fn block_edge(ax: f64, ay: f64, bx: f64, by: f64, distance: f64) {
+    let scale = 1 + reach / distance;
+    clip_out_quad(ax, ay, bx, by,
+        eye_x + (bx - eye_x) * scale, eye_y + (by - eye_y) * scale,
+        eye_x + (ax - eye_x) * scale, eye_y + (ay - eye_y) * scale);
+}
+
+fn block_cabinet(c: Cabinet) {
+    let right = c.x + c.w;
+    let bottom = c.y + c.h;
+    if eye_x < c.x { block_edge(c.x, c.y, c.x, bottom, c.x - eye_x); }
+    if eye_x > right { block_edge(right, c.y, right, bottom, eye_x - right); }
+    if eye_y < c.y { block_edge(c.x, c.y, right, c.y, c.y - eye_y); }
+    if eye_y > bottom { block_edge(c.x, bottom, right, bottom, eye_y - bottom); }
 }
 
 export "vision-cone" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
-    let aim = if hover { atan2(py - 52.0, px - 55.0) } else { sin(time * 0.9) * 0.85 };
-    // The static room remains visible outside the cone.
+    let aim = if hover { atan2(py - eye_y, px - eye_x) } else { 0.18 * sin(time * 0.9) };
     room();
     rect(0, 0, W, H, "rgba(10,12,28,0.42)");
+
+    // Reveal a second copy of the room and its moving occupant through the remaining mask.
     save();
-    clip_sector(55, 52, aim, number_control("width", 66) * PI / 180.0, 68);
+    clip_sector(eye_x, eye_y, aim, number_control("width", 66) * PI / 180.0, reach);
+    if toggle("occlusion") {
+        for c in cabinets { block_cabinet(c); }
+    }
     room();
-    let phase = time * 0.65;
-    let facing = atan2(24 * cos(phase), -12 * sin(phase));
-    courier(92 + 12 * cos(phase), 52 + 24 * sin(phase), facing, facing, sin(time * 7));
+    let phase = time * 0.85;
+    let facing = atan2(23 * cos(phase), -6 * sin(phase));
+    courier(102 + 6 * cos(phase), 52 + 23 * sin(phase), facing, facing, sin(time * 7));
     restore();
-    courier(55, 52, aim, aim);
+    courier(eye_x, eye_y, aim, aim);
 }

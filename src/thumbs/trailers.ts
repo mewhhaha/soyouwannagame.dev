@@ -16,12 +16,20 @@ export const TRAILERS: Record<string, Trailer> = {
     shots: [
       {
         d: 3,
-        set: { width: 32 },
+        at: 0,
+        set: { width: 82, occlusion: false },
         point: () => [127, 52],
-        tag: "Narrow",
-        say: "The patrol crosses into view.",
+        tag: "Open cone",
+        say: "The patrol is visible behind the cabinet.",
       },
-      { d: 3, set: { width: 120 }, point: () => [127, 52], tag: "Wide", say: "The room stays visible outside the cone." },
+      {
+        d: 3,
+        at: 0,
+        set: { width: 82, occlusion: true },
+        point: () => [127, 52],
+        tag: "Solid cover",
+        say: "Watch the patrol emerge past the cabinet’s edge.",
+      },
     ],
   },
   "independent-upper-body": {
@@ -109,7 +117,7 @@ export const TRAILERS: Record<string, Trailer> = {
         set: { cut: true },
         point: path([32, 55], [82, 55]),
         tag: "Cutaway",
-        say: "Cross the boundary to reveal the room.",
+        say: "The roof fades as the courier steps inside.",
       },
     ],
   },

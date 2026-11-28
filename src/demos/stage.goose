@@ -43,6 +43,7 @@ extern fn matrix(a: f64, b: f64, c: f64, d: f64, x: f64, y: f64);
 extern fn opacity(value: f64);
 extern fn smooth(enabled: bool);
 extern fn additive(enabled: bool);
+extern fn clip_out_quad(ax: f64, ay: f64, bx: f64, by: f64, cx: f64, cy: f64, dx: f64, dy: f64);
 extern fn clip_sector(x: f64, y: f64, angle: f64, width: f64, radius: f64);
 extern fn checker(x: f64, y: f64, w: f64, h: f64, size: f64);
 extern fn ground(y: f64 = 78.0);
