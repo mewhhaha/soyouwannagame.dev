@@ -48,5 +48,9 @@ export "fog-of-war" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
         }
     }
     let face = atan2(b[1] - a[1], b[0] - a[0]);
-    courier(x, y, face, face, if progress < 5 { sin(time * 12) * 2 } else { 0.0 });
+    var distance = hypot(x - a[0], y - a[1]);
+    for i in 0..leg {
+        distance += hypot(route[i + 1][0] - route[i][0], route[i + 1][1] - route[i][1]);
+    }
+    courier(x, y, face, face, if progress < 5 { distance } else { -1.0 });
 }

@@ -1,4 +1,4 @@
-import { backdrop, courierFoot, courierTorso, prop } from "./art";
+import { backdrop, courierBoot, courierTrouser, prop } from "./art";
 // Overhead drawings use radians measured clockwise from the right edge of the stage.
 import { rect, ring, type Ctx } from "./engine";
 
@@ -32,21 +32,24 @@ export function key(c: Ctx, x: number, y: number, lit: boolean) {
   rect(c, x + 3, y, 2, 3, colour);
 }
 
-// Feet follow travel, while the shoulders, ears and handheld lamp follow facing.
-export function courier(c: Ctx, x: number, y: number, travel: number, facing: number, stride = 0) {
+export function courierLeg(c: Ctx, hipY: number, heelX: number, heelY: number, toeAngle: number, lift: number) {
+  const hipX = -1.35;
+  const kneeX = hipX + (heelX - hipX) * 0.34 + 1.15 * lift;
+  const kneeY = hipY + (heelY - hipY) * 0.62;
   c.save();
-  c.translate(x, y);
-  c.rotate(travel);
-  for (const side of [-1, 1]) {
-    const step = side * stride;
-    c.save();
-    c.translate(-0.5 + step, side * 3.7);
-    c.rotate(side * 0.10);
-    courierFoot(c);
-    c.restore();
-  }
-  c.rotate(facing - travel);
-  courierTorso(c);
+  c.translate(kneeX, kneeY);
+  c.rotate(Math.atan2(heelY - kneeY, heelX - kneeX));
+  courierTrouser(c, Math.hypot(heelX - kneeX, heelY - kneeY), true);
+  c.restore();
+  c.save();
+  c.translate(hipX, hipY);
+  c.rotate(Math.atan2(kneeY - hipY, kneeX - hipX));
+  courierTrouser(c, Math.hypot(kneeX - hipX, kneeY - hipY), false);
+  c.restore();
+  c.save();
+  c.translate(heelX, heelY);
+  c.rotate(toeAngle);
+  courierBoot(c, lift);
   c.restore();
 }
 

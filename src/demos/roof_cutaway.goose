@@ -35,7 +35,7 @@ export "roof-cutaway" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool)
     last_time = time;
     artwork("clearing");
     artwork("cabin", left, 23, right - left, 52);
-    courier(x, 55, 0, 0, sin(time * 9) * 2);
+    courier(x, 55, 0, 0, if hover { -1.0 } else { x - 20 });
     save();
     opacity(roof_alpha);
     artwork("roof", left, 23, right - left, 52);

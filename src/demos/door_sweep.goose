@@ -16,7 +16,8 @@ export "door-sweep" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     line(0, 39, 76, 39, "#a4896a");
     artwork("parquet", 111, 33, 49, 6);
     line(111, 39, 160, 39, "#a4896a");
-    courier(91, 14 + min(t / 0.9, 1.0) * 24, PI / 2, PI / 2, 0);
+    let walk = min(t / 0.9, 1.0) * 24;
+    courier(91, 14 + walk, PI / 2, PI / 2, if t < 0.9 { walk } else { -1.0 });
     save();
     translate(76, 39);
     rotate(angle);
@@ -34,5 +35,5 @@ export "door-sweep" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
         restore();
         ring(tx, ty - 5, 3.2, GOLD, 1, 2);
     }
-    else { courier(tx, ty, PI, PI, 0); }
+    else { courier(tx, ty, PI, PI); }
 }

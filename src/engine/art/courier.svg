@@ -11,11 +11,22 @@
 <path fill="#f5d687" d="M183 29 c-1 0 -1 -3 -1 -7 0 -5 0 -6 2 -6 1 0 2 2 2 7 0 6 -2 8 -3 6z M173 22 c1 -6 1 -6 3 -6 1 0 2 0 2 5 1 7 1 7 -3 7 -2 0 -2 0 -2 -6z M166 21 c0 -2 0 -3 1 -3 1 0 2 3 1 4 -1 2 -2 1 -2 -1z"/>
 </g>
 
-<g transform="translate(202 18)" stroke="#3a3030" stroke-width="2.2" stroke-linejoin="round">
- <!-- A foreshortened trouser cuff, ankle and rounded leather toe, facing east. -->
- <path fill="#45575c" d="M0 8Q3 2 11 4L19 8 18 16 10 20 2 17Q-1 14 0 8Z"/>
- <path fill="#8b573c" d="M13 7Q19 5 25 8L30 9Q34 12 31 16Q28 20 17 19L11 16Z"/>
- <path fill="#c08654" stroke="none" d="M19 8Q28 8 30 11Q26 10 21 12Z"/>
- <path fill="none" stroke="#d5ad75" stroke-width="1.4" d="M17 8.4L15 15"/>
+<!-- Boot from above, heel at the left and toe at the right. -->
+<g transform="translate(201 10)" stroke="#3b2928" stroke-width="1.7" stroke-linejoin="round">
+  <path fill="#513b32" d="M4 5Q10 2 17 5L25 5Q33 6 34 12Q36 19 29 22Q23 24 13 20L4 19Q0 16 1 11Z"/>
+  <path fill="#9c6846" d="M4 6Q9 3 16 6L24 6Q32 7 32 13Q32 20 26 20Q19 21 13 18L4 17Q1 12 4 6Z"/>
+  <path fill="#513c34" d="M4 6Q9 4 14 6L12 17 5 17Q1 14 4 6Z"/>
+  <path fill="none" stroke="#d2a67a" stroke-width="1.3" d="M17 7L15 15M20 8L18 16"/>
+</g>
+<!-- Breeches, from the hip to the knee. -->
+<g transform="translate(201 46)" stroke="#333138" stroke-width="1.6" stroke-linejoin="round">
+  <path fill="#48545a" d="M3 5Q8 1 17 4L26 8 32 9 32 17 24 19 16 18Q10 22 4 18Q0 15 1 10Z"/>
+  <path fill="#687579" stroke="none" d="M6 6Q12 3 18 6L26 10 17 9 11 10Z"/>
+  <path fill="#687579" stroke="none" d="M24 9Q29 9 31 11L30 14 27 14Z"/>
+</g>
+<!-- Shaded lower leg, with a turned cuff above the boot. -->
+<g transform="translate(201 76)" stroke="#333138" stroke-width="1.6" stroke-linejoin="round">
+  <path fill="#465054" d="M3 6Q9 3 16 5L31 8 33 15 26 18 9 17Q1 18 1 12Z"/>
+  <path fill="#838783" d="M26 7L32 8 33 15 27 17Z"/>
 </g>
 </svg>

@@ -48,7 +48,18 @@ export "vision-cone" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) 
     rect(0, 0, W, H, "rgba(163,236,213,0.27)");
     let phase = time * 0.85;
     let facing = atan2(23 * cos(phase), -6 * sin(phase));
-    courier(102 + 6 * cos(phase), 52 + 23 * sin(phase), facing, facing, sin(time * 7));
+    // Measure the elliptical patrol in chords so steps shorten through the turns.
+    let arc = PI / 8;
+    let laps = (phase / (2 * PI)) as i64;
+    let fraction = phase % (2 * PI);
+    var distance = 0.0;
+    for i in 16 {
+        let start = i * arc;
+        let end = start + arc;
+        let chord = hypot(6 * (cos(end) - cos(start)), 23 * (sin(end) - sin(start)));
+        distance += chord * (laps + clamp((fraction - start) / arc, 0.0, 1.0));
+    }
+    courier(102 + 6 * cos(phase), 52 + 23 * sin(phase), facing, facing, distance);
     restore();
     courier(eye_x, eye_y, aim, aim);
 }

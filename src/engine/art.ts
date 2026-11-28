@@ -71,8 +71,14 @@ export function courierTorso(c: Context) {
   c.drawImage(courierSheet, 0, 0, 192, 106, -7, -5.5, 19.2, 10.6);
 }
 
-export function courierFoot(c: Context) {
-  c.drawImage(courierSheet, 200, 19, 36, 23, -3.6, -2.3, 7.2, 4.6);
+// Both vector pieces face right. The boot pivots at its heel.
+export function courierBoot(c: Context, lift: number) {
+  c.drawImage(courierSheet, 200, 10, 37, 26, -1.35, -1.38, 4.1 - 0.45 * lift, 2.76);
+}
+
+export function courierTrouser(c: Context, length: number, calf: boolean) {
+  const width = calf ? 2.0 : 2.85;
+  c.drawImage(courierSheet, 200, calf ? 76 : 46, 37, 23, -0.45, -width / 2, length + 0.9, width);
 }
 
 // Bounds exclude the transparent padding in the prop row.

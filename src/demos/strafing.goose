@@ -13,7 +13,7 @@ fn strafe_angle(orbit: f64, locked: bool) -> f64 {
 }
 
 export "strafing" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
-    let angle = time * 0.8;
+    let angle = time * 0.50;
     let x = 80 + 34 * cos(angle);
     let y = 50 + 34 * sin(angle);
     let face = strafe_angle(angle, toggle("lock"));
@@ -23,5 +23,5 @@ export "strafing" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     ring(80, 50, 6, PINK);
     ell(80, 50, 2, 2, GOLD);
     beam(x, y, face, 0.23, 34);
-    courier(x, y, angle + PI / 2, face, sin(time * 12) * 2);
+    courier(x, y, angle + PI / 2, face, 34 * angle, face - (angle + PI / 2), if toggle("lock") { 3.75 } else { 7.5 });
 }

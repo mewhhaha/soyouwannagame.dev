@@ -1090,7 +1090,7 @@ export const TERMS: Term[] = [
       "independent upper body rotation",
     ],
     short: "The feet can keep walking one way while the torso turns another way.",
-    body: "Watch the boots along the teal track. Their orientation and stride follow travel. The shoulders and lamp rotate together toward the ring. Lock the layers and the lamp swings around whenever the courier reverses.",
+    body: "Watch one heel against a mark on the track. It holds its place while the other foot steps sideways. Aim at the ring to rotate the shoulders independently, or lock the layers to turn the whole courier at the end of the walkway.",
     prompt: "Aim above the walkway and watch one reversal. Which parts turn when the feet change direction?",
     hint: "Point to turn the shoulders toward the ring.",
     controls: [toggle("split", "Split body")],

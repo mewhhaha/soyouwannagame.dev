@@ -19,7 +19,7 @@ export "twin-stick" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     let y = 48 + offset * sin(move_angle);
     tiles();
     beam(x, y, aim, 0.5, 30);
-    courier(x, y, move_angle, aim, sin(time * 12) * 2);
+    courier(x, y, move_angle, aim, offset + 30);
     stick(18, move_angle, MINT);
     stick(142, aim, PINK);
 }
