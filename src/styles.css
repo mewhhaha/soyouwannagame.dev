@@ -670,7 +670,7 @@ canvas.demo {
   font-weight: 500;
   line-height: 1;
 }
-.video.playing .badge {
+.video.previewing .badge {
   opacity: 0;
 }
 .details {
@@ -1488,7 +1488,7 @@ canvas.demo {
   inset: 0;
   display: block;
 }
-.card.playing .badge {
+.card.previewing .badge {
   opacity: 0;
 }
 .card-overlay {

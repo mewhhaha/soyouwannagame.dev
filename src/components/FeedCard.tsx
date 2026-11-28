@@ -3,6 +3,8 @@ import { createSignal, For, onSettled, Show } from "solid-js";
 import { ENGINES } from "../data/engines";
 import { areaById, type Term } from "../data/terms";
 import { savedSet, toggleSaved } from "../lib/saved";
+import { reducedMotion } from "../lib/site";
+import { watchForTouchPreview } from "../lib/touchPreview";
 import { captions, setCaptions } from "../lib/ui";
 import { AreaAvatar } from "./AreaAvatar";
 import {
@@ -68,19 +70,11 @@ export function FeedCard(props: { term: Term }) {
     flash(was ? "Removed from Saved" : "Saved");
   };
 
-  // On touch screens there's no hover: preview the card that's fully on screen.
-  onSettled(() => {
-    if (!card || matchMedia("(hover: hover)").matches) return;
-    const io = new IntersectionObserver(([e]) => setInView(e.intersectionRatio > 0.9), {
-      threshold: [0, 0.9],
-    });
-    io.observe(card);
-    return () => io.disconnect();
-  });
+  onSettled(() => (card ? watchForTouchPreview(card, setInView) : undefined));
 
   return (
     <article
-      class={["card", { playing: playing() }]}
+      class={["card", { playing: playing(), previewing: playing() && !reducedMotion() }]}
       ref={(el) => (card = el)}
       aria-labelledby={`title-${props.term.id}`}
       onPointerEnter={() => setHovered(true)}

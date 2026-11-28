@@ -3,12 +3,15 @@ import { createSignal, onSettled, Show } from "solid-js";
 import { areaById, type Term } from "../data/terms";
 import { AreaAvatar } from "./AreaAvatar";
 import { Thumbnail } from "./Thumbnail";
+import { reducedMotion } from "../lib/site";
+import { watchForTouchPreview } from "../lib/touchPreview";
+import { captions } from "../lib/ui";
 
 export const isInteractive = (t: Term) => !!(t.hint || t.controls?.length);
 
 /**
  * A word as a video. The thumbnail is the live demo: still until you point at it or focus it,
- * then it plays like a preview. On touch screens it plays while it's fully on screen.
+ * then it plays like a preview. On touch screens the card nearest the middle of the screen plays.
  */
 export function VideoCard(props: { term: Term; layout?: "grid" | "row" | "compact" }) {
   const [hovered, setHovered] = createSignal(false);
@@ -16,32 +19,29 @@ export function VideoCard(props: { term: Term; layout?: "grid" | "row" | "compac
   const playing = () => hovered() || inView();
   let el: HTMLAnchorElement | undefined;
 
-  onSettled(() => {
-    if (!el || matchMedia("(hover: hover)").matches) return;
-    const io = new IntersectionObserver(([e]) => setInView(e.intersectionRatio > 0.9), {
-      threshold: [0, 0.9],
-    });
-    io.observe(el);
-    return () => io.disconnect();
-  });
+  onSettled(() => (el ? watchForTouchPreview(el, setInView) : undefined));
 
   return (
     <Link
       to="/watch/$id"
       params={{ id: props.term.id }}
-      class={["video", `layout-${props.layout ?? "grid"}`, { playing: playing() }]}
+      class={[
+        "video",
+        `layout-${props.layout ?? "grid"}`,
+        { playing: playing(), previewing: playing() && !reducedMotion() },
+      ]}
       ref={(a: HTMLAnchorElement) => (el = a)}
       onPointerEnter={() => setHovered(true)}
       onPointerLeave={() => setHovered(false)}
       onFocus={() => setHovered(true)}
       onBlur={() => setHovered(false)}
     >
-      <span class="thumb">
+      <span class="thumb" style={{ "view-transition-name": hovered() ? `demo-${props.term.id}` : "none" }}>
         <Thumbnail
           term={props.term}
           playing={playing()}
-          captions={false}
-          size={props.layout === "grid" || !props.layout ? "large" : "small"}
+          captions={captions()}
+          size={props.layout === "compact" ? "small" : "large"}
         />
         <Show when={isInteractive(props.term)}>
           <span class="badge">Interactive</span>
