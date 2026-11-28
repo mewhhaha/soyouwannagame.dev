@@ -29,3 +29,5 @@ the production branch, and disable non-production branch builds. The repository 
 
 Video comments use giscus and GitHub sign-in. Each video ID maps to a thread in
 the repository's Announcements discussion category.
+
+Use `@mewhhaha/typeclasses` for server-side logic added to the Worker.
