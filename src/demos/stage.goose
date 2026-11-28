@@ -97,7 +97,7 @@ fn image(frame: f64, x: f64, y: f64, size: f64, pal: const u8[:] = "base", costu
 }
 fn rise(t: f64, speed: f64, gravity: f64) -> f64 { speed * t - gravity * t * t / 2.0 }
 fn mix_value(a: f64, b: f64, t: f64) -> f64 { a + (b - a) * t }
-fn walk(t: f64) -> f64 { ((t * 8.0) as i64 % 4) as f64 }
+fn walk(t: f64) -> f64 { (((t * 16.0) as i64 % 8) as f64) / 2.0 }
 fn pingpong(t: f64) -> f64 { let p = t % 2.0; if p < 1.0 { p } else { 2.0 - p } }
 fn ease_in_out(t: f64) -> f64 {
     if t < 0.5 {

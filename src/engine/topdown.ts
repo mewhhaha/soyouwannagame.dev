@@ -1,4 +1,4 @@
-import { backdrop, prop } from "./art";
+import { backdrop, courierFoot, courierTorso, prop } from "./art";
 // Overhead drawings use radians measured clockwise from the right edge of the stage.
 import { rect, ring, type Ctx } from "./engine";
 
@@ -37,15 +37,16 @@ export function courier(c: Ctx, x: number, y: number, travel: number, facing: nu
   c.save();
   c.translate(x, y);
   c.rotate(travel);
-  // The boots project beyond the jacket so their axis stays legible from above.
   for (const side of [-1, 1]) {
     const step = side * stride;
-    rect(c, -6 + step, side * 4 - 1, 9, 3, "#2a1e31");
-    rect(c, -4 + step, side * 4 - 1, 5, 2, "#c48150");
-    rect(c, 1 + step, side * 4 - 1, 3, 2, "#ffdf9b");
+    c.save();
+    c.translate(-0.5 + step, side * 3.7);
+    c.rotate(side * 0.10);
+    courierFoot(c);
+    c.restore();
   }
   c.rotate(facing - travel);
-  prop(c, "courier", -6, -6, 18, 12);
+  courierTorso(c);
   c.restore();
 }
 

@@ -38,7 +38,7 @@ export function buf(s: DemoState, key: string, w = W, h = H): { cv: Img; x: Ctx 
   return s.m[key];
 }
 /** The monkey's walk cycle at 8 frames per second. */
-export const walk = (t: number, pal?: Pal, costume?: Costume) => monkey(Math.floor(t * 8) % 4, pal, costume);
+export const walk = (t: number, pal?: Pal, costume?: Costume) => monkey((Math.floor(t * 16) % 8) / 2, pal, costume);
 /** Draw the monkey centred on x, standing on feetY. */
 export function hero(c: Ctx, img: Img, x: number, feetY: number, scale = 2, flip = false, o: SprOpts = {}) {
   spr(c, img, x + (flip ? 6 : -6) * scale, feetY - 12 * scale, { scale, flip, extent: 12, ...o });

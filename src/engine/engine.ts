@@ -72,52 +72,10 @@ export function monkey(frame = 0, pal: Pal = "base", costume: Costume = "plain",
   const key = [frame % 4, pal, costume, lowRes].join("/");
   const hit = baked.get(key);
   if (hit) return hit;
-  const size = lowRes ? 16 : 64;
+  const size = lowRes ? 16 : 144;
   const cv = canvasOf(size, size);
   const c = ctxOf(cv);
-  explorer(c, frame % 4, size);
-  if (costume !== "plain") {
-    c.save();
-    c.scale(size / 64, size / 64);
-    if (costume === "runner") {
-      poly(
-        c,
-        [
-          [32, 11],
-          [44, 8],
-          [53, 10],
-          [54, 13],
-          [43, 12],
-          [32, 16],
-          [25, 21],
-          [28, 16],
-          [22, 16],
-        ],
-        "#e75258",
-      );
-      line(c, 34, 12, 46, 10, "#ffae72");
-    } else {
-      const steel = costume === "knight";
-      poly(
-        c,
-        [
-          [31, 12],
-          [33, 7],
-          [39, 3],
-          [47, 3],
-          [52, 7],
-          [53, 12],
-          [59, 14],
-          [57, 16],
-          [45, 13],
-          [30, 16],
-        ],
-        steel ? "#8ea8b1" : "#35465f",
-      );
-      line(c, 34, 10, 44, 6, steel ? "#ded9bc" : "#8793aa");
-    }
-    c.restore();
-  }
+  explorer(c, frame % 4, size, costume);
   if (pal !== "base") {
     const rgba = c.getImageData(0, 0, size, size);
     const ramp = PALS[pal];

@@ -1,4 +1,6 @@
-// Cells in the two production atlases. The images are decoded once for all players and previews.
+import type { Costume } from "./engine";
+import explorerUrl from "./art/explorer.svg?url";
+import courierUrl from "./art/courier.svg?url";
 import sceneryUrl from "./art/scenery.webp";
 import spriteUrl from "./art/sprites.webp";
 import terrainUrl from "./art/terrain.webp";
@@ -9,10 +11,12 @@ async function decode(url: string) {
   await image.decode();
   return image;
 }
-const [scenery, sprites, terrain] = await Promise.all([
+const [scenery, sprites, terrain, explorerSheet, courierSheet] = await Promise.all([
   decode(sceneryUrl),
   decode(spriteUrl),
   decode(terrainUrl),
+  decode(explorerUrl),
+  decode(courierUrl),
 ]);
 const stages = [
   "valley",
@@ -51,20 +55,35 @@ export function texture(name: StageArt) {
   return pixels;
 }
 
-export function explorer(c: Context, frame: number, size: number) {
-  c.drawImage(sprites, frame * 96, 0, 96, 96, 0, 0, size, size);
+const headwear = { runner: 0, director: 1, knight: 2 };
+const bodyBob = [0, 1.6, -0.2, -1.3];
+
+export function explorer(c: Context, frame: number, size: number, costume: Costume) {
+  const pose = Math.round(frame * 2) % 8;
+  c.drawImage(explorerSheet, pose * 96, 0, 96, 96, 0, 0, size, size);
+  if (costume !== "plain") {
+    const y = bodyBob[pose % 4] * size / 96;
+    c.drawImage(explorerSheet, headwear[costume] * 96, 96, 96, 96, 0, y, size, size);
+  }
+}
+
+export function courierTorso(c: Context) {
+  c.drawImage(courierSheet, 0, 0, 192, 106, -7, -5.5, 19.2, 10.6);
+}
+
+export function courierFoot(c: Context) {
+  c.drawImage(courierSheet, 200, 19, 36, 23, -3.6, -2.3, 7.2, 4.6);
 }
 
 // Bounds exclude the transparent padding in the prop row.
 const props = {
-  fir: [12, 97, 72, 94],
-  courier: [97, 115, 94, 58],
-  chest: [193, 117, 94, 54],
-  crystal: [300, 97, 72, 94],
-  compass: [0, 192, 96, 96],
-  crate: [96, 192, 96, 96],
-  panel: [192, 192, 96, 96],
-  marble: [288, 192, 96, 96],
+  fir: [12, 1, 72, 94],
+  chest: [193, 21, 94, 54],
+  crystal: [300, 1, 72, 94],
+  compass: [0, 96, 96, 96],
+  crate: [96, 96, 96, 96],
+  panel: [192, 96, 96, 96],
+  marble: [288, 96, 96, 96],
 } satisfies Record<string, [number, number, number, number]>;
 export function prop(c: Context, name: keyof typeof props, x: number, y: number, w: number, h: number) {
   const [sx, sy, sw, sh] = props[name];

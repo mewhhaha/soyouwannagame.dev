@@ -1,0 +1,145 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="768" height="192" viewBox="0 0 768 192">
+<defs>
+<g id="bust" transform="translate(0 155) scale(1 -1)">
+<path fill="#3b252a" d="M89 151 c2 -5 2 -6 -1 -4 -3 3 -9 5 -13 5 l-4 0 3 -3 c5 -3 6 -5 2 -3 -10 3 -22 2 -34 -4 -7 -4 -8 -5 -4 -5 l4 0 -4 -3 c-5 -5 -10 -6 -14 -6 -4 1 -4 -2 -1 -4 2 -2 2 -2 -1 -6 -5 -5 -8 -10 -8 -16 -1 -4 -1 -5 2 -2 1 1 1 1 1 -2 0 -5 3 -12 7 -16 3 -2 6 -3 17 -8 l3 -2 -2 -1 c-3 -2 -3 -2 -7 0 -7 6 -14 6 -25 2 -11 -3 -11 -3 -3 -9 5 -3 8 -5 9 -5 1 0 1 -2 0 -3 -1 0 -6 -10 -8 -15 -1 -2 -1 -2 2 -1 14 3 23 8 26 15 1 2 2 3 3 2 3 -3 3 -5 -1 -11 -8 -9 -10 -14 -7 -18 2 -2 1 -3 0 -9 -2 -4 -3 -8 -3 -10 l-1 -4 4 1 c7 2 20 0 30 -3 12 -4 21 -4 31 1 8 5 8 4 3 18 l-3 9 3 4 4 5 -4 4 -4 4 2 4 c2 3 2 3 0 5 -3 2 -12 7 -14 7 -2 0 -1 4 1 6 1 1 3 1 11 0 14 -1 17 2 22 18 2 8 -1 16 -9 17 l-3 1 -1 6 c-1 4 -2 8 -2 10 -2 3 -2 3 0 3 0 0 3 2 5 3 5 6 4 13 -4 20 -3 3 -10 7 -12 7 0 0 1 -2 2 -4z"/>
+<path fill="#ad5839" d="M92 147 c0 -5 0 -5 -5 -1 -2 2 -5 3 -7 4 l-3 0 2 -3 c3 -4 4 -7 1 -5 -10 4 -10 4 -21 3 -10 -2 -19 -4 -19 -6 0 -1 1 -1 3 -1 3 0 3 -1 0 -3 -13 -8 -14 -9 -10 -9 0 0 1 0 1 -1 0 -1 -3 -1 -7 0 l-3 1 2 -2 2 -2 -4 -5 c-5 -5 -8 -10 -8 -13 0 -1 0 -1 2 0 1 1 1 1 1 -2 -2 -8 3 -17 12 -22 4 -2 6 -2 4 1 -3 3 -7 13 -6 14 2 0 1 2 0 2 -2 0 -2 1 -2 4 0 2 0 3 2 3 0 0 1 0 1 1 0 1 0 1 -1 1 -1 0 -1 1 -1 1 1 1 1 1 2 1 0 0 1 1 2 2 1 2 1 2 -1 1 -1 -1 -1 -1 0 1 2 4 7 7 8 5 0 -1 6 -1 6 0 0 1 4 0 7 -2 3 -2 7 -9 5 -8 -1 1 -1 1 0 0 0 -1 1 -2 1 -2 1 0 1 0 2 -1 0 0 0 -1 -1 -1 0 0 -1 -1 0 -2 0 -1 0 -3 0 -3 -1 -1 -1 -2 -1 -2 1 -1 -2 -4 -3 -3 -1 0 -1 -1 -2 -2 -1 -1 -1 -2 1 -3 1 -1 1 -1 0 -3 -1 -2 -1 -2 1 -1 0 0 1 0 1 -1 0 -1 1 -1 2 0 3 0 3 -1 0 -4 -5 -4 -5 -9 -2 -14 0 0 0 0 1 1 0 1 1 1 4 0 2 -1 2 -1 1 -2 -1 -1 -1 -1 1 -1 1 -1 2 0 1 0 0 1 1 1 2 1 1 0 1 -1 1 -2 0 0 1 -1 2 -1 1 -1 1 -1 0 0 0 1 0 1 2 1 1 0 1 -1 1 -2 0 0 1 -1 2 -1 0 -1 1 -1 1 0 -1 0 0 1 0 1 1 1 1 2 -1 6 -2 3 -3 7 -3 7 0 1 6 1 16 -1 l4 0 -4 2 c-6 2 -11 8 -11 13 0 2 0 2 -2 2 -5 -2 0 7 6 10 4 3 4 3 -1 5 -5 2 -10 8 -10 11 -1 6 0 9 3 11 1 2 2 3 1 2 -1 0 -4 -1 -6 -1 l-5 -1 3 2 c1 1 3 2 4 2 2 0 1 2 -1 3 -2 0 -3 2 -1 2 3 0 12 -2 13 -3 0 0 0 -1 -1 -1 -1 -1 0 -1 3 -1 3 0 6 -1 8 -2 4 -3 6 -2 10 1 6 5 6 9 -1 16 -6 7 -8 7 -7 2z m-30 -49 c0 0 -1 -1 -2 -2 -2 -1 -2 -1 -1 1 3 2 3 2 3 1z m-3 -8 c0 -1 -2 -2 -3 -1 0 0 -1 1 -1 0 -1 0 -1 0 -1 1 0 1 1 1 3 1 1 0 2 0 2 -1z M95 122 c1 -1 2 -2 2 -1 0 0 0 1 -1 2 -2 1 -2 1 -1 -1z M80 120 c-1 0 -2 -1 -2 -1 0 -1 2 -1 3 1 1 0 1 1 1 1 0 0 -1 0 -2 -1z M89 115 c-1 0 0 -1 1 0 2 0 3 1 1 1 -1 0 -2 0 -2 -1z M49 115 c0 0 2 -2 4 -3 l4 -3 -3 3 c-2 2 -4 3 -4 3 -1 0 -1 0 -1 0z M98 110 c0 -2 0 -4 1 -4 1 -1 1 0 1 3 0 2 0 4 -1 5 -1 0 -1 -1 -1 -4z M40 108 c-1 -1 -2 -2 -2 -3 -1 -2 -1 -2 1 0 3 2 7 3 9 1 0 -1 1 -1 1 0 2 1 -2 3 -5 3 -1 0 -3 -1 -4 -1z M104 104 c0 -1 1 -1 1 -1 1 0 3 -1 4 -2 l2 -2 -1 2 c-3 3 -6 5 -6 3z M106 100 c0 -1 0 -1 -1 -1 -1 1 -2 1 -1 0 0 -1 3 -1 3 0 0 0 -1 1 -1 2 -1 0 -1 0 0 -1z M34 87 c1 -2 3 -3 3 -3 0 0 -1 1 -2 3 -1 1 -3 2 -3 2 0 0 1 -1 2 -2z M98 88 c1 -1 5 -2 5 -1 0 0 -1 1 -2 1 -4 1 -5 1 -3 0z M109 84 c0 -1 1 -2 1 -1 1 1 1 1 0 2 0 1 -1 0 -1 -1z M94 71 c1 -1 2 -1 4 0 2 1 2 1 -1 1 -3 0 -4 0 -3 -1z M40 68 l-1 -2 2 1 c2 2 2 3 2 3 -1 0 -2 -1 -3 -2z M46 68 c0 -3 1 -4 3 -1 1 1 1 1 0 1 -1 0 -2 0 -3 1 -1 1 -1 1 0 -1z M31 65 c0 0 1 -1 2 -1 l3 -1 -3 -1 c-2 -1 -2 -1 -1 -2 1 0 2 0 2 1 1 1 2 1 3 0 2 -1 2 -1 2 1 0 1 0 2 -1 1 -1 0 -2 0 -2 1 0 1 -1 2 -2 2 -2 0 -3 0 -3 -1z M20 62 c-1 -1 -1 -2 0 -2 0 0 0 -1 -1 -2 -1 -1 -1 -1 1 0 1 1 2 3 2 4 0 1 0 1 -2 0z M84 59 c1 -1 2 -2 3 -1 1 0 1 0 0 1 -2 2 -4 1 -3 0z M58 57 c0 -1 1 -2 1 -1 1 0 1 0 1 -1 0 -1 0 -1 1 0 1 0 1 0 1 -1 0 0 1 -1 2 -1 3 0 3 0 -3 3 -3 2 -4 2 -3 1z M91 56 c1 -2 2 -3 2 -2 0 0 -1 1 -2 2 l-2 3 2 -3z M84 55 c-1 -1 -1 -1 0 -1 1 0 2 0 2 1 0 1 0 1 -2 0z M75 46 c2 -2 4 -4 4 -4 0 0 -1 2 -3 4 -3 2 -5 4 -5 4 0 0 1 -2 4 -4z M86 43 c0 -1 1 -2 2 -2 2 0 1 3 -1 3 -1 1 -1 0 -1 -1z M79 40 c0 -1 1 -2 1 -1 1 0 1 -1 1 -3 0 -1 0 -1 1 -1 1 1 1 2 0 3 -1 3 -3 3 -3 2z M87 38 c-1 -1 -1 -1 -1 -2 1 -1 2 1 2 2 -1 1 -1 1 -1 0z M84 34 c0 -1 1 -1 2 -1 0 -1 1 -1 1 0 0 1 -1 1 -1 1 -1 0 -2 0 -2 0z M76 21 c-2 -2 -3 -4 -1 -4 1 0 1 1 1 2 0 0 1 1 2 2 0 0 1 1 1 1 0 2 -2 1 -3 -1z M82 20 c0 -1 0 -1 -1 -1 0 1 -1 0 -2 -2 -1 -1 -2 -2 -2 -3 1 0 4 1 3 2 0 0 0 1 1 1 1 1 1 1 1 0 0 -1 3 -1 5 0 2 2 1 4 -2 4 -2 0 -3 -1 -3 -1z M91 20 c-1 -1 0 -4 2 -4 0 0 1 1 1 3 0 2 -2 3 -3 1z"/>
+<path fill="#db9867" d="M85 121 c1 0 3 0 3 0 1 1 0 1 -1 1 -2 0 -3 0 -2 -1z M36 115 c-12 -7 -7 -29 6 -33 7 -2 16 3 12 6 -2 2 -2 2 1 6 4 3 4 4 4 7 -2 11 -15 18 -23 14z m13 -8 c1 0 2 -2 3 -3 1 -2 1 -2 -2 0 -4 4 -8 4 -11 1 -2 -2 -2 -2 -1 0 1 4 7 5 11 2z M92 114 c-1 -1 0 -2 1 -3 2 -1 2 -1 1 0 0 1 -1 2 -1 3 -1 1 -1 1 -1 0z M73 109 c2 -2 4 -4 4 -4 0 0 -1 2 -3 4 -2 1 -4 3 -4 3 0 0 1 -2 3 -3z M82 101 c0 0 1 -1 1 -1 1 0 1 0 1 1 0 0 0 1 -1 1 0 1 -1 0 -1 -1z M106 101 c1 -1 1 -2 1 -3 0 -1 0 -1 1 0 1 0 2 1 2 0 1 0 1 0 0 1 0 0 -1 1 -1 1 -1 0 -1 0 -1 1 0 0 -1 1 -1 2 -1 0 -1 -1 -1 -2z M89 93 c0 -1 4 -3 4 -2 1 1 0 3 -2 3 -1 0 -2 0 -2 -1z M72 89 c0 -1 1 -1 2 -1 1 1 2 1 2 -2 1 -2 1 -2 1 1 0 2 0 3 -2 3 -2 1 -3 0 -3 -1z M95 90 c-1 0 0 -1 1 -2 1 -1 2 -1 2 1 0 1 -3 2 -3 1z M110 88 c-2 0 -3 -1 -5 0 -2 0 -2 0 -2 -1 0 -1 2 -2 3 -2 1 0 3 -1 3 -1 1 -1 1 -1 1 0 -1 1 0 2 1 3 2 3 1 3 -1 1z"/>
+<path fill="#f5c794" d="M74 128 c-9 -6 -6 -18 6 -24 5 -3 5 -3 0 -5 -2 -1 -5 -3 -6 -5 -1 -4 -1 -4 1 -4 2 0 2 -1 2 -3 0 -7 7 -14 17 -15 7 0 10 1 13 6 3 6 3 6 -4 8 -5 1 -14 6 -14 7 0 1 1 1 2 1 1 0 2 0 2 -1 0 -1 7 -5 11 -5 12 -2 10 12 -2 16 -3 1 -4 1 -4 7 0 4 -1 8 -2 10 -5 8 -14 11 -22 7z m17 -5 c3 -2 2 -3 -2 -2 -4 0 -6 0 -8 -1 -3 -3 -4 -2 -2 2 2 4 8 5 12 1z m2 -10 c4 -7 1 -13 -3 -8 -2 2 -3 9 -1 10 1 2 3 1 4 -2z m15 -13 c1 -1 1 -2 0 -2 -1 -1 -5 1 -5 2 0 1 4 1 5 0z"/>
+<path fill="#347575" d="M44 58 c0 0 -1 -2 -1 -4 0 -2 -1 -5 -4 -8 -6 -9 -7 -11 -2 -7 8 8 17 8 26 0 1 -1 4 -3 7 -4 4 -1 7 -3 6 -4 -1 0 -2 1 -4 1 -6 4 -7 3 -4 -13 0 -4 0 -5 -1 -5 0 0 -1 1 -1 3 0 11 -9 26 -16 26 -6 0 -17 -17 -20 -32 l-1 -3 9 1 c7 0 10 0 16 -2 4 -1 9 -2 11 -3 2 0 3 -1 4 -1 1 -2 15 -1 17 1 1 1 3 2 4 1 0 0 2 1 4 3 3 2 3 3 2 5 -1 2 -2 3 -3 3 -1 0 -2 0 -3 1 0 1 0 1 -1 0 -1 -1 -3 -1 -5 -2 -2 0 -4 0 -5 0 -2 -1 -2 -1 -2 0 0 1 -1 2 -1 2 -3 0 -2 2 0 4 2 2 3 2 3 1 0 -2 1 -2 4 -1 3 1 5 1 5 0 1 -1 1 -1 3 1 2 3 2 2 0 5 -1 1 -1 3 4 10 1 3 1 3 -1 6 -1 2 -3 3 -3 3 -1 0 -4 -13 -4 -18 0 -3 -1 -2 -4 4 -5 10 -16 20 -29 25 -6 2 -7 2 -10 1z"/>
+<path fill="#db4c3b" d="M11 72 c-3 -1 -6 -3 -6 -3 0 -1 12 -9 13 -9 1 0 1 0 2 1 1 2 8 5 12 5 7 0 7 1 1 5 -6 3 -14 4 -22 1z M41 68 c-3 -3 -3 -9 0 -9 3 0 5 2 5 6 -1 5 -2 6 -5 3z M48 66 c-1 -4 1 -5 7 -7 12 -5 21 -11 26 -20 2 -3 4 -5 4 -5 1 0 2 6 1 8 0 2 1 4 3 7 4 5 4 5 1 7 -2 3 -4 2 -4 0 0 -3 -1 -3 -9 1 -7 3 -25 10 -27 10 -1 0 -1 -1 -2 -1z M26 62 c-2 0 -5 -2 -6 -4 -3 -3 -10 -15 -9 -16 1 -1 14 4 17 6 2 1 4 4 6 7 3 6 3 6 1 7 -2 2 -6 2 -9 0z m9 -1 c-1 -1 -2 -1 -3 -1 0 0 -1 0 0 1 0 1 1 1 2 1 0 0 1 0 1 -1z"/>
+<path fill="#dca547" d="M77 20 c-1 -2 -1 -2 0 -3 0 -1 1 -1 2 1 1 1 1 1 0 2 0 1 -1 1 -2 0z M88 19 c0 -1 0 -1 1 -1 1 0 1 0 1 1 0 1 0 1 -1 1 -1 0 -1 0 -1 -1z"/>
+</g>
+  <g id="leg" stroke="#392c31" stroke-width="1.35" stroke-linejoin="round">
+    <path fill="var(--trouser)" d="M-4-3Q0-6 5-3Q8 1 6 7L4.2 14Q0.5 16-4 13L-5.5 5Q-6 0-4-3Z"/>
+    <path fill="var(--cuff)" d="M-4.8 10.8Q0 12.6 5 11.2L4.1 15.1Q-.4 16-4.8 13.9Z"/>
+  </g>
+  <g id="calf" stroke="#392c31" stroke-width="1.3">
+    <path fill="var(--fur)" d="M-3.1-1.9Q.5-3.1 3.6-.7L3.0 4.3 1.7 12.5Q-.4 13.8-2.5 12L-3.5 5Z"/>
+  </g>
+  <g id="boot" stroke="#392c31" stroke-width="1.4" stroke-linejoin="round">
+    <path fill="var(--leather)" d="M-3.8-4.8L2.9-5.5 3.6-1.2Q4.9.6 7.5.6Q10 .7 10.2 3.5Q8.2 5.3 4 5.4L-4.1 5.2Q-5.4 3.3-4.5.6Z"/>
+    <path fill="#342e33" stroke="none" d="M-4.6 3.1Q1.7 4 5.8 3.6L10.2 2.8 10.2 4.4Q6.1 6-3.9 5.7Z"/>
+    <path fill="none" stroke="#dbac72" stroke-width="1" d="M-3-3.2L1.9-3.9"/>
+  </g>
+  <g id="arm" stroke="#412c2b" stroke-width="1.3" stroke-linejoin="round">
+    <path fill="var(--fur)" d="M-2.7 7Q1 5.8 3 8.5L2.5 12.5 5.3 17.7Q8.2 18.4 8 20.6L6.7 23.1Q4.5 25.1 2.1 23.3L.4 22 .1 20.1-3.1 15.2Q-4.7 11.6-2.7 7Z"/>
+    <path fill="var(--coat)" d="M-3.5-1.5Q-.8-4.5 3.2-2.1Q6-.7 5.4 3.7L3.7 11.6Q.2 12.4-3.6 10.1L-4.8 3.8Q-5.1.8-3.5-1.5Z"/>
+    <path fill="none" stroke="#95b0a1" stroke-width="1" d="M-2.8 8.4L3.8 9.9"/>
+  </g>
+  <g id="tail" fill="none" stroke-linecap="round">
+    <path stroke="#472e2b" stroke-width="8.4" d="M47 57C36 64 23 69 15 61C8 54 11 43 17 42C22 40 24 46 20 48"/>
+    <path stroke="#b36742" stroke-width="5.4" d="M47 57C36 64 23 69 15 61C8 54 11 43 17 42C22 40 24 46 20 48"/>
+    <path stroke="#d98a52" stroke-width="1.5" d="M13 50Q14 43 18 43"/>
+  </g>
+
+<g id="band">
+ <path fill="#ce493e" stroke="#5b3031" stroke-width="1.4" d="M40 17Q53 9 64 12L67 16Q53 13 41 22L36 27 37 22 32 22Z"/>
+ <path fill="none" stroke="#f7ad72" stroke-width="1.4" d="M43 17Q55 11 64 13"/>
+</g>
+<g id="cap" stroke="#28333d" stroke-linejoin="round" stroke-width="1.4">
+ <path fill="#3e526a" d="M40 16Q40 6 49 4Q58 1 64 7L65 12Q72 12 74 16Q69 18 63 15Q54 13 40 20Z"/>
+ <path fill="none" stroke="#97aab9" d="M43 13Q48 6 56 6"/>
+</g>
+<g id="helm" stroke="#35444d" stroke-width="1.6" stroke-linejoin="round">
+ <path fill="#96abb0" d="M39 17Q38 7 49 4Q60 1 65 10L66 13 71 16 60 17 57 14Q49 14 43 21L41 27 37 25Z"/>
+ <path fill="none" stroke="#f7d9a2" d="M42 15Q45 7 53 6"/>
+</g>
+</defs>
+<!-- Pose 1: contact -->
+<g transform="translate(0 0)">
+ <g style="--trouser:#39434c;--cuff:#59666b;--fur:#9c5c41;--leather:#634537;--coat:#285d60"><use href="#calf" transform="translate(50.48 75.64) rotate(52.39) scale(1 1.28)"/>
+<use href="#boot" transform="translate(37.8 85.4) rotate(17)"/>
+<use href="#leg" transform="translate(49 58.5) rotate(-4.92) scale(1 1.23)"/><use href="#arm" transform="translate(55 41) rotate(-33)"/></g>
+ <use href="#tail" transform="translate(0 0) rotate(-2.78 47 57)"/>
+ <g style="--trouser:#515c60;--cuff:#839091;--fur:#c37a51;--leather:#885636;--coat:#377c79"><use href="#calf" transform="translate(63.6 70.83) rotate(-3.24) scale(1 1.28)"/>
+<use href="#boot" transform="translate(64.5 86.8) rotate(-10)"/>
+<use href="#leg" transform="translate(51.6 58.5) rotate(-44.23) scale(1 1.23)"/></g>
+ <g transform="translate(29 4) scale(.36)"><use href="#bust"/></g>
+ <g style="--trouser:#515c60;--cuff:#839091;--fur:#c37a51;--leather:#885636;--coat:#377c79"><use href="#arm" transform="translate(49 41) rotate(25)"/></g>
+</g>
+<!-- Pose 2: recoil -->
+<g transform="translate(96 0)">
+ <g style="--trouser:#39434c;--cuff:#59666b;--fur:#9c5c41;--leather:#634537;--coat:#285d60"><use href="#calf" transform="translate(56.76 75.45) rotate(80.1) scale(1 1.28)"/>
+<use href="#boot" transform="translate(41 78.2) rotate(26)"/>
+<use href="#leg" transform="translate(49 60.1) rotate(-26.82) scale(1 1.23)"/><use href="#arm" transform="translate(55 42.6) rotate(-24)"/></g>
+ <use href="#tail" transform="translate(0 1.6) rotate(-1.78 47 57)"/>
+ <g style="--trouser:#515c60;--cuff:#839091;--fur:#c37a51;--leather:#885636;--coat:#377c79"><use href="#calf" transform="translate(63.4 72.62) rotate(15.95) scale(1 1.28)"/>
+<use href="#boot" transform="translate(59 88) rotate(0)"/>
+<use href="#leg" transform="translate(51.6 60.1) rotate(-43.31) scale(1 1.23)"/></g>
+ <g transform="translate(29 5.6) scale(.36)"><use href="#bust"/></g>
+ <g style="--trouser:#515c60;--cuff:#839091;--fur:#c37a51;--leather:#885636;--coat:#377c79"><use href="#arm" transform="translate(49 42.6) rotate(16)"/></g>
+</g>
+<!-- Pose 3: passing -->
+<g transform="translate(192 0)">
+ <g style="--trouser:#39434c;--cuff:#59666b;--fur:#9c5c41;--leather:#634537;--coat:#285d60"><use href="#calf" transform="translate(63.22 67.98) rotate(55.69) scale(1 1.28)"/>
+<use href="#boot" transform="translate(50 77) rotate(3)"/>
+<use href="#leg" transform="translate(49 58.3) rotate(-55.74) scale(1 1.23)"/><use href="#arm" transform="translate(55 40.8) rotate(-8)"/></g>
+ <use href="#tail" transform="translate(0 -0.2) rotate(0 47 57)"/>
+ <g style="--trouser:#515c60;--cuff:#839091;--fur:#c37a51;--leather:#885636;--coat:#377c79"><use href="#calf" transform="translate(59.22 73.72) rotate(26.82) scale(1 1.28)"/>
+<use href="#boot" transform="translate(52 88) rotate(0)"/>
+<use href="#leg" transform="translate(51.6 58.3) rotate(-26.29) scale(1 1.23)"/></g>
+ <g transform="translate(29 3.8) scale(.36)"><use href="#bust"/></g>
+ <g style="--trouser:#515c60;--cuff:#839091;--fur:#c37a51;--leather:#885636;--coat:#377c79"><use href="#arm" transform="translate(49 40.8) rotate(0)"/></g>
+</g>
+<!-- Pose 4: rise -->
+<g transform="translate(288 0)">
+ <g style="--trouser:#39434c;--cuff:#59666b;--fur:#9c5c41;--leather:#634537;--coat:#285d60"><use href="#calf" transform="translate(63.81 65.94) rotate(17.51) scale(1 1.28)"/>
+<use href="#boot" transform="translate(59 81.2) rotate(-11)"/>
+<use href="#leg" transform="translate(49 57.2) rotate(-59.46) scale(1 1.23)"/><use href="#arm" transform="translate(55 39.7) rotate(8)"/></g>
+ <use href="#tail" transform="translate(0 -1.3) rotate(1.78 47 57)"/>
+ <g style="--trouser:#515c60;--cuff:#839091;--fur:#c37a51;--leather:#885636;--coat:#377c79"><use href="#calf" transform="translate(53.09 74.34) rotate(34.63) scale(1 1.28)"/>
+<use href="#boot" transform="translate(44 87.5) rotate(7)"/>
+<use href="#leg" transform="translate(51.6 57.2) rotate(-4.98) scale(1 1.23)"/></g>
+ <g transform="translate(29 2.7) scale(.36)"><use href="#bust"/></g>
+ <g style="--trouser:#515c60;--cuff:#839091;--fur:#c37a51;--leather:#885636;--coat:#377c79"><use href="#arm" transform="translate(49 39.7) rotate(-16)"/></g>
+</g>
+<!-- Pose 5: contact -->
+<g transform="translate(384 0)">
+ <g style="--trouser:#39434c;--cuff:#59666b;--fur:#9c5c41;--leather:#634537;--coat:#285d60"><use href="#calf" transform="translate(60.78 71.03) rotate(-9.79) scale(1 1.28)"/>
+<use href="#boot" transform="translate(63.5 86.8) rotate(-10)"/>
+<use href="#leg" transform="translate(49 58.5) rotate(-43.23) scale(1 1.23)"/><use href="#arm" transform="translate(55 41) rotate(17)"/></g>
+ <use href="#tail" transform="translate(0 0) rotate(2.78 47 57)"/>
+ <g style="--trouser:#515c60;--cuff:#839091;--fur:#c37a51;--leather:#885636;--coat:#377c79"><use href="#calf" transform="translate(51.52 75.7) rotate(52.68) scale(1 1.28)"/>
+<use href="#boot" transform="translate(38.8 85.4) rotate(17)"/>
+<use href="#leg" transform="translate(51.6 58.5) rotate(0.25) scale(1 1.23)"/></g>
+ <g transform="translate(29 4) scale(.36)"><use href="#bust"/></g>
+ <g style="--trouser:#515c60;--cuff:#839091;--fur:#c37a51;--leather:#885636;--coat:#377c79"><use href="#arm" transform="translate(49 41) rotate(-25)"/></g>
+</g>
+<!-- Pose 6: recoil -->
+<g transform="translate(480 0)">
+ <g style="--trouser:#39434c;--cuff:#59666b;--fur:#9c5c41;--leather:#634537;--coat:#285d60"><use href="#calf" transform="translate(61.12 72.31) rotate(11.24) scale(1 1.28)"/>
+<use href="#boot" transform="translate(58 88) rotate(0)"/>
+<use href="#leg" transform="translate(49 60.1) rotate(-44.79) scale(1 1.23)"/><use href="#arm" transform="translate(55 42.6) rotate(8)"/></g>
+ <use href="#tail" transform="translate(0 1.6) rotate(1.78 47 57)"/>
+ <g style="--trouser:#515c60;--cuff:#839091;--fur:#c37a51;--leather:#885636;--coat:#377c79"><use href="#calf" transform="translate(57.86 76.12) rotate(82.53) scale(1 1.28)"/>
+<use href="#boot" transform="translate(42 78.2) rotate(26)"/>
+<use href="#leg" transform="translate(51.6 60.1) rotate(-21.36) scale(1 1.23)"/></g>
+ <g transform="translate(29 5.6) scale(.36)"><use href="#bust"/></g>
+ <g style="--trouser:#515c60;--cuff:#839091;--fur:#c37a51;--leather:#885636;--coat:#377c79"><use href="#arm" transform="translate(49 42.6) rotate(-16)"/></g>
+</g>
+<!-- Pose 7: passing -->
+<g transform="translate(576 0)">
+ <g style="--trouser:#39434c;--cuff:#59666b;--fur:#9c5c41;--leather:#634537;--coat:#285d60"><use href="#calf" transform="translate(57.37 73.32) rotate(23.47) scale(1 1.28)"/>
+<use href="#boot" transform="translate(51 88) rotate(0)"/>
+<use href="#leg" transform="translate(49 58.3) rotate(-29.13) scale(1 1.23)"/><use href="#arm" transform="translate(55 40.8) rotate(-8)"/></g>
+ <use href="#tail" transform="translate(0 -0.2) rotate(0 47 57)"/>
+ <g style="--trouser:#515c60;--cuff:#839091;--fur:#c37a51;--leather:#885636;--coat:#377c79"><use href="#calf" transform="translate(64.94 69.15) rotate(60.63) scale(1 1.28)"/>
+<use href="#boot" transform="translate(51 77) rotate(3)"/>
+<use href="#leg" transform="translate(51.6 58.3) rotate(-50.88) scale(1 1.23)"/></g>
+ <g transform="translate(29 3.8) scale(.36)"><use href="#bust"/></g>
+ <g style="--trouser:#515c60;--cuff:#839091;--fur:#c37a51;--leather:#885636;--coat:#377c79"><use href="#arm" transform="translate(49 40.8) rotate(0)"/></g>
+</g>
+<!-- Pose 8: rise -->
+<g transform="translate(672 0)">
+ <g style="--trouser:#39434c;--cuff:#59666b;--fur:#9c5c41;--leather:#634537;--coat:#285d60"><use href="#calf" transform="translate(51.84 74.16) rotate(33.54) scale(1 1.28)"/>
+<use href="#boot" transform="translate(43 87.5) rotate(7)"/>
+<use href="#leg" transform="translate(49 57.2) rotate(-9.5) scale(1 1.23)"/><use href="#arm" transform="translate(55 39.7) rotate(-24)"/></g>
+ <use href="#tail" transform="translate(0 -1.3) rotate(-1.78 47 57)"/>
+ <g style="--trouser:#515c60;--cuff:#839091;--fur:#c37a51;--leather:#885636;--coat:#377c79"><use href="#calf" transform="translate(66.12 66.42) rotate(22.5) scale(1 1.28)"/>
+<use href="#boot" transform="translate(60 81.2) rotate(-11)"/>
+<use href="#leg" transform="translate(51.6 57.2) rotate(-57.6) scale(1 1.23)"/></g>
+ <g transform="translate(29 2.7) scale(.36)"><use href="#bust"/></g>
+ <g style="--trouser:#515c60;--cuff:#839091;--fur:#c37a51;--leather:#885636;--coat:#377c79"><use href="#arm" transform="translate(49 39.7) rotate(16)"/></g>
+</g>
+<g transform="translate(0 96)"><use href="#band"/><use href="#cap" transform="translate(96 0)"/><use href="#helm" transform="translate(192 0)"/></g>
+</svg>
