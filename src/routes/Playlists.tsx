@@ -1,7 +1,7 @@
 import { getRouteApi, Link } from "@tanstack/solid-router";
 import { For, Show } from "solid-js";
 import { VideoCard } from "../components/VideoCard";
-import { PLAYLISTS, playlistById, type Playlist } from "../data/playlists";
+import { GROUPS, PLAYLISTS, playlistById, type Playlist } from "../data/playlists";
 import { byId } from "../data/terms";
 import { usePageHead } from "../lib/site";
 
@@ -38,7 +38,7 @@ export function PlaylistIndex() {
   return (
     <div class="results">
       <h1>Playlists</h1>
-      <For each={["Games", "Rendering", "Technology and eras"] as const}>
+      <For each={GROUPS}>
         {(group, i) => (
           <section>
             <h2>{group}</h2>

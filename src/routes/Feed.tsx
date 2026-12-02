@@ -7,7 +7,7 @@ import { usePageHead } from "../lib/site";
 
 const route = getRouteApi("/");
 
-/** Every word as a grid of live previews, filtered by area. */
+/** Every lesson as a grid of live previews, filtered by area. */
 export function Feed() {
   const { saved } = usePrefs();
   const search = route.useSearch();
@@ -28,7 +28,7 @@ export function Feed() {
       return { title: info?.name ?? "" };
     }
     return {
-      ogDescription: "Game dev words you can see. Ask what a word means and watch it work.",
+      ogDescription: "Why does my game feel wrong? Live, playable answers from the games that solved it.",
       canonical: "/",
     };
   });
@@ -36,7 +36,7 @@ export function Feed() {
   return (
     <div class="feed">
       <h1 class="visually-hidden">
-        {showSaved() ? "Saved words" : area() ? areaById[area()!]?.name : "All game dev words"}
+        {showSaved() ? "Saved lessons" : area() ? areaById[area()!]?.name : "All lessons"}
       </h1>
       <nav class="chips" aria-label="Areas">
         <Link
@@ -63,7 +63,7 @@ export function Feed() {
         fallback={
           <div class="empty">
             <h2>Nothing saved yet</h2>
-            <p>Press the bookmark on any word to keep it here. Saved words stay in this browser.</p>
+            <p>Press the bookmark on any lesson to keep it here. Saved lessons stay in this browser.</p>
           </div>
         }
       >

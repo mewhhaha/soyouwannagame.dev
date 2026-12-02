@@ -78,7 +78,7 @@ export function Layout() {
         </div>
         <SearchBox />
         <div class="masthead-end">
-          <a class="pill-button create" href={`${REPO}/issues/new?title=Word%20suggestion%3A%20`}>
+          <a class="pill-button create" href={`${REPO}/issues/new?title=Lesson%20suggestion%3A%20`}>
             <PlusIcon />
             <span>Suggest</span>
           </a>
@@ -129,7 +129,7 @@ export function NotFound() {
   return (
     <div class="empty">
       <h1>This page isn't available</h1>
-      <p>The word may have moved, or the link is mistyped. Search for it above, or browse every word.</p>
+      <p>The lesson may have moved, or the link is mistyped. Search for it above, or browse every lesson.</p>
       <Link to="/" search={{ area: undefined, list: undefined }} class="pill-button dark">
         Go to home
       </Link>

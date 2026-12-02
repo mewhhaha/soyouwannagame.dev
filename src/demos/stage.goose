@@ -75,6 +75,12 @@ extern fn view_start(cam: f64, y: f64);
 extern fn dash_box(x: f64, y: f64, w: f64, h: f64, color: const u8[:], dash: f64 = 3.0);
 extern fn number_control(name: const u8[:], fallback: f64) -> f64;
 extern fn toggle(name: const u8[:]) -> bool;
+// Keyboard on playable lessons: arrows/WASD, Space/Z/C to jump, X/Shift for the action button.
+extern fn pad_x() -> f64;
+extern fn pad_y() -> f64;
+extern fn pad_jump() -> bool;
+extern fn pad_action() -> bool;
+extern fn pad_live() -> bool;
 extern fn random_unit() -> f64;
 extern fn cell_count() -> i32;
 extern fn cell_x(index: f64) -> i32;
@@ -86,6 +92,9 @@ extern fn glow(x: f64, y: f64, radius: f64, r: f64, g: f64, b: f64);
 extern fn buffer_start(w: f64, h: f64, factor: f64);
 extern fn buffer_end();
 extern fn buffer_draw(x: f64, y: f64, w: f64, h: f64);
+// Copy the offscreen buffer's RGBA pixels (row by row, 4 bytes each) into dest, so a lesson can
+// run its own per-pixel shader over anything it drew, sprites included. Show the result with pixel_buffer.
+extern fn read_buffer(dest: u8[:]);
 extern fn pixel_buffer(ptr: const u8[:], w: i32, h: i32);
 extern fn panel_slice(sx: f64, sy: f64, sw: f64, sh: f64, x: f64, y: f64, w: f64, h: f64);
 extern fn mix_square(x: f64, y: f64, size: f64, angle: f64, fraction: f64);
@@ -300,7 +309,8 @@ var texture_ready = false;
 fn load_texture(name: const u8[:]) {
     if !texture_ready {
         read_art(name, source_pixels[..]);
-        texture_ready = true;
+        // Before the scenery has painted, the read comes back transparent; try again next frame.
+        texture_ready = source_pixels[3] != 0 || source_pixels[32003] != 0 || source_pixels[63999] != 0;
     }
 }
 fn texel(x: i64, y: i64) -> f64[3] {

@@ -9,9 +9,9 @@ import { TRAILERS } from "./trailers";
 const IDLE: Trailer = { shots: [{ d: 8 }] };
 /** A dark wash of each area's colour, so a preview keeps a little of its poster's mood. */
 const BACKDROP: Record<AreaId, string> = {
-  sprites: "#3d2208",
+  effects: "#2a0f3d",
+  bugs: "#3a1530",
   tiles: "#0b2a17",
-  shadows: "#262a40",
   light: "#0c0d28",
   camera: "#0e1c47",
   motion: "#3b0c26",

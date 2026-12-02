@@ -1,7 +1,14 @@
+export const GROUPS = [
+  "Games",
+  "Tricks players never notice",
+  "Why does it look wrong?",
+  "Rendering",
+  "Technology and eras",
+] as const;
 export type Playlist = {
   id: string;
   name: string;
-  group: "Games" | "Rendering" | "Technology and eras";
+  group: (typeof GROUPS)[number];
   description: string;
   aliases: string[];
   lessons: string[];
@@ -10,97 +17,217 @@ export type Playlist = {
 
 export const PLAYLISTS: Playlist[] = [
   {
-    id: "hotline-miami",
-    name: "Hotline Miami",
-    group: "Games",
-    description:
-      "Build a doorway encounter, aim independently of movement, and look ahead into the next room.",
-    aliases: ["Hotline", "HotlineMiami", "Holiness Miami"],
-    lessons: ["door-sweep", "twin-stick", "independent-upper-body", "camera-look-ahead", "hit-stop"],
-  },
-  {
-    id: "abzu",
-    name: "ABZÛ",
-    group: "Games",
-    description:
-      "Build an underwater scene around a school of fish, then use depth fog and particles to suggest water between the fish and the camera.",
-    aliases: ["ABZU", "Giant Squid", "fish schooling"],
-    lessons: ["boids", "depth-fog", "particles"],
-    source: {
-      title: "Giant Squid on the ocean world of ABZÛ",
-      url: "https://blog.playstation.com/?p=156708",
-    },
-  },
-  {
-    id: "inside",
-    name: "INSIDE",
-    group: "Games",
-    description:
-      "Guide the eye through an industrial space with silhouettes, pools of light and layers of haze.",
-    aliases: ["Playdead", "Playdead Inside"],
-    lessons: ["silhouette-lighting", "depth-fog", "ambient-light", "soft-shadow", "parallax"],
-    source: {
-      title: "Playdead on lighting INSIDE",
-      url: "https://blog.playdead.com/articles/the_lighting_of_inside/lighting_of_inside.html",
-    },
-  },
-  {
     id: "celeste",
     name: "Celeste",
     group: "Games",
     description:
-      "Chain a crystal refill into a second dash, then explore the timing rules behind a forgiving platformer.",
-    aliases: ["Madeline", "precision platformer"],
-    lessons: ["dash-refill", "coyote-time", "jump-buffer", "wall-jump"],
+      "Most of what makes Celeste feel fair is invisible: late jumps that still count, early jumps that wait for you, and corners that nudge you through.",
+    aliases: ["Madeline", "precision platformer", "Maddy Makes Games"],
+    lessons: [
+      "coyote-time",
+      "jump-buffer",
+      "corner-correction",
+      "apex-hang",
+      "dash-refill",
+      "squash-and-stretch",
+    ],
   },
   {
-    id: "f-zero",
-    name: "F-ZERO",
+    id: "mario",
+    name: "Super Mario",
     group: "Games",
-    description: "Construct a fast-moving course from a flat map and explore how it looks on a CRT.",
-    aliases: ["F Zero", "FZero", "Mode 7 racer"],
-    lessons: ["mode-seven", "tilemap", "texture-filtering", "crt-scanlines"],
-    source: {
-      title: "Nintendo’s F-ZERO developer interview",
-      url: "https://www.nintendo.com/en-gb/News/2017/September/Nintendo-Classic-Mini-SNES-developer-interview-Volume-2-F-ZERO-1277331.html",
-    },
+    description:
+      "Heavier falls, steering in mid-air, a shadow that shows where you will land, a calm camera and a kart race that never lets you get away.",
+    aliases: ["Mario", "Nintendo", "Super Mario Bros", "Mario 64", "Super Mario World", "Mario Kart"],
+    lessons: ["fall-gravity", "air-control", "landing-shadow", "dead-zone", "rubber-banding"],
+  },
+  {
+    id: "hotline-miami",
+    name: "Hotline Miami",
+    group: "Games",
+    description:
+      "Knock enemies down with a door, aim independently of movement, look into the next room and make every hit land hard.",
+    aliases: ["Hotline", "HotlineMiami"],
+    lessons: ["door-sweep", "independent-upper-body", "camera-look-ahead", "hit-stop", "screen-shake"],
   },
   {
     id: "darkwood",
     name: "Darkwood",
     group: "Games",
-    description: "Mask moving objects with a vision cone and test what happens when a wall blocks the view.",
+    description:
+      "Show only what the character can see. Walls cast vision shadows, roofs lift as you enter and the map remembers where you have been.",
     aliases: ["Dark Wood"],
-    lessons: ["vision-cone", "line-of-sight", "raycast", "roof-cutaway"],
+    lessons: ["vision-cone", "shadow-casting", "roof-cutaway", "fog-of-war"],
   },
   {
-    id: "3d-lighting",
-    name: "3D lighting",
+    id: "hollow-knight",
+    name: "Hollow Knight",
+    group: "Games",
+    description: "A white flash on every nail strike and grass that parts as the Knight walks through it.",
+    aliases: ["Team Cherry", "metroidvania"],
+    lessons: ["hit-flash", "grass-sway", "hit-stop", "screen-shake"],
+  },
+  {
+    id: "obra-dinn",
+    name: "Return of the Obra Dinn",
+    group: "Games",
+    description: "A full 3D world drawn in two colours, and the work it takes to keep the dots still.",
+    aliases: ["Obra Dinn", "Lucas Pope", "1-bit", "dithering"],
+    lessons: ["stable-dither", "dithered-lighting", "screen-dither", "toon-outline"],
+  },
+  {
+    id: "time",
+    name: "Bending time",
+    group: "Games",
+    description:
+      "Rewind the world like Braid, freeze it like SUPERHOT, or pause it for a few frames on every hit.",
+    aliases: ["Braid", "SUPERHOT", "time mechanics", "rewind", "slow motion", "bullet time"],
+    lessons: ["time-rewind", "time-moves-when-you-move", "hit-stop", "delta-time"],
+  },
+  {
+    id: "fighting-games",
+    name: "Fighting games",
+    group: "Games",
+    description: "The invisible boxes behind every punch, and the freeze that makes it land.",
+    aliases: ["Street Fighter", "fighting game", "FGC", "frame data"],
+    lessons: ["hitbox", "hit-stop", "screen-shake"],
+  },
+  {
+    id: "shooters",
+    name: "Shooters",
+    group: "Games",
+    description:
+      "Tiny hitboxes in bullet hells, shots that bend toward targets, crowds that take turns and bullets that skip through walls.",
+    aliases: ["shmup", "bullet hell", "Touhou", "Halo", "FPS", "shoot em up"],
+    lessons: ["bullet-hell-hitbox", "aim-assist", "attack-tokens", "tunneling"],
+  },
+  {
+    id: "forgiveness",
+    name: "The game is on your side",
+    group: "Tricks players never notice",
+    description:
+      "Good games quietly bend their own rules in the player’s favour. Every lesson here is something players feel but almost never see.",
+    aliases: ["forgiveness", "game feel", "hidden mechanics", "invisible help", "assist", "secret"],
+    lessons: [
+      "coyote-time",
+      "jump-buffer",
+      "corner-correction",
+      "apex-hang",
+      "bullet-hell-hitbox",
+      "aim-assist",
+      "attack-tokens",
+      "rubber-banding",
+    ],
+  },
+  {
+    id: "frame-rate",
+    name: "Frame rate traps",
+    group: "Tricks players never notice",
+    description:
+      "Code that looks correct at 60 fps and breaks at 30 or 144. Jumps change height, smoothing changes speed and bullets skip through walls.",
+    aliases: ["fps", "delta time", "dt", "framerate", "fixed timestep", "144hz"],
+    lessons: ["delta-time", "lerp", "tunneling"],
+  },
+  {
+    id: "juice",
+    name: "Juice",
+    group: "Tricks players never notice",
+    description: "A pause, a shake and a squash. Small effects that make an impact feel like one.",
+    aliases: ["game feel", "juiciness", "impact", "feedback"],
+    lessons: ["hit-stop", "screen-shake", "squash-and-stretch", "fall-gravity"],
+  },
+  {
+    id: "shader-effects",
+    name: "Shader effects",
     group: "Rendering",
     description:
-      "Start with realistic light falloff, highlights and reflections. Then reshape the same light into bands, stipple and silhouettes.",
+      "The small shaders that make games look expensive: flashes, burns, ripples, glows, reflections and outlines.",
+    aliases: ["shaders", "VFX", "effects", "pixel shader", "fragment shader", "pretty"],
+    lessons: [
+      "hit-flash",
+      "dissolve",
+      "shockwave",
+      "water-reflection",
+      "bloom",
+      "toon-outline",
+      "interior-mapping",
+      "dither-fade",
+      "xray-silhouette",
+    ],
+  },
+  {
+    id: "pixel-art-magic",
+    name: "Pixel art magic",
+    group: "Rendering",
+    description: "Old tricks that make flat pixel art move, shimmer and turn in 3D.",
+    aliases: ["pixel art", "2D effects", "retro effects", "color cycling", "fake 3D"],
+    lessons: [
+      "palette-cycling",
+      "earthbound-backgrounds",
+      "sprite-stacking",
+      "water-reflection",
+      "grass-sway",
+      "palette-swap",
+    ],
+  },
+  {
+    id: "looks-wrong",
+    name: "Why does my game look wrong?",
+    group: "Why does it look wrong?",
+    description:
+      "Flicker in the distance, stripes in shadows, lines between tiles, dark halos and muddy blends. What causes each one and how to fix it.",
     aliases: [
-      "photorealistic",
-      "hyper realistic",
-      "hyperrealistic",
-      "realistic lighting",
-      "cel shaded",
-      "3D shading",
-      "dithered lighting",
+      "bugs",
+      "artefacts",
+      "artifacts",
+      "glitches",
+      "rendering bugs",
+      "my game looks wrong",
+      "debugging",
     ],
     lessons: [
-      "light-attenuation",
-      "material-roughness",
-      "fresnel-reflection",
+      "z-fighting",
+      "shadow-acne",
+      "shadow-resolution",
+      "mipmapping",
+      "tile-seams",
+      "pixel-wobble",
+      "texture-filtering",
+      "dark-halos",
+      "gamma-blending",
+      "screen-tearing",
+    ],
+  },
+  {
+    id: "feels-wrong",
+    name: "Why does my game feel wrong?",
+    group: "Why does it look wrong?",
+    description:
+      "Diagonals that are too fast, jumps that change with frame rate, bullets through walls, snagging on flat ground and a world that shakes far from home.",
+    aliases: ["physics bugs", "movement bugs", "game feels off", "jitter", "stutter"],
+    lessons: ["diagonal-speed", "delta-time", "lerp", "tunneling", "ghost-collisions", "float-precision"],
+  },
+  {
+    id: "stylized-3d",
+    name: "Stylized 3D lighting",
+    group: "Rendering",
+    description:
+      "Start from ordinary diffuse light, then turn it into flat cartoon bands, one-bit stipple or a backlit silhouette.",
+    aliases: ["cel shaded", "toon", "3D shading", "dithered lighting", "Obra Dinn", "Wind Waker", "INSIDE"],
+    lessons: [
       "cel-lighting",
+      "toon-outline",
+      "stable-dither",
       "dithered-lighting",
       "silhouette-lighting",
+      "interior-mapping",
+      "fresnel-reflection",
       "depth-fog",
     ],
   },
   {
     id: "screen-space",
-    name: "Screen-space effects and shaders",
+    name: "Screen-space effects",
     group: "Rendering",
     description:
       "Work on the finished frame. Reduce its palette, darken its scanlines and offset individual colour channels.",
@@ -112,43 +239,28 @@ export const PLAYLISTS: Playlist[] = [
       "dithering",
       "scanlines",
     ],
-    lessons: ["screen-dither", "crt-scanlines", "rgb-fringing", "bloom"],
-  },
-  {
-    id: "crt",
-    name: "CRT displays",
-    group: "Technology and eras",
-    description:
-      "Follow a pixel from the source image to a simulated tube display. Inspect line spacing and channel registration.",
-    aliases: ["cathode ray tube", "scanlines", "240p", "CRT TV", "analog television"],
-    lessons: ["crt-scanlines", "rgb-fringing", "texture-filtering"],
+    lessons: ["bloom", "shockwave", "screen-dither", "crt-scanlines", "rgb-fringing"],
   },
   {
     id: "snes",
     name: "SNES era",
     group: "Technology and eras",
-    description:
-      "Tour Mode 7 roads, tile backgrounds and palette reuse, then see the image through a scanline filter.",
-    aliases: ["Super Nintendo", "Super NES", "Super Famicom", "16-bit", "Mode 7"],
-    lessons: ["mode-seven", "tileset", "tilemap", "palette-swap", "crt-scanlines"],
+    description: "Mode 7 roads, palette reuse and the scanlines it was all designed for.",
+    aliases: ["Super Nintendo", "Super NES", "Super Famicom", "16-bit", "Mode 7", "F-ZERO", "EarthBound"],
+    lessons: ["mode-seven", "earthbound-backgrounds", "palette-swap", "crt-scanlines", "rgb-fringing"],
+    source: {
+      title: "Nintendo’s F-ZERO developer interview",
+      url: "https://www.nintendo.com/en-gb/News/2017/September/Nintendo-Classic-Mini-SNES-developer-interview-Volume-2-F-ZERO-1277331.html",
+    },
   },
   {
     id: "ps1",
     name: "PS1 era",
     group: "Technology and eras",
     description:
-      "Inspect affine texture warp and experiment with the limited-colour and low-resolution look of early 3D.",
-    aliases: ["PSX", "PS 1", "PlayStation", "PlayStation 1", "PlayStation One", "PS One"],
-    lessons: ["affine-texturing", "screen-dither", "texture-filtering", "crt-scanlines"],
-  },
-  {
-    id: "ps2",
-    name: "PS2 era",
-    group: "Technology and eras",
-    description:
-      "Explore techniques for a PS2-era scene, from fog that conceals distant scenery to additive light and glow.",
-    aliases: ["PS 2", "PlayStation 2", "PlayStation Two", "sixth generation"],
-    lessons: ["depth-fog", "additive-blending", "bloom", "particles"],
+      "Wobbly textures, dithered gradients and fog covering a short draw distance. The look came from the hardware’s limits.",
+    aliases: ["PSX", "PS 1", "PlayStation", "PlayStation 1", "PS One", "Silent Hill"],
+    lessons: ["affine-texturing", "screen-dither", "depth-fog", "texture-filtering", "crt-scanlines"],
   },
 ];
 

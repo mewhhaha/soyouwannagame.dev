@@ -10,6 +10,8 @@ type Props = {
   active: boolean;
   values?: Record<string, Value>;
   label?: string;
+  /** let the keyboard play the demo */
+  keyboard?: boolean;
   onHandle?: (h: DemoHandle) => void;
   onFrame?: (t: number) => void;
 };
@@ -32,6 +34,7 @@ export function DemoCanvas(props: Props) {
         values: props.values,
         start: 1.3,
         playing: !reducedMotion(),
+        keyboard: props.keyboard,
         onFrame: (t) => props.onFrame?.(t),
       });
       handle.setVisible(activeState);

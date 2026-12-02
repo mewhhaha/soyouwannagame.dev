@@ -20,15 +20,17 @@ export const words = (str: string) =>
 
 const INDEX = TERMS.map((t) => ({
   t,
-  fields: <[string[], number][]>[
+  fields: [
     [words(t.name), 10],
     [(t.aka || []).flatMap((a) => words(a)), 8],
+    [words(t.problem), 6],
+    [words(t.game || ""), 8],
     [words(t.kw || ""), 5],
     [playlistsFor(t.id).flatMap((p) => words(p.name)), 5],
     [words(areaOf(t).name + " " + areaOf(t).kw), 2],
     [words(areaOf(t).guide), 4],
     [words(t.short), 1.5],
-  ],
+  ] as [string[], number][],
   names: [t.name, ...(t.aka || [])].map((n) => words(n).join(" ")),
 }));
 
@@ -63,7 +65,6 @@ export function search(query: string): Term[] {
     if (names[0] === phrase) score += 30;
     else if (names.includes(phrase)) score += 20;
     else if (names.some((n) => n.startsWith(phrase))) score += 6;
-    if (t.kids) score += 0.5; // prefer the head word of a family on ties
     out.push({ t, score });
   }
   return out.sort((a, b) => b.score - a.score).map((r) => r.t);

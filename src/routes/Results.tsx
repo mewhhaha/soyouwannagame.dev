@@ -16,7 +16,7 @@ export function Results() {
 
   usePageHead(() => ({
     title: q() ? `“${q()}”` : "Search",
-    description: "Search game dev words.",
+    description: "Search game dev lessons.",
   }));
 
   return (
@@ -39,7 +39,7 @@ export function Results() {
         when={results().length || playlists().length}
         fallback={
           <div class="empty">
-            <p>No word matches that yet. Try a plainer word, or one of these:</p>
+            <p>No lesson matches that yet. Try a game or a plainer word, or one of these:</p>
             <ul class="asks">
               <For each={ASKS}>
                 {([label, query]) => (

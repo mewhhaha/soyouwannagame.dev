@@ -19,6 +19,8 @@ const release = "v2026.4-7";
 const bundle = `goose-to-wasm-${release}-linux-x64`;
 const cache = path.resolve("node_modules/.cache/goose");
 const installed = path.join(cache, bundle, "bin/goosew");
+// Modules every lesson can import. They are not lessons themselves.
+const shared = new Set(["stage.goose", "kit.goose"]);
 const temp = mkdtempSync(path.join(tmpdir(), "goose-lessons-"));
 
 async function compiler() {
@@ -49,7 +51,7 @@ try {
   const dir = path.join(temp, "demos");
   cpSync("src/demos", dir, { recursive: true });
   const lessons = readdirSync(dir)
-    .filter((file) => file !== "stage.goose" && file.endsWith(".goose"))
+    .filter((file) => !shared.has(file) && file.endsWith(".goose"))
     .sort();
   const entry = path.join(dir, "lessons.goose");
   writeFileSync(entry, lessons.map((file) => `import ${file.slice(0, -6)};`).join("\n"));

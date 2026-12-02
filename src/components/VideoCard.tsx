@@ -7,7 +7,7 @@ import { watchForTouchPreview } from "../lib/touchPreview";
 import { AreaAvatar } from "./AreaAvatar";
 import { Thumbnail } from "./Thumbnail";
 
-export const isInteractive = (t: Term) => !!(t.hint || t.controls?.length);
+export const isInteractive = (t: Term) => !!(t.play || t.hint || t.controls?.length);
 
 /**
  * A word as a video. The thumbnail is the live demo: still until you point at it or focus it,
@@ -70,16 +70,17 @@ export function VideoCard(props: {
           <AreaAvatar area={props.term.area} />
         </Show>
         <span class="details-text">
-          <span class="video-title">{props.term.name}</span>
+          <span class="video-title">{props.term.problem}</span>
+          <span class="video-byline video-answer">
+            <strong>{props.term.name}</strong>
+            <Show when={props.term.game}>{(game) => <> · {game()}</>}</Show>
+          </span>
           <span class="video-byline">
             <Show when={props.layout === "row"}>
               <AreaAvatar area={props.term.area} size={24} />
             </Show>
             By {areaById[props.term.area]?.guide}
           </span>
-          <Show when={props.term.aka?.length && props.layout !== "row"}>
-            <span class="video-byline">Also called {props.term.aka![0]}</span>
-          </Show>
           <Show when={props.layout === "row"}>
             <span class="video-desc">{props.term.short}</span>
           </Show>

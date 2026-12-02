@@ -8,7 +8,7 @@ import { CloseIcon, CodeIcon, ShareIcon } from "../components/Icons";
 import { Player } from "../components/Player";
 import { isInteractive, VideoCard } from "../components/VideoCard";
 import { playlistById, playlistsFor } from "../data/playlists";
-import { areaById, byId, demoOf, inArea, kidsOf, TERMS, type Term } from "../data/terms";
+import { areaById, byId, demoOf, inArea, TERMS, type Term } from "../data/terms";
 import type { CommentsLoadResult } from "../lib/comments";
 import { loadSource } from "../lib/demoSource";
 import { highlight } from "../lib/highlight";
@@ -19,12 +19,12 @@ const route = getRouteApi("/watch/$id");
 const hashtag = (name: string) =>
   "#" + name.replace(/\b\w/g, (c) => c.toUpperCase()).replace(/[^A-Za-z0-9]/g, "");
 
-/** Family first, then related words, then the rest of the area, then everything else. */
+/** Related lessons first, then the same game, then the rest of the area, then everything else. */
 function upNext(t: Term): Term[] {
-  const family = t.kids ? kidsOf(t.id) : t.parent ? [byId[t.parent]!, ...kidsOf(t.parent)] : [];
   const related = (t.related ?? []).map((id) => byId[id]!);
+  const sameGame = t.game ? TERMS.filter((x) => x.game === t.game) : [];
   const seen = new Set<Term>([t]);
-  return [...family, ...related, ...inArea(t.area), ...TERMS].filter((x) => !seen.has(x) && !!seen.add(x));
+  return [...related, ...sameGame, ...inArea(t.area), ...TERMS].filter((x) => !seen.has(x) && !!seen.add(x));
 }
 
 export function Watch() {
@@ -37,9 +37,9 @@ export function Watch() {
     const t = term();
     if (!t) return {};
     return {
-      title: t.name,
-      description: t.short,
-      ogTitle: t.name,
+      title: `${t.problem} ${t.name}`,
+      description: `${t.name}. ${t.short}`,
+      ogTitle: t.problem,
       ogDescription: t.short,
       ogImage: `${ORIGIN}/covers/${t.id}.webp`,
       author: areaById[t.area]?.guide,
@@ -93,8 +93,8 @@ function WatchPage(props: {
     const list = all();
     if (filter() === "area") return list.filter((x) => x.area === t.area);
     if (filter() === "related") {
-      const near = new Set([...(t.related ?? []), ...(t.parent ? [t.parent] : [])]);
-      return list.filter((x) => near.has(x.id) || x.parent === t.id || (!!t.parent && x.parent === t.parent));
+      const near = new Set(t.related);
+      return list.filter((x) => near.has(x.id) || (!!t.game && x.game === t.game));
     }
     return list.slice(0, 20);
   });
@@ -205,7 +205,12 @@ function WatchPage(props: {
       </div>
 
       <div class="watch-primary">
-        <h1 class="watch-title">{props.term.name}</h1>
+        <h1 class="watch-title">{props.term.problem}</h1>
+        <p class="watch-answer">
+          <span>{props.term.area === "bugs" ? "The fix" : "The trick"}</span>
+          <strong>{props.term.name}</strong>
+          <Show when={props.term.game}>{(game) => <span class="watch-game">as seen in {game()}</span>}</Show>
+        </p>
 
         <div class="watch-owner">
           <Link to="/" search={{ area: props.term.area }} class="owner">
@@ -213,7 +218,7 @@ function WatchPage(props: {
             <span class="owner-text">
               <span class="owner-name">{area().guide}</span>
               <span class="owner-count">
-                {area().name} · {inArea(props.term.area).length} words
+                {area().name} · {inArea(props.term.area).length} lessons
               </span>
             </span>
           </Link>
@@ -246,7 +251,7 @@ function WatchPage(props: {
         <section class={["description", { expanded: expanded() }]} aria-label="Description">
           <p class="description-top">
             <Show when={isInteractive(props.term)}>
-              <span>Interactive demo</span>
+              <span>{props.term.play ? "Playable demo" : "Interactive demo"}</span>
             </Show>
             <Link to="/" search={{ area: props.term.area }} class="hashtag">
               {hashtag(area().name)}
@@ -258,13 +263,6 @@ function WatchPage(props: {
                 </Link>
               )}
             </For>
-            <Show when={props.term.parent}>
-              {(parent) => (
-                <Link to="/watch/$id" params={{ id: parent() }} class="hashtag">
-                  {hashtag(byId[parent()]!.name)}
-                </Link>
-              )}
-            </Show>
           </p>
           <div class="description-body">
             <p class="description-short">{props.term.short}</p>

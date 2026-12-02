@@ -59,7 +59,7 @@ export function Guide(props: { onPick?: () => void }) {
         <li>
           <button type="button" class="guide-item" onClick={() => (props.onPick?.(), random())}>
             <ShuffleIcon />
-            <span>Random word</span>
+            <span>Random lesson</span>
           </button>
         </li>
       </ul>
@@ -90,9 +90,9 @@ export function Guide(props: { onPick?: () => void }) {
           </a>
         </li>
         <li>
-          <a class="guide-item" href={`${REPO}/issues/new?title=Word%20suggestion%3A%20`}>
+          <a class="guide-item" href={`${REPO}/issues/new?title=Lesson%20suggestion%3A%20`}>
             <PlusIcon />
-            <span>Suggest a word</span>
+            <span>Suggest a lesson</span>
           </a>
         </li>
       </ul>

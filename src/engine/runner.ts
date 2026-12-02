@@ -15,10 +15,78 @@ export type DemoState = {
   hover: boolean;
   /** values from the demo's controls */
   v: Record<string, Value>;
+  /** keyboard input on playable demos; `live` while someone has pressed a game key recently */
+  pad: Pad;
   /** scratch memory that survives between frames */
   m: Record<string, any>;
 };
 export type Demo = (c: Ctx, s: DemoState) => void;
+export type Pad = { x: number; y: number; jump: boolean; action: boolean; live: boolean };
+
+/** Seconds without a game key before a playable demo hands control back to its replay. */
+const LIVE_FOR = 6;
+export const PAD_KEYS: Record<string, "left" | "right" | "up" | "down" | "jump" | "action"> = {
+  ArrowLeft: "left",
+  KeyA: "left",
+  ArrowRight: "right",
+  KeyD: "right",
+  ArrowUp: "up",
+  KeyW: "up",
+  ArrowDown: "down",
+  KeyS: "down",
+  Space: "jump",
+  KeyZ: "jump",
+  KeyC: "jump",
+  KeyX: "action",
+  ShiftLeft: "action",
+  ShiftRight: "action",
+};
+
+/** Arrow keys or WASD to move, Space/Z/C to jump, X/Shift for the action button. */
+function keyboard(state: DemoState) {
+  const held = new Set<string>();
+  // A tap shorter than a frame still counts as one held frame.
+  const tapped = new Set<string>();
+  let lastKey = -Infinity;
+  const editable = (e: KeyboardEvent) =>
+    (e.target as HTMLElement | null)?.closest?.("input, textarea, select, [contenteditable]");
+  const down = (e: KeyboardEvent) => {
+    const k = PAD_KEYS[e.code];
+    if (!k || e.metaKey || e.ctrlKey || e.altKey || editable(e)) return;
+    e.preventDefault();
+    held.add(k);
+    tapped.add(k);
+    lastKey = performance.now();
+  };
+  const up = (e: KeyboardEvent) => {
+    const k = PAD_KEYS[e.code];
+    if (!k) return;
+    held.delete(k);
+    lastKey = performance.now();
+  };
+  const blur = () => held.clear();
+  window.addEventListener("keydown", down);
+  window.addEventListener("keyup", up);
+  window.addEventListener("blur", blur);
+  const on = (k: string) => held.has(k) || tapped.has(k);
+  return {
+    sample() {
+      state.pad = {
+        x: +on("right") - +on("left"),
+        y: +on("down") - +on("up"),
+        jump: on("jump"),
+        action: on("action"),
+        live: held.size > 0 || performance.now() - lastKey < LIVE_FOR * 1000,
+      };
+      tapped.clear();
+    },
+    destroy() {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", blur);
+    },
+  };
+}
 
 export const num = (s: DemoState, key: string, fallback: number) => {
   const v = s.v[key];
@@ -75,6 +143,8 @@ type MountOptions = {
   onTick?: (dt: number) => void;
   /** the colour behind the demo, where it doesn't paint its own; the stage's near-black unless said */
   backdrop?: string;
+  /** let the arrow keys, Space, Z, X and Shift steer the demo */
+  keyboard?: boolean;
 };
 
 export function mount(canvas: HTMLCanvasElement, demo: Demo, opts: MountOptions = {}): DemoHandle {
@@ -92,7 +162,9 @@ export function mount(canvas: HTMLCanvasElement, demo: Demo, opts: MountOptions 
     hover: false,
     v: { ...opts.values },
     m: {},
+    pad: { x: 0, y: 0, jump: false, action: false, live: false },
   };
+  const keys = opts.keyboard ? keyboard(state) : undefined;
   let visible = false;
   let playing = opts.playing ?? true;
   let dead = false;
@@ -107,6 +179,7 @@ export function mount(canvas: HTMLCanvasElement, demo: Demo, opts: MountOptions 
         opts.onTick(dt);
         ticking = false;
       }
+      if (dt) keys?.sample();
       dt *= speed;
       state.t += dt;
       state.dt = dt;
@@ -188,6 +261,7 @@ export function mount(canvas: HTMLCanvasElement, demo: Demo, opts: MountOptions 
     destroy() {
       dead = true;
       sync();
+      keys?.destroy();
       canvas.removeEventListener("pointermove", point);
       canvas.removeEventListener("pointerdown", point);
       canvas.removeEventListener("pointerleave", leave);

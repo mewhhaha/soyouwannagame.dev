@@ -104,7 +104,7 @@ export function FeedCard(props: { term: Term; eager?: boolean }) {
           />
         </Link>
         <Show when={isInteractive(props.term)}>
-          <span class="badge">Interactive</span>
+          <span class="badge">{props.term.play ? "Playable" : "Interactive"}</span>
         </Show>
         <div class="card-overlay">
           <button
@@ -122,17 +122,18 @@ export function FeedCard(props: { term: Term; eager?: boolean }) {
       <div class="card-body">
         <h2 class="card-title" id={`title-${props.term.id}`}>
           <Link to="/watch/$id" params={{ id: props.term.id }}>
-            {props.term.name}
+            {props.term.problem}
           </Link>
         </h2>
         <div class="card-meta">
           <p class="card-byline">
+            <span class="card-answer">
+              <strong>{props.term.name}</strong>
+              <Show when={props.term.game}>{(game) => <> · {game()}</>}</Show>
+            </span>
             <Link to="/" search={{ area: props.term.area }}>
               By {areaById[props.term.area]?.guide}
             </Link>
-            <Show when={props.term.aka?.length}>
-              <span>Also called {props.term.aka![0]}</span>
-            </Show>
           </p>
           <div class="card-actions">
             <span class="copy">

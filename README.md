@@ -1,6 +1,6 @@
 # So you wanna gamedev
 
-Game dev words you can see. Every word is a live pixel demo you can play with, the code that draws it, and links to the matching Godot and Unity docs.
+Answers to the complaints you hit while making a game: why does my jump feel floaty, why do my shadows have stripes, why don’t my hits land. Every lesson opens with the problem in your words, then shows the trick, effect or fix that answers it, often from a specific game, with a live pixel demo, the code that draws it, and links to the matching Godot and Unity docs.
 
 https://soyouwannagame.dev/
 
@@ -17,10 +17,14 @@ The Vite build compiles the lessons with `goosew v2026.4-7`. Linux x64 builds ca
 
 ## Where things live
 
-- `src/demos/*.goose`: one Goose source file per demo, plus shared canvas declarations in `stage.goose`. The player runs the Wasm compiled from the source shown under each lesson. Run `goosew guide` for the language reference.
+- `src/demos/*.goose`: one Goose source file per demo, plus shared canvas declarations in `stage.goose` and the playable-lesson kit (fixed-step clock, keyboard or replay input, platformer bodies) in `kit.goose`. The player runs the Wasm compiled from the source shown under each lesson. Run `goosew guide` for the language reference.
 - `src/engine/`: the tiny drawing engine the demos share (`engine.ts`, `scene.ts`) and the animation loop (`runner.ts`).
-- `src/data/terms.ts`: the words, their explanations and controls. `src/data/engines.ts`: Godot and Unity links.
+- `src/data/terms.ts`: the lessons, their explanations, controls and the game each one comes from. `src/data/playlists.ts`: game and theme playlists. `src/data/engines.ts`: Godot and Unity links.
 - `src/routes/`: the feed, search results and watch pages.
+
+Playable lessons set `play` in `terms.ts`; their demos read the keyboard through `kit.goose` and fall back to a deterministic replay when nobody is playing.
+
+Covers are captured from the live demos: with `pnpm run dev` running, `node scripts/covers.mjs http://localhost:5173 [id ...]` writes `public/covers/<id>.webp`.
 
 Built with Solid 2, TanStack Router and Vite.
 

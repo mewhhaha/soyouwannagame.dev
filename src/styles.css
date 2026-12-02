@@ -869,6 +869,32 @@ canvas.demo {
   line-height: 1.75rem;
   font-weight: 700;
 }
+.watch-answer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin-block: -0.25rem 0.25rem;
+  font-size: 1rem;
+}
+.watch-answer > span:first-child {
+  padding: 0.0625rem 0.5rem;
+  border-radius: 999px;
+  background: #ff2bd6;
+  color: #0e0f26;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.watch-game {
+  color: var(--muted);
+}
+.card-answer strong,
+.video-answer strong {
+  color: var(--fg);
+  font-weight: 500;
+}
 .watch-owner {
   display: flex;
   flex-wrap: wrap;
@@ -1173,6 +1199,28 @@ canvas.demo {
   font-size: 0.8125rem;
   transition: opacity 0.25s;
   pointer-events: none;
+}
+.player-hint.playable {
+  inset: 0.75rem 0.75rem auto auto;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+/* Playing needs a keyboard. Touch screens just watch the replay. */
+@media (pointer: coarse) and (not (any-pointer: fine)) {
+  .player-hint.playable {
+    display: none;
+  }
+}
+.play-badge {
+  padding: 0 0.375rem;
+  border-radius: 0.1875rem;
+  background: #ff2bd6;
+  color: #0e0f26;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 .player.idle:not(.paused):not(:focus-within) :is(.chrome, .player-hint) {
   opacity: 0;

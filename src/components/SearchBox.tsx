@@ -1,7 +1,6 @@
 import { useNavigate, useRouterState } from "@tanstack/solid-router";
 import { createMemo, createSignal, For, onSettled } from "solid-js";
 import { search, searchPlaylists } from "../data/search";
-import { areaById } from "../data/terms";
 import { BackIcon, SearchIcon } from "./Icons";
 
 /** The top-bar search: type a question, pick a suggestion, or press Enter for all results. */
@@ -25,8 +24,8 @@ export function SearchBox() {
         .map((p) => ({ id: p.id, name: p.name, label: "Playlist", playlist: true })),
       ...search(query()).map((t) => ({
         id: t.id,
-        name: t.name,
-        label: areaById[t.area]?.name,
+        name: t.problem,
+        label: t.name,
         playlist: false,
       })),
     ].slice(0, 8),

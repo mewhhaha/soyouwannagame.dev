@@ -2,7 +2,7 @@ import { isServer } from "@solidjs/web";
 import { Link, useNavigate, useRouter } from "@tanstack/solid-router";
 import { createEffect, createSignal, For, onSettled, Show } from "solid-js";
 import { demoOf, type Term } from "../data/terms";
-import type { DemoHandle, Value } from "../engine/runner";
+import { PAD_KEYS, type DemoHandle, type Value } from "../engine/runner";
 import { usePrefs } from "../lib/prefs";
 import { reducedMotion } from "../lib/site";
 import { DemoCanvas } from "./DemoCanvas";
@@ -104,6 +104,8 @@ export function Player(props: { term: Term; next?: Term; playlist?: string }) {
       const t = e.target as HTMLElement;
       if (e.metaKey || e.ctrlKey || e.altKey || t.closest("input, textarea, select, [contenteditable]"))
         return;
+      // On a playable lesson the game keys belong to the game.
+      if (props.term.play && e.code in PAD_KEYS) return;
       const key = e.key.toLowerCase();
       if (key === " " && t.closest("button, a, summary")) return;
       const step = (by: number) => (e.preventDefault(), seek((handle?.time ?? pendingSeek ?? START) + by));
@@ -152,6 +154,7 @@ export function Player(props: { term: Term; next?: Term; playlist?: string }) {
           active
           values={initial()}
           label={`Animated demo of ${props.term.name}. ${props.term.short}`}
+          keyboard={!!props.term.play}
           onFrame={onFrame}
           onHandle={(h) => {
             handle = h;
@@ -165,7 +168,16 @@ export function Player(props: { term: Term; next?: Term; playlist?: string }) {
             h.setPlaying(playing() && !reducedMotion());
           }}
         />
-        <Show when={props.term.hint}>{(hint) => <p class="player-hint">{hint()}</p>}</Show>
+        <Show when={props.term.play ?? props.term.hint}>
+          {(hint) => (
+            <p class={["player-hint", { playable: !!props.term.play }]}>
+              <Show when={props.term.play}>
+                <span class="play-badge">Playable</span>
+              </Show>
+              {hint()}
+            </p>
+          )}
+        </Show>
       </div>
 
       <div class="chrome">

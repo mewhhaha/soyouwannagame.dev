@@ -12,11 +12,33 @@ async function decode(url: string) {
   return image;
 }
 
+// Chrome can report an SVG as decoded and still paint nothing, or only part of it, on the first
+// draws. Sprites are baked and cached on first use, so rasterize each vector sheet up front and
+// wait until two paints in a row agree.
+async function rasterize(image: HTMLImageElement, scale = 2) {
+  const cv = document.createElement("canvas");
+  cv.width = image.naturalWidth * scale;
+  cv.height = image.naturalHeight * scale;
+  const c = cv.getContext("2d", { willReadFrequently: true })!;
+  let last = -1;
+  for (let tries = 0; tries < 120; tries++) {
+    c.clearRect(0, 0, cv.width, cv.height);
+    c.drawImage(image, 0, 0, cv.width, cv.height);
+    const pixels = c.getImageData(0, 0, cv.width, cv.height).data;
+    let painted = 0;
+    for (let i = 3; i < pixels.length; i += 16) if (pixels[i]) painted++;
+    if (painted && painted === last) return cv;
+    last = painted;
+    await new Promise((r) => setTimeout(r, 16));
+  }
+  return cv;
+}
+
 let scenery!: HTMLImageElement;
 let sprites!: HTMLImageElement;
 let terrain!: HTMLImageElement;
-let explorerSheet!: HTMLImageElement;
-let courierSheet!: HTMLImageElement;
+let explorerSheet!: HTMLCanvasElement;
+let courierSheet!: HTMLCanvasElement;
 let artLoaded = false;
 let artPromise: Promise<void> | undefined;
 
@@ -30,8 +52,8 @@ export function loadArt(): Promise<void> {
     decode(sceneryUrl),
     decode(spriteUrl),
     decode(terrainUrl),
-    decode(explorerUrl),
-    decode(courierUrl),
+    decode(explorerUrl).then((img) => rasterize(img)),
+    decode(courierUrl).then((img) => rasterize(img, 4)),
   ]).then(([sc, sp, te, ex, co]) => {
     scenery = sc;
     sprites = sp;
@@ -78,7 +100,8 @@ export function texture(name: StageArt) {
   const c = cv.getContext("2d")!;
   backdrop(c, name);
   const pixels = c.getImageData(0, 0, cv.width, cv.height).data;
-  samples.set(name, pixels);
+  // A read before the scenery has painted comes back empty; only remember a real one.
+  if (pixels.some((v, i) => i % 4 === 3 && v)) samples.set(name, pixels);
   return pixels;
 }
 
@@ -88,29 +111,29 @@ const bodyBob = [0, 1.6, -0.2, -1.3];
 export function explorer(c: Context, frame: number, size: number, costume: Costume) {
   if (frame >= 4) {
     const row = costume === "plain" ? 2 : 3 + headwear[costume];
-    c.drawImage(explorerSheet, (frame - 4) * 96, row * 96, 96, 96, 0, 0, size, size);
+    c.drawImage(explorerSheet, (frame - 4) * 192, row * 192, 192, 192, 0, 0, size, size);
     return;
   }
   const pose = Math.round(frame * 2) % 8;
-  c.drawImage(explorerSheet, pose * 96, 0, 96, 96, 0, 0, size, size);
+  c.drawImage(explorerSheet, pose * 192, 0, 192, 192, 0, 0, size, size);
   if (costume !== "plain") {
     const y = (bodyBob[pose % 4] * size) / 96;
-    c.drawImage(explorerSheet, headwear[costume] * 96, 96, 96, 96, 0, y, size, size);
+    c.drawImage(explorerSheet, headwear[costume] * 192, 192, 192, 192, 0, y, size, size);
   }
 }
 
 export function courierTorso(c: Context) {
-  c.drawImage(courierSheet, 0, 0, 192, 106, -7, -5.5, 19.2, 10.6);
+  c.drawImage(courierSheet, 0, 0, 768, 424, -7, -5.5, 19.2, 10.6);
 }
 
 // Both vector pieces face right. The boot pivots at its heel.
 export function courierBoot(c: Context, lift: number) {
-  c.drawImage(courierSheet, 200, 10, 37, 26, -1.35, -1.38, 4.1 - 0.45 * lift, 2.76);
+  c.drawImage(courierSheet, 800, 40, 148, 104, -1.35, -1.38, 4.1 - 0.45 * lift, 2.76);
 }
 
 export function courierTrouser(c: Context, length: number, calf: boolean) {
   const width = calf ? 2.0 : 2.85;
-  c.drawImage(courierSheet, 200, calf ? 76 : 46, 37, 23, -0.45, -width / 2, length + 0.9, width);
+  c.drawImage(courierSheet, 800, calf ? 304 : 184, 148, 92, -0.45, -width / 2, length + 0.9, width);
 }
 
 // Bounds exclude the transparent padding in the prop row.

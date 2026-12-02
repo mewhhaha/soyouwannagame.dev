@@ -186,6 +186,11 @@ function player(canvas: engine.Ctx, state: DemoState, id: string) {
     },
     number_control: (name: bigint, fallback: number) => num(state, str(name), fallback),
     toggle: (name: bigint) => (flag(state, str(name)) ? 1 : 0),
+    pad_x: () => state.pad.x,
+    pad_y: () => state.pad.y,
+    pad_jump: () => (state.pad.jump ? 1 : 0),
+    pad_action: () => (state.pad.action ? 1 : 0),
+    pad_live: () => (state.pad.live ? 1 : 0),
     random_unit: () => Math.random(),
     cell_count: () => scene.CELLS.length,
     cell_x: (index: number) => scene.CELLS[index]![0],
@@ -218,6 +223,13 @@ function player(canvas: engine.Ctx, state: DemoState, id: string) {
       ctx = canvas;
     },
     buffer_draw: (x: number, y: number, w: number, h: number) => ctx.drawImage(state.m.layer.cv, x, y, w, h),
+    read_buffer: (dest: bigint) => {
+      const layer = state.m.layer;
+      if (!layer) return;
+      const out = new Uint8Array(memory.buffer, Number(dest & 0xffffffffn), Number(dest >> 32n));
+      const pixels = layer.x.getImageData(0, 0, layer.cv.width, layer.cv.height).data;
+      out.set(pixels.subarray(0, Math.min(out.length, pixels.length)));
+    },
     pixel_buffer: (ptr: bigint, w: number, h: number) => {
       const b = scene.buf(state, "pixels", w, h);
       const img: ImageData = (state.m.rgba ??= b.x.createImageData(w, h));
@@ -251,7 +263,8 @@ function player(canvas: engine.Ctx, state: DemoState, id: string) {
   const imports: WebAssembly.Imports = { env, goose: {} };
   for (const { module, name } of WebAssembly.Module.imports(mod)) {
     if (imports[module]?.[name]) continue;
-    const math = (Math as unknown as Record<string, Function>)[name.replace(/^gs_/, "").replace(/f$/, "")];
+    const fn = name.replace(/^gs_/, "").replace(/f$/, "");
+    const math = fn === "exp2" ? (x: number) => 2 ** x : (Math as unknown as Record<string, Function>)[fn];
     imports[module]![name] =
       typeof math === "function"
         ? math
