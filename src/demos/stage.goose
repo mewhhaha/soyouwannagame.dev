@@ -121,7 +121,7 @@ fn courier(x: f64, y: f64, travel: f64, aim: f64, distance: f64 = -1.0, stance: 
             reach = step_length * (0.58 - 2 * phase + 2 * transfer);
             lift = sin(PI * swing) * sin(PI * swing);
         }
-        let heel_x = -5.45 + side * 0.85 * sideways + cos(stance) * reach + 0.85 * lift;
+        let heel_x = -2.6 + side * 0.85 * sideways + cos(stance) * reach + 0.85 * lift;
         let heel_y = side * (2.15 + 0.8 * sideways) - sin(stance) * reach;
         legs[i] = CourierLeg { side * 1.65 + 0.72 * weight, heel_x, heel_y, lift, side * (0.12 + 0.10 * lift) };
     }
@@ -160,7 +160,7 @@ fn angle_delta(from: f64, to: f64) -> f64 {
 }
 
 fn rest_heel(x: f64, y: f64, hips: f64, sideways: f64, side: f64) -> Heel {
-    let back = -5.45 + side * 0.85 * sideways;
+    let back = -2.6 + side * 0.85 * sideways;
     let width = side * (2.15 + 0.8 * sideways);
     return Heel { x + back * cos(hips) - width * sin(hips),
                   y + back * sin(hips) + width * cos(hips), hips + side * 0.12 };

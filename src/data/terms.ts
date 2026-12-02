@@ -104,6 +104,7 @@ export const ASKS: [label: string, query: string][] = [
   ["Things flicker in the distance", "flicker distance"],
   ["My water looks flat", "water flat"],
   ["My game changes at 144 fps", "frame rate"],
+  ["The time rewind from Braid", "braid rewind"],
 ];
 
 const toggle = (key: string, label: string, def = true): Control => ({ key, label, type: "toggle", def });
@@ -328,7 +329,7 @@ export const TERMS: Term[] = [
   {
     id: "dissolve",
     name: "Dissolve with a burning edge",
-    problem: "Why do my enemies just pop out of existence?",
+    problem: "How do I make enemies burn away instead of popping out?",
     area: "effects",
     aka: ["Dissolve shader", "Burn away", "Noise threshold"],
     kw: "dissolve burn disintegrate noise threshold edge glow death shader fade teleport",
@@ -341,7 +342,7 @@ export const TERMS: Term[] = [
   {
     id: "shockwave",
     name: "Shockwave distortion",
-    problem: "Why do my explosions feel weightless?",
+    problem: "How do I make an explosion bend the screen?",
     area: "effects",
     aka: ["Ripple distortion", "Screen distortion", "Heat haze"],
     kw: "shockwave ripple distortion displacement refraction explosion heat haze screen space shader",
@@ -356,11 +357,11 @@ export const TERMS: Term[] = [
   {
     id: "water-reflection",
     name: "Rippling reflections",
-    problem: "Why does my water look like a flat blue strip?",
+    problem: "How do I get the rippling water from Kingdom?",
     area: "effects",
     game: "Kingdom",
     aka: ["Water reflection", "Reflective water", "Mirror water"],
-    kw: "water reflection mirror ripple wave lake river pixel art shader",
+    kw: "water reflection mirror ripple wave lake river flat pixel art shader",
     short: "Below the waterline, the scene is drawn again upside down, shifted a little on every row.",
     body: "The reflection is not a second camera. Each row of water copies the row the same distance above the waterline, offset sideways by a sine wave that drifts over time. Rows further from the shore wobble more, and a darker tint sells the depth. Kingdom builds much of its mood from this one effect, with torches and trees shimmering in every river.",
     prompt: "Set the ripple to zero. Does it still read as water, or as a mirror?",
@@ -370,7 +371,7 @@ export const TERMS: Term[] = [
   {
     id: "grass-sway",
     name: "Grass that parts around you",
-    problem: "Why does my world feel dead and static?",
+    problem: "How do I get the grass that parts around you from Hollow Knight?",
     area: "effects",
     game: "Hollow Knight",
     play: "← → to walk, Space to jump",
@@ -386,7 +387,7 @@ export const TERMS: Term[] = [
   {
     id: "bloom",
     name: "Neon bloom",
-    problem: "Why don’t my bright colours glow?",
+    problem: "How do I get the neon glow from Geometry Wars?",
     area: "effects",
     game: "Geometry Wars",
     aka: ["Glow", "Bloom"],
@@ -417,7 +418,7 @@ export const TERMS: Term[] = [
   {
     id: "dither-fade",
     name: "Dithered fade",
-    problem: "Why does my camera keep getting blocked by walls?",
+    problem: "How do I get the see-through walls from Super Mario Odyssey?",
     area: "effects",
     game: "Super Mario Odyssey",
     aka: ["Screen-door transparency", "Stipple fade", "Dither transparency"],
@@ -448,7 +449,7 @@ export const TERMS: Term[] = [
   {
     id: "time-rewind",
     name: "Rewinding time",
-    problem: "Why do deaths feel so punishing?",
+    problem: "How do I get the time rewind from Braid?",
     area: "platformer",
     game: "Braid",
     play: "← → to run, Space to jump, hold X or Shift to rewind",
@@ -606,7 +607,7 @@ export const TERMS: Term[] = [
   {
     id: "time-moves-when-you-move",
     name: "Time moves when you move",
-    problem: "Why do my gunfights feel like chaos?",
+    problem: "How do I get the frozen time from SUPERHOT?",
     area: "top-down",
     game: "SUPERHOT",
     play: "Arrow keys to move",
@@ -622,7 +623,7 @@ export const TERMS: Term[] = [
   {
     id: "door-sweep",
     name: "Door knockdown",
-    problem: "Why does my door swing miss fast-moving targets?",
+    problem: "How do I get the door knockdowns from Hotline Miami?",
     area: "top-down",
     game: "Hotline Miami",
     kw: "door swing swept arc hinge stun",
@@ -682,7 +683,7 @@ export const TERMS: Term[] = [
   {
     id: "vision-cone",
     name: "Vision cone",
-    problem: "How do I show only what the character can see?",
+    problem: "How do I get the vision cone from Darkwood?",
     area: "top-down",
     game: "Darkwood",
     aka: ["Field of view", "FOV cone", "View cone"],
@@ -866,7 +867,7 @@ export const TERMS: Term[] = [
   {
     id: "boids",
     name: "Boids · a 3D school of fish",
-    problem: "How do I make a crowd move like a school of fish?",
+    problem: "How do I get the schools of fish from ABZÛ?",
     area: "motion",
     game: "ABZÛ",
     aka: ["Flocking", "Schooling behaviour"],
@@ -932,7 +933,7 @@ export const TERMS: Term[] = [
   {
     id: "interior-mapping",
     name: "Fake rooms behind windows",
-    problem: "Why do my building windows look fake?",
+    problem: "How do I get the fake rooms behind windows from Marvel’s Spider-Man?",
     area: "light",
     game: "Marvel’s Spider-Man",
     aka: ["Interior mapping", "Fake interiors", "Parallax interiors"],
@@ -949,7 +950,7 @@ export const TERMS: Term[] = [
   {
     id: "toon-outline",
     name: "Ink outlines",
-    problem: "Why doesn’t my 3D look like a comic?",
+    problem: "How do I get the comic-book outlines from Borderlands?",
     area: "light",
     game: "Borderlands",
     aka: ["Edge detection", "Toon outline", "Sobel outline"],
@@ -981,7 +982,7 @@ export const TERMS: Term[] = [
   {
     id: "earthbound-backgrounds",
     name: "Wavy battle backgrounds",
-    problem: "Why are my backgrounds so boring?",
+    problem: "How do I get the wavy battle backgrounds from EarthBound?",
     area: "look",
     game: "EarthBound",
     aka: ["Raster effects", "HDMA", "Scanline distortion"],
@@ -1014,7 +1015,7 @@ export const TERMS: Term[] = [
   {
     id: "depth-fog",
     name: "Fog that hides the draw distance",
-    problem: "Why do distant objects pop into view?",
+    problem: "How do I get the fog from Silent Hill?",
     area: "light",
     game: "Silent Hill",
     aka: ["Distance fog", "Depth fog"],
@@ -1030,7 +1031,7 @@ export const TERMS: Term[] = [
   {
     id: "cel-lighting",
     name: "Cel-shaded lighting",
-    problem: "Why does my lighting look plasticky?",
+    problem: "How do I get the cel shading from The Wind Waker?",
     area: "light",
     game: "The Legend of Zelda: The Wind Waker",
     aka: ["Toon shading", "Cell shading"],
@@ -1062,7 +1063,7 @@ export const TERMS: Term[] = [
   {
     id: "dithered-lighting",
     name: "One-bit dithered lighting",
-    problem: "How do I light a 3D scene with only two colours?",
+    problem: "How do I get the one-bit look from Return of the Obra Dinn?",
     area: "light",
     game: "Return of the Obra Dinn",
     kw: "dithering stipple ordered bayer sphere monochrome 1-bit stylized shading Lucas Pope",
