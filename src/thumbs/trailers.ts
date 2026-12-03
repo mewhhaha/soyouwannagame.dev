@@ -482,6 +482,26 @@ export const TRAILERS: Record<string, Trailer> = {
       },
     ],
   },
+  "regiment-formation": {
+    cursor: false,
+    shots: [
+      {
+        d: 3.5,
+        at: 8,
+        set: { chase: false },
+        tag: "Glued to slots",
+        tone: "off",
+        say: "Locked to the block, it wheels like a cardboard tile.",
+      },
+      {
+        d: 3.5,
+        at: 8,
+        set: { chase: true },
+        tag: "Chasing slots",
+        say: "Each man walks to his own slot, and the block ripples.",
+      },
+    ],
+  },
   "flat-to-planet": {
     cursor: false,
     shots: [
@@ -740,6 +760,27 @@ export const TRAILERS: Record<string, Trailer> = {
       },
     ],
   },
+  "water-shading": {
+    cursor: false,
+    shots: [
+      {
+        d: 3.5,
+        at: 4,
+        set: { depth: false, mirror: false, ripples: false },
+        tag: "Flat blue",
+        tone: "off",
+        say: "A transparent blue plane: plastic.",
+      },
+      {
+        d: 3.5,
+        at: 4,
+        set: { depth: true, mirror: true, ripples: true },
+        tag: "Layered",
+        tone: "on",
+        say: "Depth, sky and sun mixed per pixel.",
+      },
+    ],
+  },
   "light-shafts": {
     cursor: false,
     shots: [
@@ -779,6 +820,27 @@ export const TRAILERS: Record<string, Trailer> = {
         tag: "Alpha blend",
         tone: "off",
         say: "Blended over, they go flat and muddy.",
+      },
+    ],
+  },
+  "aurora-3d": {
+    cursor: false,
+    shots: [
+      {
+        d: 2.8,
+        at: 2,
+        set: { layers: 2 },
+        tag: "2 sheets",
+        tone: "off",
+        say: "Two flat sheets of stripes, high in the sky.",
+      },
+      {
+        d: 3.2,
+        at: 2,
+        set: { layers: 12 },
+        tag: "12 sheets",
+        tone: "on",
+        say: "Stack a dozen and they join into curtains.",
       },
     ],
   },
@@ -1061,6 +1123,35 @@ export const TRAILERS: Record<string, Trailer> = {
       { d: 3, at: 0, set: { green: false }, tag: "Careless jump", say: "Miss the platform and fall…" },
       { d: 3, at: 1.6, tag: "Rewind", tone: "on", say: "…then play the world backwards." },
       { d: 3, at: 3.4, tag: "Try again", say: "Release, and time runs forward from there." },
+    ],
+  },
+  "juice-layers": {
+    cursor: false,
+    shots: [
+      {
+        d: 2.4,
+        at: 1.6,
+        set: { level: 0, too_much: false },
+        tag: "Level 0",
+        tone: "off",
+        say: "The rules, and nothing else\u2026",
+      },
+      {
+        d: 2.4,
+        at: 1.6,
+        set: { level: 7, too_much: false },
+        tag: "Level 7",
+        tone: "on",
+        say: "\u2026same game, eight answers to every hit.",
+      },
+      {
+        d: 2.4,
+        at: 1.6,
+        set: { level: 7, too_much: true },
+        tag: "Too much",
+        tone: "off",
+        say: "Past a point you can\u2019t see the ball.",
+      },
     ],
   },
   "dash-trail": {
@@ -1480,6 +1571,26 @@ export const TRAILERS: Record<string, Trailer> = {
       { d: 3, at: 0, set: { memory: true }, tag: "Explored", say: "Tiles along the path stay on the map." },
     ],
   },
+  "lock-before-key": {
+    shots: [
+      {
+        d: 3.5,
+        at: 4,
+        set: { lock_first: true },
+        tag: "Lock first",
+        tone: "on",
+        say: "The gate is seen first, so the key has a question.",
+      },
+      {
+        d: 3.5,
+        at: 9,
+        set: { lock_first: false },
+        tag: "Key first",
+        tone: "off",
+        say: "A key with no door, and a long wander.",
+      },
+    ],
+  },
   "wall-jump": {
     shots: [
       { d: 3.2, at: 0, set: { on: false }, tag: "Kick off", say: "The jump ends at the wall." },
@@ -1617,6 +1728,64 @@ export const TRAILERS: Record<string, Trailer> = {
       },
     ],
   },
+  "physics-sword": {
+    cursor: false,
+    shots: [
+      {
+        d: 2.6,
+        at: 1.45,
+        set: { canned: false },
+        tag: "Poke",
+        tone: "off",
+        say: "A poke from the guard barely moves the blade.",
+      },
+      {
+        d: 2.8,
+        at: 3.75,
+        set: { canned: false },
+        tag: "Wind up",
+        tone: "on",
+        say: "Wind up first, and the same sword hits far harder.",
+      },
+      {
+        d: 2.6,
+        at: 0.85,
+        set: { canned: true },
+        tag: "Canned",
+        tone: "off",
+        say: "A canned swing is always the same number.",
+      },
+    ],
+  },
+  "gun-feel": {
+    cursor: false,
+    shots: [
+      {
+        d: 2.4,
+        at: 9,
+        set: { feel: 0 },
+        tag: "Pea shooter",
+        tone: "off",
+        say: "Tiny, slow bullets and nothing else.",
+      },
+      {
+        d: 2.4,
+        at: 9,
+        set: { feel: 3 },
+        tag: "Flash and kick",
+        tone: "on",
+        say: "Add a flash, a kick and a little spread.",
+      },
+      {
+        d: 2.8,
+        at: 9,
+        set: { feel: 6 },
+        tag: "Cannon",
+        tone: "on",
+        say: "Same bullet. Corpses, shells and a shaking camera.",
+      },
+    ],
+  },
   "screen-effects": {
     cursor: false,
     shots: [
@@ -1656,6 +1825,27 @@ export const TRAILERS: Record<string, Trailer> = {
   },
 
   /* ---------- motion ---------- */
+  "pickup-feedback": {
+    cursor: false,
+    shots: [
+      {
+        d: 2.2,
+        at: 0.7,
+        set: { pop: false, plus: false, fly: false, pitch: false, magnet: 0 },
+        tag: "No feedback",
+        tone: "off",
+        say: "Coins blink out and a number changes.",
+      },
+      {
+        d: 2.2,
+        at: 0.7,
+        set: { pop: true, plus: true, fly: true, pitch: true, magnet: 20 },
+        tag: "Pickup feedback",
+        tone: "on",
+        say: "Pop, +1, a flight to the counter, a climbing note.",
+      },
+    ],
+  },
   "squash-and-stretch": {
     shots: [
       {
@@ -1674,6 +1864,35 @@ export const TRAILERS: Record<string, Trailer> = {
         say: ["Stretch in the air, squash on landing:", "now it has weight."],
       },
       { d: 2.86, speed: 0.35, cam: [80, 66, 1.35], tag: "Slow motion", say: "Same area, different shape." },
+    ],
+  },
+  "idle-life": {
+    cursor: false,
+    shots: [
+      {
+        d: 2.6,
+        at: 2.6,
+        set: { breath: false, spring: false, fidget: false },
+        tag: "No idle",
+        tone: "off",
+        say: "Stopped on its last walk frame: a statue.",
+      },
+      {
+        d: 2.4,
+        at: 2.6,
+        set: { breath: true, spring: true, fidget: false },
+        tag: "Breathe and sway",
+        tone: "on",
+        say: "Breath, blinks and a swinging scarf.",
+      },
+      {
+        d: 2.4,
+        at: 4.6,
+        set: { breath: true, spring: true, fidget: true },
+        tag: "Fidget",
+        say: "After a pause, the foot starts tapping.",
+      },
+      { d: 2.2, at: 8.0, say: "Wait longer and it yawns." },
     ],
   },
   "hit-stop": {
@@ -1697,6 +1916,138 @@ export const TRAILERS: Record<string, Trailer> = {
     ],
   },
 
+  "ocean-waves": {
+    cursor: false,
+    shots: [
+      {
+        d: 3,
+        at: 2,
+        set: { sharpen: false },
+        tag: "Plain sines",
+        tone: "off",
+        say: "Round, pond-like bumps.",
+      },
+      {
+        d: 3,
+        at: 2,
+        set: { sharpen: true },
+        tag: "Gerstner",
+        tone: "on",
+        say: "Crests sharpen, foam appears.",
+      },
+    ],
+  },
+
+  "waterline-crossing": {
+    cursor: false,
+    shots: [
+      {
+        d: 3.5,
+        at: 10.6,
+        set: { pixel: false, wet: false },
+        tag: "Per frame",
+        tone: "off",
+        say: "The whole screen flips at once\u2026",
+      },
+      {
+        d: 3.5,
+        at: 10.6,
+        set: { pixel: true, wet: false },
+        tag: "Per pixel",
+        tone: "on",
+        say: "\u2026or the waterline sweeps across it.",
+      },
+      {
+        d: 3.5,
+        at: 10.6,
+        set: { pixel: true, wet: true },
+        tag: "Wet lens",
+        tone: "on",
+        say: "Add the meniscus and the drips.",
+      },
+    ],
+  },
+
+  "shoreline-blend": {
+    cursor: false,
+    shots: [
+      {
+        d: 3.5,
+        at: 2,
+        set: { soft: false, foam: false, waves: false },
+        tag: "Flat sheet",
+        tone: "off",
+        say: "A flat sheet of water cuts a hard line\u2026",
+      },
+      {
+        d: 3.5,
+        at: 2,
+        set: { soft: true, foam: false, waves: false },
+        tag: "Depth fade",
+        tone: "on",
+        say: "\u2026fade it out by depth\u2026",
+      },
+      {
+        d: 3.5,
+        at: 2,
+        set: { soft: true, foam: true, waves: true },
+        tag: "Foam and swash",
+        tone: "on",
+        say: "\u2026then add foam and wash it up the sand.",
+      },
+    ],
+  },
+
+  "submarine-handling": {
+    cursor: false,
+    shots: [
+      {
+        d: 3,
+        at: 9,
+        set: { drag: 1 },
+        tag: "Drag",
+        tone: "on",
+        say: "Thrust against drag: it eases to a top speed\u2026",
+      },
+      {
+        d: 3,
+        at: 9,
+        set: { drag: 0 },
+        tag: "No drag",
+        tone: "off",
+        say: "\u2026and with none, it never stops.",
+      },
+    ],
+  },
+  "underwater-look": {
+    cursor: false,
+    shots: [
+      {
+        d: 3,
+        at: 2,
+        set: { colour: false, lamp: false, snow: false, light: false },
+        tag: "Blue tint",
+        tone: "off",
+        say: "Tint everything blue and it is still a daytime scene\u2026",
+      },
+      {
+        d: 3,
+        at: 2,
+        set: { colour: true, lamp: false, snow: false, light: true },
+        tag: "Colour loss",
+        tone: "on",
+        say: "\u2026let the water eat red first, and it is underwater.",
+      },
+      {
+        d: 3,
+        at: 10,
+        set: { colour: true, lamp: true, snow: true, light: true },
+        tag: "Lamp and snow",
+        tone: "on",
+        say: "In the deep, the lamp brings colour back and the specks show you move.",
+      },
+    ],
+  },
   /* ---------- collision ---------- */
 
   /* ---------- look ---------- */

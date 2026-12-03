@@ -40,7 +40,14 @@ export const PLAYLISTS: Playlist[] = [
     description:
       "Heavier falls, steering in mid-air, a shadow that shows where you will land, a calm camera and a kart race that never lets you get away.",
     aliases: ["Mario", "Nintendo", "Super Mario Bros", "Mario 64", "Super Mario World", "Mario Kart"],
-    lessons: ["fall-gravity", "air-control", "landing-shadow", "dead-zone", "rubber-banding"],
+    lessons: [
+      "fall-gravity",
+      "air-control",
+      "landing-shadow",
+      "dead-zone",
+      "rubber-banding",
+      "pickup-feedback",
+    ],
   },
   {
     id: "hotline-miami",
@@ -50,6 +57,15 @@ export const PLAYLISTS: Playlist[] = [
       "Knock enemies down with a door, aim independently of movement, look into the next room and make every hit land hard.",
     aliases: ["Hotline", "HotlineMiami"],
     lessons: ["door-sweep", "independent-upper-body", "camera-look-ahead", "hit-stop", "screen-shake"],
+  },
+  {
+    id: "teaching-the-player",
+    name: "Teach without words",
+    group: "Tricks players never notice",
+    description:
+      "Level design that does the explaining: show the problem before the solution, let the camera look ahead and let the map remember.",
+    aliases: ["level design", "tutorial", "onboarding", "zelda", "metroidvania"],
+    lessons: ["lock-before-key", "camera-look-ahead", "fog-of-war"],
   },
   {
     id: "darkwood",
@@ -90,8 +106,8 @@ export const PLAYLISTS: Playlist[] = [
     name: "Fighting games",
     group: "Games",
     description: "The invisible boxes behind every punch, and the freeze that makes it land.",
-    aliases: ["Street Fighter", "fighting game", "FGC", "frame data"],
-    lessons: ["hitbox", "hit-stop", "screen-shake"],
+    aliases: ["Street Fighter", "fighting game", "FGC", "frame data", "melee", "sword", "Die by the Sword"],
+    lessons: ["hitbox", "hit-stop", "screen-shake", "physics-sword"],
   },
   {
     id: "shooters",
@@ -100,7 +116,16 @@ export const PLAYLISTS: Playlist[] = [
     description:
       "Tiny hitboxes in bullet hells, shots that bend toward targets, crowds that take turns and bullets that skip through walls.",
     aliases: ["shmup", "bullet hell", "Touhou", "Halo", "FPS", "shoot em up"],
-    lessons: ["bullet-hell-hitbox", "aim-assist", "attack-tokens", "tunneling"],
+    lessons: ["bullet-hell-hitbox", "aim-assist", "attack-tokens", "tunneling", "gun-feel"],
+  },
+  {
+    id: "tactics",
+    name: "Real-time tactics",
+    group: "Games",
+    description:
+      "Armies that move as blocks, crowds that take turns attacking and flat soldiers standing in a 3D battlefield.",
+    aliases: ["RTS", "Warhammer", "Dark Omen", "strategy", "army", "troops"],
+    lessons: ["regiment-formation", "billboard-sprites", "boids", "attack-tokens"],
   },
   {
     id: "forgiveness",
@@ -135,7 +160,34 @@ export const PLAYLISTS: Playlist[] = [
     group: "Tricks players never notice",
     description: "A pause, a shake and a squash. Small effects that make an impact feel like one.",
     aliases: ["game feel", "juiciness", "impact", "feedback"],
-    lessons: ["hit-stop", "screen-shake", "screen-effects", "squash-and-stretch", "fall-gravity"],
+    lessons: [
+      "juice-layers",
+      "pickup-feedback",
+      "gun-feel",
+      "idle-life",
+      "hit-stop",
+      "screen-shake",
+      "screen-effects",
+      "squash-and-stretch",
+      "fall-gravity",
+    ],
+  },
+  {
+    id: "water",
+    name: "Water, above and below",
+    group: "Rendering",
+    description:
+      "Waves a boat can ride, water that is not blue plastic, a shore that fades into foam, and what changes once the camera goes under.",
+    aliases: ["ocean", "sea", "underwater", "waves", "shore", "Sea of Thieves", "Sub Culture"],
+    lessons: [
+      "ocean-waves",
+      "water-shading",
+      "shoreline-blend",
+      "water-reflection",
+      "waterline-crossing",
+      "underwater-look",
+      "submarine-handling",
+    ],
   },
   {
     id: "shader-effects",
@@ -148,7 +200,10 @@ export const PLAYLISTS: Playlist[] = [
       "hit-flash",
       "dissolve",
       "shockwave",
+      "shoreline-blend",
       "water-reflection",
+      "water-shading",
+      "waterline-crossing",
       "bloom",
       "toon-outline",
       "interior-mapping",
@@ -166,7 +221,10 @@ export const PLAYLISTS: Playlist[] = [
       "billboard-sprites",
       "flat-to-planet",
       "aurora",
+      "aurora-3d",
       "volumetric-clouds",
+      "underwater-look",
+      "ocean-waves",
     ],
   },
   {
@@ -226,6 +284,7 @@ export const PLAYLISTS: Playlist[] = [
       "shadow-resolution",
       "ambient-occlusion",
       "mipmapping",
+      "water-shading",
       "tile-seams",
       "pixel-wobble",
       "texture-filtering",

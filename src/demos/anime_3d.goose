@@ -118,7 +118,7 @@ fn build(pt: f64) {
     add(0, 8, 0, 9, 2, 2, 0, 1, 0);
     add(0, 0, 0, 7, 2, 2, 0, 1, 0);
     add(0, -13, 0, 11, 2, 1, 0, -13, 0);
-    add(0, -5, 6.5, 5.5, 8, 0, 0, 0, 0);
+    add(0, -8, 8.2, 3.0, 8, 0, 0, 0, 0);
     add(-12.5, -19, 0, 6, 2, 0, 0, 0, 0);
     add(12.5, -19, 0, 6, 2, 0, 0, 0, 0);
     // Neck stays in shadow under the chin.
@@ -139,7 +139,8 @@ fn build(pt: f64) {
     // Both hands grip the sword; the elbows bend outward.
     let hx = 0 + 18 * sin(th);
     let hy = -6 + 16 * cos(th);
-    let hz = 9.0;
+    // The grip is held well in front of the chest, so nothing passes through the body.
+    let hz = 17.0;
     arm(1, hx, hy, hz);
     arm(-1, hx - dx * 7, hy - dy * 7, hz - dz * 7);
     // Sword: pommel, grip, guard and a long blade.

@@ -171,6 +171,11 @@ export const ENGINES: Record<string, EngineDocs> = {
     godot: [SCREEN_SHADERS],
     unity: [CUSTOM_PASS],
   },
+  "water-shading": {
+    note: "Read the scene depth behind the water to get the distance light travelled, tint by it, offset the screen lookup by the surface normal, and add a Fresnel term and a sun specular.",
+    godot: [SCREEN_SHADERS, SPATIAL_SHADERS],
+    unity: [SG("Scene-Depth-Node", "Scene Depth node"), SG("Fresnel-Effect-Node", "Fresnel Effect node")],
+  },
   "light-shafts": {
     note: "Render the bright parts of the frame, then blur them radially toward the light's screen position and add the result back.",
     godot: [SCREEN_SHADERS],
@@ -193,6 +198,11 @@ export const ENGINES: Record<string, EngineDocs> = {
     note: "Flip the screen texture about the waterline and offset each row with a sine wave.",
     godot: [SCREEN_SHADERS],
     unity: [CUSTOM_PASS],
+  },
+  "shoreline-blend": {
+    note: "Read the depth texture in the water shader, subtract the water surface's own depth, and use that one number for opacity, foam and the colour of the shallows. Godot 4 spatial shaders read it from hint_depth_texture; Unity needs Depth Texture enabled in the URP asset.",
+    godot: [["Spatial shaders", gt("shaders/shader_reference/spatial_shader")], POST_PROCESS],
+    unity: [SG("Scene-Depth-Node", "Scene Depth node"), SG("Screen-Position-Node", "Screen Position node")],
   },
   "grass-sway": {
     note: "Shear each blade's top vertices sideways by a wind wave plus a push away from the player; the roots stay put.",
@@ -282,6 +292,17 @@ export const ENGINES: Record<string, EngineDocs> = {
       ["Transform.LookAt", us("Transform.LookAt")],
     ],
   },
+  "regiment-formation": {
+    note: "Keep one regiment node that moves and turns. Give each soldier a slot offset in the regiment's local space, and every frame move him toward the slot transformed to world space at a capped speed. When a soldier dies, shift the men behind him forward in his file.",
+    godot: [
+      ["Transform2D", gc("transform2d")],
+      ["Vector2.move_toward", gc("vector2", "method-move-toward")],
+    ],
+    unity: [
+      ["Vector3.MoveTowards", us("Vector3.MoveTowards")],
+      ["Transform.TransformPoint", us("Transform.TransformPoint")],
+    ],
+  },
   "flat-to-planet": {
     note: "Keep the world flat. In the vertex shader, bend each vertex down by its squared distance from the camera, or for a true globe turn the flat position into an angle and distance around a focus and place it on a sphere.",
     godot: [
@@ -314,6 +335,20 @@ export const ENGINES: Record<string, EngineDocs> = {
     note: "Build each curtain as a vertical ribbon mesh with an additive material, or march a few layers in a sky shader. Scroll two noise textures at different speeds for folds and rays.",
     godot: [SPATIAL_SHADERS],
     unity: [SHADER_GRAPH],
+  },
+  "aurora-3d": {
+    note: "Write it as a sky shader. The view direction is already given per pixel, so the loop over sheet heights is a few lines. Render it to a small viewport or render texture if the loop gets expensive.",
+    godot: [
+      [
+        "Sky shaders",
+        "https://docs.godotengine.org/en/stable/tutorials/shaders/shader_reference/sky_shader.html",
+      ],
+      ["NoiseTexture3D", gc("noisetexture3d")],
+    ],
+    unity: [
+      ["Skybox material", "https://docs.unity3d.com/Manual/skyboxes-using.html"],
+      ["RenderTexture", us("RenderTexture")],
+    ],
   },
   "volumetric-clouds": {
     note: "Write the cloud as a density function in a sky shader or a fog shader, march it with a fixed step count, and march a few steps towards the sun at each sample. Use a low-resolution target if it is too slow.",
@@ -511,10 +546,34 @@ export const ENGINES: Record<string, EngineDocs> = {
       ["Mathf.Exp", us("Mathf.Exp")],
     ],
   },
+  "pickup-feedback": {
+    note: "Not one feature but a few small ones: on pickup, tween the coin's scale up and its alpha to zero, spawn a burst of particles and a floating label, tween a copy to the counter's position and tween the counter's scale, and raise the audio pitch for each pickup in quick succession.",
+    godot: [
+      ["Tween", gc("tween")],
+      ["CPUParticles2D", gc("cpuparticles2d")],
+      ["AudioStreamPlayer.pitch_scale", gc("audiostreamplayer", "property-pitch-scale")],
+    ],
+    unity: [
+      ["ParticleSystem", us("ParticleSystem")],
+      ["Mathf.Lerp", us("Mathf.Lerp")],
+      ["AudioSource.pitch", us("AudioSource-pitch")],
+    ],
+  },
   "squash-and-stretch": {
     godot: [["Tween.tween_property", gc("tween", "method-tween-property")]],
     unity: [["AnimationCurve", us("AnimationCurve")]],
     note: "Animate the sprite's scale around a pivot at its feet.",
+  },
+  "idle-life": {
+    godot: [
+      ["Timer", gc("timer")],
+      ["AnimationNodeStateMachine", gc("animationnodestatemachine")],
+    ],
+    unity: [
+      ["Animation state machines", um("AnimationStateMachines")],
+      ["Animator.SetTrigger", us("Animator.SetTrigger")],
+    ],
+    note: "Restart an idle timer on any input. When it runs out, trigger the fidget state, and leave that state the moment input arrives.",
   },
   "rubber-banding": {
     note: "Not an engine feature. Scale each rival's top speed by how far it is behind the leader.",
@@ -527,9 +586,50 @@ export const ENGINES: Record<string, EngineDocs> = {
     godot: [["Camera2D.offset", gc("camera2d", "property-offset")]],
     unity: [["Camera", us("Camera")]],
   },
+  "lock-before-key": {
+    note: "Not an engine feature. A level-design rule: place the locked door on the path before the item that opens it.",
+    godot: [AREA2D],
+    unity: [TRIGGER_ENTER],
+  },
   "screen-shake": {
     godot: [["Camera2D.offset", gc("camera2d", "property-offset")]],
     unity: [["Cinemachine Impulse", cm("CinemachineImpulse")]],
+  },
+  "juice-layers": {
+    note: "Juice is built from small pieces you already have: tweens for the movement and squash, a particle emitter for the burst, a camera offset for the shake and a time scale for the hit-stop.",
+    godot: [
+      ["Tween", gc("tween")],
+      ["GPUParticles2D", gc("gpuparticles2d")],
+      ["Camera2D.offset", gc("camera2d", "property-offset")],
+    ],
+    unity: [
+      ["Cinemachine Impulse", cm("CinemachineImpulse")],
+      ["ParticleSystem", us("ParticleSystem")],
+      ["TrailRenderer", us("TrailRenderer")],
+    ],
+  },
+  "gun-feel": {
+    note: "None of it changes damage. Spawn the muzzle flash, impact puffs and shell casings as short-lived particles, and push the camera with a decaying offset on each shot.",
+    godot: [
+      ["GPUParticles2D", gc("gpuparticles2d")],
+      ["Camera2D.offset", gc("camera2d", "property-offset")],
+    ],
+    unity: [
+      ["ParticleSystem", us("ParticleSystem")],
+      ["Cinemachine Impulse", cm("CinemachineImpulse")],
+    ],
+  },
+  "physics-sword": {
+    note: "Make the sword a rigid body and join it to the hand with a motorised joint, then drive the hand toward a target instead of setting its position. Read the blade's speed at the contact point when it collides, and scale damage by it.",
+    godot: [
+      ["RigidBody2D", gc("rigidbody2d")],
+      ["PinJoint2D", gc("pinjoint2d")],
+    ],
+    unity: [
+      ["Rigidbody2D", us("Rigidbody2D")],
+      ["HingeJoint2D", us("HingeJoint2D")],
+      ["Collision2D.relativeVelocity", us("Collision2D-relativeVelocity")],
+    ],
   },
   "palette-swap": {
     note: "Neither engine has a palette-swap switch. It's done with a small shader that looks up each colour in a palette texture.",
@@ -555,5 +655,40 @@ export const ENGINES: Record<string, EngineDocs> = {
     note: "Sample two noise maps at each position and use their values to index a small biome table.",
     godot: [["FastNoiseLite", gc("fastnoiselite")]],
     unity: [["Mathf.PerlinNoise", us("Mathf.PerlinNoise")]],
+  },
+  "ocean-waves": {
+    note: "Displace a subdivided plane in the vertex shader with a sum of Gerstner waves. Run the same formula in a script to float boats on it.",
+    godot: [SPATIAL_SHADERS, ["PlaneMesh", gc("planemesh")]],
+    unity: [SHADER_GRAPH],
+  },
+  "waterline-crossing": {
+    note: "Render the scene once, then run a full-screen pass that compares each pixel's height with the water height and blends fog, colour loss and wobble below the line. Draw the lens drops and the thin meniscus band in the same pass.",
+    godot: [SCREEN_SHADERS, POST_PROCESS],
+    unity: [SHADER_GRAPH, CUSTOM_PASS],
+  },
+  "submarine-handling": {
+    note: "Give the body a velocity and add a force each step. Apply drag to the speed relative to the water: damp (velocity - water velocity). Turn gravity off for neutral buoyancy.",
+    godot: [
+      ["RigidBody2D", gc("rigidbody2d")],
+      ["Area2D", gc("area2d")],
+    ],
+    unity: [
+      ["Rigidbody2D.linearDamping", us("Rigidbody2D-linearDamping")],
+      ["Rigidbody2D.gravityScale", us("Rigidbody2D-gravityScale")],
+      ["AreaEffector2D", us("AreaEffector2D")],
+    ],
+  },
+  "underwater-look": {
+    note: "Fade each colour channel at its own rate with depth and with distance, and add a spot light on the sub. Add a particle system of drifting specks for the marine snow.",
+    godot: [
+      ["Environment", gc("environment")],
+      ["PointLight2D", gc("pointlight2d")],
+      ["GPUParticles2D", gc("gpuparticles2d")],
+    ],
+    unity: [
+      ["RenderSettings.fogColor", us("RenderSettings-fogColor")],
+      ["ParticleSystem", us("ParticleSystem")],
+      SHADER_GRAPH,
+    ],
   },
 };

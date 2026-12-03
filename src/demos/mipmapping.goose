@@ -83,6 +83,25 @@ fn mipmapped(footprint: f64, u: f64, v: f64) -> f64[3] {
     return [mix_value(a[0], b[0], t), mix_value(a[1], b[1], t), mix_value(a[2], b[2], t)];
 }
 
+// Anisotropic filtering: on a floor the footprint is long and thin, far deeper than it is wide.
+// Plain mipmapping picks its level from the long side and smears the short side with it.
+// Here the level comes from the short side, and up to 16 samples are spread along the long one.
+fn anisotropic(across: f64, along: f64, u: f64, v: f64, dir_u: f64, dir_v: f64) -> f64[3] {
+    let taps = clamp(ceil(along / across), 1.0, 16.0) as i64;
+    let width = max(across, along / taps);
+    var r = 0.0;
+    var g = 0.0;
+    var b = 0.0;
+    for k in taps {
+        let offset = ((k + 0.5) / taps - 0.5) * along;
+        let rgb = mipmapped(width, u + dir_u * offset, v + dir_v * offset);
+        r = r + rgb[0];
+        g = g + rgb[1];
+        b = b + rgb[2];
+    }
+    return [r / taps, g / taps, b / taps];
+}
+
 // Lantern posts line the promenade every five tiles, drawn far to near.
 fn lanterns(walked: f64, cs: f64, sn: f64) {
     let first = floor(walked / 5) as i64;
@@ -104,6 +123,7 @@ export "mipmapping" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     if !built { build_mips(); built = true; }
     load_texture("ridge");
     let mips = toggle("mips");
+    let aniso = toggle("aniso");
     let yaw = if hover { (px - 80) / 200 } else { 0.22 * sin(time * 0.23) };
     let cs = cos(yaw);
     let sn = sin(yaw);
@@ -128,7 +148,13 @@ export "mipmapping" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
             let side = (x + 0.5 - 80) * depth / LENS;
             let u = (side * cs + depth * sn) * TILE;
             let v = (depth * cs - side * sn + walked) * TILE;
-            let rgb = if mips { mipmapped(footprint, u, v) } else { fetch(0, u, v) };
+            // The long side of the footprint points away from the camera along the floor.
+            let reach = sqrt(side * side + depth * depth);
+            let dir_u = (side * cs + depth * sn) / reach;
+            let dir_v = (depth * cs - side * sn) / reach;
+            let rgb = if !mips { fetch(0, u, v) }
+                      else if aniso { anisotropic(across, along, u, v, dir_u, dir_v) }
+                      else { mipmapped(footprint, u, v) };
             let sky = texel(x, 63);
             put_rgb(pixels[..], x, y, mix_value(rgb[0], sky[0], haze), mix_value(rgb[1], sky[1], haze),
                     mix_value(rgb[2], sky[2], haze));
