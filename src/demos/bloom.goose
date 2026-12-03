@@ -2,12 +2,13 @@ namespace bloom_lesson;
 import stage;
 import std;
 import math;
+import vec;
+import gfx;
 
-var scene: u8[64000] = [0;64000];
-var pixels: u8[64000] = [0;64000];
-// The glow is worked out at half size, 80 × 50, with three numbers (red, green, blue) per pixel.
-var glow: f64[12000] = [0.0;12000];
-var temp: f64[12000] = [0.0;12000];
+// The neon scene is drawn with the ordinary stage calls into a 640 × 400 layer, four pixels for
+// every stage unit. The bloom is then four passes on the graphics card, each one a fragment shader:
+// a bright pass, a blur along x, a blur along y, and a last pass that adds the glow back.
+var scene: u8[1024000] = [0;1024000];
 
 let LOOP = 6.0;
 
@@ -117,7 +118,7 @@ fn draw_sparks(time: f64) {
 }
 
 fn paint_scene(time: f64) {
-    buffer_start(160, 100, 1);
+    buffer_start(640, 400, 4);
     rect(0, 0, 160, 100, "#04040c");
     draw_grid(time);
     let hole = hole_at(time);
@@ -142,60 +143,132 @@ fn paint_scene(time: f64) {
 
 // ---------- the bloom ----------
 
-// 1. Bright pass: keep only pixels whose luminance clears the threshold (the rest count as black),
-// averaging each 2 × 2 block into one pixel of the half-size glow image.
-fn bright_pass(threshold: f64) {
-    for y in 50 {
-        for x in 80 {
-            let g = (y * 80 + x) * 3;
-            for c in 3 { glow[g + c] = 0; }
-            for k in 4 {
-                let i = ((2 * y + k / 2) * 160 + 2 * x + k % 2) * 4;
-                let luminance = (0.2126 * scene[i] + 0.7152 * scene[i + 1] + 0.0722 * scene[i + 2]) / 255;
-                // A short ramp instead of a hard cut, so thin lines don't flicker as they move.
-                let keep = clamp((luminance - threshold) / 0.08 + 0.5, 0.0, 1.0) / 4;
-                for c in 3 { glow[g + c] += scene[i + c] * keep; }
-            }
-        }
-    }
-}
+// 1. Bright pass. The glow image is 80 × 50, so each of its pixels covers an 8 × 8 block of the
+// scene. Keep only the scene pixels whose luminance clears the threshold (the rest count as
+// black) and average the block.
+let BRIGHT = embed_shader("frag", """
+    #version 450
+    layout(location = 0) in vec2 uv;
+    layout(location = 0) out vec4 color;
+    layout(set = 2, binding = 0) uniform sampler2D scene;
+    layout(set = 3, binding = 0) uniform Numbers {
+        vec4 cut;   // luminance threshold
+    };
 
-// 2. Separable Gaussian blur: blur along x into temp, then along y back into glow.
+    void main() {
+        vec2 block = floor(uv * vec2(80.0, 50.0)) * 8.0;
+        vec3 sum = vec3(0.0);
+        for (int i = 0; i < 64; i++) {
+            vec2 at = block + vec2(float(i % 8), float(i / 8)) + 0.5;
+            vec3 c = texture(scene, at / vec2(640.0, 400.0)).rgb;
+            float luminance = dot(c, vec3(0.2126, 0.7152, 0.0722));
+            // A short ramp instead of a hard cut, so thin lines don't flicker as they move.
+            sum += c * clamp((luminance - cut.x) / 0.08 + 0.5, 0.0, 1.0);
+        }
+        color = vec4(sum / 64.0, 1.0);
+    }
+    """);
+
+// 2. Separable Gaussian blur, run twice: along x, then along y on the result.
 // Two 19-tap passes cost far less than one 19 × 19 pass and give the same result.
 // The weights fall off as exp(-k² / 18) from the centre tap and add up to 1.
-let WEIGHTS = [0.1332, 0.1260, 0.1066, 0.0808, 0.0548, 0.0332, 0.0180, 0.0088, 0.0038, 0.0015];
-fn blur(src: f64[:], dst: f64[:], step_x: i64, step_y: i64) {
-    for y in 50 {
-        for x in 80 {
-            for c in 3 {
-                var sum = 0.0;
-                for k in -9..10 {
-                    let sx = clamp(x + k * step_x, 0, 79);
-                    let sy = clamp(y + k * step_y, 0, 49);
-                    sum += src[(sy * 80 + sx) * 3 + c] * WEIGHTS[abs(k)];
-                }
-                dst[(y * 80 + x) * 3 + c] = sum;
-            }
+let BLUR = embed_shader("frag", """
+    #version 450
+    layout(location = 0) in vec2 uv;
+    layout(location = 0) out vec4 color;
+    layout(set = 2, binding = 0) uniform sampler2D source;
+    layout(set = 3, binding = 0) uniform Numbers {
+        vec4 along;   // one glow pixel in the blur direction, in uv units
+    };
+    const float weights[10] = float[10](0.1332, 0.1260, 0.1066, 0.0808, 0.0548,
+                                        0.0332, 0.0180, 0.0088, 0.0038, 0.0015);
+
+    void main() {
+        vec3 sum = vec3(0.0);
+        // The sampler clamps at the edges, so the border pixel repeats.
+        for (int k = -9; k <= 9; k++) {
+            sum += texture(source, uv + along.xy * float(k)).rgb * weights[abs(k)];
         }
+        // The glow image holds only 8 bits per channel and is boosted later.
+        // A little noise keeps its steps from showing as bands.
+        float noise = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+        color = vec4(sum + noise / 255.0, 1.0);
     }
+    """);
+
+// 3. Add the blurred light back on top of the original. The lines stand for light brighter
+// than a screen can show, so the glow is boosted before it is added. The glow image is small,
+// and the sampler stretches it smoothly over the full-size picture.
+let ADD_BACK = embed_shader("frag", """
+    #version 450
+    layout(location = 0) in vec2 uv;
+    layout(location = 0) out vec4 color;
+    layout(set = 2, binding = 0) uniform sampler2D scene;
+    layout(set = 2, binding = 1) uniform sampler2D light;
+    layout(set = 3, binding = 0) uniform Numbers {
+        vec4 amount;   // glow strength
+    };
+
+    void main() {
+        vec3 base = texture(scene, uv).rgb;
+        vec3 glow = texture(light, uv).rgb;
+        color = vec4(base + 5.0 * amount.x * glow, 1.0);
+    }
+    """);
+
+struct Numbers { a: float4 }
+
+var scene_image = gfx::Texture { 0 };
+var bright_image = gfx::Texture { 0 };
+var blur_x_image = gfx::Texture { 0 };
+var blur_xy_image = gfx::Texture { 0 };
+var linear = gfx::Sampler { 0 };
+var bright_pass = gfx::Pipeline { 0 };
+var blur_pass = gfx::Pipeline { 0 };
+var add_pass = gfx::Pipeline { 0 };
+var built = false;
+
+// The glow images are render targets: the pass draws into them instead of onto the screen.
+fn glow_image() -> gfx::Texture {
+    gfx::texture2d(80, 50, gfx::RGBA8, gfx::SAMPLED | gfx::COLOR_TARGET)
+}
+
+// Run a shader over every pixel of a target, reading up to two images. Target 0 is the screen.
+fn run_pass<T>(target: gfx::Texture, effect: gfx::Pipeline, numbers: T, first: gfx::Texture, second: gfx::Texture) {
+    let black = float4 { 0.0, 0.0, 0.0, 1.0 };
+    if target.id == 0 { gfx::begin_screen(black); } else { gfx::begin_pass(target, gfx::Texture { 0 }, black); }
+    gfx::bind(effect);
+    gfx::uniforms(gfx::FRAGMENT, 0, numbers);
+    gfx::bind_texture(gfx::FRAGMENT, 0, first, linear);
+    if second.id != 0 { gfx::bind_texture(gfx::FRAGMENT, 1, second, linear); }
+    gfx::draw(3);
+    gfx::end_pass();
 }
 
 export "bloom" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
+    if !gpu_ready() { return; }
+    if !built {
+        scene_image = gfx::texture2d(640, 400);
+        bright_image = glow_image();
+        blur_x_image = glow_image();
+        blur_xy_image = glow_image();
+        linear = gfx::sampler(gfx::LINEAR, gfx::CLAMP);
+        bright_pass = screen_shader(BRIGHT);
+        blur_pass = screen_shader(BLUR);
+        add_pass = screen_shader(ADD_BACK);
+        built = true;
+    }
     let threshold = number_control("threshold", 0.6);
     let strength = number_control("glow", 1);
+    let none = gfx::Texture { 0 };
+
+    // Draw the scene with the stage calls, then hand the pixels to the graphics card.
     paint_scene(time);
-    bright_pass(threshold);
-    blur(glow[..], temp[..], 1, 0);
-    blur(temp[..], glow[..], 0, 1);
-    // 3. Add the blurred light back on top of the original. The lines stand for light brighter
-    // than a screen can show, so the glow is boosted before it is added.
-    for y in 100 {
-        for x in 160 {
-            let i = (y * 160 + x) * 4;
-            let g = ((y / 2) * 80 + x / 2) * 3;
-            put_rgb(pixels[..], x, y, scene[i] + 8 * strength * glow[g],
-                scene[i + 1] + 8 * strength * glow[g + 1], scene[i + 2] + 8 * strength * glow[g + 2]);
-        }
-    }
-    pixel_buffer(pixels[..], 160, 100);
+    gfx::update_texture(scene_image, scene[..]);
+
+    run_pass(bright_image, bright_pass, Numbers { float4 { threshold as f32, 0.0, 0.0, 0.0 } }, scene_image, none);
+    run_pass(blur_x_image, blur_pass, Numbers { float4 { 1.0 / 80.0, 0.0, 0.0, 0.0 } }, bright_image, none);
+    run_pass(blur_xy_image, blur_pass, Numbers { float4 { 0.0, 1.0 / 50.0, 0.0, 0.0 } }, blur_x_image, none);
+    run_pass(none, add_pass, Numbers { float4 { strength as f32, 0.0, 0.0, 0.0 } }, scene_image, blur_xy_image);
+    gpu_present();
 }

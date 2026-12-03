@@ -837,10 +837,10 @@ export const TRAILERS: Record<string, Trailer> = {
       {
         d: 3.2,
         at: 2,
-        set: { layers: 12 },
-        tag: "12 sheets",
+        set: { layers: 32 },
+        tag: "32 sheets",
         tone: "on",
-        say: "Stack a dozen and they join into curtains.",
+        say: "Stack thirty and they join into curtains.",
       },
     ],
   },
@@ -1733,15 +1733,15 @@ export const TRAILERS: Record<string, Trailer> = {
     shots: [
       {
         d: 2.6,
-        at: 1.45,
+        at: 1.4,
         set: { canned: false },
-        tag: "Poke",
+        tag: "Thrust",
         tone: "off",
-        say: "A poke from the guard barely moves the blade.",
+        say: "A thrust from the guard barely moves the blade.",
       },
       {
         d: 2.8,
-        at: 3.75,
+        at: 3.9,
         set: { canned: false },
         tag: "Wind up",
         tone: "on",
@@ -1749,7 +1749,7 @@ export const TRAILERS: Record<string, Trailer> = {
       },
       {
         d: 2.6,
-        at: 0.85,
+        at: 0.95,
         set: { canned: true },
         tag: "Canned",
         tone: "off",

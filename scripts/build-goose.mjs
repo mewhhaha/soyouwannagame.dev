@@ -1,5 +1,5 @@
 // Compile exactly the lesson files the watch page displays into a single Wasm library.
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   existsSync,
@@ -23,28 +23,34 @@ const installed = path.join(cache, bundle, "bin/goosew");
 const shared = new Set(["stage.goose", "kit.goose"]);
 const temp = mkdtempSync(path.join(tmpdir(), "goose-lessons-"));
 
-async function compiler() {
-  if (
-    spawnSync("goosew", ["--version"], { encoding: "utf8" }).stdout?.startsWith(`goose-to-wasm ${release} `)
-  )
-    return "goosew";
-  if (process.platform !== "linux" || process.arch !== "x64")
-    throw new Error(`Install goosew ${release} on PATH to build the lessons.`);
-  if (existsSync(installed)) return installed;
-  const url = `https://github.com/mewhhaha/goose-to-wasm/releases/download/${release}/${bundle}.tar.gz`;
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`Downloading goosew failed (HTTP ${response.status}).`);
-  const archive = Buffer.from(await response.arrayBuffer());
-  if (
-    createHash("sha256").update(archive).digest("hex") !==
-    "e2a73298af8c0d7ae522625d5db578f7faa328fd6c4480f48c27e715c43fb573"
-  )
-    throw new Error("Unexpected goosew archive checksum");
-  const file = path.join(temp, "compiler.tgz");
-  writeFileSync(file, archive);
-  mkdirSync(cache, { recursive: true });
-  execFileSync("tar", ["-xzf", file, "-C", cache]);
-  return installed;
+// The pinned bundle: the compiler, the web standard library and the browser host that backs it.
+async function toolchain() {
+  const root = path.join(cache, bundle);
+  if (!existsSync(installed)) {
+    if (process.platform !== "linux" || process.arch !== "x64")
+      throw new Error(`Unpack the goosew ${release} bundle into ${root} to build the lessons.`);
+    const url = `https://github.com/mewhhaha/goose-to-wasm/releases/download/${release}/${bundle}.tar.gz`;
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`Downloading goosew failed (HTTP ${response.status}).`);
+    const archive = Buffer.from(await response.arrayBuffer());
+    if (
+      createHash("sha256").update(archive).digest("hex") !==
+      "e2a73298af8c0d7ae522625d5db578f7faa328fd6c4480f48c27e715c43fb573"
+    )
+      throw new Error("Unexpected goosew archive checksum");
+    const file = path.join(temp, "compiler.tgz");
+    writeFileSync(file, archive);
+    mkdirSync(cache, { recursive: true });
+    execFileSync("tar", ["-xzf", file, "-C", cache]);
+  }
+  return root;
+}
+
+function writeIfChanged(dest, bytes) {
+  if (existsSync(dest) && bytes.equals(readFileSync(dest))) return;
+  const pending = dest + "." + process.pid;
+  writeFileSync(pending, bytes);
+  renameSync(pending, dest);
 }
 
 try {
@@ -56,9 +62,29 @@ try {
   const entry = path.join(dir, "lessons.goose");
   writeFileSync(entry, lessons.map((file) => `import ${file.slice(0, -6)};`).join("\n"));
   const output = path.join(dir, "lessons.wasm");
-  execFileSync(await compiler(), [entry, "--library", "--target", "wasm-direct", "--wasm-max-pages", "512", "-O2", "-o", output], {
-    stdio: "inherit",
-  });
+  const root = await toolchain();
+  execFileSync(
+    path.join(root, "bin/goosew"),
+    // The web standard library adds `gfx`, which lets a lesson draw with the GPU.
+    [
+      entry,
+      "--library",
+      "--stdlib",
+      path.join(root, "stdlib-web"),
+      "--target",
+      "wasm-direct",
+      "--wasm-max-pages",
+      "2048",
+      "-O2",
+      "-o",
+      output,
+    ],
+    { stdio: "inherit" },
+  );
+  // The browser half of `gfx` ships with the compiler, so the two always match.
+  mkdirSync("src/engine/goose-host", { recursive: true });
+  for (const file of ["gfx.js", "memory.js"])
+    writeIfChanged(path.join("src/engine/goose-host", file), readFileSync(path.join(root, "host/web", file)));
   const bytes = readFileSync(output);
   const exports = new Set(
     WebAssembly.Module.exports(new WebAssembly.Module(bytes)).map((entry) => entry.name),
@@ -67,12 +93,7 @@ try {
     const id = file.slice(0, -6).replaceAll("_", "-");
     if (!exports.has(id)) throw new Error(`${file} must export a frame function named ${id}`);
   }
-  const dest = "src/engine/lessons.wasm";
-  if (!existsSync(dest) || !bytes.equals(readFileSync(dest))) {
-    const pending = dest + "." + process.pid;
-    writeFileSync(pending, bytes);
-    renameSync(pending, dest);
-  }
+  writeIfChanged("src/engine/lessons.wasm", bytes);
   console.log(`Compiled ${lessons.length} Goose lessons.`);
 } finally {
   rmSync(temp, { recursive: true, force: true });

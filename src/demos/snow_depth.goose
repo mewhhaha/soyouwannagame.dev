@@ -2,6 +2,8 @@ namespace snow_depth_lesson;
 import stage;
 import std;
 import math;
+import vec;
+import gfx;
 
 let LOOP = 60.0;        // the settlement starts over every minute
 let STEP = 1.0 / 30.0;  // the snow rules run 30 times a second, whatever the frame rate
@@ -11,20 +13,173 @@ let WALKERS = 17;       // 13 on fixed routes, then 4 strays that keep picking n
 let FIXED = 13;
 let NODES = 11;
 
+
+// The picture is drawn by a fragment shader, a small program the graphics card runs for every
+// pixel. The walkers, heat and snowfall stay on the CPU and keep editing the depth map. Each
+// frame the map is uploaded as a texture, and the shader turns it into ground, snow and light.
+let SNOW = embed_shader("frag", """
+    #version 450
+    layout(location = 0) in vec2 uv;
+    layout(location = 0) out vec4 color;
+    layout(set = 3, binding = 0) uniform Numbers {
+        vec4 scene;  // time, simulation tick, slope lighting on, snow on the roof of building 4
+        vec4 roofs;  // snow on the roofs of buildings 0 to 3
+    };
+    // The depth map. The CPU keeps it and uploads it every frame. The graphics card blends the
+    // four nearest cells for us, so the snow surface is smooth instead of square.
+    layout(set = 2, binding = 0) uniform sampler2D depth_map;
+
+    // Everything works in map cells, (0, 0) top left to (160, 100) bottom right, with colours 0 to 255.
+    const vec2 GEN = vec2(80.0, 50.0);  // the generator
+    // The five buildings: x, y, width and height of the roof. A wall four cells tall hangs under it.
+    const vec4 HOUSE[5] = vec4[5](
+        vec4(22.0, 22.0, 22.0, 11.0), vec4(112.0, 20.0, 24.0, 11.0), vec4(22.0, 62.0, 20.0, 10.0),
+        vec4(116.0, 62.0, 22.0, 10.0), vec4(66.0, 14.0, 18.0, 9.0));
+
+    // A random number for a grid cell.
+    float hash(vec2 p) {
+        p = fract(p * vec2(0.1031, 0.1030));
+        p += dot(p, p.yx + 33.33);
+        return fract((p.x + p.y) * p.x);
+    }
+
+    // Smooth noise: a random number at each grid corner, blended between the corners.
+    float vnoise(vec2 p) {
+        vec2 i = floor(p), f = smoothstep(0.0, 1.0, fract(p));
+        return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+    }
+
+    // Light that falls off with the square of distance.
+    float light_at(vec2 p, vec2 centre, float radius) {
+        float t = max(0.0, 1.0 - dot(p - centre, p - centre) / (radius * radius));
+        return t * t;
+    }
+
+    // The depth map between the cells. Red and green hold the depth as two bytes, coarse and fine:
+    // blending each byte on its own still gives the blended depth. Blue is 1 where there is snow.
+    vec4 map_at(vec2 p) {
+        return textureLod(depth_map, p / vec2(160.0, 100.0), 0.0);
+    }
+    float depth_of(vec4 m) {
+        return (m.r + m.g / 255.0) * 1.2;
+    }
+
+    // The height the light sees: the depth, plus faint wind ripples where there is snow.
+    float height_at(vec2 p) {
+        float d = depth_of(map_at(p));
+        float ripple = 0.5 + 0.25 * sin(p.x * 0.11 + 2.0 * sin(p.y * 0.07)) + 0.25 * sin(p.y * 0.19 + p.x * 0.05 + 1.0);
+        return d + (clamp(ripple, 0.0, 1.0) - 0.5) * 0.16 * min(d * 4.0, 1.0);
+    }
+
+    // A roof: shingles, with snow that thins toward the eaves and where the generator warms it.
+    vec3 roof_colour(vec2 p, vec4 h, float amount, bool sloped, float amb) {
+        vec2 q = p - h.xy;
+        float ridge = h.y + h.w * 0.45;
+        bool upper = p.y < ridge;
+        bool edge = q.x < 1.0 || q.x >= h.z - 1.0 || q.y < 1.0 || q.y >= h.w - 1.0;
+        float blob = 0.5 + 0.5 * sin(p.x * 0.7 + 3.0 * sin(p.y * 0.5));
+        float clump = clamp((vnoise(p * 1.2 + vec2(3.0, 7.0)) - 0.5) * 1.6 + 0.5, 0.0, 1.0);
+        float cover = amount * 1.25 - (0.6 * clump + 0.4 * blob) * 0.85;
+        if (edge) cover -= 0.5;
+        if (p.y > ridge - 2.0 && p.y < ridge + 1.0) cover += 0.15;
+        vec3 c = upper ? vec3(112.0, 78.0, 70.0) : vec3(62.0, 44.0, 52.0);
+        if (edge) c *= vec3(0.7, 0.7, 0.75);
+        // With slope lighting off the roof snow is one flat colour.
+        if (cover > 0.2) c = !sloped ? vec3(200.0, 210.0, 232.0) : upper ? vec3(222.0, 234.0, 255.0) : vec3(142.0, 162.0, 206.0);
+        if (cover > 0.2 && cover < 0.35) c *= vec3(0.85, 0.85, 0.9);
+        float warm = light_at(p, GEN, 50.0) * (0.8 + 0.2 * sin(scene.y * 0.4));
+        return c * amb * 0.9 + vec3(120.0, 52.0, 8.0) * warm;
+    }
+
+    // A front wall: two lit windows and a door in the middle.
+    vec3 wall_colour(vec2 p, vec4 h) {
+        vec2 q = floor(p) - vec2(h.x, h.y + h.w);
+        bool door = abs(q.x - h.z * 0.5) < 1.6 && q.y > 0.0;
+        bool window = (abs(q.x - 4.0) < 1.6 || abs(q.x - (h.z - 5.0)) < 1.6) && q.y > 0.0 && q.y < 3.0;
+        if (window) return vec3(255.0, 190.0, 92.0);
+        if (door) return vec3(26.0, 20.0, 28.0);
+        return q.y == 3.0 ? vec3(34.0, 27.0, 36.0) : vec3(52.0, 40.0, 50.0);
+    }
+
+    // The ground, and the snow lying on it. m is the depth map here.
+    vec3 terrain(vec2 p, float amb, vec4 m, float time, bool sloped) {
+        float d = depth_of(m);
+        float flick = 0.88 + 0.12 * sin(time * 9.0) * sin(time * 5.3 + 1.0) + 0.04 * sin(time * 23.0);
+        // Lamplight from the generator and from the windows of every building.
+        float windows = 0.0;
+        for (int i = 0; i < 5; i++) windows = max(windows, light_at(p, HOUSE[i].xy + vec2(HOUSE[i].z * 0.5, HOUSE[i].w + 3.0), 17.0));
+        float warm = light_at(p, GEN, 50.0) * flick * 0.9 + windows * 0.8;
+        // Ground: dark and wet, catching the orange light.
+        float gr = hash(floor(p * 3.0));
+        float lamp = 0.75 + gr * 0.25;
+        vec3 col = vec3(22.0 + 8.0 * gr, 22.0 + 7.0 * gr, 32.0 + 8.0 * gr) * amb + vec3(120.0 * lamp, 62.0 * lamp, 20.0) * warm;
+
+        // Snow, where there is depth. Without slope lighting it is all or nothing, so draw its edge
+        // where the blended snow/no-snow flag crosses one half: a clean line, not a staircase of cells.
+        float edge = max(fwidth(m.b), 0.0005);
+        float cover = sloped ? clamp((d - 0.03) / 0.2, 0.0, 1.0) : smoothstep(0.5 - edge, 0.5 + edge, m.b);
+        if (cover > 0.0) {
+            vec3 s = vec3(168.0, 182.0, 212.0);
+            if (sloped) {
+                // The slope is how fast the surface rises: compare the height a cell either side.
+                float l = height_at(p - vec2(1.0, 0.0)), r = height_at(p + vec2(1.0, 0.0));
+                float u = height_at(p - vec2(0.0, 1.0)), n = height_at(p + vec2(0.0, 1.0));
+                vec2 slope = vec2(r - l, n - u) * 0.5 * 4.6;
+                float lit = clamp((dot(slope, vec2(0.5, 0.55)) + 0.67) / sqrt(dot(slope, slope) + 1.0), 0.0, 1.0);
+                // Cold shadow to cold light.
+                float t = clamp((lit - 0.22) / 0.9, 0.0, 1.0);
+                float k = t * t * 0.4 + t * 0.6;
+                s = vec3(mix(34.0, 196.0, k), mix(50.0, 218.0, k), mix(104.0, 255.0, t));
+                // Inside a trench the sky is mostly blocked, and thin snow is a little dirtier.
+                float cavity = clamp(((l + r + u + n) * 0.25 - d) * 3.2, 0.0, 1.0);
+                float dark = (1.0 - 0.5 * cavity) * (0.72 + 0.28 * min(d, 1.0)) * 0.92;
+                s *= vec3(dark, dark, dark + 0.1 * cavity);
+                // A few crystals catch the light, each twinkling on its own beat.
+                float seed = hash(floor(p * 2.0) + vec2(9.0, 4.0));
+                if (seed > 0.965 && lit > 0.55 && fract(seed * 94.0 + floor(time * 4.0) * 0.618) > 0.6)
+                    s += 90.0 * smoothstep(0.5, 0.15, length(fract(p * 2.0) - 0.5));
+            }
+            // Buildings shade the snow beside them: a block to the lower right of each roof.
+            float shade = 0.0;
+            for (int i = 0; i < 5; i++) {
+                vec2 lo = p - HOUSE[i].xy - vec2(3.0, 2.0), hi = HOUSE[i].xy + HOUSE[i].zw + vec2(5.0, 8.0) - p;
+                shade = max(shade, smoothstep(0.0, 0.6, min(min(lo.x, lo.y), min(hi.x, hi.y))));
+            }
+            // Warm light tints the snow orange.
+            s = s * (1.0 - 0.38 * shade) * amb + vec3(120.0, 48.0, -26.0) * warm;
+            col = mix(col, s, cover);
+        }
+        return col;
+    }
+
+    void main() {
+        vec2 p = uv * vec2(160.0, 100.0);
+        // Darker toward the crater rim.
+        vec2 v = (p - vec2(80.0, 50.0)) / vec2(84.0, 56.0);
+        float amb = 1.0 - 0.6 * clamp((dot(v, v) - 0.5) / 0.7, 0.0, 1.0);
+        vec3 col = terrain(p, amb, map_at(p), scene.x, scene.z > 0.5);
+        // Roofs and walls go over the ground.
+        for (int i = 0; i < 5; i++) {
+            vec4 h = HOUSE[i];
+            vec2 q = p - h.xy;
+            if (q.x < 0.0 || q.x >= h.z || q.y < 0.0 || q.y >= h.w + 4.0) continue;
+            col = q.y < h.w ? roof_colour(p, h, i < 4 ? roofs[i] : scene.w, scene.z > 0.5, amb) : wall_colour(p, h);
+        }
+        // A touch of noise hides banding in the dark gradients.
+        color = vec4((col + hash(gl_FragCoord.xy) - 0.5) / 255.0, 1.0);
+    }
+    """);
+
+struct Numbers { scene: float4, roofs: float4 }
+
+var effect = gfx::Pipeline { 0 };
+var depth_map = gfx::Texture { 0 };
+var depth_sampler = gfx::Sampler { 0 };
+
 // The map: one number per ground cell. 0 is bare ground, 1 is a full layer of snow.
 var snow: f32[16000] = [0.0; 16000];
 var heat: f32[16000] = [0.0; 16000];   // how much depth the generator melts from each cell per step
-var hb: f32[16000] = [0.0; 16000];     // snow depth plus a little wind drift, only for shading
-// Things that never change, painted once.
-var grit: u8[16000] = [0; 16000];      // ground speckle
-var spark: u8[16000] = [0; 16000];     // which snow cells can glint
-var drift: u8[16000] = [0; 16000];     // faint wind ripples in the surface
-var kind: u8[16000] = [0; 16000];      // 0 snow, 1 + n roof of building n, 11 + n front wall of building n
-var shadow: u8[16000] = [0; 16000];    // 255 where a building blocks the sky light
-var roof_noise: u8[16000] = [0; 16000];
-var warm_gen: u8[16000] = [0; 16000];  // orange light from the generator
-var warm_win: u8[16000] = [0; 16000];  // orange light from the windows
-var pixels: u8[64000] = [0; 64000];
+var pixels: u8[64000] = [0; 64000];    // the map packed as RGBA, ready to upload as a texture
 
 var roof_snow: f64[5] = [0.0; 5];
 var heat_radius = -1.0;
@@ -118,73 +273,10 @@ fn build_heat(radius: f64) {
     heat_radius = radius;
 }
 
-// Light that falls off with the square of distance, as a byte.
-fn light_at(x: f64, y: f64, cx: f64, cy: f64, radius: f64) -> f64 {
-    let d2 = ((x - cx) * (x - cx) + (y - cy) * (y - cy)) / (radius * radius);
-    let t = max(0.0, 1 - d2);
-    return t * t;
-}
-
 fn building_x(b: i64) -> f64 { let v = [22.0, 112.0, 22.0, 116.0, 66.0]; return v[b]; }
 fn building_y(b: i64) -> f64 { let v = [22.0, 20.0, 62.0, 62.0, 14.0]; return v[b]; }
 fn building_w(b: i64) -> f64 { let v = [22.0, 24.0, 20.0, 22.0, 18.0]; return v[b]; }
 fn building_h(b: i64) -> f64 { let v = [11.0, 11.0, 10.0, 10.0, 9.0]; return v[b]; }
-
-// Everything that is the same every run: ground speckle, wind ripples, buildings, lamplight.
-fn paint_static() {
-    for y in 100 {
-        for x in 160 {
-            let i = y * 160 + x;
-            grit[i] = (hash2(x, y) * 255) as u8;
-            spark[i] = (hash2(x * 1.7 + 9, y * 2.3 + 4) * 255) as u8;
-            let ripple = 0.5 + 0.25 * sin(x * 0.11 + 2 * sin(y * 0.07)) + 0.25 * sin(y * 0.19 + x * 0.05 + 1.0);
-            drift[i] = (clamp(ripple, 0.0, 1.0) * 255) as u8;
-            let blob = 0.5 + 0.5 * sin(x * 0.7 + 3 * sin(y * 0.5));
-            roof_noise[i] = (clamp(0.6 * hash2(x + 3, y + 7) + 0.4 * blob, 0.0, 1.0) * 255) as u8;
-            kind[i] = 0;
-            shadow[i] = 0;
-            let g = light_at(x, y, GX, GY, 50);
-            warm_gen[i] = (g * 255) as u8;
-        }
-    }
-    // Light shadow first (a block to the lower right of each roof), then the buildings over it.
-    for b in 5 {
-        let bx = building_x(b) as i64;
-        let by = building_y(b) as i64;
-        let bw = building_w(b) as i64;
-        let bh = building_h(b) as i64;
-        for y in by + 2..by + bh + 8 {
-            for x in bx + 3..bx + bw + 5 {
-                shadow[y * 160 + x] = 255;
-            }
-        }
-    }
-    for b in 5 {
-        let bx = building_x(b) as i64;
-        let by = building_y(b) as i64;
-        let bw = building_w(b) as i64;
-        let bh = building_h(b) as i64;
-        for y in by..by + bh + 4 {
-            for x in bx..bx + bw {
-                kind[y * 160 + x] = (if y < by + bh { 1 + b } else { 11 + b }) as u8;
-                shadow[y * 160 + x] = 0;
-            }
-        }
-    }
-    for y in 100 {
-        for x in 160 {
-            var w = 0.0;
-            for b in 5 {
-                let bx = building_x(b);
-                let by = building_y(b);
-                let bw = building_w(b);
-                let bh = building_h(b);
-                w = max(w, light_at(x, y, bx + bw * 0.5, by + bh + 3, 17));
-            }
-            warm_win[y * 160 + x] = (w * 255) as u8;
-        }
-    }
-}
 
 fn build_world() {
     seed = 11;
@@ -299,165 +391,30 @@ fn world_step(fall: f64) {
     tick += 1;
 }
 
-fn roof_pixel(x: i64, y: i64, b: i64, amt: f64, flat: bool, amb: f64) {
-    let i = y * 160 + x;
-    let bx = building_x(b);
-    let by = building_y(b);
-    let bw = building_w(b);
-    let bh = building_h(b);
-    let ridge = by + bh * 0.45;
-    let upper = y < ridge;
-    let edge = x < bx + 1 || x >= bx + bw - 1 || y < by + 1 || y >= by + bh - 1;
-    // Snow thins toward the eaves and where the roof is warmed.
-    var cover = amt * 1.25 - roof_noise[i] / 255.0 * 0.85;
-    if edge { cover = cover - 0.5; }
-    if y > ridge - 2 && y < ridge + 1 { cover = cover + 0.15; }
-    var r = if upper { 112.0 } else { 62.0 };
-    var g = if upper { 78.0 } else { 44.0 };
-    var bl = if upper { 70.0 } else { 52.0 };
-    if edge { r = r * 0.7; g = g * 0.7; bl = bl * 0.75; }
-    if cover > 0.2 {
-        if flat {
-            r = 200.0;
-            g = 210.0;
-            bl = 232.0;
-        } else if upper {
-            r = 222.0;
-            g = 234.0;
-            bl = 255.0;
-        } else {
-            r = 142.0;
-            g = 162.0;
-            bl = 206.0;
-        }
-        if cover < 0.35 { r = r * 0.85; g = g * 0.85; bl = bl * 0.9; }
-    }
-    let w = warm_gen[i] / 255.0 * (0.8 + 0.2 * sin(tick * 0.4));
-    let lit = amb * 0.9;
-    put_rgb(pixels[..], x, y, r * lit + 120 * w, g * lit + 52 * w, bl * lit + 8 * w);
-}
-
-fn wall_pixel(x: i64, y: i64, b: i64) {
-    let bx = building_x(b);
-    let bw = building_w(b);
-    let by = building_y(b) + building_h(b);
-    let rel = x - bx;
-    var r = 52.0;
-    var g = 40.0;
-    var bl = 50.0;
-    // Two lit windows and a door in the middle.
-    let door = abs(x - (bx + bw * 0.5)) < 1.6 && y > by;
-    let window = (abs(rel - 4) < 1.6 || abs(rel - (bw - 5)) < 1.6) && y > by && y < by + 3;
-    if window {
-        r = 255.0;
-        g = 190.0;
-        bl = 92.0;
-    } else if door {
-        r = 26.0;
-        g = 20.0;
-        bl = 28.0;
-    } else if y == by + 3 {
-        r = 34.0;
-        g = 27.0;
-        bl = 36.0;
-    }
-    put_rgb(pixels[..], x, y, r, g, bl);
-}
-
-fn paint(time: f64, sloped: bool) {
-    // Height for shading: the depth, plus faint ripples in the surface where there is snow.
-    for i in 16000 {
-        let d = snow[i];
-        hb[i] = (d + (drift[i] / 255.0 - 0.5) * 0.16 * min(d * 4, 1.0)) as f32;
-    }
-    let flick = 0.88 + 0.12 * sin(time * 9.0) * sin(time * 5.3 + 1.0) + 0.04 * sin(time * 23.0);
-    let lx = -0.5;
-    let ly = -0.55;
-    let lz = 0.67;
+// Pack the depth map into the texture's bytes: the coarse part of each depth in red and the
+// fine part in green, which keeps shallow ripples smooth. Blue says where there is snow, with
+// the edges softened over a few cells so the bare patch round the generator comes out round.
+fn upload_map() {
     for y in 100 {
-        let up = max(y - 1, 0) * 160;
-        let down = min(y + 1, 99) * 160;
-        // Darker toward the crater rim.
-        let vy = (y - 50) / 56.0;
         for x in 160 {
             let i = y * 160 + x;
-            let vx = (x - 80) / 84.0;
-            let rim = clamp((vx * vx + vy * vy - 0.5) / 0.7, 0.0, 1.0);
-            let amb = 1 - 0.6 * rim;
-            let k = kind[i];
-            if k >= 1 && k <= 5 {
-                roof_pixel(x, y, k - 1, roof_snow[k - 1], !sloped, amb);
-                continue;
-            }
-            if k >= 11 {
-                wall_pixel(x, y, k - 11);
-                continue;
-            }
-            let d = snow[i];
-            let wg = warm_gen[i] / 255.0 * flick;
-            let ww = warm_win[i] / 255.0;
-            let warm = wg * 0.9 + ww * 0.8;
-            // Ground: dark and wet, catching the orange light.
-            let gr = grit[i] / 255.0;
-            var r = (22 + 8 * gr) * amb + 120 * warm * (0.75 + gr * 0.25);
-            var g = (22 + 7 * gr) * amb + 62 * warm * (0.75 + gr * 0.25);
-            var b = (32 + 8 * gr) * amb + 20 * warm;
-            // Snow, where there is depth.
-            let cover = if sloped { clamp((d - 0.03) / 0.2, 0.0, 1.0) } else { if d > 0.02 { 1.0 } else { 0.0 } };
-            if cover > 0 {
-                var sr = 0.0;
-                var sg = 0.0;
-                var sb = 0.0;
-                if sloped {
-                    // The slope is how fast the surface rises: compare the cells either side.
-                    let l = hb[y * 160 + max(x - 1, 0)];
-                    let rr = hb[y * 160 + min(x + 1, 159)];
-                    let u = hb[up + x];
-                    let dn = hb[down + x];
-                    let sx = (rr - l) * 0.5 * 4.6;
-                    let sy = (dn - u) * 0.5 * 4.6;
-                    let nl = 1.0 / sqrt(sx * sx + sy * sy + 1);
-                    let lit = clamp(((-sx) * lx + (-sy) * ly + lz) * nl, 0.0, 1.0);
-                    let t = clamp((lit - 0.22) / 0.9, 0.0, 1.0);
-                    // Cold shadow to cold light, with the thin edge of the snow a little dirtier.
-                    sr = mix_value(34, 196, t * t * 0.4 + t * 0.6);
-                    sg = mix_value(50, 218, t * t * 0.4 + t * 0.6);
-                    sb = mix_value(104, 255, t);
-                    // Inside a trench the sky is mostly blocked.
-                    let around = (l + rr + u + dn) * 0.25;
-                    let cavity = clamp((around - d) * 3.2, 0.0, 1.0);
-                    let thick = 0.72 + 0.28 * min(d, 1.0);
-                    let dark = (1 - 0.5 * cavity) * thick * 0.92;
-                    sr = sr * dark;
-                    sg = sg * dark;
-                    sb = sb * (dark + 0.1 * cavity);
-                    // A few crystals catch the light.
-                    let sp = spark[i];
-                    if sp > 246 && lit > 0.55 {
-                        let q = sp * 0.37 + floor(time * 4) * 0.618;
-                        if q - floor(q) > 0.6 { sr = sr + 90; sg = sg + 90; sb = sb + 90; }
-                    }
-                } else {
-                    sr = 168.0;
-                    sg = 182.0;
-                    sb = 212.0;
+            let depth = clamp((snow[i] as f64) / 1.2, 0.0, 1.0) * 255.0;
+            let coarse = floor(depth);
+            var snowy = 0.0;
+            for dy in 3 {
+                for dx in 3 {
+                    let n = min(max(y + dy - 1, 0), 99) * 160 + min(max(x + dx - 1, 0), 159);
+                    let weight = (if dx == 1 { 2.0 } else { 1.0 }) * (if dy == 1 { 2.0 } else { 1.0 });
+                    if snow[n] > 0.02 { snowy += weight; }
                 }
-                // Buildings shade the snow beside them.
-                let sh = 1 - 0.38 * shadow[i] / 255.0;
-                sr = sr * sh * amb;
-                sg = sg * sh * amb;
-                sb = sb * sh * amb;
-                // Warm light tints the snow orange, strongest where it faces the lamp.
-                sr = sr + 120 * warm;
-                sg = sg + 48 * warm;
-                sb = sb - 26 * warm;
-                r = mix_value(r, sr, cover);
-                g = mix_value(g, sg, cover);
-                b = mix_value(b, sb, cover);
             }
-            put_rgb(pixels[..], x, y, r, g, b);
+            pixels[i * 4] = coarse as u8;
+            pixels[i * 4 + 1] = ((depth - coarse) * 255.0 + 0.5) as u8;
+            pixels[i * 4 + 2] = (snowy * 255.0 / 16.0 + 0.5) as u8;
+            pixels[i * 4 + 3] = 255;
         }
     }
+    gfx::update_texture(depth_map, pixels[..]);
 }
 
 fn draw_piles() {
@@ -556,7 +513,9 @@ fn draw_flakes(time: f64, wind: f64, amount: f64) {
     }
 }
 
+
 export "snow-depth" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
+    if !gpu_ready() { return; }
     let amount = number_control("snowfall", 1.0);
     let radius = number_control("heat", 13.0);
     let sloped = toggle("slope");
@@ -564,7 +523,9 @@ export "snow-depth" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     aim_x = px;
     aim_y = py;
     if !ready {
-        paint_static();
+        effect = screen_shader(SNOW);
+        depth_map = gfx::texture2d(160, 100);
+        depth_sampler = gfx::sampler(gfx::LINEAR, gfx::CLAMP);
         ready = true;
         heat_radius = -1;
     }
@@ -578,8 +539,18 @@ export "snow-depth" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     let fall = 0.0008 * amount;
     for n in min(behind, cap) { world_step(fall); }
 
-    paint(time, sloped);
-    pixel_buffer(pixels[..], 160, 100);
+    upload_map();
+    gfx::begin_screen(float4 { 0.0, 0.0, 0.0, 1.0 });
+    gfx::bind(effect);
+    gfx::bind_texture(gfx::FRAGMENT, 0, depth_map, depth_sampler);
+    gfx::uniforms(gfx::FRAGMENT, 0, Numbers {
+        float4 { time as f32, tick as f32, if sloped { 1.0 } else { 0.0 }, roof_snow[4] as f32 },
+        float4 { roof_snow[0] as f32, roof_snow[1] as f32, roof_snow[2] as f32, roof_snow[3] as f32 },
+    });
+    gfx::draw(3);
+    gfx::end_pass();
+    gpu_present();
+
     draw_piles();
     draw_generator(time, 5 + 3 * sin(time * 0.4));
     draw_walkers(time);

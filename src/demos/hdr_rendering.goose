@@ -2,205 +2,247 @@ namespace hdr_rendering_lesson;
 import stage;
 import std;
 import math;
+import vec;
+import gfx;
 
-// The final picture, and the scene's light before it is squeezed into a picture.
-var pixels: u8[64000] = [0;64000];
-var lit_r: f64[16000] = [0.0;16000];
-var lit_g: f64[16000] = [0.0;16000];
-var lit_b: f64[16000] = [0.0;16000];
+// Two light buffers side by side. Left, the scene's light is stored the way an 8-bit picture
+// stores it: nothing above 1.0 survives. Right, it is stored the way a float (HDR) buffer does,
+// with the real values. Both are exposed, given bloom and tone mapped the same way.
+// The graphics card draws it all in one fragment shader, so the light is worked out and
+// stored (or clamped) right there instead of in a separate render target.
 
-// Bloom works on a quarter-size copy: 40 by 25 cells.
-var glow_r: f64[1000] = [0.0;1000];
-var glow_g: f64[1000] = [0.0;1000];
-var glow_b: f64[1000] = [0.0;1000];
-var tmp_r: f64[1000] = [0.0;1000];
-var tmp_g: f64[1000] = [0.0;1000];
-var tmp_b: f64[1000] = [0.0;1000];
+let HDR = embed_shader("frag", """
+    #version 450
+    layout(location = 0) in vec2 uv;
+    layout(location = 0) out vec4 color;
+    layout(set = 3, binding = 0) uniform Numbers {
+        vec4 look;   // time, exposure, bloom threshold, divider x
+    };
 
+    // Set from the numbers above at the start of main().
+    float time;
+    float exposure;
+    float threshold;
+    float divider;
+
+    // The buffer's rules, set before the scene is painted. Light above store_max is lost (an 8-bit
+    // buffer holds 0 to 1). The bloom pass keeps only light above keep_above, and no more than keep_max.
+    // There is no float render target here, so the rules are applied to the light as it is worked out.
+    float store_max;
+    float keep_above;
+    float keep_max;
+
+    // A random number from 0 to 1 for a grid cell.
+    float hash(vec2 p) {
+        p = fract(p * vec2(0.1031, 0.1030));
+        p += dot(p, p.yx + 33.33);
+        return fract((p.x + p.y) * p.x);
+    }
+
+    // How much of a span aa wide, centred on x, lies between a and b: 1 inside, 0 outside, and a
+    // soft edge in between. On screen aa is one pixel, so nothing is jagged; bloom uses a wide span.
+    float span(float x, float a, float b, float aa) {
+        float h = 0.5 * aa;
+        return (clamp(x + h, a, b) - clamp(x - h, a, b)) / aa;
+    }
+
+    // 1 inside the box, 0 outside, soft at the edges.
+    float box(vec2 p, vec2 lo, vec2 hi, float aa) {
+        return span(p.x, lo.x, hi.x, aa) * span(p.y, lo.y, hi.y, aa);
+    }
+
+    // The same for an ellipse with centre c and radii r. The radii shrink a little as the edge gets
+    // softer, so a blurry blob keeps the same total light as a sharp one.
+    float blob(vec2 p, vec2 c, vec2 r, float aa) {
+        vec2 s = sqrt(max(r * r - aa * aa / 12.0, 1.0));
+        float d = (1.0 - length((p - c) / s)) * min(s.x, s.y);
+        return clamp(d / aa + 0.5, 0.0, 1.0);
+    }
+
+    // A strip of width 2 * half around a line.
+    float strip(float d, float half_width, float aa) {
+        return span(d, -half_width, half_width, aa);
+    }
+
+    // Fine detail (grain, seams) fades to its average once a pixel is wider than the detail.
+    float detail(float aa) {
+        return clamp(2.0 - aa, 0.0, 1.0);
+    }
+
+    // A colour of scene light as the buffer holds it: limited by its rules, then exposed.
+    // Every colour goes through here before it is mixed, so a soft edge averages what was kept.
+    vec3 paint(vec3 c) {
+        return clamp(min(c, vec3(store_max)) * exposure - keep_above, 0.0, keep_max);
+    }
+
+    // How much of the lantern's light reaches a spot on the wall or floor.
+    float room_light(vec2 p) {
+        vec2 d = p - vec2(80.0, 32.0);
+        return 0.80 + 0.27 * exp(-dot(d, d) / 900.0);
+    }
+
+    // The view through a window, in linear light. The sky is about as bright as white paint
+    // and the sun hundreds of times brighter. wx is the window's left edge.
+    vec3 outside(float wx, vec2 p, float aa) {
+        float h = (p.y - 10.0) / 50.0;
+        vec3 col = paint(vec3(mix(0.55, 1.3, h), mix(1.0, 1.7, h), mix(1.9, 2.0, h)));
+        // Green hills in stripes.
+        float hill = clamp((p.y - (48.0 + 2.5 * sin(p.x * 0.25))) / aa + 0.5, 0.0, 1.0);
+        float m = 0.6 + 0.3 * mix(0.5, hash(vec2(floor(p.x / 3.0), 1.7)), detail(aa));
+        col = mix(col, paint(vec3(0.7, 1.5, 0.6) * m), hill);
+        // The sun drifts a little.
+        vec2 sun = vec2(wx + 30.0 + 2.0 * sin(time * 0.3), 24.0);
+        return mix(col, paint(vec3(400.0, 380.0, 320.0)), blob(p, sun, vec2(6.0), aa));
+    }
+
+    // The sun's patch on the floor below a window: ten times brighter than the paint.
+    // 1 inside the slanted patch, 0 outside, soft at the edges like everything else.
+    float sun_patch(float wx, vec2 p, float aa) {
+        float k = p.y - 70.0;
+        float sides = clamp((p.x - (wx - 2.0 - k)) / aa + 0.5, 0.0, 1.0) * clamp(((wx + 44.0 - k) - p.x) / aa + 0.5, 0.0, 1.0);
+        float ends = span(p.y, 70.0, 96.0, aa);
+        // The window's frame casts thin dark bars across it.
+        float bars = max(strip(p.x - (wx + 22.0 - k), 1.5, aa), strip(p.y - 83.0, 1.0, aa));
+        return sides * ends * mix(1.0, 0.15, bars);
+    }
+
+    // Scene radiance in linear units: 1.0 is a white wall, and nothing stops it going higher.
+    vec3 radiance(vec2 p, float aa) {
+        float flick = 1.0 + 0.06 * sin(time * 5.0) + 0.04 * sin(time * 8.3 + 1.0);
+        float lit = room_light(p);
+        // White painted wall, just under 1.0, with a little plaster grain.
+        float grain = 0.97 + 0.05 * mix(0.5, hash(floor(p * 2.0)), detail(aa));
+        vec3 col = paint(vec3(0.92, 0.90, 0.85) * lit * grain);
+        if (p.y > 64.0 - aa) {
+            // Skirting board, then wooden planks much darker than the wall.
+            col = mix(col, paint(vec3(0.78, 0.76, 0.72) * lit), clamp((p.y - 65.0) / aa + 0.5, 0.0, 1.0));
+            float row = floor(p.y / 5.0);
+            float into = p.y - row * 5.0;
+            float plank = hash(vec2(row * 4.3, floor((p.x + 7.0 * row) / 22.0) * 2.1));
+            float seam = mix(0.92, mix(0.6, 1.0, span(into, 1.0, 5.0, aa)), detail(aa));
+            float wood_tone = (0.20 + 0.08 * plank) * seam * (0.55 + 0.6 * lit);
+            float s = max(sun_patch(10.0, p, aa), sun_patch(112.0, p, aa));
+            vec3 planks = mix(paint(wood_tone * vec3(1.55, 0.95, 0.55)), paint(vec3(3.5, 3.2, 2.6)), s);
+            col = mix(col, planks, clamp((p.y - 68.0) / aa + 0.5, 0.0, 1.0));
+        }
+        // Two paintings: mid-tones, much darker than the wall.
+        if (p.y > 12.0 - aa && p.y < 38.0 + aa && p.x > 56.0 - aa && p.x < 108.0 + aa) {
+            for (int k = 0; k < 2; k++) {
+                float x0 = 58.0 + 30.0 * float(k);
+                col = mix(col, paint(vec3(0.14, 0.09, 0.05)), box(p, vec2(x0, 14.0), vec2(x0 + 18.0, 36.0), aa));
+                float ridge = 0.55 + 0.12 * sin((p.x - x0) / 18.0 * 7.0 + float(k) * 2.0);
+                float hill = clamp(((p.y - 16.0) / 18.0 - ridge) * 18.0 / aa + 0.5, 0.0, 1.0);
+                vec3 pic = mix(paint(vec3(0.16, 0.30, 0.48) * lit), paint(vec3(0.10, 0.34, 0.16) * lit), hill);
+                col = mix(col, pic, box(p, vec2(x0 + 2.0, 16.0), vec2(x0 + 16.0, 34.0), aa));
+            }
+        }
+        // The table, and what sits on it.
+        if (p.x > 50.0 - aa && p.x < 110.0 + aa && p.y > 40.0 - aa && p.y < 92.0 + aa) {
+            vec3 wood = vec3(0.42, 0.25, 0.12) * lit;
+            float legs = max(box(p, vec2(56.0, 62.0), vec2(59.0, 90.0), aa), box(p, vec2(101.0, 62.0), vec2(104.0, 90.0), aa));
+            col = mix(col, paint(wood * 0.7), legs);
+            col = mix(col, paint(wood), box(p, vec2(52.0, 58.0), vec2(108.0, 62.0), aa));
+            col = mix(col, paint(vec3(0.55, 0.07, 0.06) * lit), blob(p, vec2(66.0, 51.0), vec2(4.5, 5.0), aa));
+            // A white mug: lit like the wall, so it also sits near 1.0.
+            col = mix(col, paint(vec3(0.90, 0.90, 0.88) * lit), box(p, vec2(86.0, 52.0), vec2(93.0, 58.0), aa));
+            col = mix(col, paint(vec3(0.08, 0.20, 0.55) * lit), box(p, vec2(74.0, 56.0), vec2(83.0, 58.0), aa));
+            // A small potted plant at the end of the table.
+            col = mix(col, paint(vec3(0.55, 0.24, 0.14) * lit), box(p, vec2(98.0, 53.0), vec2(106.0, 58.0), aa));
+            float leaf = blob(p, vec2(102.0, 49.0), vec2(6.0, 5.0), aa) * clamp((53.0 - p.y) / aa + 0.5, 0.0, 1.0);
+            col = mix(col, paint(vec3(0.06, 0.30 + 0.12 * mix(0.5, hash(floor(p)), detail(aa)), 0.07) * lit), leaf);
+        }
+        // Two windows, so both halves of the split see the same view.
+        for (int k = 0; k < 2; k++) {
+            float wx = 10.0 + 102.0 * float(k);
+            float frame = box(p, vec2(wx - 2.0, 8.0), vec2(wx + 46.0, 62.0), aa);
+            if (frame > 0.0) {
+                vec3 dark = paint(vec3(0.10, 0.07, 0.05));
+                // Bars across the glass, in the frame's colour.
+                float bars = max(strip(p.x - (wx + 22.0), 1.0, aa), strip(p.y - 35.0, 1.0, aa));
+                vec3 glass = mix(outside(wx, p, aa), dark, bars);
+                col = mix(col, mix(dark, glass, box(p, vec2(wx, 10.0), vec2(wx + 44.0, 60.0), aa)), frame);
+            }
+        }
+        // The lantern: a cord, a dark frame, and a flame far brighter than anything painted.
+        if (abs(p.x - 80.0) < 8.0 + aa && p.y < 40.0 + aa) {
+            col = mix(col, paint(vec3(0.05)), strip(p.x - 80.0, 0.6, aa) * clamp((22.0 - p.y) / aa + 0.5, 0.0, 1.0));
+            col = mix(col, paint(vec3(0.03)), box(p, vec2(74.0, 22.0), vec2(86.0, 38.0), aa));
+            col = mix(col, paint(vec3(9.0, 6.0, 2.6) * flick), box(p, vec2(76.0, 24.0), vec2(84.0, 36.0), aa));
+        }
+        return col;
+    }
+
+    // Bloom: keep only the light above the threshold, then blur it. Each tap is the average of a
+    // 12 by 12 patch of the bright pass, and the taps are weighted like two 3-wide box blurs.
+    vec3 bloom(vec2 p) {
+        vec3 sum = vec3(0.0);
+        float total = 0.0;
+        for (int j = -2; j <= 2; j++) {
+            for (int i = -2; i <= 2; i++) {
+                float w = float((3 - abs(i)) * (3 - abs(j)));
+                vec2 q = clamp(p + 6.0 * vec2(float(i), float(j)), vec2(0.0), vec2(160.0, 100.0));
+                // The divider is soft here too, or the taps would step across it.
+                float left = clamp((divider - q.x) / 12.0 + 0.5, 0.0, 1.0);
+                keep_max = 10.0;
+                if (left < 1.0) {
+                    // Float buffer: the real light, and the threshold as set.
+                    store_max = 1.0e6;
+                    keep_above = threshold;
+                    sum += w * (1.0 - left) * radiance(q, 12.0);
+                }
+                if (left > 0.0) {
+                    // 8-bit buffer: nothing above 1.0 to glow, so the threshold has to be set lower.
+                    store_max = 1.0;
+                    keep_above = min(threshold, 0.6);
+                    sum += w * left * radiance(q, 12.0);
+                }
+                total += w;
+            }
+        }
+        return sum / total;
+    }
+
+    // The ACES fit used in many engines. One curve, applied once, at the very end.
+    vec3 tone(vec3 x) {
+        x = max(x, 0.0);
+        return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+    }
+
+    // Linear light to the stored value a monitor expects (0 to 1).
+    vec3 encode(vec3 x) {
+        vec3 v = clamp(x, 0.0, 1.0);
+        return mix(12.92 * v, 1.055 * pow(v, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, v));
+    }
+
+    void main() {
+        time = look.x;
+        exposure = look.y;
+        threshold = look.z;
+        divider = look.w;
+        // Stage units, 160 by 100, and one screen pixel in those units.
+        vec2 p = uv * vec2(160.0, 100.0);
+        float aa = max(fwidth(p.x), 0.05);
+        // The picture. Left of the divider an 8-bit buffer clamps the light to 1.0, right of it a float
+        // buffer keeps all of it.
+        store_max = p.x < divider ? 1.0 : 1.0e6;
+        keep_above = 0.0;
+        keep_max = 1.0e6;
+        vec3 light = radiance(p, aa);
+        // Add the glow back, tone map once, encode.
+        vec3 col = encode(tone(light + bloom(p) * 1.1));
+        // The divider.
+        col = mix(col, vec3(1.0), strip(p.x - divider, 0.6, aa));
+        color = vec4(col, 1.0);
+    }
+    """);
+
+struct Numbers { look: float4 }
+
+var effect = gfx::Pipeline { 0 };
+var built = false;
 var manual = false;
 var last_exposure = 1.0;
 var last_threshold = 2.0;
-
-fn noise(n: f64) -> f64 { let s = sin(n * 12.9898) * 43758.5453; s - floor(s) }
-
-// Linear light to the stored value a monitor expects (0..1).
-fn encode(x: f64) -> f64 {
-    let v = clamp(x, 0.0, 1.0);
-    return if v <= 0.0031308 { 12.92 * v } else { 1.055 * pow(v, 1 / 2.4) - 0.055 };
-}
-
-// The ACES fit used in many engines. One curve, applied once, at the very end.
-fn tone(x: f64) -> f64 {
-    let v = max(0.0, x);
-    return clamp((v * (2.51 * v + 0.03)) / (v * (2.43 * v + 0.59) + 0.14), 0.0, 1.0);
-}
-
-// How much of the lantern's light reaches a spot on the wall or floor.
-fn room_light(x: f64, y: f64) -> f64 {
-    let dx = x - 80;
-    let dy = y - 32;
-    return 0.80 + 0.27 * exp(-(dx * dx + dy * dy) / 900.0);
-}
-
-fn inside(x: f64, y: f64, x0: f64, y0: f64, x1: f64, y1: f64) -> bool {
-    return x >= x0 && x < x1 && y >= y0 && y < y1;
-}
-
-// A window with sky, hills and the sun, all in linear light. The sky is about as bright as white paint
-// and the sun hundreds of times brighter. wx is the window's left edge.
-fn window(wx: f64, x: f64, y: f64, time: f64) -> f64[3] {
-    let h = (y - 10) / 50.0;
-    var r = mix_value(0.55, 1.3, h);
-    var g = mix_value(1.0, 1.7, h);
-    var b = mix_value(1.9, 2.0, h);
-    if y > 48 + 2.5 * sin(x * 0.25) {
-        let m = 0.6 + 0.3 * noise(floor(x / 3.0));
-        r = 0.7 * m;
-        g = 1.5 * m;
-        b = 0.6 * m;
-    }
-    let sx = wx + 30 + 2.0 * sin(time * 0.3);
-    let d2 = (x - sx) * (x - sx) + (y - 24) * (y - 24);
-    if d2 < 36 {
-        r = 400.0;
-        g = 380.0;
-        b = 320.0;
-    }
-    return [r, g, b];
-}
-
-// The sun's patch on the floor below a window: ten times brighter than the paint. wx is the window's left edge.
-fn sun_patch(wx: f64, x: f64, y: f64) -> f64 {
-    let k = y - 70;
-    let edge = clamp((x - (wx - 2 - k)) / 2.0, 0.0, 1.0) * clamp(((wx + 44 - k) - x) / 2.0, 0.0, 1.0);
-    let top = clamp((y - 70) / 2.0, 0.0, 1.0) * clamp((96 - y) / 3.0, 0.0, 1.0);
-    let bars = if abs(x - (wx + 22 - k)) < 1.5 || abs(y - 83) < 1.0 { 0.15 } else { 1.0 };
-    return edge * top * bars;
-}
-
-// Scene radiance in linear units: 1.0 is a white wall, and nothing stops it going higher.
-fn radiance(xi: i64, yi: i64, time: f64) -> f64[3] {
-    let x = xi as f64;
-    let y = yi as f64;
-    let flick = 1 + 0.06 * sin(time * 5.0) + 0.04 * sin(time * 8.3 + 1.0);
-    let lit = room_light(x, y);
-    // White painted wall, just under 1.0, with a little plaster grain.
-    let grain = 0.97 + 0.05 * noise(floor(x / 2.0) * 3.7 + floor(y / 2.0) * 9.1);
-    var r = 0.92 * lit * grain;
-    var g = 0.90 * lit * grain;
-    var b = 0.85 * lit * grain;
-    if y >= 68 {
-        // Wooden floor planks, much darker than the wall.
-        let plank = noise(floor(y / 5.0) * 4.3 + floor((x + 7 * floor(y / 5.0)) / 22.0) * 2.1);
-        let seam = if y % 5 == 0 { 0.6 } else { 1.0 };
-        let wood = (0.20 + 0.08 * plank) * seam * (0.55 + 0.6 * lit);
-        r = wood * 1.55;
-        g = wood * 0.95;
-        b = wood * 0.55;
-        let s = max(sun_patch(10, x, y), sun_patch(112, x, y));
-        r = mix_value(r, 3.5, s);
-        g = mix_value(g, 3.2, s);
-        b = mix_value(b, 2.6, s);
-    } else if y >= 65 {
-        // Skirting board.
-        r = 0.78 * lit;
-        g = 0.76 * lit;
-        b = 0.72 * lit;
-    }
-    // Two paintings: mid-tones, much darker than the wall.
-    for k in 2 {
-        let px0 = 58.0 + 30.0 * k;
-        if inside(x, y, px0, 14, px0 + 18, 36) {
-            r = 0.14;
-            g = 0.09;
-            b = 0.05;
-            if inside(x, y, px0 + 2, 16, px0 + 16, 34) {
-                let fx = (x - px0) / 18.0;
-                let hill = if (y - 16) / 18.0 > 0.55 + 0.12 * sin(fx * 7.0 + k * 2.0) { 1.0 } else { 0.0 };
-                r = mix_value(0.16, 0.10, hill) * lit;
-                g = mix_value(0.30, 0.34, hill) * lit;
-                b = mix_value(0.48, 0.16, hill) * lit;
-            }
-        }
-    }
-    // The table, and what sits on it.
-    if inside(x, y, 52, 58, 108, 62) || inside(x, y, 56, 62, 59, 90) || inside(x, y, 101, 62, 104, 90) {
-        let t = if y < 62 { 1.0 } else { 0.7 };
-        r = 0.42 * t * lit;
-        g = 0.25 * t * lit;
-        b = 0.12 * t * lit;
-    }
-    let vase = (x - 66) / 4.5;
-    let vase_h = (y - 51) / 5.0;
-    if vase * vase + vase_h * vase_h < 1 && inside(x, y, 60, 44, 72, 58) {
-        r = 0.55 * lit;
-        g = 0.07 * lit;
-        b = 0.06 * lit;
-    }
-    // A white mug: lit like the wall, so it also sits near 1.0.
-    if inside(x, y, 86, 52, 93, 58) {
-        r = 0.90 * lit;
-        g = 0.90 * lit;
-        b = 0.88 * lit;
-    }
-    if inside(x, y, 74, 56, 83, 58) {
-        r = 0.08 * lit;
-        g = 0.20 * lit;
-        b = 0.55 * lit;
-    }
-    // A small potted plant at the end of the table.
-    if inside(x, y, 98, 53, 106, 58) {
-        r = 0.55 * lit;
-        g = 0.24 * lit;
-        b = 0.14 * lit;
-    }
-    let leaf_x = (x - 102) / 6.0;
-    let leaf_y = (y - 49) / 5.0;
-    if leaf_x * leaf_x + leaf_y * leaf_y < 1 && y < 53 {
-        let v = noise(floor(x / 2.0) * 2.9 + floor(y / 2.0) * 5.3);
-        r = 0.06 * lit;
-        g = (0.30 + 0.12 * v) * lit;
-        b = 0.07 * lit;
-    }
-    // Two windows, so both halves of the split see the same view.
-    for k in 2 {
-        let wx = 10.0 + 102.0 * k;
-        if inside(x, y, wx - 2, 8, wx + 46, 62) {
-            r = 0.10;
-            g = 0.07;
-            b = 0.05;
-            if inside(x, y, wx, 10, wx + 44, 60) {
-                let w = window(wx, x, y, time);
-                r = w[0];
-                g = w[1];
-                b = w[2];
-            }
-            // Frame bars across the glass.
-            if abs(x - (wx + 22)) < 1.0 || abs(y - 35) < 1.0 {
-                r = 0.10;
-                g = 0.07;
-                b = 0.05;
-            }
-        }
-    }
-    // The lantern: a cord, a dark frame, and a flame far brighter than anything painted.
-    if abs(x - 80) < 0.6 && y < 22 {
-        r = 0.05;
-        g = 0.05;
-        b = 0.05;
-    }
-    if inside(x, y, 74, 22, 86, 38) {
-        r = 0.03;
-        g = 0.03;
-        b = 0.03;
-        if inside(x, y, 76, 24, 84, 36) {
-            r = 9.0 * flick;
-            g = 6.0 * flick;
-            b = 2.6 * flick;
-        }
-    }
-    return [r, g, b];
-}
 
 // Tiny 3 by 5 letters for the two labels: L, D, R, H, one row per number.
 fn letter(c: i64, row: i64) -> i64 {
@@ -208,70 +250,28 @@ fn letter(c: i64, row: i64) -> i64 {
     return rows[c * 5 + row];
 }
 
-fn label(first: i64, second: i64, third: i64, x0: i64, y0: i64) {
+fn label(first: i64, second: i64, third: i64, x0: f64, y0: f64) {
     let letters = [first, second, third];
-    for yi in 7 {
-        for xi in 15 {
-            let j = (xi - 1) / 4;
-            let col = (xi - 1) % 4;
-            var on = false;
-            if xi >= 1 && yi >= 1 && yi <= 5 && col < 3 && j < 3 {
-                on = ((letter(letters[j], yi - 1) >> (2 - col)) & 1) == 1;
+    opacity(0.65);
+    rect(x0, y0, 15.0, 7.0, "#000000");
+    opacity(1.0);
+    for j in 3 {
+        for row in 5 {
+            for col in 3 {
+                if ((letter(letters[j], row) >> (2 - col)) & 1) == 1 {
+                    rect(x0 + 1.0 + 4.0 * (j as f64) + (col as f64), y0 + 1.0 + (row as f64), 1.0, 1.0, "#ffffff");
+                }
             }
-            let i = 4 * (160 * (y0 + yi) + x0 + xi);
-            if on {
-                pixels[i] = 255 as u8;
-                pixels[i + 1] = 255 as u8;
-                pixels[i + 2] = 255 as u8;
-            } else {
-                pixels[i] = (pixels[i] as f64 * 0.35) as u8;
-                pixels[i + 1] = (pixels[i + 1] as f64 * 0.35) as u8;
-                pixels[i + 2] = (pixels[i + 2] as f64 * 0.35) as u8;
-            }
-        }
-    }
-}
-
-// One blur pass over the quarter-size cells, a 5-tap box in one direction.
-fn blur_h() {
-    for y in 25 {
-        for x in 40 {
-            var r = 0.0;
-            var g = 0.0;
-            var b = 0.0;
-            for k in 5 {
-                let i = y * 40 + clamp(x + k - 2, 0, 39);
-                r = r + glow_r[i];
-                g = g + glow_g[i];
-                b = b + glow_b[i];
-            }
-            tmp_r[y * 40 + x] = r / 5.0;
-            tmp_g[y * 40 + x] = g / 5.0;
-            tmp_b[y * 40 + x] = b / 5.0;
-        }
-    }
-}
-
-fn blur_v() {
-    for y in 25 {
-        for x in 40 {
-            var r = 0.0;
-            var g = 0.0;
-            var b = 0.0;
-            for k in 5 {
-                let i = clamp(y + k - 2, 0, 24) * 40 + x;
-                r = r + tmp_r[i];
-                g = g + tmp_g[i];
-                b = b + tmp_b[i];
-            }
-            glow_r[y * 40 + x] = r / 5.0;
-            glow_g[y * 40 + x] = g / 5.0;
-            glow_b[y * 40 + x] = b / 5.0;
         }
     }
 }
 
 export "hdr-rendering" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
+    if !gpu_ready() { return; }
+    if !built {
+        effect = screen_shader(HDR);
+        built = true;
+    }
     let slider = number_control("exposure", 1);
     let threshold = number_control("threshold", 2.0);
     // Exposure drifts up and down by itself until someone touches a slider.
@@ -281,77 +281,9 @@ export "hdr-rendering" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool
     let exposure = if manual { slider } else { 0.9 + 0.6 * sin(time * 0.6 + 0.5) };
     let split = if hover { clamp(px, 4.0, 156.0) } else { 80 + 26 * sin(time * 0.3 + 3.0) };
 
-    for i in 1000 {
-        glow_r[i] = 0.0;
-        glow_g[i] = 0.0;
-        glow_b[i] = 0.0;
-    }
+    fill_screen(effect, Numbers { float4 { time as f32, exposure as f32, threshold as f32, split as f32 } });
 
-    // Pass 1: build the scene's light, then expose it and run the bloom bright-pass.
-    for y in 100 {
-        for x in 160 {
-            let n = y * 160 + x;
-            let scene = radiance(x, y, time);
-            var r = scene[0];
-            var g = scene[1];
-            var b = scene[2];
-            var cut = threshold;
-            if x < split {
-                // Left: an 8-bit buffer can only hold 0..1, so the lantern, the sun and the wall all store 1.0.
-                // A threshold above 1.0 would find nothing to glow, so it has to be set lower.
-                r = min(r, 1.0);
-                g = min(g, 1.0);
-                b = min(b, 1.0);
-                cut = min(threshold, 0.6);
-            }
-            r = r * exposure;
-            g = g * exposure;
-            b = b * exposure;
-            lit_r[n] = r;
-            lit_g[n] = g;
-            lit_b[n] = b;
-            // Only light above the threshold glows. Capped, so the sun does not flood the frame.
-            let c = (y / 4) * 40 + x / 4;
-            glow_r[c] = glow_r[c] + clamp(r - cut, 0.0, 10.0) / 16.0;
-            glow_g[c] = glow_g[c] + clamp(g - cut, 0.0, 10.0) / 16.0;
-            glow_b[c] = glow_b[c] + clamp(b - cut, 0.0, 10.0) / 16.0;
-        }
-    }
-
-    // Pass 2: blur the bright parts at quarter size. Two passes of a box blur look close to a Gaussian.
-    blur_h();
-    blur_v();
-    blur_h();
-    blur_v();
-
-    // Pass 3: add the glow back, tone map once, encode, write.
-    for y in 100 {
-        for x in 160 {
-            let n = y * 160 + x;
-            let fx = (x + 0.5) / 4.0 - 0.5;
-            let fy = (y + 0.5) / 4.0 - 0.5;
-            let x0 = clamp(floor(fx) as i64, 0, 39);
-            let y0 = clamp(floor(fy) as i64, 0, 24);
-            let x1 = min(x0 + 1, 39);
-            let y1 = min(y0 + 1, 24);
-            let tx = clamp(fx - x0, 0.0, 1.0);
-            let ty = clamp(fy - y0, 0.0, 1.0);
-            let a = (1 - tx) * (1 - ty);
-            let b2 = tx * (1 - ty);
-            let c2 = (1 - tx) * ty;
-            let d2 = tx * ty;
-            let gr = glow_r[y0 * 40 + x0] * a + glow_r[y0 * 40 + x1] * b2 + glow_r[y1 * 40 + x0] * c2 + glow_r[y1 * 40 + x1] * d2;
-            let gg = glow_g[y0 * 40 + x0] * a + glow_g[y0 * 40 + x1] * b2 + glow_g[y1 * 40 + x0] * c2 + glow_g[y1 * 40 + x1] * d2;
-            let gb = glow_b[y0 * 40 + x0] * a + glow_b[y0 * 40 + x1] * b2 + glow_b[y1 * 40 + x0] * c2 + glow_b[y1 * 40 + x1] * d2;
-            let strength = 1.1;
-            var out = [encode(tone(lit_r[n] + gr * strength)), encode(tone(lit_g[n] + gg * strength)), encode(tone(lit_b[n] + gb * strength))];
-            // The divider.
-            if abs(x - split) < 0.6 { out = [1.0, 1.0, 1.0]; }
-            put_rgb(pixels[..], x, y, out[0] * 255, out[1] * 255, out[2] * 255);
-        }
-    }
     // Labels, only where there is room beside the divider.
-    if split > 24 { label(0, 1, 2, 2, 2); }
-    if split < 134 { label(3, 1, 2, 142, 2); }
-    pixel_buffer(pixels[..], 160, 100);
+    if split > 24 { label(0, 1, 2, 2.0, 2.0); }
+    if split < 134 { label(3, 1, 2, 142.0, 2.0); }
 }

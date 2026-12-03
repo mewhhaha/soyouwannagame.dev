@@ -2,90 +2,127 @@ namespace aurora_3d_lesson;
 import stage;
 import std;
 import math;
+import vec;
+import gfx;
 
 // An aurora you can look around in. There is no curtain mesh. Every pixel is a ray into the
 // sky, and the ray crosses a stack of flat, invisible sheets. Each sheet carries the same
 // wavy stripes, so the stripes line up into tall curtains.
+// All of it is one fragment shader: the graphics card runs main() below once per pixel.
 
-var pixels: u8[64000] = [0; 64000];
+let AURORA = embed_shader("frag", """
+    #version 450
+    layout(location = 0) in vec2 uv;
+    layout(location = 0) out vec4 color;
+    layout(set = 3, binding = 0) uniform Numbers {
+        vec4 view;   // time, yaw, pitch, number of sheets
+        vec4 opts;   // winding on, colour by height on
+    };
 
-// A 64 x 64 table of random numbers that wraps, read with smooth blending between entries.
-var table: f64[4096] = [0.0; 4096];
-// A bigger table for the stars.
-var stars: f64[65536] = [0.0; 65536];
-var ready = false;
-
-fn build() {
-    for i in 4096 {
-        let s = sin(i * 12.9898 + 4.1) * 43758.5453;
-        table[i] = s - floor(s);
+    // A random number for a grid point, and smooth noise between grid points.
+    float hash(vec2 p) {
+        p = fract(p * vec2(0.1031, 0.1030));
+        p += dot(p, p.yx + 33.33);
+        return fract((p.x + p.y) * p.x);
     }
-    for i in 65536 {
-        let s = sin(i * 78.233 + 1.7) * 24634.6345;
-        stars[i] = s - floor(s);
+    float noise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        vec2 u = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
+                   mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
     }
-    ready = true;
-}
 
-fn mix(a: f64, b: f64, t: f64) -> f64 { a + (b - a) * t }
-fn smoothstep(a: f64, b: f64, x: f64) -> f64 {
-    let t = clamp((x - a) / (b - a), 0.0, 1.0);
-    return t * t * (3 - 2 * t);
-}
+    // Narrow bright lines, one per whole number of x.
+    float stripe(float x, float width) {
+        float tri = 1.0 - abs(fract(x) * 2.0 - 1.0);
+        return smoothstep(1.0 - width, 1.0, tri);
+    }
 
-// Smooth noise between 0 and 1. The +1000 keeps the numbers positive so a cast rounds down.
-fn noise(x: f64, y: f64) -> f64 {
-    let px = x + 1000.0;
-    let py = y + 1000.0;
-    let ix = px as i64;
-    let iy = py as i64;
-    let tx = px - ix;
-    let ty = py - iy;
-    let ux = tx * tx * (3 - 2 * tx);
-    let uy = ty * ty * (3 - 2 * ty);
-    let x0 = ix % 64;
-    let x1 = (ix + 1) % 64;
-    let y0 = (iy % 64) * 64;
-    let y1 = ((iy + 1) % 64) * 64;
-    let a = table[y0 + x0] + (table[y0 + x1] - table[y0 + x0]) * ux;
-    let b = table[y1 + x0] + (table[y1 + x1] - table[y1 + x0]) * ux;
-    return a + (b - a) * uy;
-}
+    // How bright the aurora is above one spot on the map. Height is not an input: the same
+    // pattern at every height is what turns a line on the map into a curtain in the sky.
+    float curtain(vec2 p, float time) {
+        // Only some of the sky has aurora at all.
+        float patch_ = smoothstep(0.3, 0.55, noise(p * 0.09 + vec2(time * 0.012, 7.7)));
+        if (patch_ <= 0.0) return 0.0;
+        // Push the spot sideways by a slow noise field, so straight stripes become winding ones.
+        vec2 flow = vec2(noise(p * 0.11 + vec2(time * 0.03, 0.0)),
+                         noise(p * 0.11 + vec2(31.4, -time * 0.03))) - 0.5;
+        vec2 q = p + flow * 7.0 * opts.x;
+        float band = max(stripe(q.x * 0.3, 0.34), stripe(q.x * 0.51 + 0.4, 0.22) * 0.7);
+        // Fine streaks along the curtain. They are fixed on the map, so they run straight up.
+        float rays = 0.4 + 0.6 * noise(vec2(q.x * 0.4 + time * 0.2, q.y * 5.0));
+        return band * patch_ * rays;
+    }
 
-// Narrow bright lines, one per whole number of x.
-fn stripe(x: f64, width: f64) -> f64 {
-    let f = x + 1000.0;
-    let s = f - (f as i64);
-    let tri = 1 - abs(s * 2 - 1);
-    return smoothstep(1 - width, 1.0, tri);
-}
+    void main() {
+        float time = view.x;
+        // The ray through this pixel: tilt it up by the pitch, then turn it by the yaw.
+        vec2 s = vec2(uv.x - 0.5, 0.5 - uv.y) * vec2(1.6, 1.0);
+        float cp = cos(view.z), sp = sin(view.z), cy = cos(view.y), sy = sin(view.y);
+        float up = s.y * cp + 0.85 * sp;
+        float ahead = -s.y * sp + 0.85 * cp;
+        vec3 d = normalize(vec3(s.x * cy + ahead * sy, up, -s.x * sy + ahead * cy));
 
-// How bright the aurora is above one spot on the map. Height is not an input: the same
-// pattern at every height is what turns a line on the map into a curtain in the sky.
-fn curtain(x: f64, z: f64, time: f64, warp: f64) -> f64 {
-    // Only some of the sky has aurora at all.
-    let patch = smoothstep(0.3, 0.55, noise(x * 0.09 + time * 0.012, z * 0.09 + 7.7));
-    if patch <= 0.0 { return 0.0; }
-    // Push the spot sideways by a slow noise field, so straight stripes become winding ones.
-    let fx = (noise(x * 0.11 + time * 0.03, z * 0.11) - 0.5) * 7.0 * warp;
-    let fz = (noise(x * 0.11 + 31.4, z * 0.11 - time * 0.03) - 0.5) * 7.0 * warp;
-    let qx = x + fx;
-    let qz = z + fz;
-    let a = stripe(qx * 0.3, 0.34);
-    let b = stripe(qx * 0.51 + 0.4, 0.22) * 0.7;
-    let band = max(a, b);
-    if band <= 0.0 { return 0.0; }
-    // Fine streaks along the curtain. They are fixed on the map, so they run straight up.
-    let rays = 0.45 + 0.55 * noise(qx * 0.4 + time * 0.2, qz * 3.1);
-    return band * patch * rays;
-}
+        // Night sky, a little lighter toward the horizon, with stars fixed to the sky.
+        float g = clamp(1.0 - d.y * 1.6, 0.0, 1.0);
+        vec3 col = mix(vec3(0.02, 0.03, 0.09), vec3(0.09, 0.13, 0.23), g * g);
+        vec2 cell = floor(d.xz / (abs(d.y) + 0.35) * 90.0);
+        float star = hash(cell);
+        vec2 in_cell = fract(d.xz / (abs(d.y) + 0.35) * 90.0) - 0.5;
+        if (d.y > 0.0 && star > 0.985) {
+            float glint = (star - 0.985) / 0.015 * (0.6 + 0.4 * sin(time * 3.0 + star * 900.0));
+            col += vec3(0.8, 0.8, 0.9) * glint * smoothstep(0.35, 0.0, length(in_cell));
+        }
+
+        if (d.y > 0.1) {
+            // Walk the ray through the sheets, nearest first.
+            int sheets = int(view.w);
+            vec3 light = vec3(0.0);
+            float seen = 0.0;
+            for (int i = 0; i < 64; i++) {
+                if (i >= sheets || seen > 0.95) break;
+                float hf = sheets > 1 ? float(i) / float(sheets - 1) : 0.3;
+                // Where the ray crosses a flat sheet at this height: one division.
+                float t = mix(1.0, 2.2, hf) / d.y;
+                float c = curtain(d.xz * t * 2.6, time);
+                // Sharp at the bottom edge, fading away toward the top.
+                float shape = smoothstep(0.0, 0.12, hf + 0.02) * smoothstep(1.05, 0.35, hf);
+                float a = clamp(c * shape * 9.0 / float(sheets), 0.0, 1.0);
+                vec3 tint = vec3(0.27, 1.0, 0.59);
+                if (opts.y > 0.5) tint = mix(vec3(0.2, 1.0, 0.55), vec3(0.85, 0.27, 1.0), smoothstep(0.25, 1.0, hf));
+                light += tint * (1.0 - seen) * a;
+                seen += (1.0 - seen) * a;
+            }
+            // Fade it out near the horizon, where the sheets would stretch away for ever.
+            float fade = smoothstep(0.1, 0.42, d.y);
+            col = col * (1.0 - seen * fade * 0.5) + light * fade;
+        }
+
+        // A treeline, then snow that takes a little of the sky's green.
+        float turn = atan(d.x, d.z);
+        float ridge = 0.035 + 0.05 * noise(vec2(turn * 6.0, 3.3))
+            + 0.035 * pow(abs(fract(turn * 28.0) - 0.5) * 2.0, 2.0) * noise(vec2(turn * 40.0, 9.1));
+        if (d.y < ridge) {
+            col = d.y > -0.02 ? vec3(0.015, 0.03, 0.045)
+                : mix(vec3(0.05, 0.12, 0.16), vec3(0.12, 0.17, 0.26), clamp(-d.y * 2.2, 0.0, 1.0));
+        }
+        color = vec4(col, 1.0);
+    }
+    """);
+
+struct Numbers { view: float4, opts: float4 }
+
+var effect = gfx::Pipeline { 0 };
+var built = false;
 
 export "aurora-3d" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
-    if !ready { build(); }
-    let layers = clamp(number_control("layers", 12) + 0.5, 1.0, 16.0) as i64;
-    let warp = if toggle("warp") { 1.0 } else { 0.0 };
-    let by_height = toggle("colour");
-
+    if !gpu_ready() { return; }
+    if !built {
+        effect = screen_shader(AURORA);
+        built = true;
+    }
+    let sheets = clamp(number_control("layers", 32) + 0.5, 1.0, 64.0);
     // Look around: slowly on its own, or wherever the pointer is.
     var yaw = sin(time * 0.13) * 0.7;
     var pitch = 0.5 + sin(time * 0.09) * 0.06;
@@ -93,102 +130,8 @@ export "aurora-3d" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
         yaw = (px - 80) / 80 * 1.3;
         pitch = 0.5 + (50 - py) / 50 * 0.35;
     }
-    let cp = cos(pitch);
-    let sp = sin(pitch);
-    let cy = cos(yaw);
-    let sy = sin(yaw);
-    let focal = 85.0;
-    let low = 1.0;       // height of the bottom sheet
-    let high = 1.75;     // height of the top sheet
-
-    for y in 100 {
-        let v = 49.5 - y;
-        // Tilt the ray up by the pitch.
-        let up = v * cp + focal * sp;
-        let ahead = -v * sp + focal * cp;
-        for x in 160 {
-            let side = x - 79.5;
-            // Turn it by the yaw.
-            let dx = side * cy + ahead * sy;
-            let dz = -side * sy + ahead * cy;
-            let len = sqrt(dx * dx + up * up + dz * dz);
-            let ny = up / len;
-
-            // Night sky, a little lighter toward the horizon.
-            let g = clamp(1 - ny * 1.6, 0.0, 1.0);
-            var r = mix(5.0, 22.0, g * g);
-            var gr = mix(8.0, 34.0, g * g);
-            var b = mix(22.0, 58.0, g * g);
-
-            if ny > 0.0 {
-                // Stars, fixed to the sky so they turn with the view.
-                let su = (dx / len * 110 + 128) as i64;
-                let sv = (dz / len * 110 + 128) as i64;
-                let star = stars[(sv % 256) * 256 + su % 256];
-                if star > 0.994 {
-                    let glint = (star - 0.994) / 0.006 * (0.6 + 0.4 * sin(time * 3 + star * 900));
-                    r = r + 200 * glint;
-                    gr = gr + 200 * glint;
-                    b = b + 220 * glint;
-                }
-            }
-
-            if ny > 0.1 {
-                // Walk the ray through the sheets, nearest first.
-                var ar = 0.0;
-                var ag = 0.0;
-                var ab = 0.0;
-                var seen = 0.0;
-                for i in layers {
-                    let hf = if layers > 1 { i / (layers - 1.0) } else { 0.3 };
-                    let h = mix(low, high, hf);
-                    // Where the ray crosses a flat sheet at this height.
-                    let t = h / up;
-                    let c = curtain(dx * t * 2.6, dz * t * 2.6, time, warp);
-                    if c > 0.0 {
-                        // Sharp at the bottom edge, fading away toward the top.
-                        let shape = smoothstep(0.0, 0.12, hf + 0.02) * smoothstep(1.05, 0.35, hf);
-                        let a = clamp(c * shape * 9.0 / layers, 0.0, 1.0);
-                        var cr = 70.0;
-                        var cg = 255.0;
-                        var cb = 150.0;
-                        if by_height {
-                            let k = smoothstep(0.25, 1.0, hf);
-                            cr = mix(50.0, 215.0, k);
-                            cg = mix(255.0, 70.0, k);
-                            cb = mix(140.0, 255.0, k);
-                        }
-                        let add = (1 - seen) * a;
-                        ar = ar + cr * add;
-                        ag = ag + cg * add;
-                        ab = ab + cb * add;
-                        seen = seen + add;
-                        if seen > 0.95 { break; }
-                    }
-                }
-                // Fade it out near the horizon, where the sheets would stretch away for ever.
-                let fade = smoothstep(0.1, 0.42, ny);
-                r = r * (1 - seen * fade * 0.5) + ar * fade;
-                gr = gr * (1 - seen * fade * 0.5) + ag * fade;
-                b = b * (1 - seen * fade * 0.5) + ab * fade;
-            }
-
-            // A treeline, then snow that takes a little of the sky's green.
-            let turn = dx / sqrt(dx * dx + dz * dz + 0.0001);
-            let ridge = 0.035 + 0.05 * noise(turn * 9 + (if dz < 0 { 40.0 } else { 0.0 }), 3.3)
-                + 0.03 * stripe(turn * 46, 0.9) * noise(turn * 30, 9.1);
-            if ny < ridge {
-                if ny > -0.02 {
-                    r = 4.0; gr = 8.0; b = 12.0;
-                } else {
-                    let far = clamp(-ny * 2.2, 0.0, 1.0);
-                    r = mix(12.0, 30.0, far);
-                    gr = mix(30.0, 44.0, far);
-                    b = mix(40.0, 66.0, far);
-                }
-            }
-            put_rgb(pixels[..], x, y, min(r, 255.0), min(gr, 255.0), min(b, 255.0));
-        }
-    }
-    pixel_buffer(pixels[..], 160, 100);
+    fill_screen(effect, Numbers {
+        float4 { time as f32, yaw as f32, pitch as f32, floor(sheets) as f32 },
+        float4 { if toggle("warp") { 1.0 } else { 0.0 }, if toggle("colour") { 1.0 } else { 0.0 }, 0.0, 0.0 },
+    });
 }

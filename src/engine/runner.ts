@@ -251,6 +251,7 @@ export function mount(canvas: HTMLCanvasElement, demo: Demo, opts: MountOptions 
       }
     },
     restart(t = opts.start ?? 0) {
+      state.m.release?.();
       state.m = {};
       state.t = Math.max(0, t);
       if (!ticking) inst.draw(0);
@@ -260,6 +261,7 @@ export function mount(canvas: HTMLCanvasElement, demo: Demo, opts: MountOptions 
     },
     destroy() {
       dead = true;
+      state.m.release?.();
       sync();
       keys?.destroy();
       canvas.removeEventListener("pointermove", point);

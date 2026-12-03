@@ -1,5 +1,7 @@
 import std;
 import math;
+import vec;
+import gfx;
 
 // Browser drawing primitives use a 160 × 100 logical canvas.
 let W = 160.0;
@@ -96,6 +98,58 @@ extern fn buffer_draw(x: f64, y: f64, w: f64, h: f64);
 // run its own per-pixel shader over anything it drew, sprites included. Show the result with pixel_buffer.
 extern fn read_buffer(dest: u8[:]);
 extern fn pixel_buffer(ptr: const u8[:], w: i32, h: i32);
+
+// ---- drawing with the GPU ----
+// A lesson can hand the whole picture to a fragment shader: a small program the graphics
+// card runs once for every pixel, all at the same time. The card draws into a hidden canvas
+// four times the stage's size, and gpu_present copies that onto the stage.
+extern fn gpu_present();
+
+// One triangle big enough to cover the screen. uv runs from (0, 0) at the top left to (1, 1).
+let SCREEN_VS = embed_shader("vert", """
+    #version 450
+    layout(location = 0) out vec2 uv;
+    void main() {
+        vec2 p = vec2((gl_VertexIndex << 1) & 2, gl_VertexIndex & 2);
+        uv = vec2(p.x, 1.0 - p.y);
+        gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+    }
+    """);
+
+var gpu_opened = false;
+// Report a GPU problem, such as a shader that does not compile, in the browser's console.
+extern fn gpu_log(text: const u8[:]);
+fn gpu_complain() {
+    let problem = gfx::error();
+    gpu_log(problem[..]);
+}
+
+var gpu_tried = false;
+fn gpu_ready() -> bool {
+    if !gpu_tried {
+        gpu_tried = true;
+        gpu_opened = gfx::open("lesson", 640, 400);
+        if !gpu_opened { gpu_complain(); }
+    }
+    return gpu_opened;
+}
+
+// Build a full-screen effect from a fragment shader.
+fn screen_shader(fs: const u8[:]) -> gfx::Pipeline {
+    let effect = gfx::pipeline(SCREEN_VS, fs);
+    if effect.id == 0 { gpu_complain(); }
+    return effect;
+}
+
+// Run it over every pixel with these numbers, then show the result on the stage.
+fn fill_screen<T>(effect: gfx::Pipeline, numbers: T) {
+    gfx::begin_screen(float4 { 0.0, 0.0, 0.0, 1.0 });
+    gfx::bind(effect);
+    gfx::uniforms(gfx::FRAGMENT, 0, numbers);
+    gfx::draw(3);
+    gfx::end_pass();
+    gpu_present();
+}
 extern fn panel_slice(sx: f64, sy: f64, sw: f64, sh: f64, x: f64, y: f64, w: f64, h: f64);
 extern fn mix_square(x: f64, y: f64, size: f64, angle: f64, fraction: f64);
 struct CourierLeg { hip_y: f64, heel_x: f64, heel_y: f64, lift: f64, toe: f64 }

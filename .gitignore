@@ -10,3 +10,4 @@ dist
 .dev.vars.*
 
 src/engine/lessons.wasm
+src/engine/goose-host/*.js

@@ -36,6 +36,12 @@ const chrome = spawn(
   process.env.CHROME ?? "google-chrome-stable",
   [
     "--headless=new",
+    // Lessons that draw with the GPU need WebGL. Headless Chrome only offers it in software by
+    // default, which works anywhere but is slow enough that heavy lessons fall behind their clock.
+    // COVER_GL=gpu uses the machine's real graphics card through EGL instead.
+    ...(process.env.COVER_GL === "gpu"
+      ? ["--enable-gpu", "--use-gl=angle", "--use-angle=gl-egl"]
+      : ["--enable-unsafe-swiftshader", "--disable-gpu"]),
     `--remote-debugging-port=${port}`,
     "--window-size=1400,1000",
     "--no-first-run",

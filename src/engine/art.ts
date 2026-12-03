@@ -78,6 +78,7 @@ const stages = [
   "roof",
   "cave",
   "cabin",
+  "armoury",
 ] as const;
 export type StageArt = (typeof stages)[number];
 type Context = CanvasRenderingContext2D;

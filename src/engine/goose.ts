@@ -1,10 +1,21 @@
 import * as engine from "./engine";
-import { courierBoot, courierTorso, backdrop, isArtReady, loadArt, texture, prop, type StageArt } from "./art";
+import {
+  courierBoot,
+  courierTorso,
+  backdrop,
+  isArtReady,
+  loadArt,
+  texture,
+  prop,
+  type StageArt,
+} from "./art";
 import * as scene from "./scene";
 import * as platform from "./platform";
 import * as topdown from "./topdown";
 import { flag, num, type Demo, type DemoState } from "./runner";
 import wasmUrl from "./lessons.wasm?url";
+import { createGfxImports } from "./goose-host/gfx.js";
+import { createMemoryAccess, type MemoryState } from "./goose-host/memory.js";
 
 let panelImg: engine.Img | undefined;
 /** An 18 × 18 panel: dark border, rounded corners, a stud in each corner. */
@@ -38,6 +49,28 @@ const decoder = new TextDecoder();
 function player(canvas: engine.Ctx, state: DemoState, id: string) {
   let ctx = canvas;
   let memory: WebAssembly.Memory;
+  // A lesson that draws with the GPU renders into a hidden WebGL canvas of its own and copies
+  // each frame onto the stage. The canvas is free; the WebGL context only exists once the lesson
+  // opens it. Lessons never share a context, so one cannot leave state behind for another.
+  const gpuCanvas = document.createElement("canvas");
+  const hostMemory: MemoryState = { memory: null, memory64: false, reserve: null };
+  const gpu = createGfxImports(createMemoryAccess(hostMemory), { canvas: gpuCanvas });
+  let gpuOpened = false;
+  const openGpu = gpu.imports.gs_gfx_open;
+  gpu.imports.gs_gfx_open = (...args: unknown[]) => {
+    // Create the context first, without multisampling. The host would ask for a multisampled
+    // one, and about one fresh context in fifteen then stayed black for good (seen on NVIDIA
+    // through ANGLE). The shaders smooth their own edges, so nothing is lost.
+    gpuCanvas.getContext("webgl2", { antialias: false, alpha: false, preserveDrawingBuffer: true });
+    return (gpuOpened = Boolean(openGpu(...args)));
+  };
+  // The runner calls this when the lesson restarts or leaves the page. Browsers allow only a
+  // handful of WebGL contexts at once, so give this one back straight away.
+  state.m.release = () => {
+    gpu.gfx.close();
+    if (gpuOpened) gpuCanvas.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext();
+    gpuOpened = false;
+  };
   const strings = new Map<bigint, string>();
   // Goose's wasm32 slice ABI packs byte length above the 32-bit address.
   function str(slice: bigint) {
@@ -49,21 +82,26 @@ function player(canvas: engine.Ctx, state: DemoState, id: string) {
     return text;
   }
   const env: WebAssembly.ModuleImports = {
-    artwork: (name: bigint, x: number, y: number, w: number, h: number) => backdrop(ctx, str(name) as StageArt, x, y, w, h),
-    draw_prop: (name: bigint, x: number, y: number, w: number, h: number) => prop(ctx, str(name) as Parameters<typeof prop>[1], x, y, w, h),
+    artwork: (name: bigint, x: number, y: number, w: number, h: number) =>
+      backdrop(ctx, str(name) as StageArt, x, y, w, h),
+    draw_prop: (name: bigint, x: number, y: number, w: number, h: number) =>
+      prop(ctx, str(name) as Parameters<typeof prop>[1], x, y, w, h),
     read_art: (name: bigint, dest: bigint) => {
       const bytes = new Uint8Array(memory.buffer, Number(dest & 0xffffffffn), Number(dest >> 32n));
       bytes.set(texture(str(name) as StageArt));
     },
-    rect: (x: number, y: number, w: number, h: number, color: bigint) => engine.rect(ctx, x, y, w, h, str(color)),
-    box: (x: number, y: number, w: number, h: number, color: bigint) => engine.box(ctx, x, y, w, h, str(color)),
+    rect: (x: number, y: number, w: number, h: number, color: bigint) =>
+      engine.rect(ctx, x, y, w, h, str(color)),
+    box: (x: number, y: number, w: number, h: number, color: bigint) =>
+      engine.box(ctx, x, y, w, h, str(color)),
     ell: (x: number, y: number, rx: number, ry: number, color: bigint) =>
       engine.ell(ctx, x, y, rx, ry, str(color)),
     line: (x: number, y: number, ex: number, ey: number, color: bigint, dash: number, gap: number) =>
       engine.line(ctx, x, y, ex, ey, str(color), dash ? [dash, gap] : []),
     ring: (x: number, y: number, radius: number, color: bigint, dash: number, gap: number) =>
       engine.ring(ctx, x, y, radius, str(color), dash ? [dash, gap] : []),
-    cross: (x: number, y: number, color: bigint, radius: number) => engine.cross(ctx, x, y, str(color), radius),
+    cross: (x: number, y: number, color: bigint, radius: number) =>
+      engine.cross(ctx, x, y, str(color), radius),
     quad: (
       ax: number,
       ay: number,
@@ -102,7 +140,16 @@ function player(canvas: engine.Ctx, state: DemoState, id: string) {
     additive: (enabled: number) => {
       ctx.globalCompositeOperation = enabled ? "lighter" : "source-over";
     },
-    clip_out_quad: (ax: number, ay: number, bx: number, by: number, cx: number, cy: number, dx: number, dy: number) => {
+    clip_out_quad: (
+      ax: number,
+      ay: number,
+      bx: number,
+      by: number,
+      cx: number,
+      cy: number,
+      dx: number,
+      dy: number,
+    ) => {
       ctx.beginPath();
       ctx.rect(0, 0, engine.W, engine.H);
       ctx.moveTo(ax, ay);
@@ -119,7 +166,8 @@ function player(canvas: engine.Ctx, state: DemoState, id: string) {
       ctx.closePath();
       ctx.clip();
     },
-    checker: (x: number, y: number, w: number, h: number, size: number) => engine.checker(ctx, x, y, w, h, size),
+    checker: (x: number, y: number, w: number, h: number, size: number) =>
+      engine.checker(ctx, x, y, w, h, size),
     ground: (y: number) => engine.ground(ctx, y),
     tree: (x: number, y: number, size: number) => engine.tree(ctx, x, y, size),
     ledge: (x: number, y: number, w: number, h: number) => platform.ledge(ctx, x, y, w, h),
@@ -151,15 +199,26 @@ function player(canvas: engine.Ctx, state: DemoState, id: string) {
       oy: number,
       flip: number,
     ) =>
-      engine.spr(ctx, engine.monkey(frame, str(palette) as engine.Pal, str(costume) as engine.Costume, id === "texture-filtering"), x, y, {
-        extent: 12,
-        sx,
-        sy,
-        rot: angle,
-        ox,
-        oy,
-        flip: !!flip,
-      }),
+      engine.spr(
+        ctx,
+        engine.monkey(
+          frame,
+          str(palette) as engine.Pal,
+          str(costume) as engine.Costume,
+          id === "texture-filtering",
+        ),
+        x,
+        y,
+        {
+          extent: 12,
+          sx,
+          sy,
+          rot: angle,
+          ox,
+          oy,
+          flip: !!flip,
+        },
+      ),
     world: (y: number, left: number, right: number) => engine.drawWorld(ctx, y, (x) => x > left && x < right),
     lit_scene: () => scene.litScene(ctx, state),
     darkness: (amount: number, x: number, y: number, radius: number) =>
@@ -230,6 +289,14 @@ function player(canvas: engine.Ctx, state: DemoState, id: string) {
       const pixels = layer.x.getImageData(0, 0, layer.cv.width, layer.cv.height).data;
       out.set(pixels.subarray(0, Math.min(out.length, pixels.length)));
     },
+    gpu_log: (text: bigint) => console.error(`[${id}] GPU: ${str(text)}`),
+    // Copy the frame the lesson just drew with the GPU onto the stage.
+    gpu_present: () => {
+      const smooth = ctx.imageSmoothingEnabled;
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(gpuCanvas, 0, 0, 160, 100);
+      ctx.imageSmoothingEnabled = smooth;
+    },
     pixel_buffer: (ptr: bigint, w: number, h: number) => {
       const b = scene.buf(state, "pixels", w, h);
       const img: ImageData = (state.m.rgba ??= b.x.createImageData(w, h));
@@ -260,7 +327,14 @@ function player(canvas: engine.Ctx, state: DemoState, id: string) {
   };
   const mod = compiled;
   if (!mod) throw new Error("Demo engine is not loaded yet.");
-  const imports: WebAssembly.Imports = { env, goose: {} };
+  const goose = {
+    // A failed assertion or bounds check inside a lesson. Say why, instead of an anonymous trap.
+    abort: (ptr: number, len: number, line: number) => {
+      const reason = decoder.decode(new Uint8Array(memory.buffer, ptr, len));
+      throw new Error(`Goose lesson ${id} aborted: ${reason} (line ${line})`);
+    },
+  };
+  const imports: WebAssembly.Imports = { env: { ...gpu.imports, ...env }, goose };
   for (const { module, name } of WebAssembly.Module.imports(mod)) {
     if (imports[module]?.[name]) continue;
     const fn = name.replace(/^gs_/, "").replace(/f$/, "");
@@ -274,6 +348,8 @@ function player(canvas: engine.Ctx, state: DemoState, id: string) {
   }
   const instance = new WebAssembly.Instance(mod, imports);
   memory = instance.exports.memory as WebAssembly.Memory;
+  hostMemory.memory = memory;
+  hostMemory.reserve = (instance.exports["goose.reserve"] as Function | undefined) ?? null;
   (instance.exports._start as () => void)();
   return instance.exports;
 }

@@ -2,365 +2,276 @@ namespace volumetric_clouds_lesson;
 import stage;
 import std;
 import math;
+import vec;
+import gfx;
 
-var pixels: u8[64000] = [0;64000];
-// One cloud result per marched ray: light (already multiplied by opacity) and opacity.
-var cloud_r: f64[4000] = [0.0; 4000];
-var cloud_g: f64[4000] = [0.0; 4000];
-var cloud_b: f64[4000] = [0.0; 4000];
-var cloud_a: f64[4000] = [0.0; 4000];
+// Clouds are not models. They are a density function over a slab of sky, and every pixel marches
+// a ray through it. The graphics card runs the whole march in a fragment shader, once per pixel.
+// The noise comes from a small table built here: two bytes per cell, a Worley value (round puffs)
+// and a plain random value. The table is 32 x 32 x 32 cells and wraps around. It is stored as one
+// strip of 33-texel-wide layers, one layer per height, so the card's own blending does the work.
 
-// A small 32 x 32 x 32 table that wraps around. Two bytes per cell: a Worley value (round puffs) and a plain random value.
-var tex: u8[65536] = [0; 65536];
-var ready = false;
-// Counts frames. Half the rays are marched each frame, in a checkerboard, and the rest keep last frame's result.
-var frame = 0;
+let CLOUDS = embed_shader("frag", """
+    #version 450
+    layout(location = 0) in vec2 uv;
+    layout(location = 0) out vec4 color;
+    layout(set = 2, binding = 0) uniform sampler2D table;
+    layout(set = 3, binding = 0) uniform Numbers {
+        vec4 sun;    // direction towards the sun (x, y, z), time
+        vec4 knobs;  // coverage, sun height, light march on
+    };
 
-// Where the horizon sits on screen, and how far the camera "zooms".
-let HORIZON = 76.0;
-let FOCAL = 80.0;
-// The cloud slab: clouds exist only between these two heights above the camera.
-let SLAB_LOW = 1.0;
-let SLAB_HIGH = 3.4;
-let STEPS = 22;
-// Clouds are marched on a grid half the screen's size, then stretched back up. Sky, sun and land stay sharp.
-let CW = 80;
-let CH = 50;
+    // Where the horizon sits on screen and how far the camera zooms, in stage pixels.
+    const float HORIZON = 76.0;
+    const float FOCAL = 80.0;
+    // The cloud slab: clouds exist only between these two heights above the camera.
+    const float SLAB_LOW = 1.0;
+    const float SLAB_HIGH = 3.4;
+    // How many steps the view ray takes through the slab, and the light ray towards the sun.
+    const int STEPS = 96;
+    const int LIGHT_STEPS = 6;
 
-// This frame's settings.
-var coverage = 0.5;
-var light_march = true;
-var wind = 0.0;
-var sun_x = 0.0;
-var sun_y = 0.5;
-var sun_z = 0.8;
-// Sun colour and sky colours for this sun height (linear, 0 to 1).
-var sun_r = 1.0;
-var sun_g = 1.0;
-var sun_b = 1.0;
-var hz_r = 0.7;
-var hz_g = 0.8;
-var hz_b = 0.9;
-var top_r = 0.2;
-var top_g = 0.4;
-var top_b = 0.8;
+    // Colours of the sun, the haze at the horizon and the sky overhead. Set in main for this sun height.
+    vec3 sun_col;
+    vec3 hz_col;
+    vec3 top_col;
 
-fn mix(a: f64, b: f64, t: f64) -> f64 { a + (b - a) * t }
-fn fract(x: f64) -> f64 { x - floor(x) }
-fn hash(i: f64) -> f64 { fract(sin(i * 12.9898 + 4.1414) * 43758.5453) }
-fn smoothstep(a: f64, b: f64, x: f64) -> f64 {
-    let t = clamp((x - a) / (b - a), 0.0, 1.0);
-    return t * t * (3 - 2 * t);
-}
-
-// Build the noise table once. Worley: one random point in every 4 x 4 x 4 block, value = closeness to the nearest point.
-fn setup() {
-    for i in 32768 {
-        tex[i * 2 + 1] = (hash(i) * 255.0) as u8;
+    // One layer of the noise table, blended smoothly. A smoothstep on the sample point makes
+    // the card's plain linear blend smooth too. y picks the layer.
+    vec4 table_layer(vec2 p, float y) {
+        vec2 f = fract(p);
+        vec2 at = mod(floor(p), 32.0) + f * f * (3.0 - 2.0 * f) + 0.5;
+        return textureLod(table, vec2((y * 33.0 + at.x) / 1056.0, at.y / 32.0), 0.0);
     }
-    for z in 32 {
-        for y in 32 {
-            for x in 32 {
-                var best = 99.0;
-                for dz in 3 {
-                    for dy in 3 {
-                        for dx in 3 {
-                            let bx = (x / 4 + dx + 7) % 8;
-                            let by = (y / 4 + dy + 7) % 8;
-                            let bz = (z / 4 + dz + 7) % 8;
-                            let k = (bz * 8 + by) * 8 + bx + 1000;
-                            // Point position in cells, measured from this cell, unwrapped.
-                            let px = (x / 4 + dx - 1) * 4 + hash(k) * 4.0 - x;
-                            let py = (y / 4 + dy - 1) * 4 + hash(k + 500.0) * 4.0 - y;
-                            let pz = (z / 4 + dz - 1) * 4 + hash(k + 900.0) * 4.0 - z;
-                            let d = px * px + py * py + pz * pz;
-                            if d < best { best = d; }
-                        }
-                    }
-                }
-                let v = 1.0 - clamp(sqrt(best) / 3.6, 0.0, 1.0);
-                tex[((z * 32 + y) * 32 + x) * 2] = (v * 255.0) as u8;
-            }
+
+    // Smooth 3D noise: blend two neighbouring layers. Red is Worley, green is random value.
+    vec4 lookup(vec3 p) {
+        float f = fract(p.y);
+        float low = mod(floor(p.y), 32.0);
+        return mix(table_layer(p.xz, low), table_layer(p.xz, mod(low + 1.0, 32.0)), f * f * (3.0 - 2.0 * f));
+    }
+
+    // The weather map: a slow 2D pattern that says where there is cloud at all.
+    // Coverage pushes it up or down.
+    float weather(vec2 p) {
+        float lift = knobs.x * 0.62 - 0.72;
+        float big = 0.7 * table_layer(p * 0.12, 0.0).g;
+        // If even the best case for the second layer of noise leaves the sky empty, stop here.
+        if (big + 0.3 + lift < 0.0) return 0.0;
+        return clamp((big + 0.3 * table_layer(p * 0.31 + vec2(9.0, 0.0), 0.0).g + lift) * 3.2, 0.0, 1.0);
+    }
+
+    // Height gradient: flat round bottom, fat top. h is 0 at the bottom of the slab and 1 at the top,
+    // cov sets how tall a cloud grows.
+    float gradient(float h, float cov) {
+        return smoothstep(0.0, 0.1, h) * (1.0 - smoothstep(cov * 0.45, cov * 0.45 + 0.5, h));
+    }
+
+    // The big shape: round Worley puffs blended with smooth noise, shaped by height and cut by coverage.
+    float shape(vec3 p, float h, float cov) {
+        float n = 0.8 * lookup(p * 1.6).r + 0.2 * lookup(p * 0.7 + vec3(5.0, 0.0, 3.0)).g;
+        return n * gradient(h, cov) * 1.7 - 0.46 + cov * 0.1;
+    }
+
+    // Henyey-Greenstein: how much light scatters towards the viewer.
+    // g near 1 is a tight forward lobe (the silver lining).
+    float phase(float c, float g) {
+        float d = 1.0 + g * g - 2.0 * g * c;
+        return (1.0 - g * g) / (d * sqrt(d)) * 0.0796;
+    }
+
+    // The light march: from a point in the cloud, take steps towards the sun, each longer than the
+    // last, and add up the density in the way.
+    float depth_to_sun(vec3 p, float cov) {
+        float depth = 0.0;
+        float len = 0.1;
+        for (int k = 0; k < LIGHT_STEPS; k++) {
+            p += sun.xyz * len;
+            float h = (p.y - SLAB_LOW) / (SLAB_HIGH - SLAB_LOW);
+            if (h < 1.0) depth += max(0.0, shape(p, h, cov)) * 6.0 * len;
+            len *= 1.5;
         }
+        return depth;
     }
-    ready = true;
-}
 
-// Trilinear lookup into the table. ch picks Worley (0) or random value (1).
-fn lookup(x: f64, y: f64, z: f64, ch: i64) -> f64 {
-    let fx = floor(x);
-    let fy = floor(y);
-    let fz = floor(z);
-    let tx = x - fx;
-    let ty = y - fy;
-    let tz = z - fz;
-    let ux = tx * tx * (3 - 2 * tx);
-    let uy = ty * ty * (3 - 2 * ty);
-    let uz = tz * tz * (3 - 2 * tz);
-    let ix = (fx - 32.0 * floor(fx / 32.0)) as i64;
-    let iy = (fy - 32.0 * floor(fy / 32.0)) as i64;
-    let iz = (fz - 32.0 * floor(fz / 32.0)) as i64;
-    let jx = if ix == 31 { 0 } else { ix + 1 };
-    let jy = if iy == 31 { 0 } else { iy + 1 };
-    let jz = if iz == 31 { 0 } else { iz + 1 };
-    let x0 = ix * 2048;
-    let x1 = jx * 2048;
-    let y0 = iy * 64;
-    let y1 = jy * 64;
-    let z0 = iz * 2 + ch;
-    let z1 = jz * 2 + ch;
-    let a = mix(mix(tex[x0 + y0 + z0], tex[x1 + y0 + z0], ux), mix(tex[x0 + y1 + z0], tex[x1 + y1 + z0], ux), uy);
-    let b = mix(mix(tex[x0 + y0 + z1], tex[x1 + y0 + z1], ux), mix(tex[x0 + y1 + z1], tex[x1 + y1 + z1], ux), uy);
-    return mix(a, b, uz) * (1.0 / 255.0);
-}
-
-// The same lookup flattened to one layer of the table, for the 2D weather map: four reads instead of eight.
-fn lookup2(x: f64, z: f64) -> f64 {
-    let fx = floor(x);
-    let fz = floor(z);
-    let tx = x - fx;
-    let tz = z - fz;
-    let ux = tx * tx * (3 - 2 * tx);
-    let uz = tz * tz * (3 - 2 * tz);
-    let ix = (fx - 32.0 * floor(fx / 32.0)) as i64;
-    let iz = (fz - 32.0 * floor(fz / 32.0)) as i64;
-    let jx = if ix == 31 { 0 } else { ix + 1 };
-    let jz = if iz == 31 { 0 } else { iz + 1 };
-    let a = mix(tex[ix * 2048 + iz * 2 + 1], tex[jx * 2048 + iz * 2 + 1], ux);
-    let b = mix(tex[ix * 2048 + jz * 2 + 1], tex[jx * 2048 + jz * 2 + 1], ux);
-    return mix(a, b, uz) * (1.0 / 255.0);
-}
-
-// The weather map: a slow 2D pattern that says where there is cloud at all. Coverage pushes it up or down.
-fn weather(x: f64, z: f64) -> f64 {
-    let big = 0.7 * lookup2(x * 0.12, z * 0.12);
-    // If even the best case for the second layer of noise leaves the sky empty, stop here.
-    if big + 0.3 - 0.72 + coverage * 0.62 < 0.0 { return 0.0; }
-    let w = big + 0.3 * lookup2(x * 0.31 + 9.0, z * 0.31);
-    return clamp((w - 0.72 + coverage * 0.62) * 3.2, 0.0, 1.0);
-}
-
-// Height gradient: flat round bottom, fat top. h is 0 at the bottom of the slab and 1 at the top, cov sets how tall a cloud grows.
-fn gradient(h: f64, cov: f64) -> f64 {
-    let bottom = smoothstep(0.0, 0.1, h);
-    let top = 1.0 - smoothstep(cov * 0.45, cov * 0.45 + 0.5, h);
-    return bottom * top;
-}
-
-// The big shape: round Worley puffs blended with smooth noise, shaped by height and cut by coverage.
-fn shape(x: f64, y: f64, z: f64, h: f64, cov: f64) -> f64 {
-    let n = 0.8 * lookup(x * 1.6, y * 1.6, z * 1.6, 0) + 0.2 * lookup(x * 0.7 + 5.0, y * 0.7, z * 0.7 + 3.0, 1);
-    return n * gradient(h, cov) * 1.7 - 0.46 + cov * 0.1;
-}
-
-// Fast stand-in for exp(-x): the host's exp is a call out of Wasm, too slow to use per sample.
-fn fall(x: f64) -> f64 { 1.0 / (1.0 + x + 0.48 * x * x + 0.235 * x * x * x) }
-
-// Henyey-Greenstein: how much light scatters towards the viewer. g near 1 is a tight forward lobe (the silver lining).
-fn phase(c: f64, g: f64) -> f64 {
-    let g2 = g * g;
-    let d = 1.0 + g2 - 2.0 * g * c;
-    return (1.0 - g2) / (d * sqrt(d)) * 0.0796;
-}
-
-// March one ray through the slab. Light (premultiplied) goes into the cloud arrays at index i.
-fn march(i: i64, dx: f64, dy: f64, dz: f64) {
-    let c = dx * sun_x + dy * sun_y + dz * sun_z;
-    let t0 = SLAB_LOW / dy;
-    let t1 = min(SLAB_HIGH / dy, t0 + 16.0);
-    let step = (t1 - t0) / STEPS;
-    // A fixed scatter of offsets per ray turns the banding between steps into fine grain.
-    var t = t0 + step * (fract(52.98 * fract(0.0671 * (i % 80) + 0.00584 * (i / 80))) * 0.9 + 0.05);
-    var trans = 1.0;
-    var cr = 0.0;
-    var cg = 0.0;
-    var cb = 0.0;
-    // A sun near the horizon shines along the slab, so thin it out a little or everything goes black.
-    let beer_k = 0.3 + 0.35 * min(1.0, sun_y * 3.0);
-    let hg = 0.5 * phase(c, 0.6) + 0.5 * phase(c, -0.15);
-    var s = 0;
-    while s < STEPS {
-        s = s + 1;
-        let sx = dx * t + wind;
-        let sy = dy * t;
-        let sz = dz * t + wind * 0.55;
-        let h = (sy - SLAB_LOW) / (SLAB_HIGH - SLAB_LOW);
-        // Cheap test first: skip the detail where the weather map says there is nothing.
-        let cov = weather(sx, sz);
-        if cov > 0.02 {
-            var d = shape(sx, sy, sz, h, cov);
-            if d > -0.1 {
-                // Erode the edges with finer noise.
-                let fine = lookup(sx * 4.2 + 2.0, sy * 4.2, sz * 4.2, 0);
-                d = d - (1.0 - fine) * 0.34 * (1.0 - d);
-                d = clamp(d * 6.0, 0.0, 1.0);
-                if d > 0.01 {
-                    let a = 1.0 - fall(d * step * 1.2);
-                    var lit = 0.36;
-                    var amb = 0.4;
-                    if light_march {
-                        // A few steps towards the sun, adding up the big-shape density in the way.
-                        var depth = 0.0;
-                        var len = 0.3;
-                        var qx = sx;
-                        var qy = sy;
-                        var qz = sz;
-                        for k in 3 {
-                            qx = qx + sun_x * len;
-                            qy = qy + sun_y * len;
-                            qz = qz + sun_z * len;
-                            let qh = (qy - SLAB_LOW) / (SLAB_HIGH - SLAB_LOW);
-                            if qh < 1.0 {
-                                depth = depth + max(0.0, shape(qx, qy, qz, qh, cov)) * 6.0 * len;
-                            }
-                            len = len * 1.9;
-                        }
-                        let beer = fall(depth * beer_k);
-                        // Powder: thin edges facing the sun look darker, so take a little away where the density is low.
-                        let powder = 1.0 - 0.7 * fall(d * 6.0 - 0.3) * beer;
+    // March one ray through the slab. The light comes back already multiplied by opacity.
+    vec4 march(vec3 d, float jitter) {
+        float c = dot(d, sun.xyz);
+        float wind = sun.w * 0.9;
+        float t0 = SLAB_LOW / d.y;
+        float t1 = min(SLAB_HIGH / d.y, t0 + 16.0);
+        float dt = (t1 - t0) / float(STEPS);
+        // A different start for every pixel turns the banding between steps into fine grain.
+        float t = t0 + dt * (jitter * 0.9 + 0.05);
+        float trans = 1.0;
+        vec3 light = vec3(0.0);
+        vec3 ambient = mix(hz_col, top_col, 0.5);
+        // A sun near the horizon shines along the slab, so thin it out a little or everything goes black.
+        float beer_k = 0.3 + 0.35 * min(1.0, sun.y * 3.0);
+        float hg = 0.5 * phase(c, 0.6) + 0.5 * phase(c, -0.15);
+        for (int s = 0; s < STEPS; s++) {
+            vec3 p = d * t + vec3(wind, 0.0, wind * 0.55);
+            float h = (p.y - SLAB_LOW) / (SLAB_HIGH - SLAB_LOW);
+            // Cheap test first: skip the detail where the weather map says there is nothing.
+            float cov = weather(p.xz);
+            if (cov > 0.02) {
+                float dens = shape(p, h, cov);
+                if (dens > -0.1) {
+                    // Erode the edges with two finer layers of noise.
+                    float fine = lookup(p * 4.2 + vec3(2.0, 0.0, 0.0)).r;
+                    float finer = lookup(p * 7.3 + vec3(0.0, 3.0, 5.0)).r;
+                    dens -= ((1.0 - fine) * 0.34 + (1.0 - finer) * 0.14) * (1.0 - dens);
+                    dens = clamp(dens * 6.0, 0.0, 1.0);
+                    // Beer's law: the more cloud in the step, the less of the ray is left.
+                    float a = 1.0 - exp(-dens * dt * 1.2);
+                    float lit = 0.36;
+                    float amb = 0.4;
+                    if (knobs.z > 0.5) {
+                        float beer = exp(-depth_to_sun(p, cov) * beer_k);
+                        // Powder: thin edges facing the sun look darker.
+                        float powder = 1.0 - 0.7 * exp(0.3 - dens * 6.0) * beer;
                         lit = beer * powder * (0.3 + hg * 1.3);
                         amb = 0.1 + 0.55 * h;
                     }
-                    let sr = lit * sun_r * 2.3 + amb * mix(hz_r, top_r, 0.5);
-                    let sg = lit * sun_g * 2.3 + amb * mix(hz_g, top_g, 0.5);
-                    let sb = lit * sun_b * 2.3 + amb * mix(hz_b, top_b, 0.5);
-                    cr = cr + trans * a * sr;
-                    cg = cg + trans * a * sg;
-                    cb = cb + trans * a * sb;
-                    trans = trans * (1.0 - a);
-                    if trans < 0.03 { break; }
+                    light += trans * a * (lit * sun_col * 2.3 + amb * ambient);
+                    trans *= 1.0 - a;
+                    if (trans < 0.03) break;
+                }
+            } else {
+                // Empty sky: jump ahead an extra step.
+                t += dt;
+                s++;
+            }
+            t += dt;
+        }
+        // Distant clouds melt into the haze.
+        float haze = 1.0 - exp(-t0 * 0.03);
+        float seen = 1.0 - trans;
+        return vec4(mix(light, hz_col * seen, haze), seen);
+    }
+
+    void main() {
+        // A low sun makes everything warm: blend from the sunset colours to the daytime ones.
+        float up = smoothstep(0.0, 0.6, knobs.y);
+        sun_col = mix(vec3(1.0, 0.42, 0.18), vec3(1.0, 0.97, 0.9), up);
+        hz_col = mix(vec3(1.0, 0.55, 0.38), vec3(0.72, 0.82, 0.95), up);
+        top_col = mix(vec3(0.1, 0.15, 0.38), vec3(0.16, 0.38, 0.85), up);
+
+        vec2 p = uv * vec2(160.0, 100.0);
+        // The ray through this pixel.
+        vec3 d = normalize(vec3(p.x - 80.0, HORIZON - p.y, FOCAL));
+        float c = dot(d, sun.xyz);
+        // A random number for this pixel, to jitter the ray starts.
+        vec2 q = fract(gl_FragCoord.xy * vec2(0.1031, 0.1030));
+        q += dot(q, q.yx + 33.33);
+        float jitter = fract((q.x + q.y) * q.x);
+
+        // Sky: horizon haze up to deep blue, and a glow around the sun with its disc on top.
+        vec3 col = mix(hz_col, top_col, sqrt(clamp(d.y * 2.2, 0.0, 1.0)));
+        float toward = max(c, 0.0);
+        float glow = pow(toward, 16.0) * 0.12 * (1.0 + 3.0 * (1.0 - knobs.y)) + pow(toward, 256.0) * 0.9;
+        col += sun_col * (glow + smoothstep(0.99935, 0.99975, c) * 3.0);
+
+        if (d.y > 0.0) {
+            vec4 cloud = march(d, jitter);
+            col = col * (1.0 - cloud.a) + cloud.rgb;
+        } else {
+            // Flat ground below the horizon: hazy in the distance, dark close up.
+            col = mix(hz_col * vec3(0.6, 0.55, 0.55), vec3(0.03, 0.045, 0.06), smoothstep(0.0, 0.2, -d.y));
+        }
+
+        // The land: a thin dark strip of rolling hills at the bottom, tinted by the horizon colour.
+        float edge = p.y - (91.0 + sin(p.x * 0.05 + 1.0) * 2.5 + sin(p.x * 0.13 + 4.0) * 1.6 + sin(p.x * 0.31) * 0.7);
+        vec3 hill = mix(vec3(0.05, 0.05, 0.06) + hz_col * vec3(0.07, 0.07, 0.08), vec3(0.01, 0.015, 0.02), clamp(edge / 9.0, 0.0, 1.0));
+        col = mix(col, hill, smoothstep(-0.1, 0.1, edge));
+
+        // Squash very bright light so the sun and sunlit tops do not clip, then a square root for gamma.
+        col = sqrt(clamp(col / (1.0 + 0.3 * col) * 1.3, 0.0, 1.0));
+        // A little noise hides the colour banding in the sky.
+        color = vec4(col + (jitter - 0.5) / 255.0, 1.0);
+    }
+    """);
+
+struct Numbers { sun: float4, knobs: float4 }
+
+var effect = gfx::Pipeline { 0 };
+var table = gfx::Texture { 0 };
+var table_sampler = gfx::Sampler { 0 };
+var built = false;
+
+fn fract(x: f64) -> f64 { x - floor(x) }
+fn hash(i: f64) -> f64 { fract(sin(i * 12.9898 + 4.1414) * 43758.5453) }
+
+// Build the noise table: 32 layers, one per height, side by side. Each layer is 33 texels wide
+// and 32 tall. The extra column repeats the first, so blending still works at the wrap.
+// Worley: one random point in every 4 x 4 x 4 block of cells, value = closeness to the nearest point.
+// The shader reads its x along the table's z, and its z along the table's x.
+fn bake() -> u8[>..] {
+    // The random points, three numbers for each of the 8 x 8 x 8 blocks.
+    var points = [0.0; 1536];
+    for b in 512 {
+        points[b * 3] = hash(b + 1000.0);
+        points[b * 3 + 1] = hash(b + 1500.0);
+        points[b * 3 + 2] = hash(b + 1900.0);
+    }
+    var texels: u8[>..] = [];
+    for row in 32 {
+        for col in 1056 {
+            let x = row;
+            let y = col / 33;
+            let z = (col % 33) % 32;
+            var best = 99.0;
+            for dz in 3 {
+                for dy in 3 {
+                    for dx in 3 {
+                        let bx = (x / 4 + dx + 7) % 8;
+                        let by = (y / 4 + dy + 7) % 8;
+                        let bz = (z / 4 + dz + 7) % 8;
+                        let b = ((bz * 8 + by) * 8 + bx) * 3;
+                        // Point position in cells, measured from this cell, unwrapped.
+                        let ex = (x / 4 + dx - 1) * 4 + points[b] * 4.0 - x;
+                        let ey = (y / 4 + dy - 1) * 4 + points[b + 1] * 4.0 - y;
+                        let ez = (z / 4 + dz - 1) * 4 + points[b + 2] * 4.0 - z;
+                        let d = ex * ex + ey * ey + ez * ez;
+                        if d < best { best = d; }
+                    }
                 }
             }
+            let worley = 1.0 - clamp(sqrt(best) / 3.6, 0.0, 1.0);
+            texels.push((worley * 255.0) as u8);
+            texels.push((hash((z * 32 + y) * 32 + x) * 255.0) as u8);
+            texels.push(0);
+            texels.push(255);
         }
-        // Empty sky: jump ahead an extra step.
-        if cov < 0.02 { t = t + step; s = s + 1; }
-        t = t + step;
     }
-    // Distant clouds melt into the haze.
-    let haze = 1.0 - fall(t0 * 0.03);
-    let seen = 1.0 - trans;
-    cloud_r[i] = mix(cr, hz_r * seen, haze);
-    cloud_g[i] = mix(cg, hz_g * seen, haze);
-    cloud_b[i] = mix(cb, hz_b * seen, haze);
-    cloud_a[i] = seen;
-}
-
-// Sky colours that depend on how high the sun is.
-fn set_sky(height: f64) {
-    let up = smoothstep(0.0, 0.6, height);
-    sun_r = 1.0; sun_g = mix(0.42, 0.97, up); sun_b = mix(0.18, 0.9, up);
-    hz_r = mix(1.0, 0.72, up); hz_g = mix(0.55, 0.82, up); hz_b = mix(0.38, 0.95, up);
-    top_r = mix(0.1, 0.16, up); top_g = mix(0.15, 0.38, up); top_b = mix(0.38, 0.85, up);
-}
-
-// The land: a thin dark strip of rolling hills at the bottom, tinted by the horizon colour.
-fn ridge(x: f64) -> f64 {
-    return 91.0 + sin(x * 0.05 + 1.0) * 2.5 + sin(x * 0.13 + 4.0) * 1.6 + sin(x * 0.31) * 0.7;
-}
-
-// Squash very bright light so the sun and sunlit tops do not clip, then use a square root as a cheap stand-in for gamma.
-fn screen(v: f64) -> f64 {
-    let x = max(v, 0.0);
-    return clamp(sqrt(x / (1.0 + 0.3 * x) * 1.3), 0.0, 1.0);
-}
-
-fn put(x: i64, y: i64, r: f64, g: f64, b: f64) {
-    let i = 4 * (160 * y + x);
-    pixels[i] = (screen(r) * 255.0) as u8;
-    pixels[i + 1] = (screen(g) * 255.0) as u8;
-    pixels[i + 2] = (screen(b) * 255.0) as u8;
-    pixels[i + 3] = 255;
+    return texels;
 }
 
 export "volumetric-clouds" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
-    if !ready { setup(); }
-    coverage = clamp(number_control("coverage", 0.4), 0.0, 1.0);
+    if !gpu_ready() { return; }
+    if !built {
+        effect = screen_shader(CLOUDS);
+        table = gfx::texture2d(1056, 32);
+        let texels = bake();
+        gfx::update_texture(table, texels[..]);
+        table_sampler = gfx::sampler(gfx::LINEAR, gfx::REPEAT);
+        built = true;
+    }
+    let coverage = clamp(number_control("coverage", 0.4), 0.0, 1.0);
     let height = clamp(number_control("sun", 0.4), 0.0, 1.0);
-    light_march = toggle("light");
-    wind = time * 0.9;
 
     // Sun direction: height sets the angle above the horizon, the pointer swings it left and right.
     let az = if hover { (px / 160.0 - 0.5) * 1.8 } else { 0.35 };
     let el = 0.02 + height * 1.0;
-    sun_x = cos(el) * sin(az);
-    sun_y = sin(el);
-    sun_z = cos(el) * cos(az);
-    set_sky(height);
-    let glow_pow = 1.0 + 3.0 * (1.0 - height);
 
-    // March a ray for every second pixel, above the horizon only. Only half of them per frame: the camera is still and the wind is slow, so last frame's answer is nearly as good.
-    frame = frame + 1;
-    for cy in 38 {
-        let ys = (HORIZON - (cy * 2 + 1.0)) / FOCAL;
-        for cx in CW {
-            let xs = (cx * 2 + 1.0 - 80.0) / FOCAL;
-            let inv = 1.0 / sqrt(xs * xs + ys * ys + 1.0);
-            if (cx + cy + frame) % 2 == 0 || frame < 3 {
-                march(cy * CW + cx, xs * inv, ys * inv, inv);
-            }
-        }
-    }
-
-    for y in 100 {
-        let ys = (HORIZON - y) / FOCAL;
-        // Which two cloud rows this pixel blends, and how much of each.
-        let gy = clamp((y - 0.5) * 0.5 - 0.5, 0.0, 37.0);
-        let y0 = floor(gy) as i64;
-        let y1 = min(y0 + 1, 37);
-        let wy = gy - y0;
-        for x in 160 {
-            let xs = (x + 0.5 - 80.0) / FOCAL;
-            let inv = 1.0 / sqrt(xs * xs + ys * ys + 1.0);
-            let dx = xs * inv;
-            let dy = ys * inv;
-            let dz = inv;
-            let c = dx * sun_x + dy * sun_y + dz * sun_z;
-
-            // Sky: horizon haze up to deep blue, and a glow around the sun.
-            let sk = sqrt(clamp(dy * 2.2, 0.0, 1.0));
-            var r = mix(hz_r, top_r, sk);
-            var g = mix(hz_g, top_g, sk);
-            var b = mix(hz_b, top_b, sk);
-            let near = max(c, 0.0);
-            let n2 = near * near;
-            let n4 = n2 * n2;
-            let n16 = n4 * n4 * n4 * n4;
-            let n256 = n16 * n16 * n16 * n16 * n16 * n16 * n16 * n16 * n16 * n16 * n16 * n16 * n16 * n16 * n16 * n16;
-            let halo = n16 * 0.12 * glow_pow + n256 * 0.9;
-            r = r + halo * sun_r; g = g + halo * sun_g; b = b + halo * sun_b;
-            let disc = smoothstep(0.99935, 0.99975, c) * 3.0;
-            r = r + disc * sun_r; g = g + disc * sun_g; b = b + disc * sun_b;
-
-            if dy > 0.0 {
-                let gx = clamp((x - 0.5) * 0.5 - 0.5, 0.0, 78.0);
-                let x0 = floor(gx) as i64;
-                let wx = gx - x0;
-                let i00 = y0 * CW + x0;
-                let i10 = i00 + 1;
-                let i01 = y1 * CW + x0;
-                let i11 = i01 + 1;
-                let a = mix(mix(cloud_a[i00], cloud_a[i10], wx), mix(cloud_a[i01], cloud_a[i11], wx), wy);
-                if a > 0.001 {
-                    let cr = mix(mix(cloud_r[i00], cloud_r[i10], wx), mix(cloud_r[i01], cloud_r[i11], wx), wy);
-                    let cg = mix(mix(cloud_g[i00], cloud_g[i10], wx), mix(cloud_g[i01], cloud_g[i11], wx), wy);
-                    let cb = mix(mix(cloud_b[i00], cloud_b[i10], wx), mix(cloud_b[i01], cloud_b[i11], wx), wy);
-                    r = r * (1.0 - a) + cr;
-                    g = g * (1.0 - a) + cg;
-                    b = b * (1.0 - a) + cb;
-                }
-            } else {
-                // Flat ground below the horizon: hazy in the distance, dark close up.
-                let near_ground = smoothstep(0.0, 0.2, -dy);
-                r = mix(hz_r * 0.6, 0.03, near_ground); g = mix(hz_g * 0.55, 0.045, near_ground); b = mix(hz_b * 0.55, 0.06, near_ground);
-            }
-            if y >= ridge(x) {
-                let deep = clamp((y - ridge(x)) / 9.0, 0.0, 1.0);
-                r = mix(0.05 + hz_r * 0.07, 0.01, deep);
-                g = mix(0.05 + hz_g * 0.07, 0.015, deep);
-                b = mix(0.06 + hz_b * 0.08, 0.02, deep);
-            }
-            put(x, y, r, g, b);
-        }
-    }
-    pixel_buffer(pixels[..], 160, 100);
+    gfx::begin_screen(float4 { 0.0, 0.0, 0.0, 1.0 });
+    gfx::bind(effect);
+    gfx::bind_texture(gfx::FRAGMENT, 0, table, table_sampler);
+    gfx::uniforms(gfx::FRAGMENT, 0, Numbers {
+        float4 { (cos(el) * sin(az)) as f32, sin(el) as f32, (cos(el) * cos(az)) as f32, time as f32 },
+        float4 { coverage as f32, height as f32, if toggle("light") { 1.0 } else { 0.0 }, 0.0 },
+    });
+    gfx::draw(3);
+    gfx::end_pass();
+    gpu_present();
 }

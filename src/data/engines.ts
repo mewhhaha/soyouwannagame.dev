@@ -620,15 +620,15 @@ export const ENGINES: Record<string, EngineDocs> = {
     ],
   },
   "physics-sword": {
-    note: "Make the sword a rigid body and join it to the hand with a motorised joint, then drive the hand toward a target instead of setting its position. Read the blade's speed at the contact point when it collides, and scale damage by it.",
+    note: "Make the sword a rigid body and join it to the hand with a motorised joint, then drive the hand toward a target instead of setting its position. Read the blade's speed at the contact point when it collides, and scale damage by it. For the look, import small textures with filtering set to nearest.",
     godot: [
-      ["RigidBody2D", gc("rigidbody2d")],
-      ["PinJoint2D", gc("pinjoint2d")],
+      ["RigidBody3D", gc("rigidbody3d")],
+      ["Generic6DOFJoint3D", gc("generic6dofjoint3d")],
     ],
     unity: [
-      ["Rigidbody2D", us("Rigidbody2D")],
-      ["HingeJoint2D", us("HingeJoint2D")],
-      ["Collision2D.relativeVelocity", us("Collision2D-relativeVelocity")],
+      ["Rigidbody", us("Rigidbody")],
+      ["ConfigurableJoint", us("ConfigurableJoint")],
+      ["Collision.relativeVelocity", us("Collision-relativeVelocity")],
     ],
   },
   "palette-swap": {
