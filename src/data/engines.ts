@@ -226,6 +226,17 @@ export const ENGINES: Record<string, EngineDocs> = {
       ["Compute shaders", um("class-ComputeShader")],
     ],
   },
+  "snow-depth": {
+    note: "Render walkers and heat sources into a top-down depth texture each frame (a second camera or a compute pass), add snowfall over time, and read the texture in the ground shader to light the snow and, with tessellation or a dense mesh, to raise the vertices.",
+    godot: [
+      ["SubViewport", gc("subviewport")],
+      ["Using Viewports", gt("rendering/viewports")],
+    ],
+    unity: [
+      ["Render Texture", um("class-RenderTexture")],
+      ["CustomRenderTexture", um("class-CustomRenderTexture")],
+    ],
+  },
   bloom: {
     godot: [
       ["Environment.glow_enabled", gc("environment", "property-glow-enabled")],
@@ -269,6 +280,23 @@ export const ENGINES: Record<string, EngineDocs> = {
     unity: [
       ["Billboard Renderer", um("class-BillboardRenderer")],
       ["Transform.LookAt", us("Transform.LookAt")],
+    ],
+  },
+  "flat-to-planet": {
+    note: "Keep the world flat. In the vertex shader, bend each vertex down by its squared distance from the camera, or for a true globe turn the flat position into an angle and distance around a focus and place it on a sphere.",
+    godot: [
+      ["Spatial shaders (vertex function)", gt("shaders/shader_reference/spatial_shader")],
+      ["Shading language", gt("shaders/shader_reference/shading_language")],
+    ],
+    unity: [
+      [
+        "Shader Graph Position node",
+        "https://docs.unity3d.com/Packages/com.unity.shadergraph@17.0/manual/Position-Node.html",
+      ],
+      [
+        "Master Stack (vertex position)",
+        "https://docs.unity3d.com/Packages/com.unity.shadergraph@17.0/manual/Master-Stack.html",
+      ],
     ],
   },
   "planet-terrain": {

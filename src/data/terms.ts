@@ -719,6 +719,27 @@ export const TERMS: Term[] = [
     related: ["sand-trails", "boids", "dissolve"],
   },
   {
+    id: "snow-depth",
+    name: "Snow depth map",
+    problem: "How do I get the snow from Frostpunk?",
+    area: "effects",
+    game: "Frostpunk",
+    aka: ["Deformable snow", "Snow trails", "Snow accumulation"],
+    kw: "snow deformable trails footprints trench accumulation melt heat render texture depth map height map tessellation Frostpunk God of War Red Dead snowfall refill workers paths",
+    short:
+      "Snow is not a mesh. It is one depth number per ground cell. Snowfall adds to it, walkers dig into it, heat takes it away, and the picture is drawn from the result.",
+    body: "Keep a map with one number per ground cell: how deep the snow is there. In an engine this is a render texture that a camera looks straight down on. Three things write to it every frame. Snowfall adds a little everywhere, up to a full layer. Anything walking stamps a dent under its feet, only part of the way to the bottom, and pushes a small ridge up at the sides. A heat source subtracts depth around it, fastest right next to it. Nothing else is scripted. A path walked by many workers gets deep, because each pass digs again before the snow can refill it. A path walked once is shallow and fills back in. A path nobody uses disappears. Ground within reach of the generator stays bare and wet. To draw it, show the ground where the depth is zero and snow where it is not. Light the snow from the slope: the difference between neighbouring cells gives a surface normal, so one wall of a trench catches the light and the other falls into blue shadow, with a few sparkles on top. In a 3D engine the same map also pushes vertices up, through tessellation or a dense mesh, and roofs collect snow wherever their surface faces up. Frostpunk shows this: its city sits in deep snow, workers plough visible trenches on their way to work, the trenches slowly fill back in, and the ground is bare around the generator. Compare sand trails, which is one character's wake. Here the map belongs to the world, many walkers write to it, and it keeps changing on its own.",
+    prompt:
+      "Turn off slope lighting. The depth map is still the same, so where did the trenches go? Then set Snowfall to zero and watch which paths stay.",
+    hint: "Move the pointer over the settlement to plough your own trench.",
+    controls: [
+      range("snowfall", "Snowfall", 0, 2, 0.05, 1),
+      range("heat", "Generator heat", 0, 36, 1, 13),
+      toggle("slope", "Slope lighting"),
+    ],
+    related: ["sand-trails", "falling-sand", "ambient-occlusion"],
+  },
+  {
     id: "bloom",
     name: "Neon bloom",
     problem: "How do I get the neon glow from Geometry Wars?",
@@ -1678,6 +1699,27 @@ export const TERMS: Term[] = [
       toggle("shadows", "Blob shadows"),
     ],
     related: ["voxel-terrain", "paper-flip", "sprite-stacking"],
+  },
+  {
+    id: "flat-to-planet",
+    name: "Flat map, round planet",
+    problem: "How do I get the zoom from flat map to planet from Populous: The Beginning?",
+    area: "tiles",
+    game: "Populous: The Beginning",
+    aka: ["Curved world", "World bending", "Planet zoom", "Globe projection"],
+    kw: "Populous The Beginning Bullfrog Animal Crossing curved world shader world bending rolling horizon wrap torus globe zoom out planet spherical sphere map projection ray sphere azimuthal",
+    short:
+      "Play on a flat, wrapping map, and draw it onto a ball. Close up it looks flat. Zoom out and the same map is a planet you can spin.",
+    body: "The game's world is a flat map that wraps at its edges, and all play happens on that flat grid: pathfinding, building, walking. The planet is only a way of drawing it. For every pixel, cast a ray at a sphere. Where it lands, measure how far along the surface that point is from the spot the camera is looking at, and in which direction. Then look up the flat map at the focus position plus that distance in that direction. Close to the ground the sphere is so big next to the view that it looks flat. Pull the camera back and tip it to look straight down, and the same lookup shows a ball. You only ever see the half facing you, so the map never has to close up into a real sphere. Scrolling the map, which means moving the focus, looks like the planet turning. A polygon engine does the same with a vertex shader: bend flat geometry down by its distance from the camera. That is the curved world shader, and it also gives Animal Crossing its rolling horizon. Switch off the bend and the identical map becomes an endless flat plane, and zooming out shows the tiles repeating.",
+    prompt:
+      "Switch off Bend into a planet, then zoom all the way out. What do you see? Switch it back on and turn on Show map edge: where does the orange edge of the map go as it spins round?",
+    hint: "Move the pointer to push the map around. The small map in the corner shows where you are.",
+    controls: [
+      range("zoom", "Zoom", 0, 1, 0.01, 0),
+      toggle("bend", "Bend into a planet"),
+      toggle("edge", "Show map edge", false),
+    ],
+    related: ["billboard-sprites", "planet-terrain", "voxel-terrain"],
   },
   {
     id: "autotile",

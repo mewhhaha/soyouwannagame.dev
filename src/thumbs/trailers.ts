@@ -482,6 +482,23 @@ export const TRAILERS: Record<string, Trailer> = {
       },
     ],
   },
+  "flat-to-planet": {
+    cursor: false,
+    shots: [
+      {
+        d: 3,
+        at: 1,
+        tag: "Close up",
+        say: "Near the ground it reads as a flat map.",
+      },
+      {
+        d: 3,
+        at: 9,
+        tag: "Zoomed out",
+        say: "The same map, drawn onto a ball.",
+      },
+    ],
+  },
   "planet-terrain": {
     cursor: false,
     shots: [
@@ -550,6 +567,27 @@ export const TRAILERS: Record<string, Trailer> = {
         tag: "One direction",
         tone: "off",
         say: "Always scanning left to right, everything leans right.",
+      },
+    ],
+  },
+  "snow-depth": {
+    cursor: false,
+    shots: [
+      {
+        d: 3,
+        at: 40,
+        set: { slope: true },
+        tag: "Lit slope",
+        tone: "on",
+        say: "One wall of every trench catches the light, the other sits in shadow.",
+      },
+      {
+        d: 3,
+        at: 40,
+        set: { slope: false },
+        tag: "Depth only",
+        tone: "off",
+        say: "The same depth map drawn flat: the trenches almost vanish.",
       },
     ],
   },
