@@ -599,7 +599,7 @@ export const TRAILERS: Record<string, Trailer> = {
         set: { slope: true },
         tag: "Lit slope",
         tone: "on",
-        say: "One wall of every trench catches the light, the other sits in shadow.",
+        say: "People wade through deep snow and wear it into shared trenches.",
       },
       {
         d: 3,
@@ -607,7 +607,7 @@ export const TRAILERS: Record<string, Trailer> = {
         set: { slope: false },
         tag: "Depth only",
         tone: "off",
-        say: "The same depth map drawn flat: the trenches almost vanish.",
+        say: "The same depth map drawn flat: the trenches vanish.",
       },
     ],
   },
