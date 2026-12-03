@@ -80,9 +80,14 @@ let AURORA = embed_shader("frag", """
             int sheets = int(view.w);
             vec3 light = vec3(0.0);
             float seen = 0.0;
+            // Evenly spaced sheets show up as stripes across a curtain seen side-on. So each pixel
+            // slides its whole stack up or down by a random part of one gap: the stripes turn into
+            // fine grain, which the eye smooths over. With only a few sheets, leave them in place
+            // so the separate slices stay visible.
+            float slide = (hash(gl_FragCoord.xy) - 0.5) * smoothstep(6.0, 16.0, view.w);
             for (int i = 0; i < 64; i++) {
                 if (i >= sheets || seen > 0.95) break;
-                float hf = sheets > 1 ? float(i) / float(sheets - 1) : 0.3;
+                float hf = sheets > 1 ? clamp((float(i) + slide) / float(sheets - 1), 0.0, 1.0) : 0.3;
                 // Where the ray crosses a flat sheet at this height: one division.
                 float t = mix(1.0, 2.2, hf) / d.y;
                 float c = curtain(d.xz * t * 2.6, time);
@@ -107,6 +112,9 @@ let AURORA = embed_shader("frag", """
             col = d.y > -0.02 ? vec3(0.015, 0.03, 0.045)
                 : mix(vec3(0.05, 0.12, 0.16), vec3(0.12, 0.17, 0.26), clamp(-d.y * 2.2, 0.0, 1.0));
         }
+        // The screen stores 256 levels per colour, which shows as steps in a dark, slow gradient.
+        // Half a level of random noise hides them.
+        col += (hash(gl_FragCoord.xy + 17.0) - 0.5) / 255.0;
         color = vec4(col, 1.0);
     }
     """);
