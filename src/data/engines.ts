@@ -58,6 +58,18 @@ export const ENGINES: Record<string, EngineDocs> = {
     godot: [["Light3D.shadow_bias", gc("light3d", "property-shadow-bias")]],
     unity: [["Light.shadowBias", us("Light-shadowBias")]],
   },
+  "ambient-occlusion": {
+    godot: [
+      ["Environment.ssao_enabled", gc("environment", "property-ssao-enabled")],
+      ["Environment and post-processing", gt("3d/environment_and_post_processing")],
+    ],
+    unity: [["Ambient Occlusion (URP)", urp("post-processing-ssao")]],
+  },
+  "screen-effects": {
+    note: "Neither engine has one switch for this. Shake, aberration, vignette, grain and the rest are separate post-processing effects, or one small screen shader.",
+    godot: [SCREEN_SHADERS, POST_PROCESS],
+    unity: [["Post-processing (URP)", urp("integration-with-post-processing")]],
+  },
   "shadow-resolution": {
     godot: [["Shadow mapping", gt("3d/lights_and_shadows")]],
     unity: [["QualitySettings.shadowResolution", us("QualitySettings-shadowResolution")]],
@@ -84,6 +96,25 @@ export const ENGINES: Record<string, EngineDocs> = {
   "gamma-blending": {
     godot: [["Color.srgb_to_linear", gc("color", "method-srgb-to-linear")]],
     unity: [["Linear or gamma colour space", um("differences-linear-gamma-color-space")]],
+  },
+  "tone-mapping": {
+    note: "Pick a curve on the camera or environment: Godot's Tonemap mode (Linear, Reinhard, Filmic, ACES, AgX), Unity's Tonemapping override (Neutral, ACES).",
+    godot: [
+      ["Environment.tonemap_mode", gc("environment", "property-tonemap-mode")],
+      ["Environment and post-processing", gt("3d/environment_and_post_processing")],
+    ],
+    unity: [["Tonemapping (URP)", urp("post-processing-tonemapping")]],
+  },
+  "hdr-rendering": {
+    note: "3D scenes already render into a float buffer in Godot; 2D has a switch. In Unity it is the HDR checkbox on the URP asset.",
+    godot: [
+      ["Viewport.use_hdr_2d", gc("viewport", "property-use-hdr-2d")],
+      ["Environment and post-processing", gt("3d/environment_and_post_processing")],
+    ],
+    unity: [
+      ["URP asset: HDR setting", urp("universalrp-asset")],
+      ["High dynamic range (HDR)", um("HDR")],
+    ],
   },
   "diagonal-speed": {
     godot: [["Input.get_vector", gc("input", "method-get-vector")]],
@@ -126,9 +157,37 @@ export const ENGINES: Record<string, EngineDocs> = {
     godot: [CANVAS_SHADERS],
     unity: [SG("Simple-Noise-Node", "Simple Noise node"), SHADER_GRAPH],
   },
+  "paper-flip": {
+    note: "Scale the sprite's x by cos(angle), or rotate a flat quad about its Y axis, and scale the shadow with it.",
+    godot: [["Sprite3D", gc("sprite3d")]],
+    unity: [["Transform.Rotate", us("Transform.Rotate")]],
+  },
+  "ink-paint": {
+    note: "Render splat sprites into a RenderTexture laid over the level, then sample it in the floor shader for colour and a normal; read the same texture for gameplay.",
+    godot: [["SubViewport", gc("subviewport")], SPATIAL_SHADERS],
+    unity: [["RenderTexture", us("RenderTexture")], SHADER_GRAPH],
+  },
   shockwave: {
     godot: [SCREEN_SHADERS],
     unity: [CUSTOM_PASS],
+  },
+  "light-shafts": {
+    note: "Render the bright parts of the frame, then blur them radially toward the light's screen position and add the result back.",
+    godot: [SCREEN_SHADERS],
+    unity: [CUSTOM_PASS],
+  },
+  "day-night-tint": {
+    note: "Multiply the screen by a colour read from a gradient at the time of day, then add lamp lights after the tint.",
+    godot: [["CanvasModulate", gc("canvasmodulate")], LIGHTS_2D],
+    unity: [["Color Adjustments, colour filter (URP)", urp("post-processing-color-adjustments")]],
+  },
+  "colour-grading": {
+    note: "Apply a LUT texture, or lift/gamma/gain, in one full-screen pass at the end of the frame. Godot has no built-in LUT node for 2D: sample a 3D or strip texture in a screen-reading shader.",
+    godot: [SCREEN_SHADERS, POST_PROCESS],
+    unity: [
+      ["Color Lookup (URP)", urp("post-processing-color-lookup")],
+      ["Lift Gamma Gain (URP)", urp("post-processing-lift-gamma-gain")],
+    ],
   },
   "water-reflection": {
     note: "Flip the screen texture about the waterline and offset each row with a sine wave.",
@@ -139,6 +198,33 @@ export const ENGINES: Record<string, EngineDocs> = {
     note: "Shear each blade's top vertices sideways by a wind wave plus a push away from the player; the roots stay put.",
     godot: [CANVAS_SHADERS],
     unity: [SHADER_GRAPH],
+  },
+  "wind-trails": {
+    note: "Build a ribbon mesh: sample a curve at points behind a moving head, offset each by half the width along the normal, and taper the width to zero at both ends. Godot has Line2D (width_curve) for 2D, Unity has TrailRenderer and LineRenderer (widthCurve).",
+    godot: [
+      ["Line2D", gc("line2d")],
+      ["Line2D.width_curve", gc("line2d", "property-width-curve")],
+    ],
+    unity: [
+      ["TrailRenderer", us("TrailRenderer")],
+      ["LineRenderer.widthCurve", us("LineRenderer-widthCurve")],
+    ],
+  },
+  "sand-trails": {
+    note: "Render the character's footprint into a height texture each frame (a second camera or a compute pass), let it relax toward flat, and light the ground from the texture's slope in the ground shader.",
+    godot: [CANVAS_SHADERS, SPATIAL_SHADERS],
+    unity: [SHADER_GRAPH],
+  },
+  "falling-sand": {
+    note: "No engine feature: keep the grid in an array, step it on the CPU or in a compute shader, and upload it as a texture each frame.",
+    godot: [
+      ["Image.set_pixel", gc("image", "method-set-pixel")],
+      ["Using compute shaders", gt("shaders/compute_shaders")],
+    ],
+    unity: [
+      ["Texture2D.SetPixels32", us("Texture2D.SetPixels32")],
+      ["Compute shaders", um("class-ComputeShader")],
+    ],
   },
   bloom: {
     godot: [
@@ -163,6 +249,62 @@ export const ENGINES: Record<string, EngineDocs> = {
       ["Render Objects renderer feature (URP)", urp("renderer-features/renderer-feature-render-objects")],
     ],
   },
+  "voxel-terrain": {
+    note: "Keep the height map and colour map as images. Sample them from a shader or a script, once per screen column, from near to far.",
+    godot: [
+      ["Image.get_pixel", gc("image", "method-get-pixel")],
+      ["ImageTexture", gc("imagetexture")],
+    ],
+    unity: [
+      ["Texture2D.GetPixelBilinear", us("Texture2D.GetPixelBilinear")],
+      ["Texture2D.SetPixels32", us("Texture2D.SetPixels32")],
+    ],
+  },
+  "billboard-sprites": {
+    note: "Put each unit on a quad that turns to face the camera, and pick the frame from the angle between its facing and the direction to the camera. Keep the quad depth-tested, and add a blob shadow decal on the ground.",
+    godot: [
+      ["Sprite3D", gc("sprite3d")],
+      ["BaseMaterial3D billboard mode", gc("basematerial3d", "property-billboard-mode")],
+    ],
+    unity: [
+      ["Billboard Renderer", um("class-BillboardRenderer")],
+      ["Transform.LookAt", us("Transform.LookAt")],
+    ],
+  },
+  "planet-terrain": {
+    note: "Build the sphere as a mesh, move each vertex along its direction by a noise height, then recompute the normals.",
+    godot: [
+      ["ArrayMesh", gt("3d/procedural_geometry/arraymesh")],
+      ["FastNoiseLite", gc("fastnoiselite")],
+    ],
+    unity: [
+      ["Mesh.vertices", us("Mesh-vertices")],
+      ["Mesh.RecalculateNormals", us("Mesh.RecalculateNormals")],
+    ],
+  },
+  aurora: {
+    note: "Build each curtain as a vertical ribbon mesh with an additive material, or march a few layers in a sky shader. Scroll two noise textures at different speeds for folds and rays.",
+    godot: [SPATIAL_SHADERS],
+    unity: [SHADER_GRAPH],
+  },
+  "volumetric-clouds": {
+    note: "Write the cloud as a density function in a sky shader or a fog shader, march it with a fixed step count, and march a few steps towards the sun at each sample. Use a low-resolution target if it is too slow.",
+    godot: [
+      ["Sky shaders", gt("shaders/shader_reference/sky_shader")],
+      ["Volumetric fog and fog volumes", gt("3d/volumetric_fog")],
+      ["FogVolume", gc("fogvolume")],
+    ],
+    unity: [
+      [
+        "Volumetric Clouds (HDRP)",
+        "https://docs.unity3d.com/Packages/com.unity.render-pipelines.high-definition@17.0/manual/create-realistic-clouds-volumetric-clouds.html",
+      ],
+      [
+        "Volumetric Clouds override (HDRP)",
+        "https://docs.unity3d.com/Packages/com.unity.render-pipelines.high-definition@17.0/manual/volumetric-clouds-volume-override-reference.html",
+      ],
+    ],
+  },
   "interior-mapping": {
     note: "In the window's fragment shader, intersect the view ray with an imaginary room box and colour by the face it hits.",
     godot: [SPATIAL_SHADERS],
@@ -172,6 +314,32 @@ export const ENGINES: Record<string, EngineDocs> = {
     godot: [POST_PROCESS],
     unity: [CUSTOM_PASS],
   },
+  "anime-3d": {
+    note: "Threshold the diffuse term into two tones, bake edited normals into a mesh channel or vertex colours, draw an outline with a back-face hull pass, and step the animation time to about 8-12 poses per second.",
+    godot: [SPATIAL_SHADERS],
+    unity: [SHADER_GRAPH],
+  },
+  "dramatic-lighting": {
+    note: "Set ambient light close to zero, add one shadow-casting spot or directional light as the key, a dim light behind the subject as the rim, and a fog volume whose scattering catches the key.",
+    godot: [
+      ["Environment", gc("environment")],
+      ["FogVolume", gc("fogvolume")],
+    ],
+    unity: [
+      ["Light", us("Light")],
+      ["Volume overrides (URP)", urp("Volumes")],
+    ],
+  },
+  "ink-wash": {
+    note: "Render the scene, then run a full-screen pass: posterize the colour, find edges from depth and normals, offset the lookups with a noise texture, and multiply a paper texture on top.",
+    godot: [POST_PROCESS, CANVAS_SHADERS],
+    unity: [CUSTOM_PASS, SHADER_GRAPH],
+  },
+  "rubber-hose-film": {
+    note: "Stack cheap full-screen passes: noise for grain, a scratch texture scrolled at random, a radial darkening, and a blur. For line boil, swap between a few outline textures a few times a second.",
+    godot: [POST_PROCESS, CANVAS_SHADERS],
+    unity: [CUSTOM_PASS, SHADER_GRAPH],
+  },
   "palette-cycling": {
     note: "Store palette indices in the texture and look them up in a small palette texture whose offset you advance over time.",
     godot: [CANVAS_SHADERS],
@@ -180,6 +348,30 @@ export const ENGINES: Record<string, EngineDocs> = {
     note: "In a fragment shader, offset UV.x by sin(UV.y × frequency + time) × amplitude.",
     godot: [CANVAS_SHADERS],
     unity: [SHADER_GRAPH],
+  },
+  "dash-trail": {
+    note: "Every few frames during the dash, spawn a copy of the sprite at the current position, tint it one colour and fade its alpha to zero over a fixed time. Free it afterwards.",
+    godot: [
+      ["Sprite2D", gc("sprite2d")],
+      ["Tween", gc("tween")],
+    ],
+    unity: [
+      ["SpriteRenderer.color", us("SpriteRenderer-color")],
+      ["TrailRenderer", us("TrailRenderer")],
+    ],
+  },
+  portals: {
+    note: "Neither engine has portals. Render the scene a second time from a camera moved by the exit-minus-entrance transform, clip it to the portal opening (stencil or a masked viewport), and teleport bodies by the same transform when they cross.",
+    godot: [
+      ["SubViewport", gc("subviewport")],
+      ["Camera3D", gc("camera3d")],
+      ["Camera2D", gc("camera2d")],
+    ],
+    unity: [
+      ["Camera.targetTexture", us("Camera-targetTexture")],
+      ["Camera.projectionMatrix", us("Camera-projectionMatrix")],
+      ["Stencil", um("SL-Stencil")],
+    ],
   },
   "coyote-time": {
     note: "No engine has a coyote-time switch. Remember when the character last touched the ground and accept a jump for a few frames after.",
@@ -330,5 +522,10 @@ export const ENGINES: Record<string, EngineDocs> = {
     unity: [
       ["Rule Tile", "https://docs.unity3d.com/Packages/com.unity.2d.tilemap.extras@4.0/manual/RuleTile.html"],
     ],
+  },
+  biomes: {
+    note: "Sample two noise maps at each position and use their values to index a small biome table.",
+    godot: [["FastNoiseLite", gc("fastnoiselite")]],
+    unity: [["Mathf.PerlinNoise", us("Mathf.PerlinNoise")]],
   },
 };

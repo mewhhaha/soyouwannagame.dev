@@ -56,7 +56,7 @@ try {
   const entry = path.join(dir, "lessons.goose");
   writeFileSync(entry, lessons.map((file) => `import ${file.slice(0, -6)};`).join("\n"));
   const output = path.join(dir, "lessons.wasm");
-  execFileSync(await compiler(), [entry, "--library", "--target", "wasm-direct", "-O2", "-o", output], {
+  execFileSync(await compiler(), [entry, "--library", "--target", "wasm-direct", "--wasm-max-pages", "512", "-O2", "-o", output], {
     stdio: "inherit",
   });
   const bytes = readFileSync(output);
