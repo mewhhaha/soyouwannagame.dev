@@ -75,6 +75,10 @@ extern fn draw_block(x: f64, y: f64, w: f64, h: f64);
 extern fn cast_shadow(x: f64, y: f64, w: f64, h: f64, lx: f64, ly: f64, col: const u8[:]);
 extern fn view_start(cam: f64, y: f64);
 extern fn dash_box(x: f64, y: f64, w: f64, h: f64, color: const u8[:], dash: f64 = 3.0);
+// Words and numbers on the stage. (x, y) is the top of the text; size is the letter height in
+// stage units. align: 0 starts at x, 1 is centred on x, 2 ends at x.
+extern fn label(text: const u8[:], x: f64, y: f64, color: const u8[:], size: f64 = 5.0, align: f64 = 0.0);
+extern fn label_number(value: f64, decimals: f64, x: f64, y: f64, color: const u8[:], size: f64 = 5.0, align: f64 = 0.0);
 extern fn number_control(name: const u8[:], fallback: f64) -> f64;
 extern fn toggle(name: const u8[:]) -> bool;
 // Keyboard on playable lessons: arrows/WASD, Space/Z/C to jump, X/Shift for the action button.

@@ -81,6 +81,15 @@ function player(canvas: engine.Ctx, state: DemoState, id: string) {
     }
     return text;
   }
+  function write(text: string, x: number, y: number, color: string, size: number, align: number) {
+    ctx.save();
+    ctx.font = `600 ${size}px ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace`;
+    ctx.textBaseline = "top";
+    ctx.textAlign = align === 1 ? "center" : align === 2 ? "right" : "left";
+    ctx.fillStyle = color;
+    ctx.fillText(text, x, y);
+    ctx.restore();
+  }
   const env: WebAssembly.ModuleImports = {
     artwork: (name: bigint, x: number, y: number, w: number, h: number) =>
       backdrop(ctx, str(name) as StageArt, x, y, w, h),
@@ -243,6 +252,25 @@ function player(canvas: engine.Ctx, state: DemoState, id: string) {
       ctx.strokeRect(x, y, w, h);
       ctx.restore();
     },
+    // Text is read fresh every call: a lesson may reuse one buffer for changing words.
+    label: (text: bigint, x: number, y: number, color: bigint, size: number, align: number) =>
+      write(
+        decoder.decode(new Uint8Array(memory.buffer, Number(text & 0xffffffffn), Number(text >> 32n))),
+        x,
+        y,
+        str(color),
+        size,
+        align,
+      ),
+    label_number: (
+      value: number,
+      decimals: number,
+      x: number,
+      y: number,
+      color: bigint,
+      size: number,
+      align: number,
+    ) => write(value.toFixed(Math.max(0, Math.min(6, decimals))), x, y, str(color), size, align),
     number_control: (name: bigint, fallback: number) => num(state, str(name), fallback),
     toggle: (name: bigint) => (flag(state, str(name)) ? 1 : 0),
     pad_x: () => state.pad.x,
