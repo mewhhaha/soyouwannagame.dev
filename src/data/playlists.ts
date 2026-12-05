@@ -177,6 +177,7 @@ export const PLAYLISTS: Playlist[] = [
       "first-shot-misses",
       "smart-loot",
       "hurt-vignette",
+      "voxel-smoke",
     ],
   },
   {
@@ -338,6 +339,7 @@ export const PLAYLISTS: Playlist[] = [
       "lightning-bolt",
       "metaballs",
       "ascii-render",
+      "voxel-smoke",
     ],
   },
   {

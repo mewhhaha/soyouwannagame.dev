@@ -2362,4 +2362,15 @@ export const ENGINES: Record<string, EngineDocs> = {
       ["Texture2D.SetPixelData", us("Texture2D.SetPixelData")],
     ],
   },
+  "voxel-smoke": {
+    note: "Neither engine ships smoke that fills a room. Keep your own grid of cells, flood-fill it from the grenade, and upload it as a 3D texture each time it changes. Draw it with a ray-marching shader, or in Godot feed the texture to a FogVolume's fog shader and let the engine's volumetric fog do the marching.",
+    godot: [
+      ["FogVolume", gc("fogvolume")],
+      ["ImageTexture3D", gc("imagetexture3d")],
+    ],
+    unity: [
+      ["Texture3D", us("Texture3D")],
+      ["Physics.OverlapBox", us("Physics.OverlapBox")],
+    ],
+  },
 };

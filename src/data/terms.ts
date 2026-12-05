@@ -4986,6 +4986,27 @@ export const TERMS: Term[] = [
     controls: [toggle("scent", "Show the scent"), range("evap", "Evaporation", 0, 10, 0.5, 4)],
     related: ["boids", "flow-field", "sim-needs"],
   },
+  {
+    id: "voxel-smoke",
+    name: "Smoke that fills the room",
+    problem: "How do I get the smoke grenades from Counter-Strike 2?",
+    area: "effects",
+    game: "Counter-Strike 2",
+    aka: ["Volumetric smoke", "Voxel smoke", "Responsive smoke", "Flood fill smoke", "Ray-marched smoke"],
+    kw: "counter-strike 2 cs2 smoke grenade volumetric voxel grid flood fill responsive smokes ray march raymarching density noise walls doorway bullets hole carve clear sightline he grenade valve source 2 fog",
+    short:
+      "Give the smoke a fixed number of grid cells and fill the ones nearest by walking distance. It stops at walls and pours through doors. A shader ray-marches the cells, and bullets punch holes that close again.",
+    body: "Older smoke grenades were a ball of flat sprites. The ball poked through thin walls, and it looked different from every angle. Counter-Strike 2 replaced it with smoke that fills the space it lands in, flows round corners, and opens for a moment when bullets or a grenade go through it. Valve has not published the code, so this is how you build that behaviour. Cut the level into a grid of cells. The grenade may fill a fixed number of them. Measure the walking distance from the grenade to every open cell, where a wall can never be walked through, and fill the nearest cells until the budget runs out. That one rule gives all the behaviour. A wall stops the smoke. A doorway lets it through. A small room fills up and the rest is pushed out of the door, so the same grenade reaches further in a tight corridor than in the open. Every player has the same cells, so everyone sees the same smoke. Drawing is a separate job. For each pixel, step along the line of sight through the grid and add up the smoke in the way. The graphics card blends neighbouring cells, which rounds off the square edges, and 3D noise eats into the thin parts so the edge billows. One extra sample toward the sun at each step tells you whether that bit of smoke is lit or shaded. A bullet is a line. Near that line the smoke is thinned, and the thinning fades out over about two seconds, so a burst opens a tunnel you can see through until it closes. The real game uses a 3D grid. The demo keeps one layer of cells so the fill is easy to see from above.",
+    prompt:
+      "Watch where the smoke goes after the room is full. Turn off Fill round walls and look at the back wall. Then show the cells and slide the volume down: how far does a small smoke get?",
+    hint: "Move the pointer over the stage to aim the gun and shoot holes through the smoke.",
+    controls: [
+      toggle("walls", "Fill round walls"),
+      toggle("cells", "Show the cells", false),
+      range("volume", "Smoke volume (cells)", 40, 300, 10, 210),
+    ],
+    related: ["volumetric-clouds", "block-light", "flow-field", "toon-smoke", "depth-fog", "recoil-pattern"],
+  },
 ];
 
 export const byId: Record<string, Term | undefined> = Object.fromEntries(TERMS.map((t) => [t.id, t]));

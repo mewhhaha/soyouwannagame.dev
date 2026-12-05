@@ -5976,4 +5976,41 @@ export const TRAILERS: Record<string, Trailer> = {
       },
     ],
   },
+  "voxel-smoke": {
+    cursor: false,
+    shots: [
+      {
+        d: 3,
+        at: 4.6,
+        set: { walls: false, cells: false, volume: 210 },
+        tag: "A plain ball",
+        tone: "off",
+        say: "A ball of smoke goes straight through the walls.",
+      },
+      {
+        d: 3.5,
+        at: 1.8,
+        set: { walls: true, cells: true, volume: 210 },
+        tag: "Fill the cells",
+        tone: "on",
+        say: "Fill the nearest cells by walking distance…",
+      },
+      {
+        d: 3,
+        at: 3.6,
+        set: { walls: true, cells: false, volume: 210 },
+        tag: "Round walls",
+        tone: "on",
+        say: "…and the smoke fills the room and pours out of the door.",
+      },
+      {
+        d: 3,
+        at: 5.5,
+        set: { walls: true, cells: false, volume: 210 },
+        tag: "Bullet holes",
+        tone: "on",
+        say: "Bullets thin the smoke along their path for a moment.",
+      },
+    ],
+  },
 };
