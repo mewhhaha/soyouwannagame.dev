@@ -1202,4 +1202,1164 @@ export const ENGINES: Record<string, EngineDocs> = {
       ["Rigidbody2D.AddForce", us("Rigidbody2D.AddForce")],
     ],
   },
+  "lit-pixel-art": {
+    note: "Draw each sprite with a normal map beside it, then light it with 2D point lights. The engine does the per-texel N dot L; the normal map is just a second texture the same size.",
+    godot: [LIGHTS_2D, ["CanvasTexture", gc("canvastexture")]],
+    unity: [
+      ["2D lights (URP)", urp("Lights-2D-intro")],
+      ["Secondary Textures", um("SpriteEditor-SecondaryTextures")],
+    ],
+  },
+  caustics: {
+    note: "Scroll two noise or cell-edge textures at different scales and directions, combine them, and project the result down from the sun onto the scene. A decal projector or a light cookie does the projection.",
+    godot: [["Light3D (projector)", gc("light3d")], SPATIAL_SHADERS],
+    unity: [["Decal Projector (URP)", urp("renderer-feature-decal")], SHADER_GRAPH],
+  },
+  "tf2-shading": {
+    note: "In the light function, remap N dot L to 0-1 (half-Lambert), look it up in a gradient texture for the diffuse colour, and add a Fresnel-style term from N dot V for the rim.",
+    godot: [SPATIAL_SHADERS, ["Gradient", gc("gradient")]],
+    unity: [
+      SG("Fresnel-Effect-Node", "Fresnel Effect node"),
+      SG("Sample-Texture-2D-Node", "Sample Texture 2D node"),
+      SHADER_GRAPH,
+    ],
+  },
+  "black-hole-lens": {
+    note: "Render the scene to a texture, then draw a full-screen pass that reads it at a position pulled toward the hole by an amount that falls with distance, and black inside the hole's radius.",
+    godot: [SCREEN_SHADERS, POST_PROCESS],
+    unity: [CUSTOM_PASS, SG("Scene-Color-Node", "Scene Color node")],
+  },
+  "toon-smoke": {
+    note: "Use a few large particles, each a flat sprite with a hard two-tone shade and an outline baked into the texture. Drive size with a curve that grows fast then shrinks to zero, rotate each particle over its life, and shift its colour with age.",
+    godot: [
+      ["GPUParticles2D", gc("gpuparticles2d")],
+      ["CurveTexture", gc("curvetexture")],
+    ],
+    unity: [
+      ["ParticleSystem", us("ParticleSystem")],
+      ["Size over Lifetime", um("PartSysSizeOverLifeModule")],
+    ],
+  },
+  "match-cascade": {
+    note: "Not an engine feature. Keep the board as a plain array of numbers. Write one function that marks runs, one that clears, one that drops gems and one that refills, and call them in a loop until the run finder returns nothing. Animate afterwards from the offsets the logic leaves behind.",
+    godot: [
+      ["Tween", gc("tween")],
+      ["Array", gc("array")],
+    ],
+    unity: [
+      ["Coroutines", um("Coroutines")],
+      ["Vector3.Lerp", us("Vector3.Lerp")],
+    ],
+  },
+  "rules-as-objects": {
+    note: "Not an engine feature. Keep every word as an object with a grid position. After each move, build a grid of word ids and walk its rows and columns looking for three in a row. Store the result in a small table that the movement and win code read.",
+    godot: [
+      ["TileMapLayer", gc("tilemaplayer")],
+      ["Dictionary", gc("dictionary")],
+    ],
+    unity: [
+      ["Tilemap", us("Tilemaps.Tilemap")],
+      ["Physics2D.OverlapPoint", us("Physics2D.OverlapPoint")],
+    ],
+  },
+  "chain-reaction": {
+    note: "Not an engine feature. Store the board as a plain array, find groups with a flood fill, and run find, pop and fall in a loop until the finder returns nothing. Count the passes for the chain number and animate afterwards.",
+    godot: [
+      ["Array", gc("array")],
+      ["Tween", gc("tween")],
+    ],
+    unity: [
+      ["Coroutines", um("Coroutines")],
+      ["Mathf.Lerp", us("Mathf.Lerp")],
+    ],
+  },
+  "gravity-flip": {
+    note: "Keep the sign of gravity in one variable and multiply your gravity by it. Only accept the flip when the character is on the floor, or on the ceiling when gravity is reversed. Flip the sprite too, and in Godot also flip the body's up direction.",
+    godot: [
+      ["CharacterBody2D", gc("characterbody2d")],
+      ["CharacterBody2D.up_direction", gc("characterbody2d", "property-up-direction")],
+    ],
+    unity: [
+      ["Rigidbody2D.gravityScale", us("Rigidbody2D-gravityScale")],
+      ["Collision2D.GetContact", us("Collision2D.GetContact")],
+    ],
+  },
+  "sliding-tiles": {
+    note: "Keep two layers. The game logic updates a plain grid and records, for each tile, its old and new cell. The view creates one sprite per tile and tweens it between those cells. Never let the logic wait for the tween.",
+    godot: [
+      ["Tween", gc("tween")],
+      ["Tween.tween_property", gc("tween", "method-tween-property")],
+    ],
+    unity: [
+      ["Vector2.Lerp", us("Vector2.Lerp")],
+      ["Mathf.SmoothStep", us("Mathf.SmoothStep")],
+    ],
+  },
+  "dynamic-split-screen": {
+    note: "Make one Camera per player and give each its own region of the screen. Every frame, if the players are far apart, set each camera's region to the half of the screen on its player's side of the line between them. If not, give one camera the whole screen and put it halfway between them. Draw the divider on top.",
+    godot: [
+      ["SubViewport", gc("subviewport")],
+      ["SubViewportContainer", gc("subviewportcontainer")],
+      ["Camera2D", gc("camera2d")],
+    ],
+    unity: [
+      ["Camera.rect", us("Camera-rect")],
+      ["Camera", us("Camera")],
+      ["Cinemachine target group", cm("CinemachineTargetGroup")],
+    ],
+  },
+  "tank-controls": {
+    note: "Keep a heading angle for the character. Left and right add to it, up moves along it, and the camera is never read. For the cuts, put a fixed camera in each zone and switch the active one when the character enters the zone's trigger area.",
+    godot: [
+      ["Area2D", gc("area2d")],
+      ["Camera2D", gc("camera2d")],
+      ["CharacterBody2D", gc("characterbody2d")],
+    ],
+    unity: [
+      ["Transform.Rotate", us("Transform.Rotate")],
+      ["Transform.forward", us("Transform-forward")],
+      ["Cinemachine Brain", cm("CinemachineBrain")],
+    ],
+  },
+  "multi-target-camera": {
+    note: "Each frame, take the smallest rectangle that holds all the players, set the camera to its centre, and set the zoom to the screen size minus margins divided by the rectangle size, clamped to a range. Ease both toward their targets instead of snapping.",
+    godot: [
+      ["Camera2D", gc("camera2d")],
+      ["Rect2.expand", gc("rect2", "method-expand")],
+      ["lerp()", gc("@globalscope", "method-lerp")],
+    ],
+    unity: [
+      ["Cinemachine Target Group", cm("CinemachineTargetGroup")],
+      ["Cinemachine Group Framing", cm("CinemachineGroupFraming")],
+      ["Bounds.Encapsulate", us("Bounds.Encapsulate")],
+    ],
+  },
+  "room-scroll": {
+    note: "Keep the camera locked to a room-sized rectangle. When the player leaves it, pause the game, tween the camera to the neighbouring room's rectangle, move the player a few steps inside and resume. A free-following camera with limits set to the world edge is the alternative.",
+    godot: [
+      ["Camera2D", gc("camera2d")],
+      ["Tween", gc("tween")],
+      ["Area2D", gc("area2d")],
+    ],
+    unity: [
+      ["Time.timeScale", us("Time-timeScale")],
+      ["Vector3.Lerp", us("Vector3.Lerp")],
+      ["Cinemachine Confiner 2D", cm("CinemachineConfiner2D")],
+    ],
+  },
+  "camera-collision": {
+    note: "Put the camera on an arm behind the player. Each frame, sweep a small sphere from the player to the arm's full length, and place the camera at the hit point if there is one. Move it back out at a limited speed. Godot has a node for this. Unity does it with Cinemachine's deoccluder or with a SphereCast of your own.",
+    godot: [
+      ["SpringArm3D", gc("springarm3d")],
+      ["Camera3D", gc("camera3d")],
+      ["PhysicsDirectSpaceState3D", gc("physicsdirectspacestate3d")],
+    ],
+    unity: [
+      ["Cinemachine Deoccluder", cm("CinemachineDeoccluder")],
+      ["Physics.SphereCast", us("Physics.SphereCast")],
+      ["Cinemachine Third Person Follow", cm("CinemachineThirdPersonFollow")],
+    ],
+  },
+  "air-strafing": {
+    note: "Neither engine does this for you. Write the air move yourself: dot your velocity with the direction the player wants to go, add speed along that direction only up to a small limit, and move with the result. Keep your own velocity vector and hand it to the character body each step.",
+    godot: [
+      ["CharacterBody3D", gc("characterbody3d")],
+      ["Vector3.dot", gc("vector3", "method-dot")],
+    ],
+    unity: [
+      ["Vector3.Dot", us("Vector3.Dot")],
+      ["CharacterController.Move", us("CharacterController.Move")],
+    ],
+  },
+  "rocket-jump": {
+    note: "Neither engine has splash knockback built in. On impact, find the bodies within the radius, push each along the line from the blast to its middle, and scale the push and the damage by one minus the distance over the radius. Treat the shooter like any other body.",
+    godot: [
+      [
+        "PhysicsDirectSpaceState3D.intersect_shape",
+        gc("physicsdirectspacestate3d", "method-intersect-shape"),
+      ],
+      ["RigidBody3D.apply_central_impulse", gc("rigidbody3d", "method-apply-central-impulse")],
+      ["CharacterBody3D", gc("characterbody3d")],
+    ],
+    unity: [
+      ["Physics.OverlapSphere", us("Physics.OverlapSphere")],
+      ["Rigidbody.AddExplosionForce", us("Rigidbody.AddExplosionForce")],
+    ],
+  },
+  "recoil-pattern": {
+    note: "Store the pattern as a list of offsets, or as a curve you sample by bullet number. Keep a bullet counter that goes back to zero after a short quiet time. Add the offset, plus a little random noise, to the aim direction of each shot before you raycast.",
+    godot: [
+      ["Curve", gc("curve")],
+      ["RandomNumberGenerator", gc("randomnumbergenerator")],
+      ["Vector2", gc("vector2")],
+    ],
+    unity: [
+      ["AnimationCurve", us("AnimationCurve")],
+      ["Random.insideUnitCircle", us("Random-insideUnitCircle")],
+      ["Physics.Raycast", us("Physics.Raycast")],
+    ],
+  },
+  "regenerating-shield": {
+    note: "Not an engine feature. Keep shield and health as two numbers and the time of the last hit. Route damage to the shield first. Each frame, if the time since the last hit is past the delay, raise the shield by rate times delta, up to its maximum.",
+    godot: [["Timer", gc("timer")]],
+    unity: [["Time.deltaTime", us("Time-deltaTime")]],
+  },
+  "bullet-time": {
+    note: "Scale the time step of the world and leave the player's aim on the real one. Both engines have a global time scale, which slows everything including your own input code. Read the unscaled delta for the aim, and the scaled one for everything else.",
+    godot: [
+      ["Engine.time_scale", gc("engine", "property-time-scale")],
+      ["Node._process", gc("node", "private-method-process")],
+    ],
+    unity: [
+      ["Time.timeScale", us("Time-timeScale")],
+      ["Time.unscaledDeltaTime", us("Time-unscaledDeltaTime")],
+    ],
+  },
+  "impossible-geometry": {
+    note: "Use an orthographic camera and a graph for walking: nodes on each walkway, plus links between nodes whose screen positions match. Enable a link only while the camera is at the angle where they line up.",
+    godot: [
+      ["Camera3D (orthographic projection)", gc("camera3d")],
+      ["AStar3D", gc("astar3d")],
+    ],
+    unity: [
+      ["Camera.orthographic", us("Camera-orthographic")],
+      ["Camera.WorldToScreenPoint", us("Camera.WorldToScreenPoint")],
+    ],
+  },
+  "world-rotate": {
+    note: "Build the level as real 3D blocks and view it with an orthographic camera on one axis. For walking, test the blocks by screen column and height and ignore depth. Rotate the camera a quarter turn about the level's centre with a tween, and keep the walker's 3D position through the turn.",
+    godot: [
+      ["Camera3D (orthographic projection)", gc("camera3d")],
+      ["Tween", gc("tween")],
+    ],
+    unity: [
+      ["Camera.orthographic", us("Camera-orthographic")],
+      ["Transform.RotateAround", us("Transform.RotateAround")],
+    ],
+  },
+  "forced-perspective": {
+    note: "On pickup, store the object's depth along the camera's forward axis. On release, raycast from the camera through the object's centre, place it at the hit point pushed back off the surface, and multiply its scale by the new depth divided by the stored depth.",
+    godot: [
+      ["PhysicsDirectSpaceState3D.intersect_ray", gc("physicsdirectspacestate3d", "method-intersect-ray")],
+      ["Camera3D.project_ray_normal", gc("camera3d", "method-project-ray-normal")],
+    ],
+    unity: [
+      ["Physics.Raycast", us("Physics.Raycast")],
+      ["Camera.ScreenPointToRay", us("Camera.ScreenPointToRay")],
+    ],
+  },
+  "looping-hallway": {
+    note: "Build one hallway scene. On a trigger inside the end door, while the view is black or hidden, move the player (and camera) by the offset from the end door to the start door, keeping their velocity and facing. Keep a loop counter and use it to set the details.",
+    godot: [
+      ["Area3D", gc("area3d")],
+      ["Node3D.global_position", gc("node3d", "property-global-position")],
+    ],
+    unity: [
+      ["OnTriggerEnter", us("MonoBehaviour.OnTriggerEnter")],
+      ["Transform.position", us("Transform-position")],
+    ],
+  },
+  "isometric-sort": {
+    note: "Give every sprite a sort key from its feet (for an isometric ground, x plus y) and let the engine draw by that key. Split long or large objects into several pieces so each piece has its own key.",
+    godot: [
+      ["CanvasItem.y_sort_enabled", gc("canvasitem", "property-y-sort-enabled")],
+      ["CanvasItem.z_index", gc("canvasitem", "property-z-index")],
+    ],
+    unity: [
+      ["Camera.transparencySortMode", us("Camera-transparencySortMode")],
+      ["Renderer.sortingOrder", us("Renderer-sortingOrder")],
+    ],
+  },
+  "alien-leash": {
+    note: "Not an engine feature. A director script reads the player position, picks a circle that gets smaller or larger, and gives it to the creature as its search area. The creature picks points inside it and uses navigation and its own sight and hearing checks.",
+    godot: [
+      ["NavigationAgent2D", gc("navigationagent2d")],
+      ["RayCast2D", gc("raycast2d")],
+    ],
+    unity: [
+      ["NavMeshAgent.SetDestination", us("AI.NavMeshAgent.SetDestination")],
+      ["NavMesh.SamplePosition", us("AI.NavMesh.SamplePosition")],
+    ],
+  },
+  "enemy-telegraph": {
+    note: "Not an engine feature. Give each attack a small state machine with wind-up, active and recovery times. Play a distinct animation or flash during the wind-up, and only turn the hitbox on during the active part.",
+    godot: [
+      ["AnimationPlayer", gc("animationplayer")],
+      ["Area2D", gc("area2d")],
+    ],
+    unity: [
+      ["Animator", us("Animator")],
+      ["Collider2D.enabled", us("Behaviour-enabled")],
+    ],
+  },
+  "path-smoothing": {
+    note: "Both engines already smooth the paths of their navigation agents, so you only need this when you search a grid yourself. Take the list of waypoints, and from each one keep the furthest later waypoint you can reach with a clear, unit-wide ray.",
+    godot: [
+      ["AStarGrid2D", gc("astargrid2d")],
+      ["NavigationServer2D.map_get_path", gc("navigationserver2d", "method-map-get-path")],
+    ],
+    unity: [
+      ["NavMesh.CalculatePath", us("AI.NavMesh.CalculatePath")],
+      ["Physics2D.CircleCast", us("Physics2D.CircleCast")],
+    ],
+  },
+  "spatial-hash": {
+    note: "Both physics engines already do this inside their broad phase. Use your own grid when you have thousands of simple units that do not need rigid bodies: keep a dictionary from cell to list of units, clear it, refill it, and read the nine cells around a unit.",
+    godot: [
+      ["Dictionary", gc("dictionary")],
+      [
+        "PhysicsDirectSpaceState2D.intersect_shape",
+        gc("physicsdirectspacestate2d", "method-intersect-shape"),
+      ],
+    ],
+    unity: [
+      ["Physics2D.OverlapCircle", us("Physics2D.OverlapCircle")],
+      ["Physics2D.OverlapCircleAll", us("Physics2D.OverlapCircleAll")],
+    ],
+  },
+  "lead-the-target": {
+    note: "Neither engine has this built in. Read the target's velocity from its body, solve the quadratic for the intercept time with the bullet speed, and point the turret at position plus velocity times that time.",
+    godot: [
+      ["CharacterBody2D.velocity", gc("characterbody2d", "property-velocity")],
+      ["Vector2.angle_to_point", gc("vector2", "method-angle-to-point")],
+    ],
+    unity: [
+      ["Rigidbody2D.linearVelocity", us("Rigidbody2D-linearVelocity")],
+      ["Vector2.Angle", us("Vector2.Angle")],
+    ],
+  },
+  "atb-gauge": {
+    note: "Give each fighter a gauge from 0 to 1. Every frame add speed times delta time. At 1, queue the fighter and set the gauge to 0 after the action. For wait mode, skip the gauge update while a menu is open.",
+    godot: [
+      ["ProgressBar", gc("progressbar")],
+      ["Node._process", gc("node", "private-method-process")],
+      ["Timer", gc("timer")],
+    ],
+    unity: [
+      ["Time.deltaTime", us("Time-deltaTime")],
+      ["Mathf.Clamp01", us("Mathf.Clamp01")],
+      ["Coroutines", um("Coroutines")],
+    ],
+  },
+  "timed-hits": {
+    note: "Play the attack from a timeline with a known impact time. When the button goes down, store the time since the move started. At the impact, compare the stored time with the window just before it and apply the bonus or the block.",
+    godot: [
+      ["AnimationPlayer", gc("animationplayer")],
+      ["Input.is_action_just_pressed", gc("input", "method-is-action-just-pressed")],
+      ["Time.get_ticks_msec", gc("time", "method-get-ticks-msec")],
+    ],
+    unity: [
+      ["Input.GetButtonDown", us("Input.GetButtonDown")],
+      ["AnimationEvent", us("AnimationEvent")],
+      ["Time.time", us("Time-time")],
+    ],
+  },
+  "typewriter-text": {
+    note: "Parse the tags once and store a reveal time for every letter. Then show the letters whose time has passed. The engines can already reveal text by a count or a ratio, but their built-in tags do not cover pauses and shake, so parse the pauses and the tags yourself.",
+    godot: [
+      ["RichTextLabel", gc("richtextlabel")],
+      ["RichTextLabel.visible_characters", gc("richtextlabel", "property-visible-characters")],
+      ["AudioStreamPlayer", gc("audiostreamplayer")],
+    ],
+    unity: [
+      [
+        "TMP_Text.maxVisibleCharacters",
+        "https://docs.unity3d.com/Packages/com.unity.textmeshpro@3.0/api/TMPro.TMP_Text.html",
+      ],
+      ["AudioSource.PlayOneShot", us("AudioSource.PlayOneShot")],
+      ["WaitForSeconds", us("WaitForSeconds")],
+    ],
+  },
+  "grid-inventory": {
+    note: "Store each item as a list of cell offsets and the case as an array of cells. To place an item, turn the offsets, add the anchor, and test every cell for bounds and for being empty. Run the same test while dragging to tint the shape.",
+    godot: [
+      ["GridContainer", gc("gridcontainer")],
+      ["Vector2i", gc("vector2i")],
+      ["Control._can_drop_data", gc("control", "private-method-can-drop-data")],
+    ],
+    unity: [
+      ["Vector2Int", us("Vector2Int")],
+      [
+        "IDragHandler",
+        "https://docs.unity3d.com/Packages/com.unity.ugui@2.0/api/UnityEngine.EventSystems.IDragHandler.html",
+      ],
+      [
+        "GridLayoutGroup",
+        "https://docs.unity3d.com/Packages/com.unity.ugui@2.0/manual/script-GridLayoutGroup.html",
+      ],
+    ],
+  },
+  "npc-schedules": {
+    note: "Keep one world clock. For each character store a sorted list of hour and place pairs. Each frame find the last entry at or before the clock, then set the position from the previous place, the next place and the walking time. Do not integrate position over time: compute it from the clock.",
+    godot: [
+      ["Path2D", gc("path2d")],
+      ["PathFollow2D", gc("pathfollow2d")],
+      ["NavigationServer2D", gc("navigationserver2d")],
+    ],
+    unity: [
+      ["Vector3.Lerp", us("Vector3.Lerp")],
+      ["NavMeshAgent", us("AI.NavMeshAgent")],
+      ["Time.deltaTime", us("Time-deltaTime")],
+    ],
+  },
+  "light-gem": {
+    note: "Not an engine feature. Add up the light at the player's position yourself, ray-testing each lamp against the walls, multiply by a stance factor, and let the AI's perception read that value.",
+    godot: [
+      ["PointLight2D", gc("pointlight2d")],
+      ["PhysicsDirectSpaceState2D.intersect_ray", gc("physicsdirectspacestate2d", "method-intersect-ray")],
+    ],
+    unity: [["Physics2D.Linecast", us("Physics2D.Linecast")], URP_SHADOWS],
+  },
+  "last-known-position": {
+    note: "Not an engine feature. Keep one Vector2 per guard: overwrite it with the player's position while the guard has line of sight, leave it alone when it does not, and send the guard's navigation agent to it. Draw the marker from the same variable.",
+    godot: [
+      ["NavigationAgent2D", gc("navigationagent2d")],
+      ["PhysicsDirectSpaceState2D.intersect_ray", gc("physicsdirectspacestate2d", "method-intersect-ray")],
+    ],
+    unity: [
+      ["NavMeshAgent.SetDestination", us("AI.NavMeshAgent.SetDestination")],
+      ["Physics2D.Linecast", us("Physics2D.Linecast")],
+    ],
+  },
+  "sound-propagation": {
+    note: "Not an engine feature. Keep your own grid or nav graph, flood outward from each footstep with a cost per step, and tell any guard whose cell was reached. Do not use the audio system for this: sounds you hear and sounds the AI hears are separate things.",
+    godot: [
+      ["AStarGrid2D", gc("astargrid2d")],
+      ["NavigationServer2D.map_get_path", gc("navigationserver2d", "method-map-get-path")],
+    ],
+    unity: [
+      ["NavMesh.CalculatePath", us("AI.NavMesh.CalculatePath")],
+      ["NavMeshAgent.remainingDistance", us("AI.NavMeshAgent-remainingDistance")],
+    ],
+  },
+  "alert-states": {
+    note: "Not an engine feature. Keep an enum and a countdown for the guards (or one shared for the whole base), switch on it in the AI's update, and move on when the countdown ends or a sight event arrives.",
+    godot: [
+      ["Timer", gc("timer")],
+      ["Area2D", gc("area2d")],
+    ],
+    unity: [
+      ["Coroutines", um("Coroutines")],
+      ["Animator state machines", um("StateMachineBasics")],
+    ],
+  },
+  "goap-planning": {
+    note: "Neither engine ships a planner. Write the actions as data (preconditions, effects, cost), search over sets of facts with A* or a plain Dijkstra, and run the first step of the result. Redo the search when the world changes or a step fails.",
+    godot: [
+      ["AStar2D", gc("astar2d")],
+      ["Resource", gc("resource")],
+    ],
+    unity: [
+      ["ScriptableObject", us("ScriptableObject")],
+      [
+        "PriorityQueue<TElement,TPriority>",
+        "https://learn.microsoft.com/en-us/dotnet/api/system.collections.generic.priorityqueue-2",
+      ],
+    ],
+  },
+  "active-reload": {
+    note: "Run the reload as a timer and show its progress on a bar. A press while the progress sits inside a zone finishes the reload early. A press outside it starts a longer jam timer that ignores input.",
+    godot: [
+      ["Timer", gc("timer")],
+      ["ProgressBar", gc("progressbar")],
+    ],
+    unity: [
+      ["Mathf.InverseLerp", us("Mathf.InverseLerp")],
+      ["Time.deltaTime", us("Time-deltaTime")],
+    ],
+  },
+  "glory-kill": {
+    note: "Give each enemy a stagger state that starts below a health threshold. In that state stop its attacks, tint it and start a timer. A button press near it starts a short invulnerable dash, then kills it and spawns pickups that move to the player.",
+    godot: [
+      ["Area2D", gc("area2d")],
+      ["Tween", gc("tween")],
+    ],
+    unity: [
+      ["Physics2D.OverlapCircle", us("Physics2D.OverlapCircle")],
+      ["Vector2.MoveTowards", us("Vector2.MoveTowards")],
+    ],
+  },
+  "combo-balance": {
+    note: "Keep three numbers: pot, multiplier and total. Tricks add to the first two, a clean landing banks pot times multiplier into the total, and a bail zeroes the pot. A link state between jumps runs a balance value that you push back toward zero while it is pushed away by something that grows with time.",
+    godot: [
+      ["Timer", gc("timer")],
+      ["Label", gc("label")],
+    ],
+    unity: [
+      ["Mathf.PerlinNoise", us("Mathf.PerlinNoise")],
+      ["Mathf.Clamp", us("Mathf.Clamp")],
+    ],
+  },
+  "damage-numbers": {
+    note: "Spawn a short-lived label at the hit point with a velocity, move it with gravity, scale it in on the first frames and fade its alpha out. Pool the labels and merge rapid hits so a fast gun does not allocate a number per bullet.",
+    godot: [
+      ["Label", gc("label")],
+      ["Tween", gc("tween")],
+    ],
+    unity: [
+      ["TextMeshPro", "https://docs.unity3d.com/Packages/com.unity.textmeshpro@3.0/manual/index.html"],
+      ["ObjectPool", "https://docs.unity3d.com/ScriptReference/Pool.ObjectPool_1.html"],
+    ],
+  },
+  "loot-drop": {
+    note: "Give each item a ground position and a separate height. Integrate the height with gravity and flip its speed with a damping factor on each landing. Draw a shadow on the floor, and add a stretched additive sprite as the beam for the rare tiers.",
+    godot: [
+      ["RigidBody2D", gc("rigidbody2d")],
+      ["GPUParticles2D", gc("gpuparticles2d")],
+    ],
+    unity: [
+      ["Rigidbody2D", us("Rigidbody2D")],
+      ["LineRenderer", us("LineRenderer")],
+    ],
+  },
+  "energy-shield": {
+    note: "Use a transparent material. Fresnel and scene depth are both built in as nodes, and hit positions go in as shader parameters that your script sets.",
+    godot: [
+      ["Spatial shaders", gt("shaders/shader_reference/spatial_shader")],
+      ["Screen-reading shaders", gt("shaders/screen-reading_shaders")],
+      ["BaseMaterial3D", gc("basematerial3d")],
+    ],
+    unity: [
+      [
+        "Fresnel Effect node",
+        "https://docs.unity3d.com/Packages/com.unity.shadergraph@17.0/manual/Fresnel-Effect-Node.html",
+      ],
+      [
+        "Scene Depth node",
+        "https://docs.unity3d.com/Packages/com.unity.shadergraph@17.0/manual/Scene-Depth-Node.html",
+      ],
+      ["Material.SetVector", us("Material.SetVector")],
+    ],
+  },
+  "hurt-vignette": {
+    note: "Run it as a full-screen post effect and set the damage as a parameter each frame. Most engines have a vignette and a saturation control you can drive from health.",
+    godot: [
+      ["Screen-reading shaders", gt("shaders/screen-reading_shaders")],
+      ["Environment adjustments", gc("environment", "property-adjustment-saturation")],
+      POST_PROCESS,
+    ],
+    unity: [
+      ["Vignette (URP)", urp("post-processing-vignette")],
+      ["Color Adjustments (URP)", urp("post-processing-color-adjustments")],
+      ["Volume", um("urp/Volumes")],
+    ],
+  },
+  "night-vision": {
+    note: "Run it as a full-screen post effect: read the finished picture, brighten, convert to one green and add noise from time. Bloom is usually already in the engine’s post stack.",
+    godot: [
+      ["Screen-reading shaders", gt("shaders/screen-reading_shaders")],
+      POST_PROCESS,
+      ["Environment glow", gc("environment", "property-glow-enabled")],
+    ],
+    unity: [
+      ["Bloom (URP)", urp("post-processing-bloom")],
+      ["Film Grain (URP)", urp("post-processing-film-grain")],
+      ["Vignette (URP)", urp("post-processing-vignette")],
+    ],
+  },
+  "screen-glitch": {
+    note: "Run it as a full-screen post effect that reads the finished picture. Drive the intensity from a timer or from a game event.",
+    godot: [
+      ["Screen-reading shaders", gt("shaders/screen-reading_shaders")],
+      POST_PROCESS,
+      ["Using viewports", gt("rendering/viewports")],
+    ],
+    unity: [
+      ["Full Screen Pass Renderer Feature (URP)", urp("renderer-features/renderer-feature-full-screen-pass")],
+      ["Custom post-processing (URP)", urp("post-processing/post-processing-custom-effect-low-code")],
+      SHADER_GRAPH,
+    ],
+  },
+  hologram: {
+    note: "Put the panel on a quad with an additive material. Scan lines and flicker are a few lines in that material, driven by time.",
+    godot: [
+      ["Spatial shaders", gt("shaders/shader_reference/spatial_shader")],
+      ["BaseMaterial3D", gc("basematerial3d")],
+      ["SubViewport", gc("subviewport")],
+    ],
+    unity: [["Blend command", um("SL-Blend")], SHADER_GRAPH, ["Canvas", um("class-Canvas")]],
+  },
+  "health-bar-ghost": {
+    note: "Two bars stacked, the pale one behind. On damage set the real value at once and start a timer; when it ends, move the ghost value toward the real one at a fixed speed.",
+    godot: [
+      ["TextureProgressBar", gc("textureprogressbar")],
+      ["move_toward", gc("@globalscope", "method-move-toward")],
+    ],
+    unity: [
+      ["Mathf.MoveTowards", us("Mathf.MoveTowards")],
+      ["Slider", "https://docs.unity3d.com/Packages/com.unity.ugui@2.0/manual/script-Slider.html"],
+    ],
+  },
+  "rolling-hp": {
+    note: "Keep the real value and a displayed value. A hit adds to an owed pool; every frame move a fixed amount from the pool to the displayed value, and only check for death on the displayed one.",
+    godot: [
+      ["move_toward", gc("@globalscope", "method-move-toward")],
+      ["Label", gc("label")],
+    ],
+    unity: [
+      ["Mathf.MoveTowards", us("Mathf.MoveTowards")],
+      ["Time.deltaTime", us("Time-deltaTime")],
+    ],
+  },
+  "sticky-cursor": {
+    note: "Each frame move a UI cursor by the stick times a speed. Multiply that speed by a factor below one while the cursor is inside a control's rect.",
+    godot: [
+      ["Input.get_vector", gc("input", "method-get-vector")],
+      ["Control.get_global_rect", gc("control", "method-get-global-rect")],
+    ],
+    unity: [
+      [
+        "RectTransformUtility.RectangleContainsScreenPoint",
+        us("RectTransformUtility.RectangleContainsScreenPoint"),
+      ],
+      [
+        "Mouse.WarpCursorPosition",
+        "https://docs.unity3d.com/Packages/com.unity.inputsystem@1.11/api/UnityEngine.InputSystem.Mouse.html",
+      ],
+    ],
+  },
+  "radial-menu": {
+    note: "Read the stick as a vector. If its length is under the dead zone, change nothing; otherwise take atan2 of it, add half a slice, and divide by the slice size. Set the time scale below one while the wheel is open.",
+    godot: [
+      ["Vector2.angle", gc("vector2", "method-angle")],
+      ["Engine.time_scale", gc("engine", "property-time-scale")],
+    ],
+    unity: [
+      ["Mathf.Atan2", us("Mathf.Atan2")],
+      ["Time.timeScale", us("Time-timeScale")],
+    ],
+  },
+  "offscreen-arrows": {
+    note: "Take target minus camera in screen space. Scale that vector so it just touches the screen rect shrunk by a margin, then rotate the arrow sprite by the vector's angle.",
+    godot: [
+      ["Camera2D.get_screen_center_position", gc("camera2d", "method-get-screen-center-position")],
+      ["Vector2.angle", gc("vector2", "method-angle")],
+    ],
+    unity: [
+      ["Camera.WorldToScreenPoint", us("Camera.WorldToScreenPoint")],
+      ["Mathf.Atan2", us("Mathf.Atan2")],
+    ],
+  },
+  "floor-shear": {
+    note: "Bake a floor texture where every row has its own tile width, then offset each row's u coordinate by the camera position times that row's scale. In a shader that is one line: the row's scale comes from the screen y.",
+    godot: [
+      ["CanvasItem shaders", gt("shaders/shader_reference/canvas_item_shader")],
+      ["Parallax2D", gc("parallax2d")],
+    ],
+    unity: [
+      SG("Tiling-And-Offset-Node", "Tiling And Offset node"),
+      ["Material.SetTextureOffset", us("Material.SetTextureOffset")],
+    ],
+  },
+  "smear-frames": {
+    note: "Make the smear its own sprite or mesh: a crescent that covers the arc between the last pose and this one. Show it for one or two frames only, on the fast frames of the animation, and fade its tail.",
+    godot: [
+      ["AnimatedSprite2D", gc("animatedsprite2d")],
+      ["AnimationPlayer", gc("animationplayer")],
+    ],
+    unity: [
+      ["Animation window", um("AnimationEditorGuide")],
+      ["SpriteRenderer.sprite", us("SpriteRenderer-sprite")],
+    ],
+  },
+  "ascii-render": {
+    note: "Do it as a full-screen post-process. Per pixel, find the cell, average a few samples of the screen under it, pick a glyph from the brightness, and read that glyph from a small font atlas at the pixel's place inside the cell. Tint with the cell average.",
+    godot: [SCREEN_SHADERS, POST_PROCESS, ["TextureRect", gc("texturerect")]],
+    unity: [
+      ["Full Screen Pass Renderer Feature (URP)", urp("renderer-features/renderer-feature-full-screen-pass")],
+      ["Shader Graph", "https://docs.unity3d.com/Packages/com.unity.shadergraph@17.0/manual/index.html"],
+    ],
+  },
+  "impact-frame": {
+    note: "Run the beats from one timer: swap in a full-screen black and white pass (or a negative) for one or two frames, spawn the line burst, hold the game clock for a short time, then tween the camera zoom in and back. Keep the clock for the game separate from the clock for the effect.",
+    godot: [
+      SCREEN_SHADERS,
+      ["Engine.time_scale", gc("engine", "property-time-scale")],
+      ["Camera2D", gc("camera2d")],
+    ],
+    unity: [
+      ["Time.timeScale", us("Time-timeScale")],
+      ["Full Screen Pass Renderer Feature (URP)", urp("renderer-features/renderer-feature-full-screen-pass")],
+      ["Cinemachine Impulse", cm("CinemachineImpulse")],
+    ],
+  },
+  "sword-trail": {
+    note: "Keep a ring of the last N (base, tip) pairs and rebuild a triangle strip from it each frame, with a vertex colour whose alpha falls toward the oldest pair. For a smooth ribbon, run a Catmull-Rom spline through the stored points before building the strip. Godot's Curve2D and Unity's TrailRenderer give a simpler version.",
+    godot: [
+      ["Line2D", gc("line2d")],
+      ["Curve2D", gc("curve2d")],
+      ["ImmediateMesh", gc("immediatemesh")],
+    ],
+    unity: [
+      ["TrailRenderer", us("TrailRenderer")],
+      ["Mesh.SetVertices", us("Mesh.SetVertices")],
+      ["AnimationCurve", us("AnimationCurve")],
+    ],
+  },
+  "drift-boost": {
+    note: "No engine has a drift boost. Keep a drift state and a charge number, compare the charge with a few thresholds to pick the spark colour, and on release start a boost timer that raises the target speed.",
+    godot: [
+      ["GPUParticles2D", gc("gpuparticles2d")],
+      ["Timer", gc("timer")],
+    ],
+    unity: [
+      ["ParticleSystem", us("ParticleSystem")],
+      ["Mathf.MoveTowards", us("Mathf.MoveTowards")],
+    ],
+  },
+  "arcade-drift": {
+    note: "Keep the facing and the travel direction as two separate angles. Turn the facing with the steering, and move the travel toward it by a small amount while drifting or a large amount when gripping.",
+    godot: [
+      ["CharacterBody2D", gc("characterbody2d")],
+      ["lerp_angle", gc("@globalscope", "method-lerp-angle")],
+    ],
+    unity: [
+      ["Mathf.LerpAngle", us("Mathf.LerpAngle")],
+      ["Rigidbody2D.linearVelocity", us("Rigidbody2D-linearVelocity")],
+    ],
+  },
+  "tire-grip": {
+    note: "Project the velocity onto the car's forward and right directions, shrink the sideways part by the grip each step, then rebuild the velocity from the two parts. Engines have a tyre friction curve for the same job.",
+    godot: [
+      ["Vector2.project", gc("vector2", "method-project")],
+      ["VehicleWheel3D", gc("vehiclewheel3d")],
+    ],
+    unity: [
+      ["Vector3.Project", us("Vector3.Project")],
+      ["WheelFrictionCurve", us("WheelFrictionCurve")],
+    ],
+  },
+  "hover-suspension": {
+    note: "Cast a ray down from each corner of the craft. Where it is closer to the track than the rest height, apply an upward force at that point: a spring term for the squash plus a damper term for the closing speed.",
+    godot: [
+      ["RayCast3D", gc("raycast3d")],
+      ["RigidBody3D.apply_force", gc("rigidbody3d", "method-apply-force")],
+    ],
+    unity: [
+      ["Physics.Raycast", us("Physics.Raycast")],
+      ["Rigidbody.AddForceAtPosition", us("Rigidbody.AddForceAtPosition")],
+    ],
+  },
+  "sense-of-speed": {
+    note: "Raise the camera's field of view and pull it back as the speed rises, add a speed-lines overlay and a small camera shake, and use a radial blur on the edges while boosting. None of it changes the car's real speed.",
+    godot: [
+      ["Camera3D.fov", gc("camera3d", "property-fov")],
+      ["ShaderMaterial", gc("shadermaterial")],
+    ],
+    unity: [
+      ["Camera.fieldOfView", us("Camera-fieldOfView")],
+      ["Motion Blur (URP)", urp("post-processing-motion-blur")],
+    ],
+  },
+  "wet-streets": {
+    note: "Draw the street a second time from a camera mirrored under the ground and read that picture in the ground shader, or use a planar reflection. Blend in the mirror with the Fresnel term, drive puddles from a noise mask, and animate raindrop rings in the normal map.",
+    godot: [["ReflectionProbe", gc("reflectionprobe")], SPATIAL_SHADERS],
+    unity: [["Reflection Probe", um("class-ReflectionProbe")], SHADER_GRAPH],
+  },
+  "flow-maps": {
+    note: "Paint or bake a small flow texture with the direction in red and green. In the water shader read it, then sample the ripple normal map twice at uv minus flow times a phase, with the two phases half a cycle apart, and blend them by a triangle wave of the phase.",
+    godot: [SPATIAL_SHADERS, ["NoiseTexture2D", gc("noisetexture2d")]],
+    unity: [SG("Sample-Texture-2D-Node", "Sample Texture 2D node"), SHADER_GRAPH],
+  },
+  "lightning-bolt": {
+    note: "Build the point list in code with midpoint displacement, then draw it as a line with an additive, glowing material. Redraw it on a short flicker timer with a new random seed for each strike.",
+    godot: [
+      ["Line2D", gc("line2d")],
+      ["RandomNumberGenerator", gc("randomnumbergenerator")],
+    ],
+    unity: [
+      ["LineRenderer", us("LineRenderer")],
+      ["Random.InitState", us("Random.InitState")],
+    ],
+  },
+  metaballs: {
+    note: "Draw each particle as a soft round sprite with additive blending into a render texture. Then show that texture through a shader that keeps only pixels above a threshold, with a smooth edge. That gives the same merging as summing a field per pixel.",
+    godot: [["SubViewport", gc("subviewport")], CANVAS_SHADERS],
+    unity: [["RenderTexture", us("RenderTexture")], SHADER_GRAPH],
+  },
+  "sky-scattering": {
+    note: "Write it as a sky shader. The view direction is given per pixel, so the loop along it is a few lines. Many games bake the result into a small lookup texture indexed by sun height and view angle, and read that instead.",
+    godot: [
+      [
+        "Sky shaders",
+        "https://docs.godotengine.org/en/stable/tutorials/shaders/shader_reference/sky_shader.html",
+      ],
+      ["ProceduralSkyMaterial", gc("proceduralskymaterial")],
+    ],
+    unity: [
+      ["Skybox material", "https://docs.unity3d.com/Manual/skyboxes-using.html"],
+      ["RenderSettings.skybox", us("RenderSettings-skybox")],
+    ],
+  },
+  "note-highway": {
+    note: "Keep the chart as note times. Draw each note at (note time minus the audio position plus the calibration offset), and judge each press by the same difference.",
+    godot: [
+      ["AudioStreamPlayer.get_playback_position", gc("audiostreamplayer", "method-get-playback-position")],
+      ["AudioServer.get_output_latency", gc("audioserver", "method-get-output-latency")],
+      ["Sync the gameplay with audio and music", gt("audio/sync_with_audio")],
+    ],
+    unity: [
+      ["AudioSettings.dspTime", us("AudioSettings-dspTime")],
+      ["AudioSource.time", us("AudioSource-time")],
+    ],
+  },
+  "final-hit-drama": {
+    note: "Each physics step, simulate a copy of the ball a short way ahead. If it reaches the last target, ease the time scale down, zoom the camera to the peg, hold on the touch, then celebrate.",
+    godot: [
+      ["Engine.time_scale", gc("engine", "property-time-scale")],
+      ["Camera2D.zoom", gc("camera2d", "property-zoom")],
+      ["Tween", gc("tween")],
+    ],
+    unity: [
+      ["Time.timeScale", us("Time-timeScale")],
+      ["Physics2D.Simulate", us("Physics2D.Simulate")],
+      ["Time.fixedDeltaTime", us("Time-fixedDeltaTime")],
+    ],
+  },
+  lockstep: {
+    note: "Send only player commands, stamped to run a couple of turns ahead. Every machine runs the same fixed-step simulation with a shared random seed and compares checksums.",
+    godot: [
+      ["High-level multiplayer", gt("networking/high_level_multiplayer")],
+      ["RandomNumberGenerator", gc("randomnumbergenerator")],
+      ["Fixed-step _physics_process", gc("node", "private-method-physics-process")],
+    ],
+    unity: [
+      ["Random.InitState", us("Random.InitState")],
+      ["Time.fixedDeltaTime", us("Time-fixedDeltaTime")],
+    ],
+  },
+  "beat-window": {
+    note: "Stamp every press with the audio playback time, not the frame count. Compare it with the nearest beat time and accept the press when the difference is inside the window.",
+    godot: [
+      ["AudioStreamPlayer.get_playback_position", gc("audiostreamplayer", "method-get-playback-position")],
+      ["AudioServer.get_time_since_last_mix", gc("audioserver", "method-get-time-since-last-mix")],
+      ["AudioServer.get_output_latency", gc("audioserver", "method-get-output-latency")],
+    ],
+    unity: [
+      ["AudioSettings.dspTime", us("AudioSettings-dspTime")],
+      ["AudioSource.time", us("AudioSource-time")],
+    ],
+  },
+  "offline-progress": {
+    note: "Save the current UTC time when the game closes. On load, subtract it from now, clamp the result at zero, cap it, and multiply by the income rate.",
+    godot: [
+      ["Time.get_unix_time_from_system", gc("time", "method-get-unix-time-from-system")],
+      ["FileAccess", gc("fileaccess")],
+    ],
+    unity: [
+      ["DateTime.UtcNow", "https://learn.microsoft.com/en-us/dotnet/api/system.datetime.utcnow"],
+      ["PlayerPrefs", us("PlayerPrefs")],
+    ],
+  },
+  "trajectory-preview": {
+    note: "Keep your own plain step function for the shot: position and velocity in, new position and velocity out. Call it for the real flight and loop it on a copy for the dots. Do not read the physics engine for this: calling the engine ahead would move the real bodies.",
+    godot: [
+      ["Line2D", gc("line2d")],
+      ["PhysicsDirectSpaceState2D", gc("physicsdirectspacestate2d")],
+      ["Vector2", gc("vector2")],
+    ],
+    unity: [
+      ["LineRenderer", us("LineRenderer")],
+      ["Physics2D.gravity", us("Physics2D-gravity")],
+      ["PhysicsScene2D.Simulate", us("PhysicsScene2D.Simulate")],
+    ],
+  },
+  "slide-hop": {
+    note: "Keep a state for the slide next to running and air. On entering it, add a small speed and start a cooldown timer. In the slide, use a much smaller deceleration than on foot. When the player jumps, copy the horizontal speed into the air state and do not clamp it to the running limit.",
+    godot: [
+      ["CharacterBody2D", gc("characterbody2d")],
+      ["CharacterBody3D", gc("characterbody3d")],
+      ["Timer", gc("timer")],
+    ],
+    unity: [
+      ["Rigidbody2D.linearVelocity", us("Rigidbody2D-linearVelocity")],
+      ["CharacterController.Move", us("CharacterController.Move")],
+      ["Mathf.MoveTowards", us("Mathf.MoveTowards")],
+    ],
+  },
+  "climb-stamina": {
+    note: "Make climbing a state, not a type of surface. While the state runs, subtract stamina every physics step and gate the climb input on the value. Return to the ground state to refill. A big one-off cost, such as a leap, is a single subtraction.",
+    godot: [
+      ["CharacterBody2D", gc("characterbody2d")],
+      ["Timer", gc("timer")],
+      ["TextureProgressBar", gc("textureprogressbar")],
+    ],
+    unity: [
+      ["Rigidbody2D.linearVelocity", us("Rigidbody2D-linearVelocity")],
+      ["Image (fill amount)", um("script-Image")],
+      ["Mathf.Clamp", us("Mathf.Clamp")],
+    ],
+  },
+  "rail-grind": {
+    note: "Keep the rail as a curve and the skater's position on it as a single distance. In the air, ask the curve for its closest point each step, and snap when it is near enough. On the rail, add speed times the time to the distance and read the position and direction back from the curve.",
+    godot: [
+      ["Path2D", gc("path2d")],
+      ["Curve2D.get_closest_offset", gc("curve2d", "method-get-closest-offset")],
+      ["PathFollow2D", gc("pathfollow2d")],
+    ],
+    unity: [
+      [
+        "SplineContainer",
+        "https://docs.unity3d.com/Packages/com.unity.splines@2.8/api/UnityEngine.Splines.SplineContainer.html",
+      ],
+      [
+        "SplineUtility.GetNearestPoint",
+        "https://docs.unity3d.com/Packages/com.unity.splines@2.8/api/UnityEngine.Splines.SplineUtility.html",
+      ],
+      ["Vector2.Dot", us("Vector2.Dot")],
+    ],
+  },
+  "hill-diving": {
+    note: "Read one button and multiply gravity by a factor while it is held. Build the hills from a height function, and when the player is below it, set the velocity to its part along the slope. Do not add a jump: leaving the ground at a crest follows from the shape of the curve.",
+    godot: [
+      ["Curve2D", gc("curve2d")],
+      ["Input.is_action_pressed", gc("input", "method-is-action-pressed")],
+      ["CharacterBody2D", gc("characterbody2d")],
+    ],
+    unity: [
+      [
+        "SpriteShapeController",
+        "https://docs.unity3d.com/Packages/com.unity.2d.spriteshape@10.0/api/UnityEngine.U2D.SpriteShapeController.html",
+      ],
+      ["Rigidbody2D.gravityScale", us("Rigidbody2D-gravityScale")],
+      ["Vector2.Dot", us("Vector2.Dot")],
+    ],
+  },
+  "offscreen-mercy": {
+    note: "Not an engine feature. Each frame, ask the engine whether the enemy is inside the camera view. Multiply the enemy's attack charge by a small number when it is not, and by one when it is.",
+    godot: [
+      ["VisibleOnScreenNotifier2D", gc("visibleonscreennotifier2d")],
+      ["Camera2D", gc("camera2d")],
+    ],
+    unity: [
+      ["Renderer.isVisible", us("Renderer-isVisible")],
+      ["GeometryUtility.TestPlanesAABB", us("GeometryUtility.TestPlanesAABB")],
+    ],
+  },
+  "hidden-difficulty": {
+    note: "Not an engine feature. Keep a float rank in a manager script, nudge and clamp it after each encounter, and have every enemy read it when it spawns or decides to attack, for example to scale its speed, its attack delay and its damage.",
+    godot: [
+      ["Autoload singletons", gt("scripting/singletons_autoload")],
+      ["clampf", gc("@globalscope", "method-clampf")],
+    ],
+    unity: [
+      ["ScriptableObject", us("ScriptableObject")],
+      ["Mathf.Clamp", us("Mathf.Clamp")],
+    ],
+  },
+  "first-shot-misses": {
+    note: "Not an engine feature. Give each enemy a seen-by-player flag. On its first shot, if the flag is false and the target is outside the player's view cone, add a sideways offset of a metre or two to the aim point. Set the flag when the enemy enters the view cone or has fired once.",
+    godot: [
+      ["Vector2.angle_to", gc("vector2", "method-angle-to")],
+      ["VisibleOnScreenNotifier2D", gc("visibleonscreennotifier2d")],
+    ],
+    unity: [
+      ["Vector3.Angle", us("Vector3.Angle")],
+      ["Renderer.isVisible", us("Renderer-isVisible")],
+    ],
+  },
+  "pickup-magnet": {
+    note: "Put an Area2D or trigger sphere of the magnet radius on the player. When a pickup enters it, set a hooked flag on the pickup. In its update, move it toward the player at a speed that grows with the time since it was hooked, and collect it when it is a few pixels away.",
+    godot: [
+      ["Area2D", gc("area2d")],
+      ["Node2D.global_position", gc("node2d", "property-global-position")],
+    ],
+    unity: [
+      ["OnTriggerEnter2D", us("MonoBehaviour.OnTriggerEnter2D")],
+      ["Vector2.MoveTowards", us("Vector2.MoveTowards")],
+    ],
+  },
+  "smart-loot": {
+    note: "Not an engine feature. When the crate breaks, read the player's current health and ammo, turn each into a need between 0 and 1 against its target, and pick the drop with a weighted random roll over those needs. Instantiate the chosen pickup at the crate.",
+    godot: [
+      ["RandomNumberGenerator.rand_weighted", gc("randomnumbergenerator", "method-rand-weighted")],
+      ["PackedScene.instantiate", gc("packedscene", "method-instantiate")],
+    ],
+    unity: [
+      ["Random.value", us("Random-value")],
+      ["Object.Instantiate", us("Object.Instantiate")],
+    ],
+  },
+  "seeded-galaxy": {
+    note: "No engine feature. Mix the seed and the object's index into one number, start a small random generator from it, and read values in a fixed order. Do not use a shared global generator, because anything else that draws a number would shift every object after it.",
+    godot: [
+      ["RandomNumberGenerator", gc("randomnumbergenerator")],
+      ["RandomNumberGenerator.seed", gc("randomnumbergenerator", "property-seed")],
+    ],
+    unity: [
+      ["Random.InitState", us("Random.InitState")],
+      ["Random.Range", us("Random.Range")],
+    ],
+  },
+  "bsp-dungeon": {
+    note: "No engine feature. Keep the pieces as a small tree of rectangles (Rect2i or RectInt), split them in a loop, place one room in each leaf, then write the rooms and corridors into your tile layer.",
+    godot: [
+      ["Rect2i", gc("rect2i")],
+      ["TileMapLayer", gc("tilemaplayer")],
+      ["RandomNumberGenerator", gc("randomnumbergenerator")],
+    ],
+    unity: [
+      ["RectInt", us("RectInt")],
+      ["Tilemap", us("Tilemaps.Tilemap")],
+      ["Random.InitState", us("Random.InitState")],
+    ],
+  },
+  "poisson-disk": {
+    note: "No engine feature. Keep a grid with one cell per r divided by the square root of two, plant a first point, and grow from active points by trying spots between r and 2r away. The grid keeps each check to a handful of cells.",
+    godot: [
+      ["RandomNumberGenerator", gc("randomnumbergenerator")],
+      ["PackedVector2Array", gc("packedvector2array")],
+      ["Vector2.distance_to", gc("vector2", "method-distance-to")],
+    ],
+    unity: [
+      ["Random.insideUnitCircle", us("Random-insideUnitCircle")],
+      ["Vector2.Distance", us("Vector2.Distance")],
+      ["Random.InitState", us("Random.InitState")],
+    ],
+  },
+  "floor-layout": {
+    note: "No engine feature. Keep a plain grid of room flags, grow it with a queue, and count each room's neighbours to find the dead ends. Spawn the scene for each room from that grid when the player walks through a door.",
+    godot: [
+      ["Vector2i", gc("vector2i")],
+      ["RandomNumberGenerator", gc("randomnumbergenerator")],
+      ["AStarGrid2D", gc("astargrid2d")],
+    ],
+    unity: [
+      ["Vector2Int", us("Vector2Int")],
+      ["Random.InitState", us("Random.InitState")],
+    ],
+  },
+  "marching-squares": {
+    note: "No engine feature. Keep the density numbers in your own array, look up one of 16 shapes for each square from its four corners, and build a mesh or polygon from the result. Rebuild only the squares the digging touched.",
+    godot: [
+      ["ArrayMesh", gc("arraymesh")],
+      ["Polygon2D", gc("polygon2d")],
+      ["lerp", gc("@globalscope", "method-lerp")],
+    ],
+    unity: [
+      ["Mesh", us("Mesh")],
+      ["Mathf.InverseLerp", us("Mathf.InverseLerp")],
+      ["PolygonCollider2D.SetPath", us("PolygonCollider2D.SetPath")],
+    ],
+  },
+  "water-flow": {
+    note: "Two float arrays, ground[] and water[]. Each fixed step, for every cell and each of its four neighbours, move min(water, share * (surface - neighbour surface)) when the neighbour is lower, writing into a second array so the order of cells never matters. Upload the grid as a texture and let a shader draw it as terrain.",
+    godot: [
+      ["Image.set_pixel", gc("image", "method-set-pixel")],
+      ["ImageTexture.update", gc("imagetexture", "method-update")],
+      ["Shader", gc("shader")],
+    ],
+    unity: [
+      ["Texture2D.SetPixelData", us("Texture2D.SetPixelData")],
+      ["Texture2D.Apply", us("Texture2D.Apply")],
+      ["ComputeShader", us("ComputeShader")],
+    ],
+  },
+  "tile-water": {
+    note: "Keep one float per tile. Each fixed step, loop over the tiles from the bottom row up: move min(amount, room below) down, and if the tile is resting on ground or a full tile, move a third of the difference to each side neighbour that holds less. Do it a few times per frame so it settles. Draw a short rectangle per tile, tall as the amount.",
+    godot: [
+      ["TileMapLayer", gc("tilemaplayer")],
+      ["TileMapLayer.set_cell", gc("tilemaplayer", "method-set-cell")],
+      ["TileMapLayer.get_cell_tile_data", gc("tilemaplayer", "method-get-cell-tile-data")],
+    ],
+    unity: [
+      ["Tilemap", us("Tilemaps.Tilemap")],
+      ["Tilemap.SetTile", us("Tilemaps.Tilemap.SetTile")],
+      ["Tilemap.GetTile", us("Tilemaps.Tilemap.GetTile")],
+    ],
+  },
+  "cloth-cape": {
+    note: "Keep two arrays of positions, current and previous. Each fixed step, move every free point by its last move plus gravity and wind, then loop over the links a few times, pushing each pair back to its rest length and resetting the pinned points. Draw the grid as a triangle mesh and update its vertices every frame. Engines also ship a cloth component, which does the same thing for you.",
+    godot: [
+      ["MeshInstance3D", gc("meshinstance3d")],
+      ["ArrayMesh", gc("arraymesh")],
+      ["SoftBody3D", gc("softbody3d")],
+    ],
+    unity: [
+      ["Cloth", us("Cloth")],
+      ["Mesh.SetVertices", us("Mesh.SetVertices")],
+      ["Mesh.RecalculateNormals", us("Mesh.RecalculateNormals")],
+    ],
+  },
+  "truss-bridge": {
+    note: "Joints are bodies and beams are springs. Each fixed step, for every beam, measure the two joints' distance against the beam's own length, push or pull the joints with a force that grows with the stretch, and remove the beam when the stretch passes its limit. Keep the stretch as a number per beam so you can colour it. Use many small steps, because stiff springs blow up with big ones.",
+    godot: [
+      ["DampedSpringJoint2D", gc("dampedspringjoint2d")],
+      ["PinJoint2D", gc("pinjoint2d")],
+      ["RigidBody2D", gc("rigidbody2d")],
+    ],
+    unity: [
+      ["SpringJoint2D", us("SpringJoint2D")],
+      ["HingeJoint2D", us("HingeJoint2D")],
+      ["Joint2D.breakForce", us("Joint2D-breakForce")],
+    ],
+  },
+  "structural-collapse": {
+    note: "Keep the building as a grid of blocks. After each destruction, flood fill from the blocks that touch the ground and mark what you reach. Flood fill again from each unmarked block to find its piece, remove those blocks from the grid, and spawn one rigid body with a collider for the piece. When a piece comes to rest, write its blocks back into the grid.",
+    godot: [
+      ["RigidBody2D", gc("rigidbody2d")],
+      ["TileMapLayer.get_used_cells", gc("tilemaplayer", "method-get-used-cells")],
+      ["TileMapLayer.erase_cell", gc("tilemaplayer", "method-erase-cell")],
+    ],
+    unity: [
+      ["Rigidbody2D", us("Rigidbody2D")],
+      ["Tilemap.SetTile", us("Tilemaps.Tilemap.SetTile")],
+      ["CompositeCollider2D", us("CompositeCollider2D")],
+    ],
+  },
+  "hex-grid": {
+    note: "Both engines can draw a hex tile map, but they store offset coordinates. Convert a cell to cube coordinates for distance, rings and lines, and back again to read the map.",
+    godot: [
+      ["TileSet", gc("tileset")],
+      ["TileMapLayer", gc("tilemaplayer")],
+    ],
+    unity: [
+      ["Grid", us("Grid")],
+      ["GridLayout.CellLayout", us("GridLayout.CellLayout")],
+    ],
+  },
+  "conveyor-belts": {
+    note: "Both engines can push bodies along with a moving surface, which is fine for a handful of crates. For a factory, keep item numbers along each lane as in this lesson and draw sprites from them.",
+    godot: [
+      ["StaticBody2D", gc("staticbody2d")],
+      ["PathFollow2D", gc("pathfollow2d")],
+    ],
+    unity: [
+      ["SurfaceEffector2D", us("SurfaceEffector2D")],
+      ["SurfaceEffector2D.speed", us("SurfaceEffector2D-speed")],
+    ],
+  },
+  "sim-needs": {
+    note: "Neither engine ships need-based AI. Make each need a float, give each object a small data resource listing its adverts, and loop over the objects in range to find the best score. Use pathfinding only for the winner.",
+    godot: [
+      ["Resource", gc("resource")],
+      ["NavigationAgent2D", gc("navigationagent2d")],
+    ],
+    unity: [
+      ["ScriptableObject", us("ScriptableObject")],
+      ["NavMeshAgent", us("AI.NavMeshAgent")],
+    ],
+  },
+  mazing: {
+    note: "Neither engine has a tower-defence grid. Keep the map as a grid with solid cells, run a search before accepting each tower, and refuse it if the entrance cannot reach the exit.",
+    godot: [
+      ["AStarGrid2D", gc("astargrid2d")],
+      ["AStarGrid2D.set_point_solid", gc("astargrid2d", "method-set-point-solid")],
+    ],
+    unity: [
+      ["NavMesh.CalculatePath", us("AI.NavMesh.CalculatePath")],
+      ["NavMeshObstacle", us("AI.NavMeshObstacle")],
+    ],
+  },
+  "pheromone-trails": {
+    note: "No engine ships this. Keep the scent as a grid of floats, let each ant read and write the cells around it, and multiply the whole grid by a little less than one each step. To draw it, write the grid into an image and show that as a texture.",
+    godot: [
+      ["Image", gc("image")],
+      ["ImageTexture", gc("imagetexture")],
+    ],
+    unity: [
+      ["Texture2D", us("Texture2D")],
+      ["Texture2D.SetPixelData", us("Texture2D.SetPixelData")],
+    ],
+  },
 };
