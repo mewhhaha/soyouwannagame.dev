@@ -728,6 +728,7 @@ export const TRAILERS: Record<string, Trailer> = {
         d: 3.5,
         at: 44,
         set: { slope: true, heat: 13 },
+        vary: (u) => ({ orbit: 4 + 30 * u }),
         tag: "Foot traffic",
         tone: "on",
         say: "Each crossing cuts the trench deeper.",
@@ -742,6 +743,7 @@ export const TRAILERS: Record<string, Trailer> = {
       {
         d: 4,
         set: { slope: true, heat: 25 },
+        vary: (u) => ({ orbit: 34 + 25 * u }),
         tag: "Generator heat",
         tone: "on",
         say: "Heat melts the snow down to the iron.",
@@ -909,10 +911,10 @@ export const TRAILERS: Record<string, Trailer> = {
       {
         d: 2.2,
         at: 2.5,
-        set: { depth: false, mirror: false, ripples: false },
+        set: { depth: false, mirror: false, ripples: false, orbit: 0 },
         tag: "Blue tint",
         tone: "off",
-        say: "The seabed shows all the way to the horizon.",
+        say: "Even the deep water looks shallow.",
       },
       {
         d: 2.5,
@@ -923,13 +925,14 @@ export const TRAILERS: Record<string, Trailer> = {
       {
         d: 2.5,
         set: { mirror: true },
+        vary: (u) => ({ orbit: 15 * u }),
         tag: "Reflection",
-        say: "The arch appears in the still water.",
+        say: "The reflection moves with the arch.",
       },
       {
         d: 3.2,
         set: { ripples: true },
-        point: path([88, 14], [68, 9], [116, 17]),
+        point: path([93, 10], [68, 9], [116, 17]),
         tag: "Ripples",
         tone: "on",
         say: "Watch the sun catch each wave.",

@@ -24,6 +24,8 @@ The Vite build compiles the lessons with `goosew v2026.4-7`. Linux x64 builds ca
 
 Playable lessons set `play` in `terms.ts`; their demos read the keyboard through `kit.goose` and fall back to a deterministic replay when nobody is playing.
 
+The snow depth and water shading lessons load 3D meshes from `public/art/meshes/`. These PNGs store vertex data, so keep them lossless. Run `python3 scripts/landscapes.py` with Pillow installed to regenerate both meshes and update the vertex counts in the lesson sources. The normal build uses the checked-in assets.
+
 With `pnpm run dev` running, use `node scripts/covers.mjs http://localhost:5173 --gallery [id ...]` to capture the live demos into `public/covers/<id>.webp`. The gallery uses the scene times in `scripts/cover-times.json`, with 2.5 seconds as the default. Omit `--gallery` to capture a watch page with custom timing or keyboard input.
 
 Built with Solid 2, TanStack Router and Vite.

@@ -245,14 +245,15 @@ export const TERMS: Term[] = [
     kw: "water shader realistic lake ocean sea lagoon pond blue transparent plastic refraction absorption depth fade caustics reflection fresnel sun glint specular sparkle normal map ripples scrolling flat blue plane",
     short:
       "Follow the orange sail down into its reflection. A few ripples break it into ribbons of colour while sunlight dances across the reef below.",
-    body: "Look at the sand near the bottom of the frame. Light travels through a short stretch of water here, so you can still pick out individual stones. Farther into the bay the seabed drops away. The longer the journey through water, the more light gets absorbed, especially red light. The reef fades into blue. Now look at the arch on the left. At a shallow viewing angle more of the light reaching you comes from the reflected coast. This change in reflectivity with angle is the Fresnel effect. The shader adds waves travelling in several directions and uses their combined slope to bend both views. A ripple tilted just right sends sunlight straight to your eye, giving you a flash of white. The moving bright lines on the sand are called caustics. Here a separate animated pattern imitates the way waves focus sunlight on the bottom.",
+    body: "Look at the sand near the bottom of the frame. Light travels through a short stretch of water here, so you can still pick out individual stones. Farther into the bay the seabed drops away. The longer the journey through water, the more light gets absorbed, especially red light. The reef fades into blue. Now look at the arch on the left. At a shallow viewing angle more of the light reaching you comes from the reflected coast. This change in reflectivity with angle is the Fresnel effect. To draw that reflection, we render the 3D coast and boat a second time, upside down across the waterline. Long waves lift the water mesh and rock the hull. Smaller ripples bend the view of the reef and break up the reflection. A ripple tilted just right sends sunlight straight to your eye, giving you a flash of white. The moving bright lines on the sand are called caustics. Here a separate animated pattern imitates the way waves focus sunlight on the bottom.",
     prompt:
-      "Turn off Ripples and glint, then switch Reflection off and on. Where does the arch appear? Leave Reflection on and try Depth colour. What changes around the fish?",
-    hint: "Move the pointer across the sky to steer the sun and its glitter.",
+      "Turn off Ripples and glint. Change the View angle and watch the arch and its reflection move together. Then turn the ripples back on. What happens to the mast below the waterline?",
+    hint: "Move the pointer to steer the sun. Use View angle to look around the bay.",
     controls: [
       toggle("depth", "Depth colour"),
       toggle("mirror", "Reflection"),
       toggle("ripples", "Ripples and glint"),
+      range("orbit", "View angle", -25, 25, 1, 5),
     ],
     related: ["fresnel-reflection", "water-reflection", "tone-mapping", "light-shafts"],
   },
@@ -803,14 +804,15 @@ export const TERMS: Term[] = [
     kw: "snow deformable trails footprints trench accumulation melt heat render texture depth map height map tessellation Frostpunk God of War Red Dead snowfall refill workers paths",
     short:
       "Watch the first worker struggle through a drift. The next one has an easier trip, and soon a whole shift is walking in the same trench.",
-    body: "A path can form without anyone planning a road. In this Frostpunk-inspired settlement, each patch of ground stores one number, the depth of the snow. A worker presses it down underfoot and pushes loose snow into banks on either side. When the next worker looks for a route to the furnace, a small detour through that trench can be faster than a straight line through a fresh drift. Each trip makes that choice a little more attractive. Snowfall slowly fills abandoned paths, and heat from the generator melts the snow all the way down to the iron plates. The same map that guides the workers also gives the snow its shape. For each pixel, the shader looks along the sightline until it hits the surface. It compares nearby heights to find the slope, then checks whether a bank or building blocks the sunlight. That dark line down the middle of a busy path is a shadow you can walk into.",
+    body: "A path can form without anyone planning a road. In this Frostpunk-inspired settlement, each patch of ground stores one number, the depth of the snow. A worker presses it down underfoot and pushes loose snow into banks on either side. When the next worker looks for a route to the furnace, a small detour through that trench can be faster than a straight line through a fresh drift. Each trip makes that choice a little more attractive. Snowfall slowly fills abandoned paths, and heat from the generator melts the snow all the way down to the iron plates. The same map that guides the workers also gives the snow its shape. The vertex shader lifts a grid of triangles to the height of the snow. Neighbouring heights tell us which way each slope faces. A second view, looking down from the sun, tells us which banks and buildings cast shadows. Rotate the camera and you can see a trench wall hide a worker’s boots.",
     prompt:
       "Plough a shortcut between a workshop and the furnace. Do the workers take it? Set Trail following to zero, then try again.",
-    hint: "Move the pointer through the snow to cut a path.",
+    hint: "Move the pointer to cut a path. Use View angle to circle the generator.",
     controls: [
       range("snowfall", "Snowfall", 0, 2, 0.05, 1),
       range("heat", "Generator heat", 0, 36, 1, 13),
       range("follow", "Trail following", 0, 3, 0.1, 1),
+      range("orbit", "View angle", -180, 180, 1, 16),
       toggle("slope", "Depth and shadows"),
     ],
     related: ["sand-trails", "falling-sand", "ambient-occlusion"],
