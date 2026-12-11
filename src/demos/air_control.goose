@@ -97,11 +97,11 @@ export "air-control" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) 
         step(tick(replay(w)), control);
     }
 
-    artwork("coast");
-    draw_solids(LEVEL[..]);
+    draw_image("bg/islands.webp");
+    draw_solids(LEVEL[..], "turf");
     let h = w.hero;
     // A hit runner blinks as it falls.
-    if !w.hurt || (w.age * 12) as i64 % 2 == 0 { draw_body(h); }
+    if !w.hurt || (w.age * 12) as i64 % 2 == 0 { draw_body(h, "courier-tail"); }
     // In the air, the arrow shows which way the stick is held; it fades as air control drops.
     if !h.ground && !w.hurt && w.stick != 0 {
         let x = h.x + 7 * w.stick;

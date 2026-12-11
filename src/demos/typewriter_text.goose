@@ -78,15 +78,15 @@ fn revealed(age: f64) -> i64 {
 
 var buf: u8[64] = [0; 64];
 let BOX_X = 11.0;
-let LINE_Y = 61.0;
+let LINE_Y = 61.5;
 let LINE_H = 8.6;
 let SIZE = 5.4;
 
 fn style_colour(s: i64) -> const u8[:] {
-    if s == 1 { return "#8ec7ff"; }
-    if s == 2 { return GOLD; }
-    if s == 3 { return "#ff7d88"; }
-    return WHITE;
+    if s == 1 { return "#7fd4ff"; }
+    if s == 2 { return "#ffe066"; }
+    if s == 3 { return "#ff6e7a"; }
+    return "#f5f8ff";
 }
 
 // The font is monospace, so a letter's place is its column. Text of one style is drawn as a
@@ -108,17 +108,51 @@ fn draw_line(l: i64, shown: i64, fx: f64) {
                 any = true;
             }
         }
-        if any { label(buf[0..width], BOX_X, y, style_colour(s), SIZE); }
+        if any {
+            label(buf[0..width], BOX_X + 0.6, y + 0.7, "#030614", SIZE);
+            label(buf[0..width], BOX_X, y, style_colour(s), SIZE);
+        }
     }
     for i in shown {
         if line_of[i] == l && style[i] == 3 && ch[i] != 32 {
             for c in width { buf[c] = 32; }
             buf[col_of[i]] = ch[i];
-            let dx = sin(fx * 47 + i * 2.3) * 0.7;
-            let dy = sin(fx * 53 + i * 1.7) * 0.7;
+            let dx = sin(fx * 47.0 + i * 2.3) * 0.75;
+            let dy = sin(fx * 53.0 + i * 1.7) * 0.75;
+            label(buf[0..width], BOX_X + dx + 0.6, y + dy + 0.7, "#030614", SIZE);
             label(buf[0..width], BOX_X + dx, y + dy, style_colour(3), SIZE);
         }
     }
+}
+
+// Crisp anime speed/shock lines bursting behind the witness on exclamation/shake!
+fn draw_anime_shock_lines(age: f64, intensity: f64) {
+    if intensity <= 0.02 { return; }
+    // Subtle dramatic cyan-blue courtroom contrast wash behind the lines.
+    opacity(0.28 * intensity);
+    grad_rect(0.0, 0.0, 160.0, 62.0, "#0b2254", "#1b4ea8");
+    additive(true);
+    for k in 28 {
+        let ang = k * 0.2244 + sin(age * 35.0 + k * 3.1) * 0.03;
+        let inner = 22.0 + ((k * 17) % 14) as f64;
+        let outer = 98.0;
+        let cx = 80.0;
+        let cy = 36.0;
+        let ca = cos(ang);
+        let sa = sin(ang);
+        let nx = -sa;
+        let ny = ca;
+        let w_out = 0.8 + (k % 3) * 0.65;
+        opacity((0.45 + (k % 2) * 0.35) * intensity);
+        tri(
+            cx + ca * inner, cy + sa * inner,
+            cx + ca * outer + nx * w_out, cy + sa * outer + ny * w_out,
+            cx + ca * outer - nx * w_out, cy + sa * outer - ny * w_out,
+            if k % 3 == 0 { "#fff4b8" } else { "#d4eeff" }
+        );
+    }
+    additive(false);
+    opacity(1.0);
 }
 
 // Pressing the button while someone plays. One press skips; a second press starts it again.
@@ -164,59 +198,156 @@ export "typewriter-text" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bo
     let shown = if skipped || age >= total { count } else { revealed(age) };
     let done = shown >= count;
 
-    artwork("hall");
-    opacity(0.55);
-    rect(0, 0, 160, 100, "#0a0c1e");
-    opacity(1);
+    // Dramatic warm mahogany wood Ace Attorney courtroom backdrop.
+    rect(0.0, 0.0, 160.0, 100.0, "#1c100a");
+    draw_image("bg/courtroom.webp", 0.0, 0.0, 160.0, 100.0);
 
-    // The speaker bobs on every blip and shakes while the shake tag is showing.
+    // Subtle animated sunbeam motes drifting across the courtroom.
+    additive(true);
+    for m in 10 {
+        let mx = 85.0 + ((m * 13.0 + time * 3.0) % 68.0);
+        let my = 8.0 + ((m * 9.0 + sin(time + m) * 4.0) % 44.0);
+        opacity(0.28 + 0.2 * sin(time * 2.5 + m));
+        ell(mx, my, 0.85, 0.85, "#ffe4a8");
+    }
+    additive(false);
+    opacity(1.0);
+
+    // Read speaker reactions from current character: blips, pauses, caps, & punctuation!
     var blip = 9.0;
-    var shaking = false;
+    var cur_style = 0;
+    var cur_ch: u8 = 32;
+    var prev_ch: u8 = 32;
     if shown > 0 {
         blip = age - at[shown - 1];
         if skipped { blip = 9.0; }
-        shaking = style[shown - 1] == 3 && !done && blip < 0.25;
+        cur_style = style[shown - 1];
+        cur_ch = ch[shown - 1];
+        if shown > 1 { prev_ch = ch[shown - 2]; }
     }
-    let bob = if blip < 0.07 && ch[shown - 1] != 32 { -1.2 } else { 0.0 };
-    let jitter = if shaking { sin(age * 70) * 1.2 } else { 0.0 };
-    opacity(0.45);
-    ell(80, 49, 9, 2, "#000000");
-    opacity(1);
-    actor(80 + jitter, 48 + bob, if shown > 0 && !done { REACH } else { STAND }, 2, "rose", "plain", false);
+    let shaking = cur_style == 3 && !done && blip < 0.35;
+    let is_exclaim = (cur_ch == 33 || cur_ch == 63) && !done && blip < 0.32;
+    let is_caps = (cur_ch >= 65 && cur_ch <= 90) && (prev_ch >= 65 && prev_ch <= 90) && !done && blip < 0.22;
+    let is_pause = pauses && !done && !skipped && pause_after(cur_ch) > 0.0 && blip > 0.09 && blip < pause_after(cur_ch) + 0.1;
+    let shock_amt = if shaking || is_exclaim { 1.0 } else if is_caps { 0.72 } else { 0.0 };
 
-    // The blip strip: one tick per letter, scrolling left, so pauses show up as gaps.
-    opacity(0.7);
-    rect(22, 4, 132, 11, "#05060f");
-    opacity(1);
-    label("blips", 25, 6.2, "#7b83b8", 4);
+    // Anime radial speed/shock lines behind the character during shouting, caps, or exclamation!
+    draw_anime_shock_lines(age, shock_amt);
+
+    // Dynamic witness animation (talking bob, dramatic zoom-in during slow/shout, shock shake!).
+    let talking = shown > 0 && !done && blip < 0.075 && cur_ch != 32;
+    let bob = if talking { -1.6 } else if cur_style == 2 && !done { sin(age * 28.0) * 0.9 } else { 0.0 };
+    let jitter_x = if shock_amt > 0.0 { sin(age * 78.0) * 1.9 * shock_amt } else { 0.0 };
+    let jitter_y = if shock_amt > 0.0 { cos(age * 64.0) * 0.9 * shock_amt } else { 0.0 };
+    let zoom = if shock_amt > 0.0 { 1.07 } else if cur_style == 1 && !done { 1.04 } else { 1.0 };
+    let tilt = if shock_amt > 0.0 { sin(age * 52.0) * 0.045 } else if is_pause { -0.025 } else { 0.0 };
+
+    let sh = 44.0 * zoom;
+    let sw = sh * 1.255;
+    let wx = 80.0 + jitter_x - sw * 0.5;
+    let wy = 59.5 + bob + jitter_y - sh;
+
+    // Dramatic halo behind witness on exclamation/shake.
+    if shock_amt > 0.0 {
+        additive(true);
+        opacity(0.42 * shock_amt);
+        radial_glow(80.0, 36.0, 26.0, "#ffcf66", "#00000000");
+        additive(false);
+        opacity(1.0);
+    }
+
+    draw_frame("sprites/counsel.webp", 0.0, 0.0, 1.0, 1.0, wx, wy, sw, sh, false, tilt);
+
+    // Expressive anime pause sweatdrop / exclamation burst!
+    if is_pause && shock_amt == 0.0 {
+        let drop_y = 24.0 + min(3.5, blip * 10.0);
+        tri(95.0, drop_y - 3.0, 93.2, drop_y + 0.5, 96.8, drop_y + 0.5, "#9eeaff");
+        ell(95.0, drop_y + 0.8, 1.8, 1.6, "#7fd4ff");
+        ell(94.4, drop_y + 0.3, 0.55, 0.55, "#ffffff");
+    }
+    if is_exclaim {
+        additive(true);
+        opacity(clamp(1.0 - blip / 0.32, 0.0, 1.0));
+        ring_w(80.0, 34.0, 12.0 + blip * 58.0, "#ffe46b", 1.5);
+        additive(false);
+        opacity(1.0);
+    }
+
+    // Sleek Ace Attorney top Voice-Blip Waveform Strip (pauses appear as crisp gaps!).
+    opacity(0.86);
+    round_rect(18.0, 3.0, 138.0, 12.0, 2.0, "#081029");
+    opacity(1.0);
+    box(18.0, 3.0, 138.0, 12.0, "#b8cef5");
+    box(19.0, 4.0, 136.0, 10.0, "#3f62ad");
+    label("VOICE", 21.8, 6.8, "#9ec4ff", 3.6);
+    line_w(41.0, 5.2, 41.0, 12.8, "#3f62ad", 0.6);
+    // Faint waveform centerline.
+    opacity(0.35);
+    line_w(43.0, 9.0, 146.0, 9.0, "#5c84d6", 0.5);
+    opacity(1.0);
     for i in shown {
         if ch[i] != 32 && !skipped {
             let a = age - at[i];
-            if a < 2.2 {
-                let x = 148 - a * 50;
-                if x > 42 { rect(x, 6, 1.1, 7, style_colour(style[i])); }
+            if a < 2.1 {
+                let x = 146.0 - a * 49.0;
+                if x > 43.0 {
+                    let st = style[i];
+                    let amp = if st == 3 { 4.2 } else if st == 2 { 3.2 } else if st == 1 { 2.2 } else { 2.6 + ((i * 7) % 3) * 0.55 };
+                    rect(x, 9.0 - amp, 1.15, amp * 2.0, style_colour(st));
+                }
             }
         }
     }
-    // The speaker pulse at the strip's right edge.
+    // Speaker pulse indicator on the right of the waveform bar.
     if blip < 0.12 && !skipped {
-        opacity(1 - blip / 0.12);
-        ell(151, 9.5, 2 + blip * 25, 2 + blip * 25, GOLD);
-        opacity(1);
+        additive(true);
+        opacity(1.0 - blip / 0.12);
+        ell(151.0, 9.0, 1.8 + blip * 24.0, 1.8 + blip * 24.0, "#ffe26a");
+        additive(false);
+        opacity(1.0);
     }
-    ell(151, 9.5, 1.6, 1.6, "#ffda83");
+    ell(151.0, 9.0, 1.7, 1.7, "#ffe26a");
 
-    // The text box.
-    opacity(0.9);
-    rect(5, 52, 150, 43, "#0b1030");
-    opacity(1);
-    box(5, 52, 150, 43, SKY);
-    rect(8, 47, 28, 8, "#1b2a6a");
-    box(8, 47, 28, 8, SKY);
-    label("Rival", 22, 48.4, WHITE, 5, 1);
+    // Authentic Translucent Deep-Navy Ace Attorney Dialogue Box with Crisp Silver Double Border!
+    // Outer shadow.
+    opacity(0.55);
+    round_rect(5.8, 53.0, 150.0, 43.0, 2.4, "#02040a");
+    opacity(1.0);
+    // Translucent deep-navy gradient body.
+    opacity(0.88);
+    grad_rect(5.0, 52.0, 150.0, 43.0, "#0d1a42", "#050b1f");
+    opacity(1.0);
+    // Subtle translucent upper sheen strip inside dialogue box.
+    opacity(0.18);
+    rect(6.5, 53.2, 147.0, 4.0, "#8ebeff");
+    opacity(1.0);
+    // Crisp silver double border.
+    box(5.0, 52.0, 150.0, 43.0, "#e6eeff");
+    box(6.2, 53.2, 147.6, 40.6, "#628be0");
+    // Decorative silver corner rivets.
+    rect(4.6, 51.6, 2.4, 2.4, "#ffffff");
+    rect(153.0, 51.6, 2.4, 2.4, "#ffffff");
+    rect(4.6, 93.0, 2.4, 2.4, "#ffffff");
+    rect(153.0, 93.0, 2.4, 2.4, "#ffffff");
+
+    // Bold Ace Attorney Speaker Nameplate Tab anchored on top-left of the dialogue box!
+    grad_rect(8.5, 44.5, 34.0, 8.5, "#2552b8", "#10286b");
+    box(8.5, 44.5, 34.0, 8.5, "#e6eeff");
+    box(9.5, 45.5, 32.0, 6.5, "#78a6ff");
+    label("Rival", 25.5, 46.5, "#050a1c", 4.8, 1);
+    label("Rival", 25.5, 46.0, "#ffffff", 4.8, 1);
+
+    // Render revealed dialogue lines with style colors and shake.
     for l in 3 { draw_line(l, shown, age); }
-    if done && (age * 3) % 1.0 < 0.6 {
-        quad(147, 87, 153, 87, 150, 91, 150, 91, GOLD);
+
+    // Iconic bouncing Ace Attorney golden-orange continue arrow when done.
+    if done {
+        let bounce = sin(age * 10.0) * 1.1;
+        let ax = 148.5;
+        let ay = 87.5 + bounce;
+        tri(ax - 3.2, ay, ax + 3.2, ay, ax, ay + 4.4, "#060b1c");
+        tri(ax - 2.4, ay + 0.4, ax + 2.4, ay + 0.4, ax, ay + 3.6, "#ffae38");
+        tri(ax - 1.3, ay + 0.7, ax + 1.3, ay + 0.7, ax, ay + 2.4, "#fff2a8");
     }
     signal_jump(press);
 }

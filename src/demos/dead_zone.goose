@@ -21,9 +21,13 @@ export "dead-zone" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
         camera = x - right;
     }
     let flip = cos(time * 0.9) * 63 + cos(time * 0.37) * 22 < 0;
-    view_start(clamp(camera, 0.0, 260.0), 0);
-    world(GY, -1000, 1000);
-    actor(x, GY, walk(time), 2, "base", "director", flip);
+    let cam = clamp(camera, 0.0, 260.0);
+    draw_image("bg/sunmeadow.webp", -cam * 0.16, 0, 202, 100);
+    save();
+    translate(-cam, 0);
+    for i in 10 { tree(14 + i * 44, GY, 0.7 + 0.4 * (i % 3)); }
+    ledge(0, GY, 420, 22, "turf");
+    actor(x, GY, walk(time), 2, "base", "courier-tail", flip);
     restore();
     let edge = x - camera <= left + 0.5 || x - camera >= right - 0.5;
     opacity(0.18);

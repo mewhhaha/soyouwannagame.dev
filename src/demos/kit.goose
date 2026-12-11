@@ -123,9 +123,9 @@ fn approach(value: f64, target: f64, step: f64) -> f64 {
     return max(target, value - step);
 }
 
-fn draw_solids(solids: const Solid[:]) {
+fn draw_solids(solids: const Solid[:], material: const u8[:] = "") {
     for s in solids {
-        ledge(s.x, s.y, s.w, s.h);
+        ledge(s.x, s.y, s.w, s.h, material);
     }
 }
 

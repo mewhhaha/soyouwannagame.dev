@@ -93,9 +93,9 @@ export "hit-flash" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     if !toggle("flash") { flash = 0.0; }
 
     // A dim cave so a white sprite stands out the way it does in Hollow Knight.
-    artwork("cave");
-    ledge(0, FLOOR, 160, 100 - FLOOR);
-    opacity(0.5);
+    draw_image("bg/bluebell.webp");
+    ledge(0, FLOOR, 160, 100 - FLOOR, "moss");
+    opacity(0.28);
     rect(0, 0, 160, 100, "#0b1024");
     opacity(1);
 
@@ -107,15 +107,15 @@ export "hit-flash" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     opacity(1);
 
     let hero_pose = if until < 0.09 { BRACE } else if since < 0.15 { REACH } else { STAND };
-    actor(hero_x, FLOOR, hero_pose, SIZE, "base", "knight");
+    actor(hero_x, FLOOR, hero_pose, SIZE, "base", "wisp");
 
     // Shoved back, the enemy flinches, then walks back in.
     let enemy_pose = if push > 0.5 && since < 0.2 { LAND } else if push > 1.5 { walk(t) } else { STAND };
-    actor(enemy_x, FLOOR, enemy_pose, SIZE, "rose", "plain", true);
+    actor(enemy_x, FLOOR, enemy_pose, SIZE, "base", "rogue", true);
     // The flash: the same sprite in the same pose, with every opaque pixel painted white.
     if flash > 0 {
         opacity(flash);
-        actor(enemy_x, FLOOR, enemy_pose, SIZE, "white", "plain", true);
+        actor(enemy_x, FLOOR, enemy_pose, SIZE, "white", "rogue", true);
         opacity(1);
     }
 

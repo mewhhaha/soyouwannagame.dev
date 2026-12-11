@@ -2,249 +2,373 @@ namespace rubber_hose_film_lesson;
 import stage;
 import std;
 import math;
+import vec;
+import gfx;
 
-// The cartoon is drawn flat into `clean` from shapes defined below, then film layers go on top.
-var clean: u8[64000] = [0;64000];
-var pixels: u8[64000] = [0;64000];
+// 1930s Cuphead-style rubber-hose animation staged at 960 x 600 using the lush hand-painted
+// watercolor backdrop and pie-eyed cartoon hero, then finished in a GPU 1930s Technicolor
+// film post-processing shader (line boil, gate weave, halation bloom, vintage tint, grain,
+// organic scratches/hairs, and spotlight vignette).
 
-struct Pix { r: f64 = 0, g: f64 = 0, b: f64 = 0 }
+let FILM_FS = embed_shader("frag", """
+    #version 450
+    layout(location = 0) in vec2 uv;
+    layout(location = 0) out vec4 color;
+    layout(set = 2, binding = 0) uniform sampler2D u_scene;
+    layout(set = 3, binding = 0) uniform Numbers {
+        vec4 u_time;   // time, boil, grain, frame24
+        vec4 u_opts;   // tint_on, dust_on, vig_on, bloom_on
+        vec4 u_ptr;    // vig_cx_uv, vig_cy_uv, boil_step, held12
+    };
 
-let LW = 1.5;
-// Which of the three redrawn versions of every line is showing, and how far a redraw may stray (pixels).
-var drawing = 0.0;
-var boil_px = 0.0;
-
-fn hash(x: f64, y: f64, z: f64) -> f64 {
-    let s = sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453;
-    return s - floor(s);
-}
-fn smoothstep(a: f64, b: f64, x: f64) -> f64 {
-    let t = clamp((x - a) / (b - a), 0.0, 1.0);
-    return t * t * (3 - 2 * t);
-}
-
-// The pen never lands in exactly the same place twice: every point of every shape gets its own
-// offset for each of the three drawings.
-fn jit(seed: f64, axis: f64) -> f64 { (hash(seed, drawing, axis) - 0.5) * 2 * boil_px }
-fn width(seed: f64, lw: f64) -> f64 { lw * (1 + (hash(seed, drawing, 9) - 0.5) * 0.12 * boil_px) }
-
-fn circle(x: f64, y: f64, cx: f64, cy: f64, r: f64, seed: f64) -> f64 {
-    return hypot(x - cx - jit(seed, 1), y - cy - jit(seed, 2)) - r;
-}
-fn oval(x: f64, y: f64, cx: f64, cy: f64, rx: f64, ry: f64, seed: f64) -> f64 {
-    return (hypot((x - cx - jit(seed, 1)) / rx, (y - cy - jit(seed, 2)) / ry) - 1) * min(rx, ry);
-}
-// A noodle: a capsule from a to b, each end redrawn on its own.
-fn noodle(x: f64, y: f64, ax: f64, ay: f64, bx: f64, by: f64, r: f64, seed: f64) -> f64 {
-    let px = ax + jit(seed, 1);
-    let py = ay + jit(seed, 2);
-    let qx = bx + jit(seed + 1, 1);
-    let qy = by + jit(seed + 1, 2);
-    let dx = qx - px;
-    let dy = qy - py;
-    let h = clamp(((x - px) * dx + (y - py) * dy) / (dx * dx + dy * dy), 0.0, 1.0);
-    return hypot(x - px - dx * h, y - py - dy * h) - r;
-}
-
-// Ink the outline first, then lay the flat colour over the inside.
-fn paint(p: Pix&, sd: f64, lw: f64, r: f64, g: f64, b: f64) {
-    let line = clamp(0.5 - (sd - lw), 0.0, 1.0);
-    p = Pix { mix_value(p.r, 18.0, line), mix_value(p.g, 14.0, line), mix_value(p.b, 16.0, line) };
-    let fill = clamp(0.5 - sd, 0.0, 1.0);
-    p = Pix { mix_value(p.r, r, fill), mix_value(p.g, g, fill), mix_value(p.b, b, fill) };
-}
-fn fill_only(p: Pix&, sd: f64, r: f64, g: f64, b: f64) {
-    let fill = clamp(0.5 - sd, 0.0, 1.0);
-    p = Pix { mix_value(p.r, r, fill), mix_value(p.g, g, fill), mix_value(p.b, b, fill) };
-}
-
-fn cloud(x: f64, y: f64, cx: f64, cy: f64, s: f64, seed: f64) -> f64 {
-    return min(circle(x, y, cx - 7 * s, cy + 2 * s, 6 * s, seed), min(circle(x, y, cx, cy - 1 * s, 8 * s, seed + 1),
-           min(circle(x, y, cx + 8 * s, cy + 2 * s, 6 * s, seed + 2), oval(x, y, cx, cy + 5 * s, 15 * s, 4 * s, seed + 3))));
-}
-
-fn shade(x: f64, y: f64, time: f64) -> Pix {
-    // The hero steps on twos: a new pose twelve times a second.
-    let t = floor(time * 12) / 12;
-    let ph = t * 6.5;
-    let bob = 2.5 * abs(sin(ph));
-    let hb = bob * 1.3;
-    var p = Pix { 150.0, 208.0, 232.0 };
-    let bg = 1.0;
-
-    // Backdrop: a sun with a face, two clouds, two hills and a strip of ground.
-    paint(p, circle(x, y, 126, 24, 12, 1), bg, 255.0, 214.0, 70.0);
-    fill_only(p, circle(x, y, 121.5, 21, 1.4, 2), 40.0, 30.0, 20.0);
-    fill_only(p, circle(x, y, 131, 21, 1.4, 3), 40.0, 30.0, 20.0);
-    let smile = max(abs(hypot(x - 126 - jit(4, 1), y - 24 - jit(4, 2)) - 6.5) - 0.7, 3.0 - (y - 24));
-    fill_only(p, smile, 40.0, 30.0, 20.0);
-    let drift = (time * 3) % 220;
-    paint(p, cloud(x, y, 20 + drift - 40, 20, 1.0, 10), bg, 255.0, 255.0, 255.0);
-    paint(p, cloud(x, y, (95 + drift) % 220 - 30, 52, 0.8, 20), bg, 255.0, 255.0, 255.0);
-    paint(p, oval(x, y, 30, 100, 90, 34, 30), bg, 112.0, 188.0, 90.0);
-    paint(p, oval(x, y, 150, 104, 74, 28, 31), bg, 84.0, 160.0, 72.0);
-    paint(p, 87 - y + jit(32, 2), bg, 60.0, 134.0, 60.0);
-    fill_only(p, oval(x, y, 80, 92, 24, 3.2, 33), 40.0, 100.0, 46.0);
-
-    // The hero: ears, torso, shorts, legs and boots, arms, then the head with its face.
-    paint(p, oval(x, y, 69 + 0.15 * sin(ph), 17 - hb, 4.4, 8.5, 40), LW, 242.0, 142.0, 60.0);
-    fill_only(p, oval(x, y, 69, 18 - hb, 2.0, 5.5, 46), 255.0, 160.0, 170.0);
-    paint(p, oval(x, y, 91 - 0.15 * sin(ph), 17 - hb, 4.4, 8.5, 41), LW, 242.0, 142.0, 60.0);
-    fill_only(p, oval(x, y, 91, 18 - hb, 2.0, 5.5, 47), 255.0, 160.0, 170.0);
-    paint(p, oval(x, y, 80, 60 - bob, 8.5, 9.5, 42), LW, 28.0, 24.0, 30.0);
-    for i in 2 {
-        let side = if i == 0 { -1.0 } else { 1.0 };
-        let s = sin(ph + i * PI);
-        let lift = 7 * max(0.0, s);
-        let hx = 80 + side * 4.5;
-        let fx = hx + side * 3 + 4 * cos(ph + i * PI);
-        let fy = 88 - lift;
-        let hy = 72 - bob;
-        let kx = (hx + fx) / 2 + side * 4;
-        let ky = (hy + fy) / 2 - 1;
-        fill_only(p, noodle(x, y, hx, hy, kx, ky, 2.1, 50 + i * 4), 20.0, 17.0, 20.0);
-        fill_only(p, noodle(x, y, kx, ky, fx, fy - 1, 2.1, 52 + i * 4), 20.0, 17.0, 20.0);
-        paint(p, oval(x, y, fx + side * 2.5, fy + 1.5, 8.5, 4.4, 60 + i), LW, 150.0, 96.0, 60.0);
+    float hash12(vec2 p) {
+        vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+        p3 += dot(p3, p3.yzx + 33.33);
+        return fract((p3.x + p3.y) * p3.z);
     }
-    paint(p, oval(x, y, 80, 67 - bob, 10.5, 6, 43), LW, 52.0, 150.0, 160.0);
-    for i in 2 {
-        let side = if i == 0 { -1.0 } else { 1.0 };
-        let a = sin(ph + i * PI + PI);
-        let sx = 80 + side * 8;
-        let sy = 55 - bob;
-        let hx = sx + side * (10 + 2 * a);
-        let hy = 63 - bob - 8 * a;
-        let ex = sx + side * 9;
-        let ey = 61 - bob - 2 * a;
-        fill_only(p, noodle(x, y, sx, sy, ex, ey, 1.9, 70 + i * 4), 20.0, 17.0, 20.0);
-        fill_only(p, noodle(x, y, ex, ey, hx, hy, 1.9, 72 + i * 4), 20.0, 17.0, 20.0);
-        paint(p, circle(x, y, hx + side * 1, hy - 1, 4.6, 74 + i), LW, 255.0, 255.0, 255.0);
-        fill_only(p, circle(x, y, hx + side * 1 + jit(75 + i, 1), hy - 5.6 + jit(75 + i, 2), 0.0, 77), 255.0, 255.0, 255.0);
+
+    float hash13(vec3 p3) {
+        p3 = fract(p3 * 0.1031);
+        p3 += dot(p3, p3.zyx + 31.32);
+        return fract((p3.x + p3.y) * p3.z);
     }
-    paint(p, circle(x, y, 80, 36 - hb, 16.5, 80), LW, 242.0, 142.0, 60.0);
-    paint(p, oval(x, y, 80, 43 - hb, 10.5, 7.5, 81), LW * 0.8, 255.0, 238.0, 205.0);
-    fill_only(p, oval(x, y, 80, 39.5 - hb, 3.4, 2.3, 82), 24.0, 20.0, 24.0);
-    paint(p, oval(x, y, 80, 46.5 - hb, 3.8, 2.4, 83), LW * 0.7, 150.0, 40.0, 48.0);
-    for i in 2 {
-        let side = if i == 0 { -1.0 } else { 1.0 };
-        let ex = 80 + side * 6.8;
-        let ey = 30 - hb;
-        paint(p, oval(x, y, ex, ey, 5.0, 6.4, 90 + i), LW * 0.9, 255.0, 255.0, 255.0);
-        // The pupil is a black disc with a pie slice cut out of it, looking up and ahead.
-        let pxc = ex + jit(90 + i, 1) + 0.6;
-        let pyc = ey + jit(90 + i, 2) + 1.2;
-        let d = hypot(x - pxc, y - pyc);
-        let ang = atan2(y - pyc, x - pxc);
-        if d < 2.9 && abs(ang + 0.8) > 0.45 {
-            p = Pix { 18.0, 14.0, 16.0 };
-        } else if d < 2.9 { p = Pix { 255.0, 255.0, 255.0 }; }
+
+    float vnoise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        vec2 u = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash12(i), hash12(i + vec2(1.0, 0.0)), u.x),
+                   mix(hash12(i + vec2(0.0, 1.0)), hash12(i + vec2(1.0, 1.0)), u.x), u.y);
     }
-    return p;
+
+    vec3 sample_scene(vec2 q) {
+        return texture(u_scene, clamp(q, vec2(0.002), vec2(0.998))).rgb;
+    }
+
+    float luma(vec3 c) {
+        return dot(c, vec3(0.299, 0.587, 0.114));
+    }
+
+    void main() {
+        float t = u_time.x;
+        float boil = u_time.y;
+        float grain_amt = u_time.z;
+        float frame24 = u_time.w;
+
+        bool tint_on = u_opts.x > 0.5;
+        bool dust_on = u_opts.y > 0.5;
+        bool vig_on = u_opts.z > 0.5;
+        bool bloom_on = u_opts.w > 0.5;
+
+        float boil_step = u_ptr.z;   // cycles 0, 1, 2 at 8 fps (three hand-inked redraws)
+        float held12 = u_ptr.w;
+
+        // 1. Subtle 1930s film projector gate weave (gentle physical film-frame sway).
+        vec2 weave = vec2(
+            (hash12(vec2(frame24, 1.3)) - 0.5) * 0.0014 + 0.0008 * sin(t * 2.7),
+            (hash12(vec2(frame24, 5.7)) - 0.5) * 0.0022 + 0.0011 * cos(t * 3.1)
+        ) * clamp(0.35 + 0.35 * grain_amt + 0.25 * boil, 0.0, 1.35);
+
+        vec2 base_uv = uv + weave;
+
+        // 2. Hand-drawn cel line boil (3-frame 8fps ink redraw shimmer, strongest near inked lines).
+        vec2 px_step = vec2(1.0 / 960.0, 1.0 / 600.0);
+        if (boil > 0.001) {
+            float l_l = luma(sample_scene(base_uv - vec2(px_step.x * 2.0, 0.0)));
+            float l_r = luma(sample_scene(base_uv + vec2(px_step.x * 2.0, 0.0)));
+            float l_u = luma(sample_scene(base_uv - vec2(0.0, px_step.y * 2.0)));
+            float l_d = luma(sample_scene(base_uv + vec2(0.0, px_step.y * 2.0)));
+            float edge = clamp((abs(l_r - l_l) + abs(l_d - l_u)) * 3.8, 0.0, 1.0);
+            vec2 seed = vec2(boil_step * 27.3, boil_step * 14.9);
+            vec2 coarse = vec2(
+                vnoise(uv * vec2(19.0, 12.0) + seed) - 0.5,
+                vnoise(uv * vec2(19.0, 12.0) + seed + vec2(31.7, 17.3)) - 0.5
+            );
+            vec2 fine = vec2(
+                vnoise(uv * vec2(52.0, 34.0) + seed + vec2(7.1, 41.2)) - 0.5,
+                vnoise(uv * vec2(52.0, 34.0) + seed + vec2(59.4, 23.8)) - 0.5
+            );
+            // Ink contours shimmer noticeably while open watercolor fills stay gently organic.
+            float amp = boil * (0.0016 + 0.0038 * edge);
+            base_uv += (coarse * 0.65 + fine * 0.35) * amp * vec2(1.0, 1.6);
+        }
+
+        vec3 col = sample_scene(base_uv);
+
+        // 3. Soft 1930s optical lens blur, warm highlight bloom & subtle red/cyan Technicolor halation.
+        if (bloom_on) {
+            vec3 blur_sum = vec3(0.0);
+            for (int k = 0; k < 12; k++) {
+                float a = float(k) * 0.52359877 + 0.13;
+                float r = (k % 2 == 0) ? 0.0065 : 0.0155;
+                vec2 off = vec2(cos(a) * r, sin(a) * r * 1.6);
+                blur_sum += sample_scene(base_uv + off);
+            }
+            blur_sum /= 12.0;
+            float bl = luma(blur_sum);
+            float spill = max(0.0, bl - 0.54) * 0.72;
+            col = mix(col, blur_sum, 0.26) + vec3(spill * 1.06, spill * 0.96, spill * 0.78);
+
+            // Subtle 2-strip/3-strip Technicolor red-orange / cyan registration halation.
+            float hal_r = sample_scene(base_uv + vec2(0.0022, 0.0005)).r;
+            float hal_b = sample_scene(base_uv - vec2(0.0022, 0.0005)).b;
+            col.r = mix(col.r, hal_r, 0.32);
+            col.b = mix(col.b, hal_b, 0.28);
+        }
+
+        // 4. Warm vintage 1930s Technicolor color grade & gently lifted sepia blacks.
+        if (tint_on) {
+            float l = luma(col);
+            // Classic warm cream highlights, terracotta reds, soft turquoise greens.
+            vec3 tech = vec3(
+                col.r * 1.06 + col.g * 0.06 - col.b * 0.02,
+                col.r * 0.05 + col.g * 0.96 + col.b * 0.04,
+                col.r * 0.02 + col.g * 0.09 + col.b * 0.79
+            );
+            vec3 sepia = vec3(l * 1.15, l * 0.98, l * 0.74);
+            col = mix(tech, sepia, 0.34);
+            col = vec3(0.055, 0.044, 0.030) + col * 0.90;
+        }
+
+        // 5. Soft celluloid film grain (fine + medium silver halide) and arc-lamp flicker.
+        if (grain_amt > 0.001) {
+            vec2 g_coord = floor(gl_FragCoord.xy / 1.4);
+            float g_fine = hash13(vec3(g_coord, frame24 * 1.7 + 3.0)) - 0.5;
+            float g_med = vnoise(uv * vec2(260.0, 165.0) + vec2(frame24 * 13.7, frame24 * 29.1)) - 0.5;
+            float lum_w = 0.65 + 0.55 * (1.0 - abs(luma(col) * 2.0 - 1.0));
+            float g = (g_fine * 0.62 + g_med * 0.38) * 0.16 * grain_amt * lum_w;
+            float flicker = 1.0 + (hash12(vec2(frame24, 7.13)) - 0.5) * 0.09 * grain_amt;
+            col = (col + vec3(g, g * 0.96, g * 0.88)) * flicker;
+        }
+
+        // 6. Organic vertical film scratches, projector gate hairs, and celluloid dust specks.
+        if (dust_on) {
+            // Vertical organic scratches wavering down the print.
+            for (int s = 0; s < 3; s++) {
+                float fs = float(s);
+                float show = hash13(vec3(held12, fs, 14.0));
+                if (show < 0.72) {
+                    float sx = hash13(vec3(held12, fs, 11.0));
+                    float top_y = hash13(vec3(held12, fs, 12.0)) * 0.45;
+                    float len_y = 0.25 + hash13(vec3(held12, fs, 13.0)) * 0.75;
+                    float sway = 0.005 * sin(uv.y * 13.0 + fs * 2.4 + held12);
+                    float dx = abs(uv.x - sx - sway);
+                    float w = 0.0009 + 0.0008 * hash13(vec3(held12, fs, 15.0));
+                    if (uv.y > top_y && uv.y < top_y + len_y && dx < w * 2.2) {
+                        float line_a = 1.0 - smoothstep(w * 0.4, w * 2.0, dx);
+                        bool bright = hash13(vec3(held12, fs, 16.0)) > 0.35;
+                        vec3 sc = bright ? vec3(0.97, 0.93, 0.84) : vec3(0.14, 0.11, 0.09);
+                        col = mix(col, sc, line_a * (bright ? 0.52 : 0.45));
+                    }
+                }
+            }
+            // Emulsion dust specks (dark blotches & bright pinholes).
+            for (int d = 0; d < 9; d++) {
+                float fd = float(d);
+                vec2 pos = vec2(hash13(vec3(held12, fd, 21.0)), hash13(vec3(held12, fd, 22.0)));
+                float rad = 0.0022 + hash13(vec3(held12, fd, 23.0)) * 0.0045;
+                vec2 dd = (uv - pos) * vec2(1.6, 1.0);
+                // Slightly irregular organic speck shape.
+                float ang = atan(dd.y, dd.x);
+                float r_eff = rad * (0.82 + 0.32 * sin(ang * 3.0 + fd * 4.1));
+                float dist = length(dd);
+                if (dist < r_eff) {
+                    float a = 1.0 - smoothstep(r_eff * 0.45, r_eff, dist);
+                    bool dark = hash13(vec3(held12, fd, 24.0)) < 0.7;
+                    vec3 sp = dark ? vec3(0.08, 0.06, 0.05) : vec3(0.98, 0.96, 0.88);
+                    col = mix(col, sp, a * 0.78);
+                }
+            }
+            // Occasional tiny curved projector hair near a corner.
+            if (hash12(vec2(held12, 53.0)) < 0.45) {
+                vec2 hc = vec2(
+                    mix(0.06, 0.94, step(0.5, hash12(vec2(held12, 54.0)))),
+                    0.12 + 0.76 * hash12(vec2(held12, 55.0))
+                );
+                vec2 hd = (uv - hc) * vec2(1.6, 1.0);
+                float ring_d = abs(length(hd) - 0.032);
+                float ang = atan(hd.y, hd.x);
+                if (ring_d < 0.0025 && ang > -0.6 && ang < 1.1) {
+                    float ha = 1.0 - smoothstep(0.0006, 0.0024, ring_d);
+                    col = mix(col, vec3(0.09, 0.07, 0.06), ha * 0.65);
+                }
+            }
+        }
+
+        // 7. Smooth vintage cinema spotlight & corner vignette (tracks pointer on hover).
+        if (vig_on) {
+            vec2 vd = (uv - u_ptr.xy) * vec2(1.38, 1.28);
+            float v = 1.0 - 0.72 * smoothstep(0.38, 1.18, length(vd));
+            // Subtle rounded 1930s film-gate frame corners.
+            vec2 corner = max(abs(uv - 0.5) - vec2(0.455, 0.445), vec2(0.0));
+            float gate = 1.0 - smoothstep(0.038, 0.052, length(corner * vec2(1.6, 1.0)));
+            col *= v * mix(0.28, 1.0, gate);
+        }
+
+        color = vec4(clamp(col, 0.0, 1.0), 1.0);
+    }
+    """);
+
+struct Numbers {
+    u_time: float4,
+    u_opts: float4,
+    u_ptr: float4,
 }
 
-fn colour(x: f64, y: f64, c: i64) -> f64 {
-    let fx = clamp(x, 0.0, 158.999);
-    let fy = clamp(y, 0.0, 98.999);
-    let x0 = floor(fx) as i64;
-    let y0 = floor(fy) as i64;
-    let tx = fx - x0;
-    let ty = fy - y0;
-    let i = (y0 * 160 + x0) * 4 + c;
-    return mix_value(mix_value(clean[i], clean[i + 4], tx), mix_value(clean[i + 640], clean[i + 644], tx), ty) / 255;
+var effect = gfx::Pipeline { 0 };
+var scene_tex = gfx::Texture { 0 };
+var linear_smp = gfx::Sampler { 0 };
+var built = false;
+
+fn flag(name: const u8[:]) -> f32 {
+    return if toggle(name) { 1.0 } else { 0.0 };
+}
+
+fn draw_cartoon_sun(cx: f64, cy: f64, ph: f64) {
+    save();
+    translate(cx, cy);
+    rotate(0.11 * sin(ph * 0.5));
+    // Soft golden watercolor sun aura.
+    radial_glow(0, 0, 20, "#ffe89666", "#ffe89600");
+    // Stylized 1930s swaying wavy sun rays.
+    for i in 12 {
+        let a = i * PI / 6.0 + 0.06 * sin(ph + i);
+        let r0 = 9.2;
+        let r1 = if i % 2 == 0 { 13.6 } else { 12.0 };
+        line_w(cos(a) * r0, sin(a) * r0, cos(a) * r1, sin(a) * r1, "#4e3927", 2.0);
+        line_w(cos(a) * r0, sin(a) * r0, cos(a) * r1, sin(a) * r1, "#ffd866", 1.1);
+    }
+    // Inked cartoon sun face.
+    ell(0, 0, 9.6, 9.6, "#2c2018");
+    ell(0, 0, 8.5, 8.5, "#ffd868");
+    ell(-1.6, -1.8, 5.2, 4.6, "#ffea9c");
+    // Pie-cut eyes & rosy cheeks.
+    ell(-3.2, -1.2, 1.2, 1.8, "#221a16");
+    ell(3.2, -1.2, 1.2, 1.8, "#221a16");
+    ell(-2.7, -1.7, 0.55, 0.65, "#ffd868");
+    ell(3.7, -1.7, 0.55, 0.65, "#ffd868");
+    opacity(0.45);
+    ell(-5.0, 1.2, 1.6, 1.0, "#e86a58");
+    ell(5.0, 1.2, 1.6, 1.0, "#e86a58");
+    opacity(1.0);
+    arc_stroke(0, 0.5, 4.2, 0.25, PI - 0.25, "#221a16", 1.0);
+    restore();
+}
+
+fn draw_cloud_puff(cx: f64, cy: f64, s: f64) {
+    opacity(0.32);
+    ell(cx - 5.5 * s, cy + 1.0 * s, 5.2 * s, 2.8 * s, "#fff7e6");
+    ell(cx, cy - 0.8 * s, 6.8 * s, 3.6 * s, "#fffaf0");
+    ell(cx + 5.8 * s, cy + 1.1 * s, 4.8 * s, 2.6 * s, "#fff5e0");
+    opacity(1.0);
+}
+
+fn draw_music_note(x: f64, y: f64, alpha: f64) {
+    if alpha <= 0.02 { return; }
+    opacity(alpha);
+    ell(x, y, 1.6, 1.2, "#1f181a");
+    line_w(x + 1.3, y, x + 1.3, y - 5.2, "#1f181a", 0.9);
+    line_w(x + 1.3, y - 5.2, x + 3.8, y - 4.0, "#1f181a", 1.1);
+    opacity(1.0);
+}
+
+fn paint_stage(time: f64) {
+    buffer_start(960, 600, 6);
+
+    // Classic 1930s animation on twos (12 poses per second).
+    let t12 = floor(time * 12.0) / 12.0;
+    let ph = t12 * 6.4;
+
+    // 1. Lush hand-painted 1930s watercolor backdrop.
+    draw_image("bg/cuphead-stage.webp", 0.0, 0.0, 160.0, 100.0);
+
+    // 2. Subtle swaying vintage cartoon sun & softly drifting watercolor cloud accents.
+    draw_cartoon_sun(78.0, 18.5 + 0.9 * sin(ph * 0.5), ph);
+    let drift = (t12 * 2.4) % 195.0;
+    draw_cloud_puff(drift - 18.0, 29.0 + 0.6 * sin(ph * 0.3), 1.0);
+    draw_cloud_puff(((drift + 98.0) % 195.0) - 18.0, 22.0 + 0.6 * cos(ph * 0.3), 0.78);
+
+    // 3. Jaunty rubber-hose bounce, squash/stretch, and rhythmic foot-tap for our pie-eyed hero!
+    let bounce = abs(sin(ph));
+    let hop = 3.8 * bounce * bounce;
+    let stretch = (bounce - 0.45) * 0.16;
+    let sx = 1.0 - stretch * 0.85;
+    let sy = 1.0 + stretch;
+    let sway_x = 4.2 * sin(ph * 0.5);
+    let lean = 0.085 * sin(ph * 0.5);
+    let foot_x = 80.0 + sway_x;
+    let foot_y = 92.0;
+
+    // Grounded contact shadow on the grassy dirt path (shrinks softly as he hops).
+    opacity(0.36 - 0.10 * bounce);
+    ell(foot_x, foot_y + 0.6, (16.5 - 3.2 * bounce) * sx, 3.2 - 0.6 * bounce, "#24331d");
+    opacity(1.0);
+
+    // Subtle jaunty beat dust puffs on the downbeat tap.
+    let tap = max(0.0, 1.0 - bounce * 4.2);
+    if tap > 0.05 {
+        opacity(0.45 * tap);
+        ell(foot_x - 13.0 - 4.0 * (1.0 - tap), foot_y - 0.5, 3.2 * tap, 1.6 * tap, "#f5ead4");
+        ell(foot_x + 13.0 + 4.0 * (1.0 - tap), foot_y - 0.5, 3.2 * tap, 1.6 * tap, "#f5ead4");
+        opacity(1.0);
+    }
+
+    // Draw the 6-frame animated 1930s rubber-hose teacup hero pivoting cleanly at his cartoon shoes!
+    let cat_frame = floor(t12 * 10.0) % 4.0;
+    let cat_h = 54.0;
+    let cat_w = cat_h;
+    save();
+    translate(foot_x, foot_y - hop);
+    rotate(lean);
+    scale(sx, sy);
+    draw_frame("sprites/newsboy.webp", cat_frame, 0.0, 4.0, 1.0, -cat_w * 0.5, -cat_h + 1.5, cat_w, cat_h, false, 0.0);
+    restore();
+
+    // Playful floating 1930s music notes rising to the jazz beat.
+    let n1 = (t12 * 0.55) % 1.0;
+    let n2 = (t12 * 0.55 + 0.5) % 1.0;
+    draw_music_note(foot_x + 21.0 + 4.5 * sin(n1 * 5.0), 54.0 - 20.0 * n1, sin(n1 * PI) * 0.85);
+    draw_music_note(foot_x - 22.0 - 4.0 * sin(n2 * 5.0), 58.0 - 18.0 * n2, sin(n2 * PI) * 0.8);
+
+    buffer_end();
+    gpu_upload_buffer(scene_tex.id);
 }
 
 export "rubber-hose-film" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
+    if !gpu_ready() { return; }
+    if !built {
+        effect = screen_shader(FILM_FS);
+        scene_tex = gfx::texture2d(960, 600);
+        linear_smp = gfx::sampler(gfx::LINEAR, gfx::CLAMP);
+        built = true;
+    }
+
     let boil = number_control("boil", 1.0);
     let grain = number_control("grain", 1.0);
-    let tint = toggle("tint");
-    let dust = toggle("dust");
-    let vignette = toggle("vignette");
-    let bloom = toggle("bloom");
-    // The pen strays up to a pixel and a half at full boil. Eight times a second the drawing
-    // changes, cycling through three versions.
-    boil_px = boil * 0.75;
-    drawing = floor(time * 8) % 3;
-    for y in 100 {
-        for x in 160 {
-            let p = shade(x + 0.5, y + 0.5, time);
-            put_rgb(clean[..], x, y, p.r, p.g, p.b);
-        }
-    }
-    // Film runs at 24 frames a second, and every frame has its own grain and dust.
-    let frame = floor(time * 24);
-    let held = floor(time * 12);
-    let cx = if hover { px } else { 80.0 };
-    let cy = if hover { py } else { 50.0 };
-    for y in 100 {
-        for x in 160 {
-            var cr = colour(x, y, 0);
-            var cg = colour(x, y, 1);
-            var cb = colour(x, y, 2);
-            if bloom {
-                // A slight blur, and light spills off the bright areas.
-                var br = 0.0;
-                var bg = 0.0;
-                var bb = 0.0;
-                for k in 12 {
-                    let a = k * PI / 6;
-                    let rad = if k % 2 == 0 { 2.5 } else { 5.0 };
-                    br += colour(x + rad * cos(a), y + rad * sin(a), 0);
-                    bg += colour(x + rad * cos(a), y + rad * sin(a), 1);
-                    bb += colour(x + rad * cos(a), y + rad * sin(a), 2);
-                }
-                br /= 12;
-                bg /= 12;
-                bb /= 12;
-                let spill = max(0.0, 0.3 * br + 0.59 * bg + 0.11 * bb - 0.55) * 0.9;
-                cr = mix_value(cr, br, 0.45) + spill;
-                cg = mix_value(cg, bg, 0.45) + spill * 0.95;
-                cb = mix_value(cb, bb, 0.45) + spill * 0.8;
-            }
-            if tint {
-                // Faded print: drain most of the colour toward warm sepia and lift the blacks.
-                let l = 0.3 * cr + 0.59 * cg + 0.11 * cb;
-                cr = 0.07 + 0.88 * mix_value(cr, l * 1.18, 0.45);
-                cg = 0.06 + 0.88 * mix_value(cg, l * 0.98, 0.45);
-                cb = 0.04 + 0.88 * mix_value(cb, l * 0.72, 0.45);
-            }
-            if grain > 0 {
-                let g = (hash(x, y, frame) - 0.5) * 0.2 * grain;
-                let flicker = 1 + (hash(frame, 7, 1) - 0.5) * 0.12 * grain;
-                cr = (cr + g) * flicker;
-                cg = (cg + g) * flicker;
-                cb = (cb + g) * flicker;
-            }
-            if dust {
-                for s in 2 {
-                    let sxp = hash(held, s, 11) * 160;
-                    let top = hash(held, s, 12) * 50;
-                    let reach = 30 + hash(held, s, 13) * 70;
-                    if hash(held, s, 14) < 0.7 && abs(x - sxp - 2 * sin(y / 17.0 + s)) < 0.6 && y > top && y < top + reach {
-                        cr = cr * 0.5 + 0.5;
-                        cg = cg * 0.5 + 0.5;
-                        cb = cb * 0.5 + 0.45;
-                    }
-                }
-                for s in 8 {
-                    let fx = hash(held, s, 21) * 160;
-                    let fy = hash(held, s, 22) * 100;
-                    let fr = 0.8 + hash(held, s, 23) * 1.4;
-                    if hypot(x - fx, y - fy) < fr {
-                        let v = if hash(held, s, 24) < 0.7 { 0.08 } else { 0.97 };
-                        cr = mix_value(cr, v, 0.85);
-                        cg = mix_value(cg, v, 0.85);
-                        cb = mix_value(cb, v, 0.85);
-                    }
-                }
-            }
-            if vignette {
-                let v = 1 - 0.8 * smoothstep(0.4, 1.2, hypot((x - cx) / 100, (y - cy) / 70));
-                cr *= v;
-                cg *= v;
-                cb *= v;
-            }
-            put_rgb(pixels[..], x, y, cr * 255, cg * 255, cb * 255);
-        }
-    }
-    pixel_buffer(pixels[..], 160, 100);
+    let tint = flag("tint");
+    let dust = flag("dust");
+    let vignette = flag("vignette");
+    let bloom = flag("bloom");
+
+    paint_stage(time);
+
+    let frame24 = floor(time * 24.0);
+    let held12 = floor(time * 12.0);
+    let boil_step = floor(time * 8.0) % 3.0;
+    let cx = if hover { clamp(px / 160.0, 0.0, 1.0) } else { 0.5 };
+    let cy = if hover { clamp(py / 100.0, 0.0, 1.0) } else { 0.5 };
+
+    let pack = Numbers {
+        float4 { time as f32, boil as f32, grain as f32, frame24 as f32 },
+        float4 { tint, dust, vignette, bloom },
+        float4 { cx as f32, cy as f32, boil_step as f32, held12 as f32 },
+    };
+
+    gfx::begin_screen(float4 { 0.0, 0.0, 0.0, 1.0 });
+    gfx::bind(effect);
+    gfx::bind_texture(gfx::FRAGMENT, 0, scene_tex, linear_smp);
+    gfx::uniforms(gfx::FRAGMENT, 0, pack);
+    gfx::draw(3);
+    gfx::end_pass();
+    gpu_present();
 }

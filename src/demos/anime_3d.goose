@@ -2,285 +2,1001 @@ namespace anime_3d_lesson;
 import stage;
 import std;
 import math;
+import vec;
+import gfx;
 
-var pixels: u8[64000] = [0;64000];
+// A Guilty Gear Strive-inspired 3D anime swordfighter rendered in real-time WebGL2
+// using a Blender-sculpted 8,492-triangle rigged 3D mesh with:
+//   1. Hard two-tone hue-shifted cel shading (no muddy dark grey shadows)
+//   2. True Arc System Works hand-edited anime proxy normals vs raw bumpy 3D mesh normals
+//   3. Genuine inverted-hull back-face culling outlines (CULL_FRONT) with welded hull normals
+//   4. Held keyframe poses ("on 2s/3s" limited animation at 9 fps vs smooth 60 fps 3D motion)
+// Rendered at 2x supersampled resolution (1920x1200) and downsampled to 960x600 for crisp anti-aliased lineart.
 
-// A character made of spheres. Each one is nine numbers: centre x y z, radius, material, normal
-// kind (0 own, 1 aim from a point, 2 sweep along an axis) and the point or axis for kinds 1 and 2.
-let CAP = 192;
-var sp: f64[1728] = [0.0; 1728];
-var count = 0;
-var ca = 1.0;
-var sa = 0.0;
-let OX = 82.0;
-let OY = 50.0;
-let BIAS = 1.5;
-let EDGE = 1.3;
+let MESH_W = 512;
+let MESH_H = 350;
+let H_BAND = 50;
+let NUM_VERTS = 25476;
+let SLASH_VERTS = 384; // 64 quads * 6 verts
+let SS_W = 1920;
+let SS_H = 1200;
 
-// Per material: lit colour, then shadow colour. Shadows are a different hue, never plain black.
-// 0 skin, 1 hair, 2 coat, 3 steel, 4 eye, 5 scarf, 6 trousers, 7 skin in shade, 8 gold trim, 9 red scarf.
-let LIT = [[255.0, 224.0, 200.0], [255.0, 140.0, 72.0], [70.0, 96.0, 214.0], [240.0, 248.0, 255.0],
-           [30.0, 22.0, 52.0], [255.0, 244.0, 222.0], [92.0, 100.0, 150.0], [214.0, 130.0, 142.0],
-           [255.0, 212.0, 90.0], [238.0, 64.0, 84.0]];
-let DARK = [[222.0, 146.0, 156.0], [168.0, 52.0, 76.0], [30.0, 34.0, 112.0], [112.0, 134.0, 214.0],
-            [30.0, 22.0, 52.0], [184.0, 150.0, 204.0], [40.0, 38.0, 88.0], [214.0, 130.0, 142.0],
-            [176.0, 108.0, 62.0], [132.0, 30.0, 84.0]];
+// ---- PASS 1A: Dramatic Guilty Gear Twilight Fighting Arena Backdrop ----
+let BG_FS = embed_shader("frag", """
+    #version 450
+    layout(location = 0) in vec2 uv;
+    layout(location = 0) out vec4 color;
+    layout(set = 3, binding = 0) uniform BgParams {
+        vec4 u_bg; // time, slash_flash, body_yaw, two_tone
+    };
 
-fn smoothstep(a: f64, b: f64, x: f64) -> f64 {
-    let t = clamp((x - a) / (b - a), 0.0, 1.0);
-    return t * t * (3 - 2 * t);
-}
-fn ease(t: f64) -> f64 { return t * t * (3 - 2 * t); }
-
-fn add(x: f64, y: f64, z: f64, r: f64, mat: f64, kind: f64, gx: f64, gy: f64, gz: f64) {
-    let i = count * 9;
-    sp[i] = OX + x * ca + z * sa;
-    sp[i + 1] = OY + y;
-    sp[i + 2] = z * ca - x * sa;
-    sp[i + 3] = r;
-    sp[i + 4] = mat;
-    sp[i + 5] = kind;
-    if kind == 1 {
-        sp[i + 6] = OX + gx * ca + gz * sa;
-        sp[i + 7] = OY + gy;
-        sp[i + 8] = gz * ca - gx * sa;
-    } else {
-        sp[i + 6] = gx * ca + gz * sa;
-        sp[i + 7] = gy;
-        sp[i + 8] = gz * ca - gx * sa;
+    float hash21(vec2 p) {
+        p = fract(p * vec2(123.34, 456.21));
+        p += dot(p, p + 45.32);
+        return fract(p.x * p.y);
     }
-    count = count + 1;
-}
 
-// A tube of spheres from one point to another, radius easing from r1 to r2.
-fn limb(sx: f64, sy: f64, sz: f64, ex: f64, ey: f64, ez: f64, r1: f64, r2: f64, mat: f64, n: i64) {
-    let dx = ex - sx;
-    let dy = ey - sy;
-    let dz = ez - sz;
-    let l = max(0.001, hypot(hypot(dx, dy), dz));
-    for i in n {
-        let t = (i * 1.0) / (n * 1.0);
-        add(sx + dx * t, sy + dy * t, sz + dz * t, r1 + (r2 - r1) * t, mat, 2, dx / l, dy / l, dz / l);
+    void main() {
+        float slash_flash = u_bg.y;
+        float yaw = u_bg.z;
+        bool two_tone = u_bg.w > 0.5;
+        vec2 sc = vec2(uv.x - 0.5, 0.5 - uv.y) * vec2(1.6, 1.0);
+
+        // Rich twilight Guilty Gear battle stage sky: deep indigo-violet zenith to fiery magenta-amber horizon.
+        float h = clamp(0.54 - sc.y, 0.0, 1.0);
+        vec3 sky = mix(vec3(0.08, 0.05, 0.20), vec3(0.24, 0.09, 0.38), smoothstep(0.0, 0.52, h));
+        sky = mix(sky, vec3(0.62, 0.16, 0.38), smoothstep(0.42, 0.80, h));
+        sky = mix(sky, vec3(0.92, 0.36, 0.32), smoothstep(0.72, 0.96, h) * 0.55);
+
+        // Radiant fighting-game backlit aura centered behind the fighter.
+        vec2 cvec = sc - vec2(0.02, 0.04);
+        float r = length(cvec * vec2(0.88, 1.12));
+        sky += vec3(0.30, 0.12, 0.38) * exp(-r * 2.2);
+        sky += vec3(0.55, 0.22, 0.16) * exp(-r * 3.4) * slash_flash;
+
+        // Crisp dynamic manga speedlines fanning radially outward during anime mode!
+        if (two_tone) {
+            float ang = atan(cvec.y, cvec.x);
+            float ray1 = sin(ang * 25.0 + 0.5) * sin(ang * 13.0 - 0.8);
+            float ray2 = sin(ang * 41.0 + 1.4);
+            float lmask = smoothstep(0.42, 0.54, ray1 + 0.30 * ray2) * smoothstep(0.32, 0.64, r);
+            sky += mix(vec3(0.15, 0.08, 0.26), vec3(0.52, 0.24, 0.36), slash_flash) * lmask;
+        }
+
+        // Dramatic fighting stage floor plane with subtle perspective deck tiles & backlit rim.
+        float horizon = -0.25;
+        if (sc.y < horizon) {
+            float fy = clamp((horizon - sc.y) / 0.25, 0.0, 1.0);
+            float z_dist = 1.0 / max(fy + 0.10, 0.08);
+            float x_floor = sc.x * z_dist * 0.65 - yaw * 0.8;
+            vec3 floor_c = mix(vec3(0.26, 0.11, 0.34), vec3(0.06, 0.05, 0.14), pow(fy, 0.62));
+            float gx = smoothstep(0.92, 0.98, abs(sin(x_floor * 3.14159)));
+            float gz = smoothstep(0.91, 0.98, abs(sin(z_dist * 1.4)));
+            floor_c += vec3(0.30, 0.14, 0.42) * max(gx, gz) * (1.0 - fy) * 0.28;
+            // Warm slash bounce glow on the arena floor.
+            floor_c += vec3(0.40, 0.16, 0.14) * exp(-abs(sc.x) * 3.0) * (1.0 - fy) * slash_flash * 0.45;
+            // Ground contact shadow ellipse beneath fighter's stance.
+            float sh = exp(-((sc.x * 1.6) * (sc.x * 1.6) + ((sc.y + 0.38) * 6.5) * ((sc.y + 0.38) * 6.5)));
+            floor_c *= (1.0 - 0.52 * sh);
+            sky = mix(sky, floor_c, smoothstep(horizon, horizon - 0.018, sc.y));
+            // Horizon rim streak.
+            sky += vec3(0.85, 0.35, 0.55) * exp(-abs(sc.y - horizon) * 80.0) * 0.35;
+        }
+
+        color = vec4(clamp(sky, 0.0, 1.0), 1.0);
     }
-}
+    """);
 
-// Where the sword is, as an angle from "down". Wind up slowly, cut fast, recover.
-fn swing_angle(pt: f64) -> f64 {
-    let ph = pt % 2.0;
-    if ph < 0.9 { return 0.3 + 2.0 * ease(ph / 0.9); }
-    if ph < 1.15 { return 2.3 - 3.9 * ease((ph - 0.9) / 0.25); }
-    return -1.6 + 1.9 * ease((ph - 1.15) / 0.85);
-}
+// ---- SHARED 3D SKINNED VERTEX SHADER (for BOTH CULL_BACK character & CULL_FRONT inverted hull!) ----
+let CHAR_VS = embed_shader("vert", """
+    #version 450
+    layout(set = 0, binding = 0) uniform sampler2D u_mesh;
+    layout(set = 1, binding = 0) uniform VertUniforms {
+        mat4 u_vp;
+        vec4 u_eye;      // cam_pos xyz, outline_width (0 for char pass, >0 for hull pass)
+        mat4 u_bones[16];
+    };
 
-fn arm(side: f64, hx: f64, hy: f64, hz: f64) {
-    let sx = side * 12.5;
-    let sy = -19.0;
-    let mx = (sx + hx) / 2 + side * 3;
-    let my = (sy + hy) / 2 + 7;
-    let mz = (hz) / 2 + 2;
-    limb(sx, sy, 0, mx, my, mz, 4.6, 4.0, 5, 3);
-    add(mx, my, mz, 4.2, 5, 0, 0, 0, 0);
-    limb(mx, my, mz, hx, hy, hz, 4.0, 3.6, 5, 3);
-    add(hx, hy, hz, 3.6, 8, 0, 0, 0, 0);
-    add(hx, hy, hz + 0.5, 3.1, 0, 0, 0, 0, 0);
-}
+    layout(location = 0) out vec3 v_world_pos;
+    layout(location = 1) out vec3 v_raw_n;
+    layout(location = 2) out vec3 v_clean_n;
+    layout(location = 3) out vec2 v_uv;
+    layout(location = 4) out float v_mat;
 
-fn build(pt: f64) {
-    let a = 0.3 + 0.15 * sin(pt * 0.8);
-    ca = cos(a);
-    sa = sin(a);
-    count = 0;
-    let th = swing_angle(pt);
-    let dl = hypot(hypot(sin(th), cos(th)), 0.2);
-    let dx = sin(th) / dl;
-    let dy = cos(th) / dl;
-    let dz = 0.2 / dl;
-    // Hair streams behind and the scarf and coat tails lag the body, so a held pose is easy to spot.
-    for i in 6 {
-        let w = 3.0 * sin(pt * 5 - i * 0.9);
-        add(4 + 4.2 * i, -33 + 1.8 * i + w, -9 - i, 4.4 - 0.5 * i, 1, 2, 1, 0.3, 0);
+    vec3 decode_n(vec3 c) {
+        return normalize(c * 2.0 - 1.0);
     }
-    for i in 9 {
-        let w = 3.5 * sin(pt * 6 - i * 0.9);
-        add(-4 - 4.2 * i, -21 + 2.2 * i + w, -3 - 0.3 * i, 3.8 - 0.22 * i, 9, 2, -1, 0.3, 0);
+
+    void main() {
+        int vid = gl_VertexIndex;
+        int tx = vid & 511;
+        int ty = vid >> 9;
+
+        vec3 p_hi   = texelFetch(u_mesh, ivec2(tx, ty +   0), 0).rgb;
+        vec3 p_lo   = texelFetch(u_mesh, ivec2(tx, ty +  50), 0).rgb;
+        vec3 raw_c  = texelFetch(u_mesh, ivec2(tx, ty + 100), 0).rgb;
+        vec3 cln_c  = texelFetch(u_mesh, ivec2(tx, ty + 150), 0).rgb;
+        vec3 hul_c  = texelFetch(u_mesh, ivec2(tx, ty + 200), 0).rgb;
+        vec3 sk_c   = texelFetch(u_mesh, ivec2(tx, ty + 250), 0).rgb;
+        vec3 mt_c   = texelFetch(u_mesh, ivec2(tx, ty + 300), 0).rgb;
+
+        // Decode 16-bit bind-pose position in [-3.0, +3.0].
+        vec3 pos_q = floor(p_hi * 255.0 + 0.5) * 256.0 + floor(p_lo * 255.0 + 0.5);
+        vec3 pos_b = (pos_q / 65535.0) * 6.0 - 3.0;
+
+        vec3 rn_b = decode_n(raw_c);
+        vec3 cn_b = decode_n(cln_c);
+        vec3 hn_b = decode_n(hul_c);
+
+        int b0 = int(floor(sk_c.r * 255.0 + 0.5));
+        int b1 = int(floor(sk_c.g * 255.0 + 0.5));
+        float w0 = sk_c.b;
+        float w1 = 1.0 - w0;
+
+        mat4 m0 = u_bones[b0];
+        mat4 m1 = u_bones[b1];
+
+        // Smooth 2-bone linear blend skinning.
+        vec4 wp = (m0 * vec4(pos_b, 1.0)) * w0 + (m1 * vec4(pos_b, 1.0)) * w1;
+        mat3 r0 = mat3(m0);
+        mat3 r1 = mat3(m1);
+        vec3 wn_raw   = normalize((r0 * rn_b) * w0 + (r1 * rn_b) * w1);
+        vec3 wn_clean = normalize((r0 * cn_b) * w0 + (r1 * cn_b) * w1);
+        vec3 wn_hull  = normalize((r0 * hn_b) * w0 + (r1 * hn_b) * w1);
+
+        float mat_id = floor(mt_c.r * 255.0 + 0.5);
+        float out_w = u_eye.w;
+
+        if (out_w > 0.0) {
+            // Genuine Guilty Gear variable-weight inverted-hull extrusion!
+            // Slightly finer lines on face/hair/small details, bold crisp lines on silhouette/sword/coat.
+            float scale = 1.0;
+            if (mat_id < 0.5) scale = 0.68;          // MAT_SKIN: delicate anime jawline!
+            else if (mat_id < 1.5) scale = 0.85;     // MAT_HAIR: razor-sharp hair spikes!
+            else if (mat_id > 7.5 && mat_id < 8.5) scale = 0.72;  // MAT_GOLD trim
+            else if (mat_id > 10.5 && mat_id < 11.5) scale = 0.35; // MAT_CORE inlaid
+            else if (mat_id > 12.5) scale = 0.68;    // MAT_TRIM lapels
+            // Tiny push along welded smooth hull normal + slight Z bias away from camera so interior faces never z-fight.
+            vec3 view_dir = normalize(u_eye.xyz - wp.xyz);
+            wp.xyz += wn_hull * (out_w * scale) - view_dir * 0.004;
+        }
+
+        v_world_pos = wp.xyz;
+        v_raw_n = wn_raw;
+        v_clean_n = wn_clean;
+        v_uv = mt_c.gb;
+        v_mat = mat_id;
+        gl_Position = u_vp * wp;
     }
-    for i in 4 {
-        let sw = 2.5 * sin(pt * 4 - i * 0.7) * i / 3;
-        add(-7 + sw, 10 + 4.5 * i, -5 - i, 5.2, 2, 2, 0, 1, 0);
-        add(7 + sw, 10 + 4.5 * i, -5 - i, 5.2, 2, 2, 0, 1, 0);
+    """);
+
+// ---- PASS 1B: Inverted-Hull Ink Fragment Shader (Crisp Deep-Plum Anime Ink!) ----
+let HULL_FS = embed_shader("frag", """
+    #version 450
+    layout(location = 0) in vec3 v_world_pos;
+    layout(location = 1) in vec3 v_raw_n;
+    layout(location = 2) in vec3 v_clean_n;
+    layout(location = 3) in vec2 v_uv;
+    layout(location = 4) in float v_mat;
+    layout(location = 0) out vec4 color;
+
+    void main() {
+        // Guilty Gear uses rich deep plum-indigo ink (warmer on skin, deeper on steel/coat) instead of dead flat black!
+        int mat = int(v_mat + 0.5);
+        vec3 ink = vec3(0.065, 0.032, 0.115);
+        if (mat == 0) ink = vec3(0.24, 0.08, 0.12);       // warm burgundy-brown anime jawline ink!
+        else if (mat == 1) ink = vec3(0.18, 0.04, 0.09);  // rich crimson-ink hair linework!
+        color = vec4(ink, 1.0);
     }
-    // Legs and trousers, cut off at the knees by the frame.
-    limb(-6, 10, 0, -10, 26, 1, 5.8, 5.0, 6, 5);
-    limb(-10, 26, 1, -17, 60, 2, 5.0, 4.6, 6, 8);
-    limb(6, 10, 0, 11, 26, 2, 5.8, 5.0, 6, 5);
-    limb(11, 26, 2, 19, 60, 3, 5.0, 4.6, 6, 8);
-    // Torso: wide chest, narrow waist.
-    add(0, 8, 0, 9, 2, 2, 0, 1, 0);
-    add(0, 0, 0, 7, 2, 2, 0, 1, 0);
-    add(0, -13, 0, 11, 2, 1, 0, -13, 0);
-    add(0, -8, 8.2, 3.0, 8, 0, 0, 0, 0);
-    add(-12.5, -19, 0, 6, 2, 0, 0, 0, 0);
-    add(12.5, -19, 0, 6, 2, 0, 0, 0, 0);
-    // Neck stays in shadow under the chin.
-    add(0, -23, 0, 4.4, 7, 0, 0, 0, 0);
-    // Head, face and hair.
-    add(0, -31, 0, 9, 0, 0, 0, 0, 0);
-    add(-4.0, -30, 7.7, 2.1, 4, 0, 0, 0, 0);
-    add(4.0, -30, 7.7, 2.1, 4, 0, 0, 0, 0);
-    add(-2.9, -31.2, 9.8, 0.8, 3, 0, 0, 0, 0);
-    add(4.5, -31.2, 9.8, 0.8, 3, 0, 0, 0, 0);
-    add(0, -26, 9, 1.0, 0, 0, 0, 0, 0);
-    add(0, -36, -1, 9.5, 1, 1, 0, -31, 0);
-    add(-6, -39, 2.5, 5.0, 1, 1, 0, -31, 0);
-    add(1, -41, 3.5, 4.6, 1, 1, 0, -31, 0);
-    add(7, -39, 2.5, 4.6, 1, 1, 0, -31, 0);
-    add(-9, -29, 0, 4.5, 1, 1, 0, -31, 0);
-    add(9, -29, 0, 4.5, 1, 1, 0, -31, 0);
-    // Both hands grip the sword; the elbows bend outward.
-    let hx = 0 + 18 * sin(th);
-    let hy = -6 + 16 * cos(th);
-    // The grip is held well in front of the chest, so nothing passes through the body.
-    let hz = 17.0;
-    arm(1, hx, hy, hz);
-    arm(-1, hx - dx * 7, hy - dy * 7, hz - dz * 7);
-    // Sword: pommel, grip, guard and a long blade.
-    add(hx - dx * 11, hy - dy * 11, hz - dz * 11, 2.2, 8, 0, 0, 0, 0);
-    limb(hx - dx * 10, hy - dy * 10, hz - dz * 10, hx + dx * 4, hy + dy * 4, hz + dz * 4, 1.9, 1.9, 6, 4);
-    let gx = hx + dx * 5;
-    let gy = hy + dy * 5;
-    let gz = hz + dz * 5;
-    add(gx - dy * 5, gy + dx * 5, gz, 2.2, 8, 0, 0, 0, 0);
-    add(gx + dy * 5, gy - dx * 5, gz, 2.2, 8, 0, 0, 0, 0);
-    for i in 21 { add(gx + dx * (2 + 2.1 * i), gy + dy * (2 + 2.1 * i), gz + dz * (2 + 2.1 * i), 2.4 - 0.035 * i, 3, 2, dx, dy, dz); }
+    """);
+
+// ---- PASS 1C: Guilty Gear Strive Cel-Shading & Anime Face Fragment Shader ----
+let CHAR_FS = embed_shader("frag", """
+    #version 450
+    layout(location = 0) in vec3 v_world_pos;
+    layout(location = 1) in vec3 v_raw_n;
+    layout(location = 2) in vec3 v_clean_n;
+    layout(location = 3) in vec2 v_uv;
+    layout(location = 4) in float v_mat;
+    layout(location = 0) out vec4 color;
+
+    layout(set = 3, binding = 0) uniform FragUniforms {
+        vec4 u_flags; // two_tone, clean_normals, outline_on, slash_flash
+        vec4 u_light; // light_dir xyz, 0
+        vec4 u_cam;   // cam_pos xyz, 0
+    };
+
+    const vec3 INK_COL = vec3(0.07, 0.035, 0.12);
+
+    // Rich hue-shifted Guilty Gear Strive lit & shadow color pairs!
+    void anime_palette(int mat, out vec3 lit_c, out vec3 dark_c) {
+        if (mat == 0)       { lit_c = vec3(1.00, 0.87, 0.77); dark_c = vec3(0.84, 0.55, 0.58); } // SKIN
+        else if (mat == 1)  { lit_c = vec3(1.00, 0.45, 0.18); dark_c = vec3(0.64, 0.13, 0.28); } // HAIR (fiery amber-orange -> crimson-violet shade)
+        else if (mat == 2)  { lit_c = vec3(0.18, 0.34, 0.84); dark_c = vec3(0.08, 0.10, 0.38); } // COAT (royal cobalt -> deep indigo)
+        else if (mat == 3)  { lit_c = vec3(0.22, 0.21, 0.32); dark_c = vec3(0.09, 0.08, 0.18); } // SHIRT (charcoal-violet)
+        else if (mat == 4)  { lit_c = vec3(0.95, 0.97, 1.00); dark_c = vec3(0.42, 0.52, 0.84); } // STEEL (gleaming silver -> cool steel blue)
+        else if (mat == 5)  { lit_c = vec3(0.30, 0.32, 0.46); dark_c = vec3(0.13, 0.12, 0.26); } // GAUNTLET (gunmetal steel)
+        else if (mat == 6)  { lit_c = vec3(0.24, 0.26, 0.42); dark_c = vec3(0.10, 0.09, 0.22); } // PANTS
+        else if (mat == 7)  { lit_c = vec3(0.82, 0.52, 0.56); dark_c = vec3(0.68, 0.38, 0.46); } // NECK (always under chin cast shadow)
+        else if (mat == 8)  { lit_c = vec3(1.00, 0.82, 0.30); dark_c = vec3(0.68, 0.36, 0.18); } // GOLD
+        else if (mat == 9)  { lit_c = vec3(0.96, 0.18, 0.28); dark_c = vec3(0.48, 0.07, 0.28); } // SCARF (vivid hero crimson)
+        else if (mat == 10) { lit_c = vec3(0.36, 0.20, 0.18); dark_c = vec3(0.18, 0.08, 0.14); } // LEATHER
+        else if (mat == 11) { lit_c = vec3(1.00, 0.58, 0.16); dark_c = vec3(0.92, 0.22, 0.14); } // BLADE ENERGY CORE
+        else                { lit_c = vec3(0.98, 0.96, 0.90); dark_c = vec3(0.64, 0.58, 0.78); } // TRIM / SLEEVES (cream white -> lavender shadow)
+    }
+
+    // Crisp anti-aliased Guilty Gear anime eyes, furrowed brows, nose shadow & confident smirk!
+    void paint_anime_face(vec2 fuv, float lit_t, bool two_tone, bool clean_n, inout vec3 col) {
+        if (fuv.x <= 0.02 || fuv.y <= 0.02) return;
+        // Map face UV into centered symmetric coordinates: x in [-1, 1], y in [-1, 1]
+        vec2 fp = (fuv - vec2(0.50, 0.52)) * 2.0;
+        float px = max(fwidth(fp.x), 0.008);
+
+        // ---- FIERCE ANIME EYES (centered around |x| = 0.34, y = -0.02) ----
+        float sx = abs(fp.x);
+        vec2 ep = vec2(sx - 0.34, fp.y + 0.02);
+
+        // Upper eyelid arch (sharp angled anime determination: slopes slightly inward toward nose!)
+        float arch_top = 0.105 - ep.x * ep.x * 1.45 + ep.x * 0.14;
+        float arch_bot = -0.068 + ep.x * ep.x * 0.95 + ep.x * 0.08;
+
+        // Almond sclera mask
+        float in_x = smoothstep(0.205, 0.185, abs(ep.x));
+        float in_y = smoothstep(arch_top + px, arch_top - px, ep.y)
+                   * smoothstep(arch_bot - px, arch_bot + px, ep.y);
+        float eye_mask = in_x * in_y;
+
+        if (eye_mask > 0.01) {
+            // Subtle upper-lid shadow across top of sclera for authentic anime depth!
+            vec3 sclera = mix(vec3(0.99, 0.99, 1.00), vec3(0.76, 0.75, 0.88), smoothstep(arch_top - 0.06, arch_top - 0.01, ep.y));
+            vec3 eye_c = sclera;
+
+            // Expressive golden-amber Guilty Gear iris!
+            vec2 ip = (ep - vec2(-0.018, 0.005)) / vec2(0.095, 0.095);
+            float ir = length(ip);
+            float iris_m = smoothstep(1.0 + px * 5.0, 1.0 - px * 5.0, ir);
+            if (iris_m > 0.01) {
+                vec3 iris_bot = vec3(1.00, 0.72, 0.16);
+                vec3 iris_top = vec3(0.56, 0.14, 0.18);
+                vec3 iris_c = mix(iris_bot, iris_top, smoothstep(-0.65, 0.65, ip.y));
+                // Crisp dark limbal ring around iris edge
+                iris_c = mix(iris_c, INK_COL, smoothstep(0.76, 0.94, ir));
+                // Dark pupil
+                float pup = smoothstep(0.46, 0.36, ir);
+                iris_c = mix(iris_c, INK_COL, pup);
+                // Bright crisp anime eye catchlights (main top-left glint + secondary bottom-right spark!)
+                float g1 = smoothstep(0.32, 0.20, length(ip - vec2(-0.34, 0.36)));
+                float g2 = smoothstep(0.18, 0.10, length(ip - vec2(0.34, -0.32)));
+                iris_c = mix(iris_c, vec3(1.0), clamp(g1 + g2 * 0.85, 0.0, 1.0));
+                eye_c = mix(eye_c, iris_c, iris_m);
+            }
+            col = mix(col, eye_c, eye_mask);
+        }
+
+        // Bold tapered upper anime eyelash + sharp outer wing!
+        float lash_d = abs(ep.y - (arch_top + 0.006));
+        float lash_w = 0.026 + 0.014 * smoothstep(-0.05, 0.18, ep.x);
+        float lash_x = smoothstep(0.24, 0.19, abs(ep.x - 0.015));
+        float lash = smoothstep(lash_w + px, lash_w - px, lash_d) * lash_x;
+        col = mix(col, INK_COL, lash);
+
+        // Delicate lower lash accent on outer half
+        float llash_d = abs(ep.y - (arch_bot - 0.004));
+        float llash = smoothstep(0.010 + px, 0.006, llash_d) * smoothstep(0.18, 0.12, abs(ep.x - 0.04));
+        col = mix(col, INK_COL, llash * 0.72);
+
+        // Fierce angled anime eyebrows (sloping firmly down toward the nose bridge!)
+        float brow_y = 0.215 + ep.x * 0.28 - ep.x * ep.x * 0.45;
+        float brow_d = abs(ep.y - brow_y);
+        float brow_w = 0.020 * (1.0 - 0.35 * smoothstep(0.05, 0.22, ep.x));
+        float brow_x = smoothstep(0.23, 0.18, abs(ep.x));
+        float brow = smoothstep(brow_w + px, brow_w - px, brow_d) * brow_x;
+        col = mix(col, vec3(0.46, 0.12, 0.14), brow);
+
+        // Classic tiny anime nose-shadow tick (when clean anime shading is active!)
+        if (clean_n && two_tone) {
+            float nd = length((fp - vec2(0.025, -0.22)) * vec2(2.6, 1.0));
+            float nose_tick = smoothstep(0.055 + px, 0.032, nd);
+            col = mix(col, vec3(0.76, 0.46, 0.50), nose_tick * 0.80);
+        }
+
+        // Confident fighting-game anime smirk!
+        float mouth_y = -0.49 + fp.x * 0.13 + fp.x * fp.x * 0.45;
+        float mouth_d = abs(fp.y - mouth_y);
+        float mouth_x = smoothstep(0.19, 0.12, abs(fp.x - 0.02));
+        float mouth = smoothstep(0.015 + px, 0.007, mouth_d) * mouth_x;
+        col = mix(col, vec3(0.40, 0.13, 0.19), mouth);
+    }
+
+    void main() {
+        bool two_tone = u_flags.x > 0.5;
+        bool clean_n  = u_flags.y > 0.5;
+        float slash_flash = u_flags.w;
+        int mat = int(v_mat + 0.5);
+
+        vec3 n_raw = normalize(v_raw_n);
+        vec3 n_cln = normalize(v_clean_n);
+        vec3 n = clean_n ? n_cln : n_raw;
+        vec3 l = normalize(u_light.xyz);
+        vec3 v = normalize(u_cam.xyz - v_world_pos);
+
+        float ndotl = dot(n, l);
+        float lit_t;
+        if (two_tone) {
+            // Razor-sharp anti-aliased anime 2-tone cel terminator!
+            float fw = clamp(fwidth(ndotl) * 1.15, 0.010, 0.055);
+            float thresh = (mat == 0) ? 0.08 : 0.14;
+            lit_t = smoothstep(thresh - fw, thresh + fw, ndotl);
+        } else {
+            // Plain smooth CG Lambert ramp.
+            lit_t = clamp((ndotl + 0.28) / 1.22, 0.0, 1.0);
+        }
+
+        vec3 lit_c, dark_c;
+        anime_palette(mat, lit_c, dark_c);
+        vec3 col = mix(dark_c, lit_c, lit_t);
+
+        if (!two_tone) {
+            // Plain CG shading dims dark areas toward muddy dark grey-black instead of hue-shifted anime shadows!
+            vec3 cg_base = lit_c * (0.24 + 0.76 * lit_t);
+            col = mix(col, cg_base, 0.85);
+        }
+
+        // ---- ICONIC ANIME HAIR ANGEL-RING SPECULAR HALO ----
+        if (mat == 1) {
+            vec3 hvec = normalize(l + v);
+            float ndoth = dot(n, hvec);
+            float halo;
+            if (clean_n) {
+                // Clean unified Guilty Gear curved angel-ring highlight across the hair crown!
+                float band = smoothstep(0.68, 0.74, n.y) * smoothstep(0.92, 0.86, n.y);
+                float facing = smoothstep(0.25, 0.55, ndoth);
+                halo = band * facing;
+            } else {
+                // Raw unedited normals scatter messy plastic 3D blinn highlights across individual spikes!
+                halo = pow(max(ndoth, 0.0), 18.0) * 1.15;
+            }
+            if (two_tone) halo = smoothstep(0.32, 0.42, halo);
+            col = mix(col, vec3(1.0, 0.92, 0.66), clamp(halo, 0.0, 1.0) * (0.35 + 0.65 * lit_t) * 0.88);
+        }
+
+        // ---- GLEAMING ANIME METALLIC SPECULAR ON GREATSWORD, GOLD & GAUNTLETS ----
+        if (mat == 4 || mat == 8 || mat == 5) {
+            vec3 hvec = normalize(l + v);
+            float sp = dot(n, hvec);
+            float glint = two_tone ? smoothstep(0.84, 0.88, sp) : pow(max(sp, 0.0), 26.0);
+            vec3 spec_col = (mat == 8) ? vec3(1.0, 0.97, 0.82) : vec3(1.0, 0.99, 1.0);
+            col = mix(col, spec_col, clamp(glint, 0.0, 1.0) * (mat == 5 ? 0.55 : 0.90));
+        }
+
+        // ---- GLOWING FIERY ENERGY CORE INLAID ON THE GREATSWORD ----
+        if (mat == 11) {
+            float pulse = 0.75 + 0.25 * slash_flash;
+            col = mix(vec3(1.0, 0.42, 0.12), vec3(1.0, 0.94, 0.62), pulse * (0.55 + 0.45 * lit_t));
+        }
+
+        // ---- DRAMATIC GUILTY GEAR RIM BACKLIGHT (pops fighter off the twilight stage!) ----
+        float ndotv = clamp(dot(n_raw, v), 0.0, 1.0);
+        if (two_tone && mat != 0) {
+            float rim_raw = pow(max(1.0 - ndotv, 0.0), 2.5) * smoothstep(-0.35, 0.45, dot(n_raw, l) + 0.35);
+            float rim = smoothstep(0.32, 0.42, rim_raw);
+            col += mix(vec3(0.36, 0.22, 0.50), vec3(0.62, 0.32, 0.26), slash_flash) * rim * 0.85;
+        }
+
+        // ---- PAINT CRISP ANIME FACE FEATURES ONTO HEAD FRONT ----
+        if (mat == 0) {
+            paint_anime_face(v_uv, lit_t, two_tone, clean_n, col);
+        }
+
+        color = vec4(clamp(col, 0.0, 1.0), 1.0);
+    }
+    """);
+
+// ---- PASS 1D: Dynamic 3D Cel-Shaded Anime Slash Smear Arc (sweeps along the EXACT blade path!) ----
+let SLASH_VS = embed_shader("vert", """
+    #version 450
+    layout(set = 1, binding = 0) uniform SlashUniforms {
+        mat4 u_vp;
+        vec4 u_arc;   // a_start, a_end, alpha, two_tone
+        vec4 u_pivot; // pivot xyz (world space center of swing), radius_in
+        vec4 u_plane; // plane_z_tilt, radius_out, slash_yaw, 0
+    };
+
+    layout(location = 0) out vec2 v_suv; // x: 0 (tail) -> 1 (leading blade edge), y: 0 (inner) -> 1 (outer tip)
+
+    void main() {
+        int q = gl_VertexIndex / 6;
+        int c = gl_VertexIndex % 6;
+        // 2 triangles per quad: (0,0),(1,0),(1,1), (0,0),(1,1),(0,1)
+        int du = (c == 1 || c == 2 || c == 4) ? 1 : 0;
+        int dv = (c == 2 || c == 4 || c == 5) ? 1 : 0;
+
+        float u = float(q + du) / 64.0;
+        float v = float(dv);
+
+        float ang = mix(u_arc.x, u_arc.y, u);
+        // Taper ribbon width gracefully toward tail so it forms a razor-sharp anime crescent!
+        float taper = pow(clamp(u, 0.0, 1.0), 0.52);
+        float r_in  = mix(u_plane.y - 0.10, u_pivot.w, taper);
+        float r_out = u_plane.y + 0.14 * sin(u * 3.14159);
+        float rad = mix(r_in, r_out, v);
+
+        // Local swing plane matches the sword's diagonal overhead-to-low-left cleave!
+        vec3 loc = vec3(sin(ang) * rad, cos(ang) * rad, 0.0);
+        // Tilt the slash plane slightly forward toward camera like the blade path.
+        float cy = cos(u_plane.z);
+        float sy = sin(u_plane.z);
+        vec3 tilted = vec3(loc.x * cy - loc.z * sy, loc.y, loc.x * sy + loc.z * cy + 0.18 * sin(u * 3.14159));
+        vec3 wp = u_pivot.xyz + tilted;
+
+        v_suv = vec2(u, v);
+        gl_Position = u_vp * vec4(wp, 1.0);
+    }
+    """);
+
+let SLASH_FS = embed_shader("frag", """
+    #version 450
+    layout(location = 0) in vec2 v_suv;
+    layout(location = 0) out vec4 color;
+    layout(set = 3, binding = 0) uniform SlashFrag {
+        vec4 u_sf; // alpha, two_tone, outline_on, 0
+    };
+
+    void main() {
+        float alpha_g = u_sf.x;
+        bool two_tone = u_sf.y > 0.5;
+        bool outline  = u_sf.z > 0.5;
+        if (alpha_g <= 0.01) discard;
+
+        float u = v_suv.x; // 0 tail .. 1 leading blade edge
+        float v = v_suv.y; // 0 inner .. 1 outer tip
+
+        // Dynamic anime speed-streak carving inside the slash crescent!
+        float streak = sin(v * 20.0 + u * 5.0) * 0.09 + sin(v * 38.0 - u * 3.0) * 0.04;
+        float tail_fade = smoothstep(0.0, 0.34, u + streak * 0.85);
+        float edge_v = smoothstep(0.0, 0.06, v) * smoothstep(1.0, 0.95, v);
+        float shape = tail_fade * edge_v;
+        float intensity = clamp(u * 0.84 + v * 0.46 + streak, 0.0, 1.0);
+
+        vec3 col;
+        float a;
+        if (two_tone) {
+            // Iconic Guilty Gear 3-band cel-shaded fiery anime slash smear with crisp thin ink rim!
+            if (intensity > 0.78) {
+                col = vec3(1.00, 0.98, 0.86); // blazing white-gold core
+            } else if (intensity > 0.48) {
+                col = vec3(1.00, 0.54, 0.16); // fiery orange-gold midband
+            } else {
+                col = vec3(0.90, 0.14, 0.28); // vivid Guilty Gear crimson trail
+            }
+            // Crisp razor-thin anime ink edge along outer & inner crescent rim (never thicker than hero lineart!)
+            if (outline && u > 0.14 && (v > 0.945 || (v < 0.055 && u > 0.28))) {
+                col = vec3(0.07, 0.03, 0.13);
+            }
+            a = smoothstep(0.18, 0.26, shape) * alpha_g * 0.94;
+        } else {
+            // Smooth translucent CG energy swoosh when Hard Two-Tone is OFF.
+            col = mix(vec3(0.85, 0.18, 0.28), vec3(1.0, 0.92, 0.70), intensity);
+            a = shape * pow(u, 0.80) * alpha_g * 0.72;
+        }
+        if (a < 0.02) discard;
+        color = vec4(col, a);
+    }
+    """);
+
+// ---- PASS 2: 2x SSAA Downsample Blit (1920x1200 -> 960x600 silky-smooth anime anti-aliasing!) ----
+let BLIT_FS = embed_shader("frag", """
+    #version 450
+    layout(location = 0) in vec2 uv;
+    layout(location = 0) out vec4 color;
+    layout(set = 2, binding = 0) uniform sampler2D u_ssaa;
+
+    float hash21(vec2 p) {
+        p = fract(p * vec2(123.34, 456.21));
+        p += dot(p, p + 45.32);
+        return fract(p.x * p.y);
+    }
+
+    void main() {
+        // Offscreen target already matches top-left UV via gfx.js flip; 4-tap 2x SSAA box filter!
+        vec2 suv = uv;
+        vec2 dx = vec2(0.5 / 1920.0, 0.0);
+        vec2 dy = vec2(0.0, 0.5 / 1200.0);
+        vec3 c = 0.25 * (
+            texture(u_ssaa, suv - dx - dy).rgb +
+            texture(u_ssaa, suv + dx - dy).rgb +
+            texture(u_ssaa, suv - dx + dy).rgb +
+            texture(u_ssaa, suv + dx + dy).rgb
+        );
+        c += (hash21(gl_FragCoord.xy) - 0.5) / 255.0;
+        color = vec4(clamp(c, 0.0, 1.0), 1.0);
+    }
+    """);
+
+struct BgParams {
+    u_bg: float4,
 }
 
-fn lumps(nx: f64, ny: f64, nz: f64, i: f64) -> f64[3] {
-    return [sin(nx * 11 + ny * 6 + i * 1.7), sin(ny * 10 + nz * 7 + i * 2.3), sin(nz * 11 + nx * 8 + i * 3.1)];
+struct VertUniforms {
+    u_vp: gfx::mat4,
+    u_eye: float4,
+    u_bones: gfx::mat4[16],
 }
 
-fn backdrop(x: f64, y: f64) -> f64[3] {
-    let k = y / 100.0;
-    var r = 36 + 34 * k;
-    var g = 22 + 16 * k;
-    var b = 78 + 30 * k;
-    let d = hypot(x - 80, (y - 46) * 1.2);
-    if d < 50 { r = r + 22; g = g + 12; b = b + 26; }
-    // Flat speed lines fanning out from behind the fighter.
-    let ang = atan2(y - 46, x - 80);
-    if sin(ang * 17 + 0.4) > 0.72 && d > 30 { r = r + 24; g = g + 16; b = b + 30; }
-    return [r, g, b];
+struct FragUniforms {
+    u_flags: float4,
+    u_light: float4,
+    u_cam: float4,
+}
+
+struct SlashUniforms {
+    u_vp: gfx::mat4,
+    u_arc: float4,
+    u_pivot: float4,
+    u_plane: float4,
+}
+
+struct SlashFrag {
+    u_sf: float4,
+}
+
+var built = false;
+var mesh_loaded = false;
+var mesh_tex = gfx::Texture { 0 };
+var ssaa_color = gfx::Texture { 0 };
+var ssaa_depth = gfx::Texture { 0 };
+var samp_nearest = gfx::Sampler { 0 };
+var samp_linear = gfx::Sampler { 0 };
+var bg_pipe = gfx::Pipeline { 0 };
+var hull_pipe = gfx::Pipeline { 0 };
+var char_pipe = gfx::Pipeline { 0 };
+var slash_pipe = gfx::Pipeline { 0 };
+var blit_pipe = gfx::Pipeline { 0 };
+
+// ---- 3D Vector & Matrix Helpers for Analytical 2-Bone IK & Skeletal Posing ----
+struct V3 { x: f64, y: f64, z: f64 }
+
+fn v_add(a: V3, b: V3) -> V3 { return V3 { a.x + b.x, a.y + b.y, a.z + b.z }; }
+fn v_sub(a: V3, b: V3) -> V3 { return V3 { a.x - b.x, a.y - b.y, a.z - b.z }; }
+fn v_mul(a: V3, s: f64) -> V3 { return V3 { a.x * s, a.y * s, a.z * s }; }
+fn v_dot(a: V3, b: V3) -> f64 { return a.x * b.x + a.y * b.y + a.z * b.z; }
+fn v_cross(a: V3, b: V3) -> V3 {
+    return V3 { a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x };
+}
+fn v_len(a: V3) -> f64 { return sqrt(max(1e-12, v_dot(a, a))); }
+fn v_norm(a: V3) -> V3 {
+    let l = v_len(a);
+    return V3 { a.x / l, a.y / l, a.z / l };
+}
+
+fn m_tr(x: f64, y: f64, z: f64) -> gfx::mat4 {
+    return gfx::translate(float3 { x as f32, y as f32, z as f32 });
+}
+fn m_rx(a: f64) -> gfx::mat4 { return gfx::rotate(float3 { 1.0, 0.0, 0.0 }, a as f32); }
+fn m_ry(a: f64) -> gfx::mat4 { return gfx::rotate(float3 { 0.0, 1.0, 0.0 }, a as f32); }
+fn m_rz(a: f64) -> gfx::mat4 { return gfx::rotate(float3 { 0.0, 0.0, 1.0 }, a as f32); }
+
+fn m_pt(m: gfx::mat4, p: V3) -> V3 {
+    let r = gfx::mul(m, float4 { p.x as f32, p.y as f32, p.z as f32, 1.0 });
+    return V3 { r.x as f64, r.y as f64, r.z as f64 };
+}
+
+fn m_dir(m: gfx::mat4, d: V3) -> V3 {
+    let r = gfx::mul(m, float4 { d.x as f32, d.y as f32, d.z as f32, 0.0 });
+    return v_norm(V3 { r.x as f64, r.y as f64, r.z as f64 });
+}
+
+// Build a clean right-handed rotation matrix from orthonormal basis axes (bx, by, bz)
+// placed at world translation `pos`.
+fn m_basis(bx: V3, by: V3, bz: V3, pos: V3) -> gfx::mat4 {
+    return gfx::mat4 {
+        float4 { bx.x as f32, bx.y as f32, bx.z as f32, 0.0 },
+        float4 { by.x as f32, by.y as f32, by.z as f32, 0.0 },
+        float4 { bz.x as f32, bz.y as f32, bz.z as f32, 0.0 },
+        float4 { pos.x as f32, pos.y as f32, pos.z as f32, 1.0 },
+    };
+}
+
+// Build a limb bone matrix mapping bind segment (along -Y from `bind_p`) onto world segment `a -> b`!
+fn make_limb_skin(a: V3, b: V3, pole_hint: V3, bind_p: V3) -> gfx::mat4 {
+    let neg_y = v_norm(v_sub(b, a));
+    let by = v_mul(neg_y, -1.0);
+    // Project pole_hint perpendicular to limb axis for stable twist-free elbow orientation.
+    let perp = v_sub(pole_hint, v_mul(by, v_dot(pole_hint, by)));
+    let bx = if v_dot(perp, perp) > 1e-6 { v_norm(perp) } else { V3 { 1.0, 0.0, 0.0 } };
+    let bz = v_norm(v_cross(bx, by));
+    let bx2 = v_norm(v_cross(by, bz));
+    let rot_tr = m_basis(bx2, by, bz, a);
+    return gfx::mul(rot_tr, m_tr(-bind_p.x, -bind_p.y, -bind_p.z));
+}
+
+// Analytical Law-of-Cosines 2-bone IK solver: returns posed elbow position E!
+fn solve_ik_elbow(shoulder: V3, target: V3, l1: f64, l2: f64, pole_dir: V3) -> V3 {
+    let diff = v_sub(target, shoulder);
+    let raw_d = v_len(diff);
+    let d = clamp(raw_d, abs(l1 - l2) + 0.04, (l1 + l2) * 0.985);
+    let fwd = v_norm(diff);
+    let cos_a = clamp((l1 * l1 + d * d - l2 * l2) / (2.0 * l1 * d), -0.99, 0.99);
+    let sin_a = sqrt(max(0.0, 1.0 - cos_a * cos_a));
+    // Orthogonal pole vector
+    let p_perp = v_sub(pole_dir, v_mul(fwd, v_dot(pole_dir, fwd)));
+    let bend_dir = if v_dot(p_perp, p_perp) > 1e-6 { v_norm(p_perp) } else { V3 { 0.0, -1.0, 0.0 } };
+    return v_add(shoulder, v_add(v_mul(fwd, l1 * cos_a), v_mul(bend_dir, l1 * sin_a)));
+}
+
+fn ease_s(t: f64) -> f64 {
+    let u = clamp(t, 0.0, 1.0);
+    return u * u * (3.0 - 2.0 * u);
+}
+
+fn ease_out(t: f64) -> f64 {
+    let u = clamp(t, 0.0, 1.0);
+    return 1.0 - (1.0 - u) * (1.0 - u) * (1.0 - u);
+}
+
+fn ease_in(t: f64) -> f64 {
+    let u = clamp(t, 0.0, 1.0);
+    return u * u;
+}
+
+// ---- FULL-BODY GUILTY GEAR OVERHEAD-TO-DIAGONAL SWORD SWING CHOREOGRAPHY (2.0s cycle) ----
+// Returns sword swing angle `th` (radians from straight UP = 0, positive = right/back windup, negative = left/low cleave!):
+//   0.00..0.64: Coiled windup hoisting greatsword high over right shoulder (th: +0.55 -> +1.18)
+//   0.64..0.88: BLAZING DIAGONAL CLEAVE sweeping huge 185-deg arc across viewport (th: +1.18 -> -2.02)
+//   0.88..1.38: Heroic impact follow-through hold! (th: -2.02 -> -2.14, subtle weight settle)
+//   1.38..2.00: Snappy recovery back into heroic fighting guard! (th: -2.14 -> +0.55)
+fn swing_angle(ph: f64) -> f64 {
+    if ph < 0.64 { return 0.55 + 0.63 * ease_s(ph / 0.64); }
+    if ph < 0.88 { return 1.18 - 3.20 * ease_out((ph - 0.64) / 0.24); }
+    if ph < 1.38 { return -2.02 - 0.12 * ease_s((ph - 0.88) / 0.50); }
+    return -2.14 + 2.69 * ease_s((ph - 1.38) / 0.62);
+}
+
+fn ensure_resources() {
+    if built { return; }
+    built = true;
+
+    mesh_tex = gfx::texture2d(MESH_W, MESH_H);
+    ssaa_color = gfx::texture2d(SS_W, SS_H, gfx::RGBA8, gfx::SAMPLED | gfx::COLOR_TARGET);
+    ssaa_depth = gfx::depth_target(SS_W, SS_H);
+    samp_nearest = gfx::sampler(gfx::NEAREST, gfx::CLAMP);
+    samp_linear = gfx::sampler(gfx::LINEAR, gfx::CLAMP);
+
+    bg_pipe = gfx::pipeline(SCREEN_VS, BG_FS, gfx::PipelineDesc {
+        depth_test: false,
+        depth_write: false,
+        ..
+    });
+    hull_pipe = gfx::pipeline(CHAR_VS, HULL_FS, gfx::PipelineDesc {
+        cull: gfx::CULL_FRONT,
+        depth_test: true,
+        depth_write: true,
+        depth_compare: gfx::COMPARE_LESS,
+        ..
+    });
+    char_pipe = gfx::pipeline(CHAR_VS, CHAR_FS, gfx::PipelineDesc {
+        cull: gfx::CULL_BACK,
+        depth_test: true,
+        depth_write: true,
+        depth_compare: gfx::COMPARE_LESS,
+        ..
+    });
+    slash_pipe = gfx::pipeline(SLASH_VS, SLASH_FS, gfx::PipelineDesc {
+        cull: gfx::CULL_NONE,
+        depth_test: true,
+        depth_write: false,
+        depth_compare: gfx::COMPARE_LESS,
+        blend: gfx::BLEND_ALPHA,
+        ..
+    });
+    blit_pipe = gfx::pipeline(SCREEN_VS, BLIT_FS, gfx::PipelineDesc {
+        depth_test: false,
+        depth_write: false,
+        ..
+    });
+
+    if hull_pipe.id == 0 || char_pipe.id == 0 || slash_pipe.id == 0 || blit_pipe.id == 0 {
+        gpu_complain();
+    }
 }
 
 export "anime-3d" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
+    if !gpu_ready() { return; }
+    ensure_resources();
+    if !mesh_loaded {
+        mesh_loaded = gpu_upload_art(mesh_tex.id, "blender/anime-fighter-mesh.png");
+    }
+
     let two_tone = toggle("tone");
     let tidy = toggle("normals");
     let outline = toggle("outline");
     let hold = toggle("hold");
-    // Held poses: the whole character is only re-posed about nine times a second.
-    let pt = if hold { floor(time * 9) / 9 } else { time };
-    build(pt);
-    let lx0 = if hover { (px / 160 - 0.5) * 1.6 } else { -0.7 + 0.5 * sin(pt * 0.7) };
-    let ly0 = if hover { (py / 100 - 0.5) * 1.6 - 0.2 } else { -0.55 };
-    let ll = hypot(hypot(lx0, ly0), 0.4);
-    let lx = lx0 / ll;
-    let ly = ly0 / ll;
-    let lz = 0.4 / ll;
-    for y in 100 {
-        for x in 160 {
-            var best = -1000.0;
-            var bi = -1;
-            var hull = -1000.0;
-            for i in count {
-                let o = i * 9;
-                let dx = x - sp[o];
-                let dy = y - sp[o + 1];
-                let d2 = dx * dx + dy * dy;
-                let r = sp[o + 3];
-                if d2 < r * r {
-                    let z = sp[o + 2] + sqrt(r * r - d2);
-                    if z > best { best = z; bi = i; }
-                }
-                let rh = r + EDGE;
-                if d2 < rh * rh && r > 1.5 && sp[o + 4] != 4 {
-                    let zb = sp[o + 2] - sqrt(rh * rh - d2);
-                    if zb > hull { hull = zb; }
-                }
-            }
-            if bi < 0 {
-                if outline && hull > -999.0 {
-                    put_rgb(pixels[..], x, y, 22, 12, 36);
-                } else {
-                    let c = backdrop(x, y);
-                    put_rgb(pixels[..], x, y, c[0], c[1], c[2]);
-                }
-                continue;
-            }
-            if outline && hull + BIAS > best {
-                put_rgb(pixels[..], x, y, 22, 12, 36);
-                continue;
-            }
-            let o = bi * 9;
-            let r = sp[o + 3];
-            let mat = sp[o + 4] as i64;
-            var nx = (x - sp[o]) / r;
-            var ny = (y - sp[o + 1]) / r;
-            var nz = (best - sp[o + 2]) / r;
-            if tidy {
-                let kind = sp[o + 5];
-                if kind == 1 {
-                    let vx = x - sp[o + 6];
-                    let vy = y - sp[o + 7];
-                    let vz = best - sp[o + 8];
-                    let vl = hypot(hypot(vx, vy), vz);
-                    nx = vx / vl;
-                    ny = vy / vl;
-                    nz = vz / vl;
-                } else if kind == 2 {
-                    let along = nx * sp[o + 6] + ny * sp[o + 7] + nz * sp[o + 8];
-                    nx = nx - sp[o + 6] * along;
-                    ny = ny - sp[o + 7] * along;
-                    nz = nz - sp[o + 8] * along;
-                    let nl = max(0.001, hypot(hypot(nx, ny), nz));
-                    nx = nx / nl;
-                    ny = ny / nl;
-                    nz = nz / nl;
-                }
-            } else {
-                // Normals as the mesh happens to have them: every part with its own lumps.
-                let mx = nx * ca - nz * sa;
-                let mz = nx * sa + nz * ca;
-                let wob = lumps(mx, ny, mz, bi);
-                nx = nx + 0.75 * wob[0];
-                ny = ny + 0.75 * wob[1];
-                nz = nz + 0.75 * wob[2];
-                let nl = hypot(hypot(nx, ny), nz);
-                nx = nx / nl;
-                ny = ny / nl;
-                nz = nz / nl;
-            }
-            let l = nx * lx + ny * ly + nz * lz;
-            var t = 0.0;
-            if two_tone { t = smoothstep(0.26, 0.32, l); }
-            else { t = clamp((l + 0.35) / 1.2, 0.0, 1.0); }
-            let lit = LIT[mat];
-            let dark = DARK[mat];
-            var cr = dark[0] + (lit[0] - dark[0]) * t;
-            var cg = dark[1] + (lit[1] - dark[1]) * t;
-            var cb = dark[2] + (lit[2] - dark[2]) * t;
-            if !two_tone && mat != 4 {
-                // A plain smooth ramp dims the dark side instead of switching to a shadow colour.
-                cr = cr * (0.55 + 0.45 * t);
-                cg = cg * (0.55 + 0.45 * t);
-                cb = cb * (0.55 + 0.45 * t);
-            }
-            if mat == 3 || mat == 1 {
-                let hl = hypot(hypot(lx, ly), lz + 1.0);
-                let sh = (nx * lx + ny * ly + nz * (lz + 1.0)) / hl;
-                if sh > (if mat == 3 { 0.97 } else { 0.985 }) && t > 0.5 { cr = 255.0; cg = 252.0; cb = 240.0; }
-            }
-            if mat == 4 && l > 0.7 && nz > 0.3 { cr = 255.0; cg = 255.0; cb = 255.0; }
-            put_rgb(pixels[..], x, y, cr, cg, cb);
+
+    // Arc System Works limited animation: posed 9 times a second when Hold poses is ON,
+    // silky-smooth continuous 60 fps 3D motion when Hold poses is OFF!
+    let pt = if hold { floor(time * 9.0) / 9.0 } else { time };
+    let ph = pt - floor(pt / 2.0) * 2.0;
+
+    let th = swing_angle(ph);
+    // Strike progress [0..1] for full-body weight transfer (windup=-1 -> cleave=+1 -> guard=0)
+    var strike = 0.0;
+    if ph < 0.64 {
+        strike = -ease_s(ph / 0.64);
+    } else if ph < 0.88 {
+        strike = -1.0 + 2.0 * ease_out((ph - 0.64) / 0.24);
+    } else if ph < 1.38 {
+        strike = 1.0 - 0.08 * ease_s((ph - 0.88) / 0.50);
+    } else {
+        strike = 0.92 * (1.0 - ease_s((ph - 1.38) / 0.62));
+    }
+
+    // Blazing anime slash smear intensity during the fast cutting frames!
+    let slash_alpha = if ph >= 0.64 && ph <= 1.04 {
+        sin(clamp((ph - 0.64) / 0.40, 0.0, 1.0) * PI)
+    } else {
+        0.0
+    };
+
+    // ---- HEROIC FULL-BODY SKELETAL POSING (15 bones!) ----
+    let crouch = -0.05 - 0.07 * abs(strike) + 0.015 * sin(pt * 3.0);
+    let lunge_x = -0.10 * strike;
+    let lunge_z = 0.08 * max(0.0, strike);
+    let root_yaw = 0.16 - 0.24 * strike + 0.06 * sin(pt * 0.9);
+    let root_pitch = 0.04 + 0.07 * strike;
+
+    let m_root = gfx::mul(
+        gfx::mul(m_tr(lunge_x, crouch, lunge_z), m_ry(root_yaw)),
+        m_rx(root_pitch),
+    );
+
+    // Torso twists strongly into the windup and whips powerfully through the diagonal strike!
+    let torso_yaw = -0.34 * strike;
+    let torso_pitch = -0.10 * min(0.0, strike) + 0.14 * max(0.0, strike);
+    let torso_roll = 0.10 * strike;
+    let m_torso = gfx::mul(
+        m_root,
+        gfx::mul(
+            m_tr(0.0, 0.10, 0.0),
+            gfx::mul(
+                m_ry(torso_yaw),
+                gfx::mul(
+                    m_rx(torso_pitch),
+                    gfx::mul(m_rz(torso_roll), m_tr(0.0, -0.10, 0.0)),
+                ),
+            ),
+        ),
+    );
+
+    // Head stays fiercely locked toward opponent/camera while shoulders coil beneath!
+    let head_yaw = -0.55 * torso_yaw - 0.15 * root_yaw;
+    let head_pitch = -0.06 - 0.06 * max(0.0, strike);
+    let m_head = gfx::mul(
+        m_torso,
+        gfx::mul(
+            m_tr(0.0, 0.88, 0.0),
+            gfx::mul(m_ry(head_yaw), gfx::mul(m_rx(head_pitch), m_tr(0.0, -0.88, 0.0))),
+        ),
+    );
+
+    // Streaming spiky back hair locks whipping dynamically with wind & slash inertia!
+    let hair_wave = 0.14 * sin(pt * 5.8) - 0.24 * strike;
+    let hair_lift = 0.10 * cos(pt * 5.2) + 0.16 * slash_alpha;
+    let m_hair = gfx::mul(
+        m_head,
+        gfx::mul(
+            m_tr(0.0, 1.06, -0.10),
+            gfx::mul(m_ry(hair_wave), gfx::mul(m_rx(hair_lift), m_tr(0.0, -1.06, 0.10))),
+        ),
+    );
+
+    // Flowing crimson hero scarf (2-stage lagging wave motion so held poses pop immediately!)
+    let sc1_z = 0.18 * sin(pt * 6.2) + 0.22 * slash_alpha;
+    let sc1_y = 0.16 * cos(pt * 4.5) + 0.22 * strike;
+    let m_scarf1 = gfx::mul(
+        m_torso,
+        gfx::mul(
+            m_tr(-0.14, 0.78, -0.08),
+            gfx::mul(m_ry(sc1_y), gfx::mul(m_rz(sc1_z), m_tr(0.14, -0.78, 0.08))),
+        ),
+    );
+    let sc2_z = 0.26 * sin(pt * 6.2 - 1.2) + 0.18 * slash_alpha;
+    let sc2_y = 0.20 * cos(pt * 4.5 - 1.0);
+    let m_scarf2 = gfx::mul(
+        m_scarf1,
+        gfx::mul(
+            m_tr(-0.62, 0.64, -0.24),
+            gfx::mul(m_ry(sc2_y), gfx::mul(m_rz(sc2_z), m_tr(0.62, -0.64, 0.24))),
+        ),
+    );
+
+    // Billowing split coat tails flaring dynamically behind hips (broad cloth face visible)!
+    let ct_flare = 0.14 * sin(pt * 4.8) + 0.24 * slash_alpha + 0.10 * abs(strike);
+    let m_coat_l = gfx::mul(
+        m_root,
+        gfx::mul(
+            m_tr(-0.20, 0.05, -0.06),
+            gfx::mul(
+                m_ry(0.32),
+                gfx::mul(m_rx(ct_flare), gfx::mul(m_rz(-0.07 - 0.06 * slash_alpha), m_tr(0.20, -0.05, 0.06))),
+            ),
+        ),
+    );
+    let m_coat_r = gfx::mul(
+        m_root,
+        gfx::mul(
+            m_tr(0.20, 0.05, -0.06),
+            gfx::mul(
+                m_ry(-0.32),
+                gfx::mul(m_rx(ct_flare * 0.9), gfx::mul(m_rz(0.07 + 0.06 * slash_alpha), m_tr(-0.20, -0.05, 0.06))),
+            ),
+        ),
+    );
+
+    // Athletic planted fighting-stance legs compensating for pelvis pitch!
+    let m_leg_l = gfx::mul(
+        m_root,
+        gfx::mul(
+            m_tr(-0.17, -0.02, 0.0),
+            gfx::mul(m_rx(-root_pitch * 0.6 - 0.08), gfx::mul(m_rz(-0.08), m_tr(0.17, 0.02, 0.0))),
+        ),
+    );
+    let m_leg_r = gfx::mul(
+        m_root,
+        gfx::mul(
+            m_tr(0.17, -0.02, 0.0),
+            gfx::mul(m_rx(-root_pitch * 0.6 + 0.06), gfx::mul(m_rz(0.08), m_tr(-0.17, 0.02, 0.0))),
+        ),
+    );
+
+    // ---- MASSIVE GUILTY GEAR GREATSWORD TRAJECTORY & BASIS ----
+    // Sweeps in a dramatic diagonal overhead-to-low-left plane cleanly in front of the fighter!
+    let swing_piv = m_pt(m_root, V3 { 0.04, 0.56, 0.44 });
+    let grip_rad = 0.36;
+    let slash_yaw = 0.24; // slight dramatic 3D plane tilt toward camera
+    let cy = cos(slash_yaw);
+    let sy = sin(slash_yaw);
+
+    // Blade direction & grip point in world space (blade extends along `bdir`, grip orbits `swing_piv`)
+    let loc_dir = V3 { sin(th), cos(th), 0.0 };
+    let bdir = v_norm(V3 {
+        loc_dir.x * cy - loc_dir.z * sy,
+        loc_dir.y,
+        loc_dir.x * sy + loc_dir.z * cy + 0.16 * cos(th * 0.6),
+    });
+    let grip_pos = V3 {
+        swing_piv.x + bdir.x * grip_rad + 0.05 * (1.0 - strike),
+        swing_piv.y + bdir.y * grip_rad - 0.04,
+        swing_piv.z + bdir.z * grip_rad + 0.12 * sin(max(0.0, 1.0 - abs(th * 0.5))),
+    };
+
+    // Orthonormal sword frame: +Y along blade `bdir`, +Z facing mostly toward camera so wide bevel gleams!
+    let cam_hint = v_norm(V3 { 0.18, 0.10, 1.0 });
+    let s_side = v_norm(v_cross(bdir, cam_hint));
+    let s_flat = v_norm(v_cross(s_side, bdir));
+    let m_sword = m_basis(s_side, bdir, s_flat, grip_pos);
+
+    // ---- EXACT ANALYTICAL 2-BONE ARM IK (locks BOTH armored gauntlets onto the greatsword hilt!) ----
+    let sh_r = m_pt(m_torso, V3 { 0.34, 0.72, 0.0 });
+    let sh_l = m_pt(m_torso, V3 { -0.34, 0.72, 0.0 });
+    let hand_r = v_add(grip_pos, v_mul(bdir, 0.05));
+    let hand_l = v_add(grip_pos, v_mul(bdir, -0.22));
+
+    let pole_r = m_dir(m_torso, V3 { 0.85, -0.50, -0.32 });
+    let pole_l = m_dir(m_torso, V3 { -0.85, -0.50, -0.32 });
+
+    let el_r = solve_ik_elbow(sh_r, hand_r, 0.38, 0.39, pole_r);
+    let el_l = solve_ik_elbow(sh_l, hand_l, 0.38, 0.39, pole_l);
+
+    let m_ua_r = make_limb_skin(sh_r, el_r, pole_r, V3 { 0.34, 0.72, 0.0 });
+    let m_fa_r = make_limb_skin(el_r, hand_r, pole_r, V3 { 0.34, 0.34, 0.0 });
+    let m_ua_l = make_limb_skin(sh_l, el_l, pole_l, V3 { -0.34, 0.72, 0.0 });
+    let m_fa_l = make_limb_skin(el_l, hand_l, pole_l, V3 { -0.34, 0.34, 0.0 });
+
+    // ---- HEROIC FIGHTING-GAME CAMERA (frames knees to full spiky hair + entire sword sweep!) ----
+    let cam_pos = float3 { 0.06, 0.54, 4.45 };
+    let cam_tgt = float3 { -0.02, 0.46, 0.0 };
+    let view = gfx::look_at(cam_pos, cam_tgt, float3 { 0.0, 1.0, 0.0 });
+    let proj = gfx::perspective((37.0 * PI / 180.0) as f32, (960.0 / 600.0) as f32, 0.25, 25.0);
+    let vp = gfx::mul(proj, view);
+
+    // Interactive pointer-driven key light direction!
+    let lx0 = if hover { (px / 160.0 - 0.5) * 1.95 } else { -0.68 + 0.52 * sin(pt * 0.75) };
+    let ly0 = if hover { (0.5 - py / 100.0) * 1.85 + 0.22 } else { 0.58 };
+    let lz0 = 0.62;
+    let llen = max(0.0001, hypot(hypot(lx0, ly0), lz0));
+    let ldir = float4 { (lx0 / llen) as f32, (ly0 / llen) as f32, (lz0 / llen) as f32, 0.0 };
+
+    var bones = [gfx::mat4_identity; 16];
+    bones[0] = m_root;
+    bones[1] = m_torso;
+    bones[2] = m_head;
+    bones[3] = m_hair;
+    bones[4] = m_scarf1;
+    bones[5] = m_scarf2;
+    bones[6] = m_coat_l;
+    bones[7] = m_coat_r;
+    bones[8] = m_ua_r;
+    bones[9] = m_fa_r;
+    bones[10] = m_ua_l;
+    bones[11] = m_fa_l;
+    bones[12] = m_leg_l;
+    bones[13] = m_leg_r;
+    bones[14] = m_sword;
+
+    // ---- PASS 1: Render 2x Supersampled Scene (1920x1200 Color + Depth) ----
+    gfx::begin_pass(ssaa_color, ssaa_depth, float4 { 0.08, 0.05, 0.18, 1.0 });
+
+    // 1A. Dramatic Guilty Gear twilight fighting stage backdrop.
+    gfx::bind(bg_pipe);
+    gfx::uniforms(gfx::FRAGMENT, 0, BgParams {
+        float4 { pt as f32, slash_alpha as f32, root_yaw as f32, if two_tone { 1.0 } else { 0.0 } },
+    });
+    gfx::draw(3);
+
+    if mesh_loaded {
+        // 1B. TRUE INVERTED-HULL OUTLINE PASS (CULL_FRONT, inflated along welded smooth hull normals!)
+        if outline {
+            gfx::bind(hull_pipe);
+            gfx::bind_texture(gfx::VERTEX, 0, mesh_tex, samp_nearest);
+            gfx::uniforms(gfx::VERTEX, 0, VertUniforms {
+                vp,
+                float4 { cam_pos.x, cam_pos.y, cam_pos.z, 0.0145 },
+                bones,
+            });
+            gfx::draw(NUM_VERTS);
+        }
+
+        // 1C. HERO 3D ANIME FIGHTER SHADING PASS (CULL_BACK, two-tone cel + clean/raw normals + anime face!)
+        gfx::bind(char_pipe);
+        gfx::bind_texture(gfx::VERTEX, 0, mesh_tex, samp_nearest);
+        gfx::uniforms(gfx::VERTEX, 0, VertUniforms {
+            vp,
+            float4 { cam_pos.x, cam_pos.y, cam_pos.z, 0.0 },
+            bones,
+        });
+        gfx::uniforms(gfx::FRAGMENT, 0, FragUniforms {
+            float4 {
+                if two_tone { 1.0 } else { 0.0 },
+                if tidy { 1.0 } else { 0.0 },
+                if outline { 1.0 } else { 0.0 },
+                slash_alpha as f32,
+            },
+            ldir,
+            float4 { cam_pos.x, cam_pos.y, cam_pos.z, 0.0 },
+        });
+        gfx::draw(NUM_VERTS);
+
+        // 1D. BLAZING 3D CEL-SHADED ANIME SLASH SMEAR ARC (during the fast cleave frames!)
+        if slash_alpha > 0.02 {
+            let tail_ph = max(0.64, ph - 0.18);
+            let ang_tail = swing_angle(tail_ph);
+            let ang_head = th;
+            gfx::bind(slash_pipe);
+            gfx::uniforms(gfx::VERTEX, 0, SlashUniforms {
+                vp,
+                float4 { ang_tail as f32, ang_head as f32, slash_alpha as f32, if two_tone { 1.0 } else { 0.0 } },
+                float4 { swing_piv.x as f32, swing_piv.y as f32, (swing_piv.z + 0.08) as f32, 0.52 },
+                float4 { 0.0, 1.96, slash_yaw as f32, 0.0 },
+            });
+            gfx::uniforms(gfx::FRAGMENT, 0, SlashFrag {
+                float4 {
+                    slash_alpha as f32,
+                    if two_tone { 1.0 } else { 0.0 },
+                    if outline { 1.0 } else { 0.0 },
+                    0.0,
+                },
+            });
+            gfx::draw(SLASH_VERTS);
         }
     }
-    pixel_buffer(pixels[..], 160, 100);
+
+    gfx::end_pass();
+
+    // ---- PASS 2: 4-Tap 2x SSAA Downsample Blit to 960x600 Screen ----
+    gfx::begin_screen(float4 { 0.0, 0.0, 0.0, 1.0 });
+    gfx::bind(blit_pipe);
+    gfx::bind_texture(gfx::FRAGMENT, 0, ssaa_color, samp_linear);
+    gfx::draw(3);
+    gfx::end_pass();
+    gpu_present();
 }

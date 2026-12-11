@@ -98,7 +98,8 @@ export "true-hit" fn draw(time: f64, dt: f64, ph: f64, py: f64, hover: bool) {
     let rolls = min((t * RATE) as i64, MAX_ROLLS);
     let picked = clamp(round(pick / 5.0) as i64 - 1, 0, BUCKETS - 1);
 
-    rect(0, 0, 160, 100, "#10121f");
+    draw_image("bg/windmill.webp");
+    rect(0, 0, W, H, "rgba(6,9,26,0.74)");
     rect(CX, CY, CW, CH, "#171a2e");
     // Gridlines at 25%, 50% and 75%.
     for g in 3 {

@@ -17,7 +17,7 @@ export type Term = {
   id: string;
   /** the technique that answers the problem */
   name: string;
-  /** the grievance a developer arrives with, in their words; the lesson's headline */
+  /** the lesson headline on cards and watch pages */
   problem: string;
   area: AreaId;
   /** demo to show, when it is not the word's own */
@@ -28,7 +28,7 @@ export type Term = {
     credits: string;
     sources: { label: string; url: string }[];
   };
-  /** the game this lesson studies, shown as "As seen in …" */
+  /** the game that inspired this example */
   game?: string;
   /** keyboard hint for lessons you can play; makes the arrow keys, Space, Z, X and Shift drive the demo */
   play?: string;
@@ -124,12 +124,12 @@ export const TERMS: Term[] = [
   {
     id: "z-fighting",
     name: "Z-fighting",
-    problem: "Why does it flicker in the distance?",
+    problem: "Why distant road markings flicker",
     area: "bugs",
     aka: ["Z-fighting", "Depth fighting", "Depth precision"],
     kw: "z fighting flicker distance depth buffer precision near plane far plane reversed z stitching",
     short:
-      "Two surfaces at almost the same depth take turns winning the depth test, and the result flickers.",
+      "Move the near plane and watch the stripes settle. Two surfaces start flickering when the depth buffer runs out of distinct values between them.",
     body: "A depth buffer stores 1/distance, not distance, so almost all of its precision is spent close to the near plane. Far away, a road and the decal painted on it round to the same stored depth, and which one wins changes from pixel to pixel and frame to frame. Moving the near plane out is the cheapest fix. Reversed-Z, which stores depth backwards in a float, spreads the precision evenly.",
     prompt:
       "Pull the near plane as close as it goes and watch the far stripes. Then push it out. Where does the flicker start?",
@@ -140,12 +140,12 @@ export const TERMS: Term[] = [
   {
     id: "shadow-acne",
     name: "Shadow acne and bias",
-    problem: "Why does my shadow have stripes?",
+    problem: "Why a smooth surface casts striped shadows",
     area: "bugs",
     aka: ["Shadow acne", "Peter-panning", "Shadow bias"],
     kw: "shadow acne stripes moire self shadowing shadow map bias peter panning floating shadow depth",
     short:
-      "A shadow map compares each surface with itself, and rounding makes half of it shadow itself in stripes.",
+      "Increase the depth bias until the surface stops shadowing itself. Push it too far and the shadow slips away from the object.",
     body: "The light renders the scene once and remembers the nearest depth in each texel. When the camera later asks whether a point is lit, the point is compared with that stored depth. Because a texel covers a slanted patch of surface, part of that patch is a little behind the stored value, and it shadows itself in stripes called acne. A small bias fixes it. Too much bias and the shadow detaches from the object, which is called peter-panning.",
     prompt:
       "Slide the bias from zero up to the maximum. Where is the sweet spot between stripes and a floating shadow?",
@@ -156,12 +156,12 @@ export const TERMS: Term[] = [
   {
     id: "ambient-occlusion",
     name: "Ambient occlusion and contact shadows",
-    problem: "Why do my objects look like they’re floating?",
+    problem: "Make a crate look heavy without moving it",
     area: "bugs",
     aka: ["Ambient occlusion", "SSAO", "Contact shadow", "Blob shadow"],
     kw: "floating pasted on sticker not grounded contact crease corner dark base occlusion SSAO AO baked blob shadow ambient light grounded",
     short:
-      "Where two surfaces meet, less ambient light gets in. Without that soft dark crease, objects look pasted on.",
+      "Look where the crate meets the floor. A soft contact shadow grounds it, while ambient occlusion also darkens the seams between nearby objects.",
     body: "Light that comes from the whole sky is blocked a little by anything nearby. At the foot of a crate, in a corner, under a ball, part of the sky is hidden, so those places are darker. Flat ambient light skips this, and every object ends in a hard line with no sense of contact. Ambient occlusion estimates how much of the sky each point can see and darkens it by that amount. It can be baked into textures or vertices, or computed on the finished frame as SSAO. A contact shadow is the cheap version: a soft dark blob under the object. Use the divider to compare the flat render on the left with the occluded one on the right, and switch to the occlusion buffer on its own.",
     prompt:
       "Switch both off and look at the foot of every object. Then turn on only the contact shadow, then only the occlusion. What does each one add?",
@@ -178,12 +178,12 @@ export const TERMS: Term[] = [
   {
     id: "screen-effects",
     name: "The screen-effects stack",
-    problem: "Which small screen effects make a game feel finished?",
+    problem: "When do screen effects start hiding the action?",
     area: "effects",
     aka: ["Post-processing", "Juice", "Screen effects"],
     kw: "post processing juice polish finish VHS VCR glitch grain vignette chromatic aberration screen shake dither scanlines tracking jitter tearing colour bleed film feel",
     short:
-      "Shake, colour fringes, vignette, grain, dither and VCR lines. Tiny, nobody sees them. Huge, they are a style.",
+      "Watch the impact, then follow the character. The sweet spot for screen effects is where you can feel the collision and still track the next move.",
     body: "Each of these effects has its own lesson: screen shake, RGB fringing, dithering, CRT scanlines and bloom. Stacked together they are the last pass over the frame. At a low amount nobody notices any of them consciously, yet the image feels richer and the boulder’s landing has weight. Turn the amount up and the same stack becomes a look: VHS horror, found footage, glitch. Push it to the maximum and it makes people queasy, because shake and tearing move the whole image. Ship the subtle setting, and let players turn the strong ones down.",
     prompt:
       "Start at the default amount and watch a few boulders land. Then drag the amount to zero and back. What do you notice is missing?",
@@ -201,12 +201,12 @@ export const TERMS: Term[] = [
   {
     id: "shadow-resolution",
     name: "Shadow map resolution",
-    problem: "Why are my shadows blocky?",
+    problem: "Why a sharp fence casts a blocky shadow",
     area: "bugs",
     aka: ["Shadow map resolution", "PCF", "Percentage-closer filtering"],
     kw: "blocky jagged pixelated shadows shadow map resolution PCF soft filtering cascades",
     short:
-      "Each texel of the shadow map covers a patch of the world, and the shadow edge can only be as sharp as that patch.",
+      "Each square on the shadow edge is one sample from the light’s view. Change how much ground each sample covers.",
     body: "The shadow map is a picture taken from the light. Its pixels get stretched across the ground, so the shadow edge is made of visible squares. More resolution shrinks them, at a memory cost. Percentage-closer filtering compares several nearby texels and averages the answers, turning stair-steps into a soft edge.",
     prompt:
       "Drop the resolution to the lowest setting, then turn on filtering. Which fix would you reach for first?",
@@ -220,12 +220,12 @@ export const TERMS: Term[] = [
   {
     id: "mipmapping",
     name: "Mipmapping",
-    problem: "Why does my floor sparkle in the distance?",
+    problem: "Stop distant floor tiles from sparkling",
     area: "bugs",
     aka: ["Mipmapping", "Texture aliasing", "Moiré"],
     kw: "mipmap mipmaps sparkle shimmer moire aliasing distance texture minification trilinear anisotropic filtering blurry floor grey smear disappears horizon",
     short:
-      "Far away, one screen pixel covers many texels but samples only one of them, so the floor sparkles.",
+      "Watch the pattern near the horizon. Mipmaps replace dozens of tiny details with one prefiltered colour as the floor recedes.",
     body: "Up close, each screen pixel lands on part of one texel. In the distance a single pixel may span dozens of texels, but it still picks just one, and which one changes with every tiny camera move. The result is moiré patterns and sparkle. Mipmaps store pre-shrunk copies of the texture, and the renderer samples the copy whose texels are about the size of a pixel. On a floor that has a cost. Near the horizon a pixel covers a patch far deeper than it is wide, and plain mipmapping picks its copy from the deep side, so the floor smears into flat grey long before the horizon. Anisotropic filtering picks the copy from the narrow side and takes several samples along the deep one. The sparkle stays gone and the tiles stay readable.",
     prompt:
       "Watch the horizon with mipmaps off as the camera creeps forward. Then turn them on. Now turn anisotropic filtering off. Where does the floor go?",
@@ -239,12 +239,12 @@ export const TERMS: Term[] = [
   {
     id: "water-shading",
     name: "Water shading",
-    problem: "Why does my water look like blue plastic?",
+    problem: "Give shallow water a visible bottom",
     area: "bugs",
     aka: ["Realistic water", "Water shader", "Refraction", "Depth absorption"],
     kw: "water shader realistic lake ocean sea lagoon pond blue transparent plastic refraction absorption depth fade caustics reflection fresnel sun glint specular sparkle normal map ripples scrolling flat blue plane",
     short:
-      "Water has almost no colour of its own. What you see is the bed, the sky and the sun, mixed per pixel.",
+      "Follow the shoreline into deeper water. Transparency, colour and reflected sky each tell you something about the depth.",
     body: "A flat blue transparent plane has none of what makes water look like water. Three things are mixed per pixel. First, what is under the surface. The ripples bend the lookup, so the bed wobbles, and the light is eaten on the way: red goes first, then green, so shallows stay clear and turquoise and deep water goes dark blue-green. In an engine you get that distance from the depth buffer. Second, the sky and the far shore reflected in the surface. That is weak looking straight down and close to a mirror at a grazing angle, which is Fresnel. Third, the sun's glint: a tight highlight that small ripple normals break into sparkles. The ripples themselves come from two small normal maps scrolling in different directions, so the pattern never visibly repeats. Switch the layers off one at a time and the last state is the plastic sheet.",
     prompt:
       "Switch all three layers off, then turn them on one at a time. Which one makes the shallows look like water, and which one makes the far side look like a lake?",
@@ -259,12 +259,12 @@ export const TERMS: Term[] = [
   {
     id: "tile-seams",
     name: "Tile seams",
-    problem: "Why are there lines between my tiles?",
+    problem: "Where that one-pixel crack in the floor comes from",
     area: "bugs",
     aka: ["Tile seams", "Texture bleeding", "Atlas bleeding"],
     kw: "lines between tiles seams gaps tilemap atlas bleeding padding extrude subpixel camera filtering",
     short:
-      "When the camera sits between pixels, tiles sample their neighbours in the atlas and thin lines appear.",
+      "Zoom in on a tile boundary as the camera moves. Neighbouring tiles need to agree on exactly where one ends and the next begins.",
     body: "Tiles are packed side by side in one atlas image. When the camera stops at a fractional position or zooms by a fraction, filtering can read a tile’s edge pixel from the tile next to it in the atlas. That shows up as faint lines that flicker as you move. Extruding each tile by one pixel of padding, or a pixel-perfect camera (whole-number zoom, stopping on whole pixels), makes the lines disappear.",
     prompt:
       "Let the camera drift with padding off and watch the seams. Turn padding on. Then snap the camera instead.",
@@ -274,11 +274,12 @@ export const TERMS: Term[] = [
   {
     id: "pixel-wobble",
     name: "Non-integer scaling",
-    problem: "Why does my pixel art wobble?",
+    problem: "Why a steady run looks like a stutter",
     area: "bugs",
     aka: ["Uneven pixels", "Non-integer scaling", "Pixel-perfect camera"],
     kw: "pixel art wobble jitter uneven pixels non integer scaling pixel perfect camera subpixel shimmer",
-    short: "Scale pixel art by 2.5 and some pixels become two screen pixels wide while others become three.",
+    short:
+      "Follow the runner against the fence. Rounding the camera and the sprite separately can make their distance change by a whole pixel.",
     body: "A screen can’t draw half a pixel, so a non-integer scale rounds each art pixel to a different width. As the sprite or camera moves, the wide and narrow columns move through it and the art seems to ripple. Scale by whole numbers and draw the low-resolution frame first, then upscale it, and every art pixel stays the same size.",
     prompt:
       "Watch the stripes on the crate and the ruler along the bottom at scale 2.5, then switch on whole-number scaling.",
@@ -289,11 +290,12 @@ export const TERMS: Term[] = [
   {
     id: "dark-halos",
     name: "Premultiplied alpha",
-    problem: "Why do my sprites have dark edges?",
+    problem: "Get rid of the dark fringe around a sprite",
     area: "bugs",
     aka: ["Premultiplied alpha", "Dark fringes", "Alpha bleeding"],
     kw: "dark outline halo fringe edges sprite transparency premultiplied alpha bilinear filtering black border",
-    short: "Transparent pixels are usually black, and filtering blends that black into the sprite’s edges.",
+    short:
+      "Inspect the star’s translucent edge. Premultiplying colour by opacity keeps invisible black pixels from leaking into the filter.",
     body: "An image editor stores fully transparent pixels as black with zero alpha. When the sprite is scaled or rotated with smooth filtering, an edge pixel is averaged with those black neighbours, so its colour darkens while its alpha only halves. That leaves a dark rim. Premultiplying the colour by alpha before filtering makes the transparent pixels contribute nothing, and the rim disappears.",
     prompt:
       "Put the sprite on the bright background and compare the edges with premultiplied alpha off and on.",
@@ -303,12 +305,12 @@ export const TERMS: Term[] = [
   {
     id: "gamma-blending",
     name: "Blending in linear light",
-    problem: "Why do my colours blend muddy?",
+    problem: "Why mixing two bright colours makes mud",
     area: "bugs",
     aka: ["Gamma", "Linear blending", "sRGB"],
     kw: "gamma sRGB linear colour space blending muddy dark gradient lighting too dark additive lights",
     short:
-      "Pixel values aren’t brightness. Mixing them directly makes gradients and overlapping lights too dark.",
+      "Compare the middle of each gradient. Blending in linear light preserves brightness where the colours meet.",
     body: "Screens store colour on a curve, so the value 128 is only about a fifth as bright as 255. Averaging red and green in those stored values gives a dark brown middle. Two overlapping lights also add up to less than they should. Convert to linear light, blend there, and convert back: gradients stay bright and lights add up correctly.",
     prompt:
       "Look at the middle of the red-to-green gradient and where the red and blue lamps overlap. Switch to linear blending.",
@@ -318,12 +320,12 @@ export const TERMS: Term[] = [
   {
     id: "tone-mapping",
     name: "Tone mapping",
-    problem: "Why do my colours look harsh and blown out?",
+    problem: "Keep the colour in a blown-out glow",
     area: "bugs",
     aka: ["Tonemapping", "Filmic", "ACES", "AgX", "Reinhard", "HDR to SDR"],
     kw: "colours ugly harsh washed out blown out overexposed neon clipping clipped white highlights saturated filmic ACES AgX reinhard exposure HDR tonemap tone map tonemapper",
     short:
-      "Light has no upper limit but the screen stops at 1.0. Clipped, bright areas turn into flat white blobs and the colours shift.",
+      "Push the lights past white and compare the highlights. A tone curve compresses the brightest values so you can still see their differences.",
     body: "The renderer adds up light with no ceiling: a lantern can be ten times brighter than white. The screen can only show values up to 1.0, so everything above that is chopped off, one channel at a time. A bright red light hits the limit in red first, then in green, then in blue, so it turns pure red, then orange, then yellow, then a flat white patch. A tone-mapping curve replaces the chop. It rolls the highlights off smoothly and pulls very bright colours towards white, the way film and cameras do, so detail and hue survive. Reinhard is the simplest curve, ACES (filmic) adds contrast, and AgX keeps bright colours from turning neon. In most editors it is one dropdown: Godot has Tonemap mode under Environment, Unity has the Tonemapping volume override, and Blender has the Filmic and AgX view transforms.",
     prompt:
       "Drag across the picture to move the split. Left of it the light is clipped; right of it, the curve you chose. Look at the red light's centre on each side.",
@@ -337,12 +339,12 @@ export const TERMS: Term[] = [
   {
     id: "hdr-rendering",
     name: "HDR rendering",
-    problem: "Why does my white wall glow as much as the sun?",
+    problem: "Recover the view through a blown-out window",
     area: "bugs",
     aka: ["HDR", "High dynamic range", "Float buffer", "Auto exposure", "Eye adaptation"],
     kw: "hdr high dynamic range float buffer floating point render target 8-bit ldr bloom everything glows white wall glows exposure darker grey sun auto exposure eye adaptation reflections dim",
     short:
-      "An 8-bit picture stores a white wall, a lamp and the sun all as 1.0. Bloom can’t tell them apart, and darkening turns the sun grey.",
+      "Lower the exposure after rendering. Only a buffer that kept values above display white can recover the bright detail outside.",
     body: "Draw into an ordinary 8-bit target and every value is clamped to 1.0 on the spot. The white wall, the lantern and the sun all store the same 1.0, so bloom can’t tell them apart: lower its threshold and the wall glows, raise it and nothing does. Turn the exposure down and the sun turns grey, because the information above 1.0 was thrown away before you asked. Blurs and reflections of bright lights come out dim for the same reason. A floating-point (HDR) buffer keeps the wall near 1, the lantern around 8 and the sun in the hundreds. Bloom can then threshold above 1.0 so only real lights glow, exposure can change after the fact (automatic eye adaptation, when you walk out of a dark room), and the tone curve is applied once, at the very end. This is HDR rendering, the precision of the buffers the renderer works in. It is separate from HDR output to an HDR10 display, and a game can render in HDR and still show on an ordinary screen. In Godot, 3D already renders in HDR and 2D needs Viewport.use_hdr_2d. In Unity it is the HDR checkbox on the URP asset.",
     prompt:
       "Point at the picture to move the split. Left is an 8-bit buffer, right is a float buffer. Compare the wall with the lantern, then watch the sun when the exposure drops.",
@@ -356,12 +358,13 @@ export const TERMS: Term[] = [
   {
     id: "diagonal-speed",
     name: "Normalised input",
-    problem: "Why am I faster diagonally?",
+    problem: "Why running diagonally gives you a speed boost",
     area: "bugs",
     play: "Arrow keys to move",
     aka: ["Input normalisation", "Diagonal movement", "Normalize input"],
     kw: "diagonal faster speed normalize normalise input vector 1.41 sqrt 2 top down movement",
-    short: "Holding right and up adds two full-speed directions together, so diagonals are 41% faster.",
+    short:
+      "Compare the two paths over the same time. Scaling the input vector back to length one removes the diagonal shortcut.",
     body: "Right gives the vector (1, 0) and down gives (0, 1). Add them and you get (1, 1), whose length is √2 ≈ 1.41. Every diagonal step therefore covers 41% more ground. Normalising the input vector, or clamping its length to 1, keeps the speed the same in every direction. Speedrunners still look for games that forgot.",
     prompt:
       "Race the two couriers to the curved finish line with normalisation off. How far ahead is the diagonal one? Then hold right and down yourself.",
@@ -371,13 +374,13 @@ export const TERMS: Term[] = [
   {
     id: "float-precision",
     name: "Floating origin",
-    problem: "Why does everything shake far from the origin?",
+    problem: "Why a spacecraft shakes far from home",
     area: "bugs",
     game: "Kerbal Space Program",
     aka: ["Floating-point precision", "Floating origin", "Far lands"],
     kw: "float precision jitter shake far from origin floating origin large world coordinates f32 Minecraft far lands",
     short:
-      "A 32-bit float has about seven digits. Kilometres from the origin, positions round to whole steps and objects jitter.",
+      "Move away from the origin and watch the ship’s outline. At large coordinates, the gap between representable positions can exceed a pixel.",
     body: "Floats keep the same number of significant digits at any size. Near the origin they resolve fractions of a millimetre. Ten kilometres out the smallest step is about a millimetre, and further out it reaches whole centimetres and, ten thousand kilometres out, whole metres, so vertices and cameras snap between steps and the scene shakes. Kerbal Space Program fixes this with a floating origin: it keeps the player near zero and moves the whole world instead.",
     prompt:
       "Watch the magnifier: the nose can only land on the dots. Slide the distance in until the ship is steady, then back out, and turn on the floating origin.",
@@ -390,12 +393,12 @@ export const TERMS: Term[] = [
   {
     id: "screen-tearing",
     name: "Vsync",
-    problem: "Why is there a line across my screen?",
+    problem: "How two frames end up on one screen",
     area: "bugs",
     aka: ["Screen tearing", "Vsync", "Tearing"],
     kw: "screen tearing tear line horizontal split vsync double buffering refresh rate swap",
     short:
-      "When a new frame is swapped in while the screen is still drawing the old one, the top and bottom come from different moments.",
+      "Follow the vertical columns through a pan. Swapping the displayed frame partway down the screen puts the top and bottom at different times.",
     body: "A monitor draws the image top to bottom, one line at a time. If the game swaps in a finished frame halfway through, the rest of the refresh shows the new frame, so anything moving sideways breaks along a horizontal line. Vsync waits for the screen to finish before swapping, at the cost of a little latency. Variable refresh rate makes the screen wait for the game instead.",
     prompt:
       "Watch the pillars with vsync off. Where does the tear appear, and does it stay in one place? The demo runs at quarter speed, and the strip on the right is the display’s scan.",
@@ -405,12 +408,12 @@ export const TERMS: Term[] = [
   {
     id: "ghost-collisions",
     name: "Ghost collisions",
-    problem: "Why does my character snag on flat ground?",
+    problem: "Why a crate snags on a perfectly flat floor",
     area: "bugs",
     aka: ["Ghost collisions", "Internal edges", "Tile snagging"],
     kw: "snag stuck catch flat ground seams tiles box colliders internal edges physics chain collider merge",
     short:
-      "A floor built from separate boxes has hidden edges between them, and a sliding body can catch on one.",
+      "Watch the contact normal at each tile seam. An internal edge can push the crate sideways even when the surface above it is flat.",
     body: "Each tile is its own box. When a sliding body sinks a tiny distance into the floor, the physics engine finds the shortest way out. At a seam between two boxes, the shortest way out can be sideways, through the hidden wall of the next box, so the body stops dead on flat ground. Merging the tiles into one long collider, or using a chain or edge shape, removes the internal edges.",
     prompt:
       "Watch the crate slide across the tiles with separate colliders, then merge them. The close-up shows the crate’s corner as it enters each tile.",
@@ -420,12 +423,13 @@ export const TERMS: Term[] = [
   {
     id: "hit-flash",
     name: "Hit flash",
-    problem: "Why can’t I tell when my hits land?",
+    problem: "Make every hit readable in three frames",
     area: "effects",
     game: "Hollow Knight",
     aka: ["Damage flash", "White flash", "Flash on hit"],
     kw: "damage flash white tint enemy hurt feedback shader juice",
-    short: "For a couple of frames after a hit, the enemy is drawn pure white.",
+    short:
+      "Watch the hooded rival during each slash. A brief white silhouette marks contact, while knockback shows which way the blow landed.",
     body: "A hit needs to read instantly, even in the middle of a crowd. The cheapest way is a tiny shader that ignores the sprite’s colours and paints every opaque pixel white, while keeping its shape. Hollow Knight flashes enemies like this on every nail strike. Combined with a small knockback, the flash tells you the hit landed before any health bar could.",
     prompt:
       "Turn the flash off and watch three hits in a row. Can you still tell exactly when each one landed?",
@@ -435,11 +439,12 @@ export const TERMS: Term[] = [
   {
     id: "dissolve",
     name: "Dissolve with a burning edge",
-    problem: "How do I make enemies burn away instead of popping out?",
+    problem: "Burn a character away with a noise map",
     area: "effects",
     aka: ["Dissolve shader", "Burn away", "Noise threshold"],
     kw: "dissolve burn disintegrate noise threshold edge glow death shader fade teleport",
-    short: "A noise texture and one moving threshold make a sprite burn away with a glowing rim.",
+    short:
+      "Sweep a threshold through the sprite. A thin band of surviving pixels becomes the hot edge of the dissolve.",
     body: "Every pixel looks up a value in a fixed noise pattern. Pixels whose value is below the threshold are thrown away, and pixels just above it are painted a hot colour. Sweep the threshold from 0 to 1 and the sprite burns away from scattered holes inward. Change the noise and the same code gives you sand, ash or a teleport.",
     prompt: "Slide the edge width to zero. What does the dissolve lose without its glowing rim?",
     controls: [range("edge", "Edge width", 0, 0.2, 0.01, 0.08), range("scale", "Noise scale", 1, 8, 1, 3)],
@@ -448,11 +453,12 @@ export const TERMS: Term[] = [
   {
     id: "shockwave",
     name: "Shockwave distortion",
-    problem: "How do I make an explosion bend the screen?",
+    problem: "Send a shockwave through the scenery",
     area: "effects",
     aka: ["Ripple distortion", "Screen distortion", "Heat haze"],
     kw: "shockwave ripple distortion displacement refraction explosion heat haze screen space shader",
-    short: "An explosion pushes the pixels around it outward in an expanding ring.",
+    short:
+      "Follow a straight edge as the ring passes. Only pixels close to the expanding front sample the scene from a different position.",
     body: "The scene is drawn as usual, then a screen-space pass moves each pixel’s sample point. Near the expanding ring, each pixel reads from a point a little closer to the centre, so whatever was there appears pushed outward. Away from the ring, pixels read from where they are. Nothing in the world moves. Only the place each pixel is read from changes, and the eye reads it as a pressure wave.",
     prompt:
       "Raise the strength until the trees bend. Then shrink the ring width. Which setting reads as a blast, and which as a ripple?",
@@ -463,12 +469,13 @@ export const TERMS: Term[] = [
   {
     id: "light-shafts",
     name: "Light shafts through fog",
-    problem: "How do I get the misty light shafts from Limbo?",
+    problem: "Draw shafts of light between the trees",
     area: "effects",
     game: "LIMBO",
     aka: ["God rays", "Crepuscular rays", "Radial blur light"],
     kw: "light shafts god rays crepuscular volumetric fog mist radial blur silhouette film grain vignette monochrome Playdead shader",
-    short: "Smear the bright background away from the light, and the gaps between the trees become beams.",
+    short:
+      "Watch the gaps between trunks. Stretching the bright parts of the scene towards a light source makes the air appear to glow.",
     body: "LIMBO is drawn as black silhouettes over layered grey fog, with film grain and a vignette over everything. The beams are a screen-space pass. For every pixel, step toward the light and add up how bright the picture is along the way. A pixel with a clear line to the light collects a lot, and a pixel behind a trunk collects almost nothing, so the trunks cast stripes. The result is added back on top of the frame. A longer smear makes longer shafts, and the silhouettes themselves stay nearly black.",
     prompt:
       "Set the fog to zero, then bring it back. Which one makes the beams visible, the light or the haze?",
@@ -484,13 +491,13 @@ export const TERMS: Term[] = [
   {
     id: "day-night-tint",
     name: "Day and night colour grade",
-    problem: "How do I get the day and night cycle from Stardew Valley?",
+    problem: "Turn a sunny farm into a midnight scene",
     area: "light",
     game: "Stardew Valley",
     aka: ["Day night cycle", "Time of day tint", "Ambient light", "Colour grading"],
     kw: "day night cycle time of day tint ambient light color grade multiply dusk dawn lanterns windows clock lighting 2D",
     short:
-      "Draw the scene once, multiply it by a colour that follows the clock, then add the lamps back on top.",
+      "Follow the fields through sunset. A clock drives the colour of the whole scene while windows and lamps keep their own light.",
     body: "Nothing in the scene is redrawn for the night. A full-screen pass multiplies every pixel by a tint chosen from the clock: white at noon, orange at dusk, dark blue at midnight, blended between a few keyframes. Multiplying also darkens the windows and lanterns, so the lights are a separate pass drawn after the tint, with additive blending, and they fade in as the tint darkens. Stardew Valley works along these lines: an ambient colour follows the in-game clock, and lit windows, lamps and torches are cut out of that darkness.",
     prompt: "Turn the lights off at midnight. What does the scene lose besides brightness?",
     hint: "Drag the slider to take over the clock.",
@@ -500,12 +507,12 @@ export const TERMS: Term[] = [
   {
     id: "colour-grading",
     name: "Colour grading",
-    problem: "How do I give my whole game one mood?",
+    problem: "Change the mood without repainting the level",
     area: "light",
     aka: ["Colour grade", "LUT", "Look-up table", "Lift gamma gain", "Teal and orange", "Colour correction"],
     kw: "colour grading color grade LUT lookup table mood palette teal orange horror nostalgic bleach bypass lift gamma gain contrast saturation tint look film cohesive post processing",
     short:
-      "A last full-screen pass looks up every pixel's colour in a small table. One place sets the mood for every asset.",
+      "Compare the same shadows and highlights across colour grades. A colour lookup table can warm the sun and cool the shade independently.",
     body: "Colour grading is applied to the finished frame. Each pixel's colour goes into a small table, a LUT, and a new colour comes out. A lookup table is only a before-and-after ramp: the same input always gives the same output, so one table can push shadows towards one hue and highlights towards another, and set contrast and saturation at the same time. Lift, gamma and gain are the same idea in three knobs: lift moves the shadows, gain the highlights, gamma the middle. Because the pass runs last, every sprite, backdrop and effect shares one palette without a single asset being repainted. Teal shadows with orange skin is the film look, cold and desaturated reads as horror, and warm and faded reads as memory. Engines load a LUT image or take the three knobs on a volume.",
     prompt:
       "Switch between the grades and watch the ramp at the bottom. Nothing in the scene was redrawn. What changes besides the colour?",
@@ -526,12 +533,13 @@ export const TERMS: Term[] = [
   {
     id: "paper-flip",
     name: "Paper turn",
-    problem: "How do I get the paper-thin characters from Paper Mario?",
+    problem: "How a paper character turns sideways",
     area: "effects",
     game: "Paper Mario",
     aka: ["Billboard card", "Flat sprite in 3D", "Card flip"],
     kw: "paper mario flat sprite billboard card flip turn rotate horizontal scale cos edge on shadow 2.5d",
-    short: "A flat card turns around by shrinking its width to nothing and growing back mirrored.",
+    short:
+      "Look for the thin edge halfway through the turn. Compress the drawing to a sliver before revealing its reverse.",
     body: "The characters are flat pictures standing in a 3D world. Flipping a sprite the cheap way swaps it for its mirror in one frame. A sheet of paper cannot do that. It has to turn, so for a moment you see it edge on. Turning a card about its vertical axis makes it as wide as the cosine of the turn angle: full width at the start, zero at the quarter turn, then negative, which is the same picture mirrored. Draw the sprite with that horizontal scale and the turn costs no extra art. The cast shadow is the card’s footprint, so it narrows with it. Paper Mario’s cut-out characters turn like this.",
     prompt: "Slow the turn right down and watch the shadow. At what angle does the card vanish?",
     hint: "Point left or right of the cards to make them face you.",
@@ -541,16 +549,17 @@ export const TERMS: Term[] = [
   {
     id: "ink-paint",
     name: "Ink map",
-    problem: "How do I get the ink that covers the floor from Splatoon?",
+    problem: "How a paint splat becomes part of the map",
     area: "effects",
     game: "Splatoon",
     aka: ["Paint map", "Splat texture", "Ink texture", "Territory painting"],
     kw: "splatoon ink paint splat floor texture map territory coverage decal stamp mask shader gloss",
-    short: "The paint is not made of objects. Shots stamp splat shapes into a texture laid over the floor.",
+    short:
+      "Watch overlapping splashes change the score. A persistent colour map remembers who owns each patch of floor.",
     body: "Splatoon does not spawn a puddle for every shot. It keeps an ink map, a texture over the ground, and a shot writes a splat shape into it: which team’s colour, and how deep. The floor shader looks the map up at each point to choose between bare floor and ink, and the depth near the edge of a splat is lit as a glossy, raised rim. Gameplay reads the same map. Stand on your own colour and you can swim and move faster, and the match is scored by counting what the map holds. A hundred shots cost no more than one, because there are never any objects.",
     prompt:
-      "Turn the gloss all the way down. Is it still ink, or has it turned into a flat decal? Then turn off the speed boost and watch the squids.",
-    hint: "Point to spray pink ink where you point.",
+      "Turn the gloss all the way down. Is it still ink, or has it turned into a flat decal? Then turn off the speed boost and watch the runners.",
+    hint: "Move the pointer to aim the pink spray.",
     controls: [
       range("size", "Splat size", 0.5, 2, 0.1, 1),
       range("gloss", "Gloss", 0, 1, 0.05, 0.8),
@@ -561,13 +570,13 @@ export const TERMS: Term[] = [
   {
     id: "portals",
     name: "Linked portals",
-    problem: "How do I get the see-through portals from Portal?",
+    problem: "What happens to speed through a portal?",
     area: "effects",
     game: "Portal",
     aka: ["Portal rendering", "Seamless teleport", "Linked doorways"],
     kw: "portal teleport window render to texture stencil clip recursive view momentum Portal Valve",
     short:
-      "Each portal is a window onto the world as seen from the other one, and anything that crosses it is drawn at both ends at once.",
+      "Trace the object on both sides of the opening. Transform its position and velocity into the exit’s coordinate system together.",
     body: "Two things make a portal feel real. The window is the scene drawn a second time. The camera is moved by the same offset and turn that carries one portal onto the other, and only the portal’s opening shows the result. Portal does this in 3D with a second view of the level, clipped to the opening with a stencil buffer. The crossing is the other half. While the ball straddles a portal, the part that has gone through is hidden at the entrance and drawn at the exit, so it is never cut in half or missing. Once its centre crosses, the game moves the ball by the same transform and turns its velocity with it, so a ball that falls in at speed comes out at the same speed, in the exit’s direction.",
     prompt:
       "Switch off “Both ends at once” and watch the ball go in. Then switch off “Keep speed”. What does the exit stop feeling like?",
@@ -582,12 +591,13 @@ export const TERMS: Term[] = [
   {
     id: "water-reflection",
     name: "Rippling reflections",
-    problem: "How do I get the rippling water from Kingdom?",
+    problem: "Make a reflection ripple without moving the shore",
     area: "effects",
     game: "Kingdom",
     aka: ["Water reflection", "Reflective water", "Mirror water"],
     kw: "water reflection mirror ripple wave lake river flat pixel art shader",
-    short: "Below the waterline, the scene is drawn again upside down, shifted a little on every row.",
+    short:
+      "Track the reflected lights below the waterline. Mirror the scene first, then offset the sampling position in small waves.",
     body: "The reflection is not a second camera. Each row of water copies the row the same distance above the waterline, offset sideways by a sine wave that drifts over time. Rows further from the shore wobble more, and a darker tint sells the depth. Kingdom builds much of its mood from this one effect, with torches and trees shimmering in every river.",
     prompt: "Set the ripple to zero. Does it still read as water, or as a mirror?",
     controls: [range("ripple", "Ripple", 0, 4, 0.25, 1.5), range("tint", "Water tint", 0, 1, 0.05, 0.35)],
@@ -596,12 +606,12 @@ export const TERMS: Term[] = [
   {
     id: "shoreline-blend",
     name: "Shoreline blending",
-    problem: "Why does my sea meet the beach in a hard line?",
+    problem: "Break up the hard edge between sand and sea",
     area: "effects",
     aka: ["Depth fade", "Soft intersection", "Shoreline foam", "Water edge"],
     kw: "water shore beach coast sea ocean foam edge intersection hard line depth buffer scene depth soft particles wet sand swash waterline shallow transparency",
     short:
-      "Water is a flat sheet cutting through the terrain, so it meets the ground along a razor-straight line.",
+      "Compare the foam around rocks with the open water. The shallow strip where water meets land is a natural place to draw surf.",
     body: "Ask each pixel one question: how deep is the water here? In an engine that is the scene depth behind the water minus the water surface's own depth, read from the depth buffer. Fade the water's opacity to nothing as that number reaches zero and the edge dissolves into the sand. Draw foam where the number is small and break it up with scrolling noise so it is lace, not a stripe. Add a slow sine to the depth and the waterline washes up and down the beach, with foam bands carried in by depth plus time. Darken sand that was just under water and let it dry. The rocks get their foam rings for free, because they are only more places where the depth is small. Switch everything off for the hard line.",
     prompt:
       "Turn off all three switches and look at the sand where the water ends. Turn them back on one at a time.",
@@ -617,13 +627,14 @@ export const TERMS: Term[] = [
   {
     id: "grass-sway",
     name: "Grass that parts around you",
-    problem: "How do I get the grass that parts around you from Hollow Knight?",
+    problem: "Make grass bend around a passing character",
     area: "effects",
     game: "Hollow Knight",
     play: "← → to walk, Space to jump",
     aka: ["Interactive grass", "Foliage bending", "Wind sway"],
     kw: "grass sway wind bend foliage interactive vertex shader shear player push",
-    short: "Every blade sways in a shared wind and bends away from the player as they pass.",
+    short:
+      "Run through the blades and watch them spring back. Each tip follows the wind and the nearest foot while its root stays planted.",
     body: "Each blade is a thin shape anchored at its root. Its tip is pushed sideways by a slow wave that travels across the field, so neighbouring blades move together like a gust. When the player is close, the tip is also pushed away from them and springs back after they leave. No blade is animated by hand, yet the whole field reacts.",
     prompt:
       "Turn the wind off and walk through the field. Then turn the push off. Which one makes the world feel alive?",
@@ -633,13 +644,13 @@ export const TERMS: Term[] = [
   {
     id: "wind-trails",
     name: "Ribbon wind trails",
-    problem: "How do I get the wind trails from The Wind Waker?",
+    problem: "Show which way the wind is blowing",
     area: "effects",
     game: "The Legend of Zelda: The Wind Waker",
     aka: ["Ribbon trail", "Wind streaks", "Strip trail"],
     kw: "wind trails ribbon streak swirl curl loop strip quads tapered trail mesh flow path leaves breeze",
     short:
-      "A white ribbon is a strip of quads laid along a moving curve and pinched to a point at both ends.",
+      "Trace one white curl across the islands. A moving trail makes the direction and speed of invisible air easy to read.",
     body: "Pick a curve for the wind to follow: a slow wave that drifts across the screen and, somewhere along it, one loop. Sample that curve at a few dozen points behind a moving head. At each point, step sideways along the curve’s normal by half the ribbon’s width and join neighbouring points with quads. Make the width a hump that is zero at both ends, so the ribbon tapers to a tip at the head and at the tail. Move the head and the whole ribbon flows along the path and drags its loop with it. The Wind Waker draws wind as soft white streaks that curl through the air over its islands. The grass and trees leaning the same way are what tell you the streaks are moving air and not clouds.",
     prompt:
       "Set the curl to zero, then raise it until the ribbon loops. Then turn the leaning off. What makes the white streak read as wind?",
@@ -655,12 +666,12 @@ export const TERMS: Term[] = [
   {
     id: "planet-terrain",
     name: "Planets from a displaced sphere",
-    problem: "How do I make a planet with real mountains on it?",
+    problem: "Wrap a landscape around a tiny planet",
     area: "effects",
     aka: ["Procedural planet", "Sphere displacement", "Spherical terrain", "Cube sphere"],
     kw: "planet procedural sphere displacement noise terrain mountains craters extrude height map cube sphere icosphere space ridged octaves fbm continents ocean atmosphere",
     short:
-      "A planet is a ball whose surface points are pushed in or out along their own direction. A 3D noise value decides how far.",
+      "Spin the world and inspect its outline. Sampling terrain in three dimensions lets hills cross the surface without a seam.",
     body: "Take a unit sphere and move every point along the line from the centre through it, by a height read from 3D noise at that point on the sphere. Because the noise is sampled in 3D, there is no seam and no pinched pole, which a 2D height map wrapped around a ball always has. Layer several octaves of noise, big continents then smaller bumps. Fold the noise over at its middle value to get sharp ridged mountain ranges. Clamp the height at sea level so the oceans stay flat. Stamp a few craters as a bowl with a raised rim. Colour comes from height and slope: water, sand, grass, rock, snow. Normals come from the height differences between neighbouring points, so the mountains catch the light. Look at the outline: peaks and crater rims poke out of the silhouette, so it is no longer a perfect circle. In a real engine you start from a cube projected onto a sphere, or an icosphere, so the triangles are all about the same size, then displace the vertices and recompute the normals. Small walkable planets are a staple of space games. Here the same function is evaluated for every pixel instead of every vertex.",
     prompt:
       "Drag the height from zero to the maximum and watch the outline. Then turn the oceans off. What happens to the flat areas?",
@@ -678,12 +689,12 @@ export const TERMS: Term[] = [
   {
     id: "aurora",
     name: "Aurora curtains",
-    problem: "How do I make an aurora?",
+    problem: "Paint moving curtains of northern lights",
     area: "effects",
     aka: ["Northern lights", "Aurora borealis", "Sky curtains", "Night sky glow"],
     kw: "aurora northern lights borealis sky night curtain ribbon glow additive blending noise rays shader stars reflection lake gradient",
     short:
-      "An aurora is a few thin curtains, not a picture. Each is a wavy line with light stretched upward from it, added onto the night sky.",
+      "Look for thin folds inside the glow. A shifting ribbon shapes the lower edge and a vertical fade stretches it into the sky.",
     body: "Treat each curtain as a wavy line across the sky. A sum of a few slow sine waves gives the folds, and they drift so the line never repeats. Above every point of the line, stretch the light upward into a tall streak: brightest at the line, fading out with height. The bottom edge is sharp and the top is soft. Fine vertical rays come from high-frequency noise along the line, sliding sideways at a different speed from the folds. Let that noise also change how tall each streak reaches. Where a fold turns edge-on to you, you look through more light, so make it brighter. Colour comes from height: green at the base, then teal, violet and pink at the top. Add all of it to the sky rather than blending it over, so overlapping curtains get brighter and stars still show through. Finish with a soft glow, and a faint, rippled reflection on the snow or water. In a real engine this is a ribbon mesh with an additive material, or a sky shader that marches a few layers and scrolls two noise textures at different speeds.",
     prompt:
       "Turn additive glow off and look at where two curtains cross. Then set ray detail to zero. What is left of the aurora?",
@@ -702,12 +713,12 @@ export const TERMS: Term[] = [
   {
     id: "aurora-3d",
     name: "Aurora in a 3D sky",
-    problem: "How do I put an aurora in a 3D sky?",
+    problem: "Keep the aurora in place when the camera turns",
     area: "effects",
     aka: ["Volumetric aurora", "Raymarched aurora", "Aurora skybox", "3D northern lights"],
     kw: "aurora 3d sky skybox dome northern lights borealis volumetric raymarch ray march planes layers curtain noise flow warp stripes Tantan Bevy bevy_sky_gradient look around first person night",
     short:
-      "No curtain mesh. Each pixel sends a ray through a stack of flat sheets in the sky, and the same wavy stripes on every sheet line up into curtains.",
+      "Follow one band across the sky. Sampling the light along a viewing ray makes the curtains occupy space around the viewer.",
     body: "The flat aurora lesson draws curtains straight onto the screen, which breaks as soon as the player can look around. This version lives in the world. It follows the aurora shader in Tantan’s open-source Bevy sky, bevy_sky_gradient. Imagine a stack of flat, invisible sheets high above the ground, between a lowest and a highest height. For each pixel, take the ray from the eye and find where it crosses each sheet: that is one division, the sheet’s height over how steeply the ray climbs. The crossing point is a spot on a map. On that map, draw thin bright stripes, and bend them by pushing every spot sideways with slow noise, so the lines wind. Here is the trick: the map pattern does not depend on height. So the same winding line sits on every sheet, directly above itself, and the stack reads as a tall curtain. Look at it from below and it towers over you with real perspective, for free. Fine noise along the line makes the vertical rays. Each sheet also gets a brightness from its place in the stack, sharp at the bottom and fading toward the top, and a colour: green low, violet high. Add the sheets up from nearest to farthest and stop early once the pixel is nearly full. Fade everything toward the horizon, where the sheets would stretch away for ever. With two or three sheets you can see the separate slices. A few dozen hide them. This lesson runs as a real fragment shader on your graphics card, which is why it can afford a loop for every pixel. It is still the most expensive thing in the sky, so the original renders the aurora to a small separate image, a quarter of the window, and scales it up. An aurora is soft, so nobody notices.",
     prompt:
       "Drag Sheets down to 2. What are you looking at now? Then turn Winding off: what shape do the curtains have without it, and why do they still look tall?",
@@ -722,13 +733,13 @@ export const TERMS: Term[] = [
   {
     id: "volumetric-clouds",
     name: "Volumetric clouds",
-    problem: "How do I get the clouds from Horizon Zero Dawn?",
+    problem: "Build clouds you can fly through",
     area: "effects",
     game: "Horizon Zero Dawn",
     aka: ["Raymarched clouds", "Cloudscapes", "Volumetric sky", "Cloud density field", "Generated clouds"],
     kw: "volumetric clouds cloudscape raymarch ray march density noise worley perlin weather map coverage beer law powder henyey greenstein phase silver lining sun light march sky fog sdf horizon zero dawn guerrilla",
     short:
-      "The clouds are not models. They are a density function over a slab of sky, marched once per pixel and lit by marching again towards the sun.",
+      "Follow a sunlit rim into the shadow below. Small samples along a ray add up to a cloud with thickness and internal shade.",
     body: "Think of it as the cousin of an SDF scene, with one difference: there is no surface to hit. A cloud is a density function over a slab of sky, so you walk a fixed number of steps through it, like walking through fog, instead of sphere-tracing to a surface. The density is a stack of cheap pieces. Start from low-frequency noise (the talk uses Perlin-Worley noise, round Worley puffs blended with smooth noise) for the big lumps. Multiply by a height gradient that fades the bottom in sharply and the top out slowly, so bases are flat and tops are billowy. Mask it with a coverage value from a 2D weather map, which decides where clouds exist and how tall they grow. Then erode the edges with higher-frequency noise so the outline turns wispy. For each pixel, march a ray through the slab. At every step read the density and add its light to the pixel, weighted by how much of the ray is still clear. That weight falls off as exp(-density * distance), which is Beer's law. Lighting is the second march. From every sample, take a few steps towards the sun and add up the density in the way. Little cloud in the way gives a bright sunlit side, a lot gives the dark base. The talk adds a powder term to darken thin edges that face the sun, and a Henyey-Greenstein phase function so clouds glow along their rims when you look towards the sun, the silver lining. A low sun makes all of this warm and strong. Marching a whole sky per pixel is expensive, so Guerrilla renders it at low resolution and reprojects over several frames. This demo runs the march on your graphics card instead, so every pixel is marched afresh every frame at full resolution.",
     prompt:
       "Turn the light march off. What do the clouds lose? Then drop the sun to the horizon and turn it back on: where is the silver lining strongest?",
@@ -743,14 +754,14 @@ export const TERMS: Term[] = [
   {
     id: "sand-trails",
     name: "Deformable sand",
-    problem: "How do I get the sand that deforms under you from Journey?",
+    problem: "Leave a trail in the dunes",
     area: "effects",
     game: "Journey",
     play: "← → ↑ ↓ to walk",
     aka: ["Sand trails", "Height-map footprints", "Deformable terrain"],
     kw: "sand trail footprints deform height map normal lighting slope furrow glitter sparkle shader desert dune",
     short:
-      "The sand is a height map. The traveller stamps a dent into it, and lighting from the slope makes the furrow catch light.",
+      "Watch the ridge on either side of the turn. A moving character writes a track into the sand that survives after it passes.",
     body: "The ground is a grid of heights, not a picture. Each frame the traveller presses a soft round dent into the grid where they stand, and every height slowly relaxes back toward flat so old tracks fade. To shade a pixel, compare its height to its neighbour’s: the difference is the slope, and a slope that faces the light is bright while one facing away is dark. That is why a dent shows as a lit edge beside a shadowed edge. A scatter of tiny bright points that only light up when the slope faces the camera adds the glitter. Journey leans on this look, with dunes and footprints in its desert that the camera catches in low light.",
     prompt:
       "Move the light from one side to the other. Which edge of the furrow is bright, and why does it swap? Then set the fill-in to its slowest.",
@@ -765,13 +776,13 @@ export const TERMS: Term[] = [
   {
     id: "falling-sand",
     name: "Falling sand",
-    problem: "How do I get the every-pixel-is-simulated world from Noita?",
+    problem: "How sand piles up while water spreads out",
     area: "effects",
     game: "Noita",
     aka: ["Falling sand game", "Cellular automaton", "Pixel physics", "Powder game"],
     kw: "falling sand cellular automaton pixel simulation grid cells materials water oil fire smoke powder noita particles physics",
     short:
-      "The world is a grid and every cell is a material. Each material follows one tiny rule per step, and the sand, water and fire come from those rules alone.",
+      "Follow two falling streams through the same cave. A few local rules for swapping neighbouring cells produce very different materials.",
     body: "Store the world as a grid with one material in every cell. Each step, look at each cell and its neighbours and apply that material's rule. Sand moves down if the cell below is empty, otherwise diagonally down. Water does the same, then slides sideways if it cannot fall. Sand swaps places with water below it, so it sinks, and oil swaps with water the other way, so it floats. Fire checks its neighbours: wood and oil catch, water puts it out. Burning leaves smoke, which rises and fades. Stone and wood never move. Nothing else is scripted, so pools, piles, bridges burning through and oil slicks floating on water all come out of those few rules. Two details matter. Scan the rows from the bottom up, so a grain that falls is not visited again in the same step. And flip the left and right scan direction each step, otherwise everything prefers one side and the water piles up against one wall. Noita builds on falling sand games: every pixel is a simulated material. Its developers describe simulating only the chunks that changed, in parallel, and giving rigid bodies a shape made of pixels. Here the whole 160 by 100 grid is stepped sixty times a second.",
     prompt:
       "Turn off alternating scan direction and watch where the water collects. Then pour water onto oil, and sand into water. Which one sinks?",
@@ -785,13 +796,13 @@ export const TERMS: Term[] = [
   {
     id: "snow-depth",
     name: "Snow depth map",
-    problem: "How do I get the snow from Frostpunk?",
+    problem: "Make snow collect around a warm city",
     area: "effects",
     game: "Frostpunk",
     aka: ["Deformable snow", "Snow trails", "Snow accumulation"],
     kw: "snow deformable trails footprints trench accumulation melt heat render texture depth map height map tessellation Frostpunk God of War Red Dead snowfall refill workers paths",
     short:
-      "Snow is not a mesh. It is one depth number per ground cell. Snowfall adds to it, walkers dig into it, heat takes it away, and the picture is drawn from the result.",
+      "Compare the snow beside the buildings with the open ground. A depth field lets accumulation and melting vary across the settlement.",
     body: "Keep a map with one number per ground cell: how deep the snow is there. In an engine this is a render texture that a camera looks straight down on. Snow starts as a landscape: long low ridges across the wind, drifts piled against the windward side of every building and heap, and a scoured hollow in their lee. Three things then write to the map. Snowfall adds a little everywhere, back up to that drifted surface. Anything walking presses the snow down under its feet, but not all the way, and pushes most of what it moved up into banks along both sides and a little ahead. A heat source subtracts depth around it, fastest right next to it, so the snow thins to slush and then to wet bare ground. Steep banks slump a little so they stay soft. Nothing else is scripted. Each person walks to a goal and chooses their way a few steps at a time: look ahead in several directions, and prefer the one with less snow in it that still points toward the goal. So people follow each other\u2019s trenches, trenches merge into shared paths and branch near the doors, and a fresh shortcut appears when someone crosses untouched snow. Walking slows down in deep snow, so a trench is also the quick way. A path walked often gets deep, because each pass digs again before the snow can refill it. A path walked once is shallow and fills back in. A path nobody uses disappears. To draw it, treat the map as a landscape and look at it from the south. Each pixel marches down its line of sight until it hits the snow, so near banks hide what is behind them and trench walls show their faces. From that spot a second march toward a low sun finds out whether anything taller is in the way, which is where the long shadows and the dark trenches come from. Workers are drawn standing in the snow and hidden below the snow line, so one cutting a fresh path is buried to the waist and kicks up a plume of snow, and one in an old trench shows to the feet. In a 3D engine the same map also pushes vertices up, through tessellation or a dense mesh, and roofs collect snow wherever their surface faces up. Frostpunk shows this: its city sits in deep snow, workers plough visible trenches on their way to work, the trenches slowly fill back in, and the ground is bare around the generator. Compare sand trails, which is one character\u2019s wake. Here the map belongs to the world, many walkers write to it, and it keeps changing on its own.",
     prompt:
       "Turn off Depth and shadows. The depth map is still the same, so where did the trenches go? Then set Trail following to zero and watch people cut straight lines through fresh snow instead of sharing paths.",
@@ -807,13 +818,13 @@ export const TERMS: Term[] = [
   {
     id: "bloom",
     name: "Neon bloom",
-    problem: "How do I get the neon glow from Geometry Wars?",
+    problem: "Give neon lines a halo without losing the core",
     area: "effects",
     game: "Geometry Wars",
     aka: ["Glow", "Bloom"],
     kw: "bloom glow neon bright blur additive HDR post processing vector",
     short:
-      "Copy only the brightest pixels, blur them, and add them back on top. Everything bright starts to glow.",
+      "Look at the grid beside the brightest shapes. Blur a copy of the highlights and add it back over the sharp frame.",
     body: "A threshold pass keeps the pixels brighter than a cut-off and turns the rest black. That copy is blurred, then added onto the original image, so light seems to spill past the edges of every bright shape. Geometry Wars is built almost entirely from thin lines, and bloom is what turns them into neon.",
     prompt: "Lower the threshold until the dark grid starts to glow. Where does bloom stop helping?",
     controls: [range("threshold", "Threshold", 0.2, 1, 0.05, 0.6), range("glow", "Glow", 0, 2, 0.1, 1)],
@@ -822,13 +833,13 @@ export const TERMS: Term[] = [
   {
     id: "sprite-stacking",
     name: "Sprite stacking",
-    problem: "How do I get 3D-looking sprites without a 3D engine?",
+    problem: "Turn flat slices into a car with volume",
     area: "effects",
     game: "NIUM",
     aka: ["Stacked sprites", "Voxel slices", "Fake 3D sprites"],
     kw: "sprite stacking slices fake 3d voxel rotation pixel art layers",
     short:
-      "Draw a pile of flat slices, each rotated and shifted up by one pixel, and they look like a 3D model.",
+      "Follow the roof through a turn. Drawing rotated cross-sections a little higher each time builds a convincing silhouette.",
     body: "The car is a stack of twelve flat slices, from the wheels up to the roof. Thick parts such as the body simply repeat the same drawing. Every frame, each slice is rotated to the car’s heading and drawn one pixel above the previous one. Turn the car and the slices turn together, so you see its sides and its top in proper perspective. NIUM popularised the trick. It rotates freely with no 3D engine at all.",
     prompt: "Pull the slices apart with the spacing slider. At what spacing does the illusion break?",
     hint: "Move horizontally to turn the car.",
@@ -838,16 +849,16 @@ export const TERMS: Term[] = [
   {
     id: "dither-fade",
     name: "Dithered fade",
-    problem: "How do I get the see-through walls from Super Mario Odyssey?",
+    problem: "Fade a pillar without making it look like glass",
     area: "effects",
     game: "Super Mario Odyssey",
     aka: ["Screen-door transparency", "Stipple fade", "Dither transparency"],
     kw: "dither transparency screen door fade camera occlusion alpha sorting stipple",
     short:
-      "When something blocks the camera, games often punch holes in it in a fine pattern rather than making it transparent.",
+      "Watch the pattern of holes as the character passes behind the column. Each pixel stays fully solid until its turn to disappear.",
     body: "Real transparency forces the renderer to sort objects back to front, and every part is blended on its own, so where parts overlap you see them through each other. Instead, each pixel of the blocking object is compared against a small repeating pattern and either drawn solid or skipped. Skip more pixels the more the object covers the player and it seems to fade, with no sorting at all. At normal resolution the pattern reads as a soft fade.",
     prompt:
-      "Switch to real transparency while the monkey is behind the pillar. Which parts of the pillar can you see through each other?",
+      "Switch to real transparency while the runner is behind the pillar. Which parts of the pillar can you see through each other?",
     hint: "Move horizontally to walk the player behind the pillar.",
     controls: [toggle("dither", "Dithered")],
     related: ["xray-silhouette", "dithered-lighting", "roof-cutaway"],
@@ -855,12 +866,13 @@ export const TERMS: Term[] = [
   {
     id: "xray-silhouette",
     name: "Silhouette behind walls",
-    problem: "Why do players lose their character behind walls?",
+    problem: "Show a character through a wall",
     area: "effects",
     game: "Torchlight",
     aka: ["X-ray outline", "Occluded silhouette", "See-through walls"],
     kw: "silhouette behind walls x-ray outline occlusion stencil depth test top down isometric",
-    short: "When the hero walks behind a wall, the hidden part is still drawn as a flat coloured silhouette.",
+    short:
+      "Follow the outline as the character crosses the masonry. A second pass reveals only the part hidden behind the foreground.",
     body: "The hero is drawn twice. The first pass draws it normally, so walls in front cover it. The second pass draws it again in one flat colour, but only where it is hidden behind something. In a real engine that is a depth test that keeps the hidden pixels instead of the visible ones. You never lose track of your character, and the scene keeps its walls.",
     prompt: "Turn the silhouette off and follow the hero through the ruins. Where do you lose them?",
     controls: [toggle("silhouette", "Silhouette")],
@@ -869,13 +881,14 @@ export const TERMS: Term[] = [
   {
     id: "time-rewind",
     name: "Rewinding time",
-    problem: "How do I get the time rewind from Braid?",
+    problem: "How to rewind a missed jump",
     area: "platformer",
     game: "Braid",
     play: "← → to run, Space to jump, hold X or Shift to rewind",
     aka: ["Time rewind", "Rewind", "Undo"],
     kw: "rewind time reverse undo replay snapshot history ring buffer Braid Prince of Persia Sands of Time",
-    short: "Braid never lets you die for good: hold a button and the whole world plays backwards.",
+    short:
+      "Watch the platform travel backwards with the runner. Restoring both from the same history lets you retry the jump from an earlier moment.",
     body: "Every simulation step, the game saves a snapshot of everything that moves into a long buffer. Holding rewind stops the simulation and restores those snapshots newest first, so the world plays backwards exactly as it happened. Release and time runs forward again from that point, and the abandoned future is simply overwritten. Braid then breaks its own rule. Objects that glow green ignore the rewind and keep their own time, which turns the undo button into a puzzle.",
     prompt:
       "Fall into the pit, then rewind to just before the jump. Now give the platform a green glow and try again. Why is the second attempt harder?",
@@ -888,13 +901,14 @@ export const TERMS: Term[] = [
   {
     id: "coyote-time",
     name: "Coyote time",
-    problem: "Why do players say they pressed jump but fell anyway?",
+    problem: "How to jump 70 ms after leaving a ledge",
     area: "platformer",
     game: "Celeste",
     play: RUN_AND_JUMP,
     aka: ["Ledge forgiveness", "Late jump grace"],
     kw: "jump forgiveness grace period ledge edge late input buffer Celeste Super Meat Boy",
-    short: "For a tenth of a second after you run off a ledge, the game still lets you jump.",
+    short:
+      "The climber has already stepped into empty space when the replay presses jump. A 100 ms grace period turns that late input into a clean takeoff.",
     body: "Your eyes are on the gap, not on your feet, so you press jump a few frames after the ground is gone far more often than you would guess. The game remembers when the feet last touched a ledge and accepts a press up to 100 ms later. The green bar above the runner drains through that grace period. A green ring marks a late press that still counted. A red ring marks one that was ignored.",
     prompt: "Turn coyote time off, then clear the gap by jumping as late as you can. How often do you fall?",
     controls: [toggle("on", "Coyote time")],
@@ -903,14 +917,14 @@ export const TERMS: Term[] = [
   {
     id: "corner-correction",
     name: "Corner correction",
-    problem: "Why does my jump stop dead on a ceiling corner?",
+    problem: "Turn a head bump into a clean jump",
     area: "platformer",
     game: "Celeste",
     play: RUN_AND_JUMP,
     aka: ["Ledge nudge", "Ceiling nudge", "Corner forgiveness"],
     kw: "bonk head ceiling corner clip nudge forgiveness collision Celeste",
     short:
-      "Clip a ceiling corner by a few pixels and the game slides you around it instead of stopping your jump.",
+      "Watch the climber’s hood brush the corner. A small sideways search finds a clear path up when only the edge of the body is blocked.",
     body: "When the head hits the underside of a block, the game first checks whether shifting the body a few pixels left or right would clear it. If the overlap is that small, it moves the body over and lets the jump carry on. Celeste does this with a tolerance of about four pixels. A green outline and arrow show each nudge, and a red ring marks a bonk. Without correction, a jump that is two pixels off still hits the block and falls straight back down.",
     prompt:
       "Turn correction off and jump through the gap from a standing start a little to one side. How close do you have to be?",
@@ -920,13 +934,14 @@ export const TERMS: Term[] = [
   {
     id: "jump-buffer",
     name: "Jump buffering",
-    problem: "Why does my game ignore jumps pressed just before landing?",
+    problem: "Remember a jump pressed just before landing",
     area: "platformer",
     game: "Celeste",
     play: RUN_AND_JUMP,
     aka: ["Input buffer", "Early jump"],
     kw: "jump early press remember landing input buffer forgiveness Celeste",
-    short: "Press jump a moment before you land and the game jumps for you as soon as your feet touch down.",
+    short:
+      "Follow the input light as the climber touches down. A short buffer remembers the press until a jump becomes legal.",
     body: "Without a buffer, a press made while the player is still in the air does nothing, and the next jump has to wait for a fresh press. With one, the game stores the time of the press and starts a jump on landing if that press is recent enough. The bar shows how long the stored press stays valid. A gold ring marks the landing that used it.",
     prompt:
       "Hop across the hurdles by pressing jump just before each landing. Then switch the buffer off and try again.",
@@ -936,14 +951,14 @@ export const TERMS: Term[] = [
   {
     id: "fall-gravity",
     name: "Fall faster than you rise",
-    problem: "Why does my jump feel floaty?",
+    problem: "Give a high jump a faster landing",
     area: "platformer",
     game: "Super Mario Bros.",
     play: "← → to run, hold Space to jump higher",
     aka: ["Variable jump height", "Jump cut", "Fast fall", "Asymmetric gravity"],
     kw: "gravity multiplier jump arc short hop hold release floaty weight Mario Super Meat Boy",
     short:
-      "Most good jumps pull harder on the way down, and letting go of the button early cuts the jump short.",
+      "Compare the two arcs after their peaks. Stronger gravity on the way down shortens the fall while keeping the climb intact.",
     body: "A thrown ball takes as long to fall as it did to rise, and for a player character that feels floaty. Many platformers raise gravity once the character starts to fall. Releasing jump before the peak also switches to the stronger gravity, so a tap gives a short hop and a held press a full jump. The dots trace the last jump, gold where the heavier gravity pulled, and the dashed arc shows the same takeoff under ordinary physics. A released jump falls under the fall gravity, so at 1× letting go early changes nothing.",
     prompt:
       "Set fall gravity to 1× and make a few jumps. Then set it to 2.5×. Which one lands where you meant it to?",
@@ -953,14 +968,14 @@ export const TERMS: Term[] = [
   {
     id: "apex-hang",
     name: "Apex hang",
-    problem: "Why are precise landings so hard in my game?",
+    problem: "Give players a moment to aim at the top of a jump",
     area: "platformer",
     game: "Celeste",
     play: RUN_AND_JUMP,
     aka: ["Half gravity at the peak", "Jump apex modifier"],
     kw: "jump peak top float hang time gravity air control Celeste",
     short:
-      "Gravity eases off for a moment at the top of a held jump, giving you time to line up the landing.",
+      "Hold jump through the peak and watch the climber linger. A brief drop in gravity buys time to line up the landing.",
     body: "At the top of a jump the vertical speed is close to zero. Celeste halves gravity there as long as jump is held, so the character lingers a little where small adjustments matter most. The gold section of the trail marks the steps where the lighter gravity applied, and the dashed line marks the top of the pillar. Most players never notice it. They only notice that landings feel easier to control.",
     prompt:
       "Try to land on the narrow pillar with the hang on, then off. Which part of the jump gives you time to correct?",
@@ -970,13 +985,14 @@ export const TERMS: Term[] = [
   {
     id: "air-control",
     name: "Air control",
-    problem: "Why can’t I steer once I’m in the air?",
+    problem: "How much steering belongs in a jump?",
     area: "platformer",
     game: "Super Mario Bros. and Castlevania",
     play: RUN_AND_JUMP,
     aka: ["Air steering", "Committed jumps"],
     kw: "midair steering control Castlevania Mario momentum commit arc",
-    short: "Mario can change direction in mid-air. In Castlevania a jump is fixed once you leave the ground.",
+    short:
+      "Change direction after takeoff and follow the arrow. Air acceleration determines how much of a bad launch you can undo.",
     body: "Air control sets how strongly the stick can change horizontal speed after takeoff. At full strength, as in most Mario games, you can steer back onto a platform you overshot. At zero, as in the original Castlevania, the arc is fixed at takeoff, so every jump is a commitment. That suits a slow, deliberate game, but the same level becomes much harsher. The arrow over the runner shows the stick, and fades as air control drops.",
     prompt:
       "Jump toward the gull, and when it comes at you, steer back to the cliff. Now set air control to zero and try again.",
@@ -986,11 +1002,12 @@ export const TERMS: Term[] = [
   {
     id: "dash-refill",
     name: "Midair dash refill",
-    problem: "How do I make an air dash interesting?",
+    problem: "Put a second dash halfway across a gap",
     area: "platformer",
     game: "Celeste",
     kw: "crystal jump dash charge resource Celeste",
-    short: "A pickup restores a spent dash and gives the player a second decision in midair.",
+    short:
+      "Watch the charge meter at the crystal. Spending the first dash gets you to the pickup, and the refill puts the far ledge within reach.",
     body: "The runner spends one charge to cross the first gap. At the crystal, refill restores that charge. The second dash spends it to reach the far ledge. The small meter tracks the available dash, including the reset on landing. In Celeste the dash is a resource with a single charge, so every crystal becomes a checkpoint for decisions in the air.",
     prompt: "Watch the charge meter during the crossing. Disable the crystal and see which dash disappears.",
     controls: [toggle("refill", "Refill crystal")],
@@ -999,14 +1016,14 @@ export const TERMS: Term[] = [
   {
     id: "dash-trail",
     name: "Dash afterimages",
-    problem: "How do I get the dash afterimages from Celeste?",
+    problem: "Leave a readable trail behind a fast dash",
     area: "platformer",
     game: "Celeste",
     play: "← → ↑ ↓ to aim, X or Shift to dash, Space to jump",
     aka: ["Afterimage trail", "Dash trail", "Ghost trail", "Motion trail"],
     kw: "dash afterimage trail ghost silhouette snapshot fade motion trail Celeste",
     short:
-      "A dash leaves a few frozen, single-colour copies of the character along its path, and they fade out.",
+      "Pause halfway across the gap. Each afterimage holds an earlier pose and position, then fades on its own clock.",
     body: "While the dash runs, the game stamps a copy of the character at its current position every few frames. Each copy is a snapshot: it keeps the pose, facing and position from the moment it was taken, and it never moves again. It is drawn as a flat silhouette in one colour, and its opacity falls to zero over a fixed time. Because the dash is fast, the copies end up spaced out along the path, so the eye reads them as speed. Celeste draws its copies as flat single-colour silhouettes like this, so they read as a streak and never as extra characters.",
     prompt:
       "Dash across the gap, then raise the number of copies. When do they stop looking like separate stamps and start looking like a smear? Turn the tint off and compare.",
@@ -1020,12 +1037,13 @@ export const TERMS: Term[] = [
   {
     id: "wall-jump",
     name: "Wall jump",
-    problem: "Why does my wall jump steer me back into the wall?",
+    problem: "Turn a wall slide into a jump",
     area: "platformer",
     game: "Mega Man X",
     aka: ["Wall kick", "Wall rebound"],
     kw: "wall kick rebound climb Mega Man X Celeste Super Meat Boy",
-    short: "Pushing off a wall to jump upward and away from it.",
+    short:
+      "Watch the second input flash. The kick sends the pilot up and away from the wall in the same step.",
     body: "The first jump reaches the right wall. At the second button flash, the wall kick sets an upward speed and reverses the horizontal speed in the same step. Games often ignore the stick for a short moment after a kick. Otherwise a player who is still holding toward the wall would steer straight back into it.",
     prompt: "Follow the second button flash. Which two directions of movement change at once?",
     controls: [toggle("on", "Wall kick")],
@@ -1034,12 +1052,13 @@ export const TERMS: Term[] = [
   {
     id: "landing-shadow",
     name: "Landing shadow",
-    problem: "Why can’t players tell where they’ll land in 3D?",
+    problem: "Mark a landing spot with a shadow",
     area: "platformer",
     game: "Super Mario 64",
     aka: ["Blob shadow", "Drop shadow", "Contact shadow"],
     kw: "blob shadow 3D platformer depth perception jump landing Mario 64",
-    short: "A plain dark disc under a 3D character shows where it will land.",
+    short:
+      "Keep your eyes on the shadow while the jumper rises. Its position on the floor tells you which platform is underneath.",
     body: "In a 3D view a character in mid-air might be high above the near edge of a platform or low over the far one. The picture alone does not tell you which. Super Mario 64 draws a dark disc straight down onto whatever is below Mario. It uses no lighting, but it answers the question you have in every jump: where will I come down? Switch it off and the same jumps become guesswork.",
     prompt: "Switch the shadow off and predict which platform each jump lands on. Then switch it back on.",
     controls: [toggle("shadow", "Landing shadow")],
@@ -1048,13 +1067,14 @@ export const TERMS: Term[] = [
   {
     id: "time-moves-when-you-move",
     name: "Time moves when you move",
-    problem: "How do I get the frozen time from SUPERHOT?",
+    problem: "Make the world move only when you do",
     area: "top-down",
     game: "SUPERHOT",
     play: "Arrow keys to move",
     aka: ["Player-driven time", "Time scale from input"],
     kw: "time scale slow motion bullet time player speed SUPERHOT Max Payne",
-    short: "In SUPERHOT the clock runs at full speed only while you move. Stand still and bullets crawl.",
+    short:
+      "Alternate between moving and standing still. The same time scale changes how quickly every moving object crosses the room.",
     body: "The game scales every object’s time step by how fast the player is moving, with a small minimum so the world never quite stops. Standing still turns a gunfight into a puzzle you can study. Every step you take lets the bullets advance. The pale trails show how far each bullet moved in the last second of game time, not real time. The bar in the corner shows the current time scale, the edges of the room cool while time is nearly still, and red squares count hits. Touch a gunman to shatter him.",
     prompt:
       "Stand still and plan a path through the bullets, then walk it. Now switch the effect off. How much harder is the same room?",
@@ -1064,11 +1084,12 @@ export const TERMS: Term[] = [
   {
     id: "door-sweep",
     name: "Door knockdown",
-    problem: "How do I get the door knockdowns from Hotline Miami?",
+    problem: "When does a swinging door connect?",
     area: "top-down",
     game: "Hotline Miami",
     kw: "door swing swept arc hinge stun",
-    short: "A swinging door can turn a doorway into a one-use knockdown zone.",
+    short:
+      "Follow the tip of the door through its arc. The target needs to be inside both the reach and the angle swept so far.",
     body: "Hotline Miami rewards choosing the right side of a door to enter from. Here the door rotates a quarter turn about its hinge. The target falls when the leading edge sweeps past its angle and the target is within the door’s reach. Checking the swept angle, not only the final position, catches the hit even when a fast swing skips past the target between frames.",
     prompt: "Move the target beyond the tip of the door. At what distance does it stop falling?",
     controls: [range("distance", "Target distance", 12, 49, 1, 22)],
@@ -1077,12 +1098,13 @@ export const TERMS: Term[] = [
   {
     id: "attack-tokens",
     name: "Attack tokens",
-    problem: "Why does my player get swarmed by every enemy at once?",
+    problem: "Stop a crowd from attacking all at once",
     area: "top-down",
     game: "Batman: Arkham Asylum",
     aka: ["Kung fu circle", "Attack slots", "Combat director"],
     kw: "enemy AI crowd combat circle wait turns token director Arkham DOOM brawler",
-    short: "Only a couple of enemies attack at once while the rest circle and wait their turn.",
+    short:
+      "Count the marked opponents. A limited pool of tokens lets the rest of the crowd circle while a few take their turn.",
     body: "When a crowd surrounds the player, the game hands out a small number of attack tokens. Only an enemy holding a token may close in and swing. When it finishes, it returns the token and backs off, and another enemy takes it. The rest circle at a distance and look threatening. The fight feels like a mob, but the pressure stays readable. Give every enemy a token and the player is swarmed. Gold rings mark token holders, the coins top right are free tokens and the red pips top left are recent hits.",
     prompt:
       "Raise the token count one step at a time. At what point do the hits start landing faster than you could react?",
@@ -1092,12 +1114,13 @@ export const TERMS: Term[] = [
   {
     id: "aim-assist",
     name: "Aim magnetism",
-    problem: "Why is aiming with a controller so frustrating?",
+    problem: "Guide a thumbstick toward a target",
     area: "top-down",
     game: "Halo",
     aka: ["Aim assist", "Bullet magnetism", "Auto-aim"],
     kw: "aim assist bullet magnetism auto aim controller stick shooter Halo cone snap",
-    short: "Shots fired close to a target quietly bend toward it.",
+    short:
+      "Move the reticle past a target and compare the paths. A small correction near the target can change where the aim settles.",
     body: "Aiming with a thumbstick is much less precise than aiming with a mouse, so console shooters help. When a shot leaves the barrel, the game looks for a target inside a narrow cone around the aim. If it finds one, it turns the shot toward that target. Halo combines this magnetism with reticle friction to keep thumbstick aiming forgiving. The pale cone shows the assist. Gold shots would have missed without the help. Set it to zero to see how many near misses you were being given.",
     prompt:
       "Aim slightly beside a target with zero magnetism, then with eight degrees. How far off can you be and still hit?",
@@ -1108,12 +1131,13 @@ export const TERMS: Term[] = [
   {
     id: "independent-upper-body",
     name: "Independent upper body",
-    problem: "Why does my character look stiff when aiming and walking?",
+    problem: "Let the feet run one way and the shoulders face another",
     area: "top-down",
     game: "Hotline Miami",
     aka: ["Twin-stick aiming", "Split-body animation", "Independent torso rotation"],
     kw: "twin stick aim strafe torso legs layer",
-    short: "The feet can keep walking one way while the torso turns another way.",
+    short:
+      "Follow the footsteps through a turn. Separate movement and facing angles let the courier keep looking sideways while running.",
     body: "Twin-stick games aim and move with separate inputs, so the body has to show both. Small aim changes turn the shoulders first. As the target moves farther around, the hips follow and the boots step into a new stance, one at a time. Lock the layers to make the lamp turn with the hips and see how stiff the character becomes.",
     prompt:
       "Circle the courier with your pointer. Watch which heel stays planted as the hips catch up with the lamp.",
@@ -1124,12 +1148,13 @@ export const TERMS: Term[] = [
   {
     id: "vision-cone",
     name: "Vision cone",
-    problem: "How do I get the vision cone from Darkwood?",
+    problem: "Where a guard’s view stops",
     area: "top-down",
     game: "Darkwood",
     aka: ["Field of view", "FOV cone", "View cone"],
     kw: "stealth horror sight sector occlusion",
-    short: "Darkwood only shows what the character can see, and anything behind cover stays hidden.",
+    short:
+      "Step behind a cabinet and watch the cone break at its corners. Distance, direction and an unobstructed line all have to agree.",
     body: "The dim floor and cabinets stay visible everywhere. A second pass draws the room and its patrol only inside the vision cone, and each solid cabinet cuts a wedge out of that cone. As the patrol passes behind a corner, only the part with a clear line to the observer is revealed. The player always knows the shape of the room, but never what is in it.",
     prompt:
       "Aim across the middle cabinet. When the patrol disappears behind it, switch off occlusion and compare the same view.",
@@ -1140,12 +1165,13 @@ export const TERMS: Term[] = [
   {
     id: "shadow-casting",
     name: "Line-of-sight shadows",
-    problem: "Why do my lights shine through walls?",
+    problem: "Cast a roomful of shadows from one lantern",
     area: "top-down",
     game: "Darkwood",
     aka: ["2D shadows", "Visibility polygon", "Light occlusion"],
     kw: "walls block light dynamic stealth dungeon field of view fov occluder raycast",
-    short: "Walls block a light, leaving dark wedges behind them.",
+    short:
+      "Move the light past a corner. Extending the obstacle’s edges away from the lantern draws the wedge that light cannot reach.",
     body: "From the lamp, the game extends each edge of a wall outward and fills the area behind it with darkness. The same geometry answers two questions: where the light reaches, and what a character standing at the lamp can see. That is why top-down horror games so often tie vision to a light source.",
     prompt:
       "Place the light beside a block. Trace a dark edge back toward the light and see which corner made it.",
@@ -1155,12 +1181,13 @@ export const TERMS: Term[] = [
   {
     id: "roof-cutaway",
     name: "Roof cutaway",
-    problem: "Why can’t players see inside buildings?",
+    problem: "Lift the roof as the player walks indoors",
     area: "top-down",
     game: "Darkwood",
     aka: ["Roof fade", "Interior reveal"],
     kw: "roof hide fade building interior reveal shingles dissolve door",
-    short: "The roof peels away as a character walks inside, revealing the room from above.",
+    short:
+      "Watch the walls as you cross the threshold. A separate roof layer can fade while the furniture and floor stay in place.",
     body: "The roof is one layer drawn above the courier and the furniture. Fading the whole layer at once works, but it looks like a glitch. Here each shingle gets a number for when it leaves: mostly its distance from the door the courier came through, plus a little chance. One value, how open the roof is, rises over about a second, and every shingle below it fades out. The roof peels back from the door and closes towards the door the courier leaves by. Cross again halfway and that one value simply turns round, so a player standing in the doorway never sees it flicker.",
     prompt:
       "Step just inside the cabin, then step back out before the roof finishes opening. Watch the shingles as it reverses.",
@@ -1171,12 +1198,13 @@ export const TERMS: Term[] = [
   {
     id: "fog-of-war",
     name: "Fog of war",
-    problem: "Why does my map show things the player hasn’t found?",
+    problem: "How fog of war remembers a room",
     area: "top-down",
     game: "StarCraft",
     aka: ["Exploration memory", "Unexplored map"],
     kw: "strategy RTS map explored visible unknown memory Warcraft",
-    short: "The map separates what you can see now, what you have seen before, and what is still unknown.",
+    short:
+      "Leave an explored area and compare it with untouched darkness. One mask stores what you know and another records what you can see now.",
     body: "Strategy games keep two layers over the map. Tiles in sight are drawn normally. Tiles you have explored but cannot currently see stay dimly visible, so you remember the terrain but not who is standing on it. Unexplored tiles stay black. The route restarts with a fresh map each loop.",
     prompt: "Wait for the second corner, then switch memory off. Which part of the map disappears?",
     controls: [toggle("memory", "Remember tiles")],
@@ -1185,11 +1213,12 @@ export const TERMS: Term[] = [
   {
     id: "lock-before-key",
     name: "Show the lock before the key",
-    problem: "Why do my players find a key and have no idea what it opens?",
+    problem: "Put the key on the reachable side of the lock",
     area: "top-down",
     aka: ["Lock and key", "Landmark", "Problem before solution", "Level design"],
     kw: "level design lock key door gate landmark critical path metroidvania zelda dungeon item progression tutorial teaching foreshadow sequence break puzzle",
-    short: "Walk the player past the locked door first. Then the key answers a question they already have.",
+    short:
+      "Trace the path from the start with the door closed. A valid level has to let you collect its own key.",
     body: "Order is the whole trick. If the player meets the locked gate first, it plants a question (how do I open that?) and marks itself on their mental map. The key, found later, is the answer, and they know exactly where to run. Finding it feels like their own idea. If they find the key first, it is an answer with no question: an odd object in the inventory, and when they finally reach a door there is no moment of insight. So route the critical path past the lock before the key. Make the lock a landmark: big, tinted, lit, readable from several places. Better still, let the player see it again from where the key lies, through a window or across a gap, so the question and the answer meet in one glance. Keep the distance short early in the game. The same rule covers every lock: a ledge before the double jump, a cracked wall before bombs, a dark room before the lamp. Zelda and Metroid style games lean on this constantly. The counter shows steps walked. With the lock first, the second visit is one straight line. With the key first, the player wanders every side room with no idea what to look for.",
     prompt:
       "Watch the run with the lock first, then switch it off. Count the steps and note the moment the walker knows where to go. Then close the window and see how long it takes to remember.",
@@ -1200,13 +1229,14 @@ export const TERMS: Term[] = [
   {
     id: "bullet-hell-hitbox",
     name: "The tiny hitbox",
-    problem: "Why does my bullet hell feel impossible?",
+    problem: "How a ship fits between impossible bullet patterns",
     area: "collision",
     game: "Touhou Project",
     play: "Arrow keys to fly, hold Shift or X to focus",
     aka: ["Bullet hell hitbox", "Graze", "Focus mode"],
     kw: "bullet hell danmaku shmup shoot em up hitbox graze focus dodge Touhou Ikaruga",
-    short: "In a bullet hell only a few pixels at the centre of your ship can be hit.",
+    short:
+      "Look for the small centre mark. Projectiles can graze the artwork safely until they touch the much smaller collision area.",
     body: "The screen looks impossible because you judge the bullets against the art you see. The game judges them against a dot at the centre of the ship. Bullets can pass straight over the wings and nothing happens. Holding focus slows the ship and shows the real hitbox. Near misses, called grazes, often score points, which rewards cutting it close. Give the ship a hitbox the size of its sprite and the same pattern becomes unplayable. Red squares count hits and the gold bar counts grazes. The replay flies the same path either way.",
     prompt:
       "Fly through the spiral with the tiny hitbox, then switch it off. How many red marks pile up in the same few seconds?",
@@ -1216,13 +1246,13 @@ export const TERMS: Term[] = [
   {
     id: "hitbox",
     name: "Hitboxes and hurtboxes",
-    problem: "Why do my hits connect when they shouldn’t?",
+    problem: "How a punch can hit an outstretched arm",
     area: "collision",
     game: "Street Fighter II",
     aka: ["Hurtbox", "Frame data", "Whiff punish", "Active frames"],
     kw: "fighting game hitbox hurtbox frame data startup active recovery whiff punish poke Street Fighter",
     short:
-      "An attack is a red box that hurts and green boxes that can be hurt. The green ones reach out with the punch.",
+      "Step through the coloured frame meter. A missed poke leaves a green hurtbox in reach of the other fighter’s red attack box.",
     body: "Fighting games never test the artwork. Each frame of an attack has hurtboxes (green, where you can be hit) and, during the active frames only, a hitbox (red, where you hit). An extended arm carries its hurtbox out with it, so a punch that misses leaves a target behind. The bar underneath shows the attack’s startup, active and recovery frames. The second fighter waits for the whiff and hits the arm before it pulls back. In the bars, gold is startup, red is active and blue is recovery. The lower row is the counter-punch, and the gold column marks the frame it lands.",
     prompt:
       "Pause during the whiffed punch and step frame by frame with , and . . On which frame does the counter-hit land?",
@@ -1232,11 +1262,12 @@ export const TERMS: Term[] = [
   {
     id: "tunneling",
     name: "Bullet through paper",
-    problem: "Why do my fast bullets go through walls?",
+    problem: "How a fast object skips a solid wall",
     area: "collision",
     aka: ["Tunneling", "Continuous collision detection", "Swept collision", "CCD"],
     kw: "fast bullet thin wall miss pass through physics continuous collision detection swept raycast frame",
-    short: "A fast bullet can jump clean past a thin wall between two frames and never touch it.",
+    short:
+      "Compare the dots on either side of the wall. Testing the whole path between frames catches collisions that two endpoint checks miss.",
     body: "Most collision checks only look at where things are on each frame. A bullet moving 30 pixels per frame toward a wall 4 pixels thick can be in front of it on one frame and behind it on the next, so no check ever sees them overlap. The dots show the frames the game actually tested. A swept test checks the whole segment between frames, the same way a raycast does, and catches every hit. Bullets that slip through hit the character hiding behind the wall. The squares in the corner show the last eight shots: green stopped, red got through.",
     prompt:
       "With swept collision off, lower the speed until every shot stops at the wall, then raise it again. Above what speed do shots start getting through? Then turn swept collision on.",
@@ -1249,12 +1280,13 @@ export const TERMS: Term[] = [
   {
     id: "hit-stop",
     name: "Hit stop",
-    problem: "Why do my hits feel weak?",
+    problem: "Freeze the instant a punch lands",
     area: "motion",
     game: "Street Fighter II",
     aka: ["Hit pause", "Freeze frame", "Hitlag"],
     kw: "impact punch weight feel juice combat attack pause",
-    short: "Freezing the action for a few frames at the moment of impact.",
+    short:
+      "Watch the glove at contact. Holding both fighters still for 220 ms separates the strike from the recoil and gives the eye time to catch up.",
     body: "Fighting games stop both characters for a handful of frames when a hit lands. The pause gives the eye time to register the contact pose, and it makes the hit feel heavier than any animation could. Stronger attacks freeze for longer. Turn it off and the same hit passes almost unnoticed.",
     prompt:
       "Watch the instant of contact twice, once with hit stop and once without. When can you see the impact pose most clearly?",
@@ -1264,12 +1296,13 @@ export const TERMS: Term[] = [
   {
     id: "delta-time",
     name: "Frame rate changes the jump",
-    problem: "Why does my jump height change with frame rate?",
+    problem: "Why the same jump changes at 30, 60 and 144 fps",
     area: "motion",
     game: "Quake III Arena",
     aka: ["Delta time", "Fixed timestep", "Frame-rate dependence"],
     kw: "delta time dt frame rate fps 125 144 60 30 physics integration euler fixed timestep Quake",
-    short: "Run the same jump code at 30, 60 and 144 fps and each runner reaches a different height.",
+    short:
+      "Compare all three peaks with the dashed line. A shared fixed simulation step keeps the jump consistent across display rates.",
     body: "Multiplying by delta time is not enough. A jump updated with `velocity += gravity × dt; y += velocity × dt` takes bigger steps at low frame rates, and each big step cuts a corner off the true arc, so the 30 fps runner never gets as high as the 144 fps one. Quake III players knew that certain frame rates let them reach ledges that were out of reach at others. The fix is to run the physics at one fixed step and draw as often as you like.",
     prompt:
       "Compare each peak with the dashed line, then turn the fixed timestep on. Which runner came closest, and why?",
@@ -1279,12 +1312,12 @@ export const TERMS: Term[] = [
   {
     id: "lerp",
     name: "Lerp smoothing and frame rate",
-    problem: "Why does my camera smoothing change speed at 144 fps?",
+    problem: "Why the same smoothing feels faster at 144 fps",
     area: "motion",
     aka: ["Lerp", "Exponential smoothing", "Damping"],
     kw: "lerp linear interpolation smoothing damp follow camera exponential decay frame rate independent dt",
     short:
-      "`x = lerp(x, target, 0.1)` every frame gives a smooth follow, but its speed depends on the frame rate.",
+      "Follow the ring at 20 fps and the dot at 144 fps. A time-based fraction lets them close the same gap in the same amount of time.",
     body: "Moving a tenth of the remaining distance each frame produces a smooth ease toward the target. Two followers chase the same target with the same 0.1. The ring updates 20 times a second and the dot 144 times, so the dot gets there long before the ring. Replace the 0.1 with `1 − exp(−speed × dt)` and they move together, because the fraction now depends on elapsed time rather than on the number of frames.",
     prompt:
       "Watch how far apart the two followers drift, then switch to the time-based form. Do they ever separate again?",
@@ -1295,13 +1328,14 @@ export const TERMS: Term[] = [
   {
     id: "squash-and-stretch",
     name: "Squash and stretch",
-    problem: "Why does my character feel stiff?",
+    problem: "Sell the weight of a landing in one pose",
     area: "motion",
     game: "Celeste",
     aka: ["Squash", "Stretch"],
     kw: "bounce juice cartoon elastic jump land impact feel weight",
-    short: "Stretching a sprite when it moves fast and squashing it on impact.",
-    body: "An animation principle borrowed from cartoons. Madeline stretches tall as she takes off and flattens for a few frames when she lands, keeping roughly the same area. It costs nothing to draw and makes every jump feel springy. Turn it off and the same bounce looks like a rigid cut-out.",
+    short:
+      "Watch the climber’s boots on contact. Widening the pose as it flattens keeps the character’s volume convincing.",
+    body: "An animation principle borrowed from cartoons. The climber stretches tall as she takes off and flattens for a few frames when she lands, keeping roughly the same area. It costs nothing to draw and makes every jump feel springy. Turn it off and the same bounce looks like a rigid cut-out.",
     prompt: "Pause at the landing. Toggle the effect and compare the width of the two poses.",
     controls: [toggle("on", "Squash and stretch")],
     related: ["hit-stop", "screen-shake", "fall-gravity"],
@@ -1309,13 +1343,13 @@ export const TERMS: Term[] = [
   {
     id: "pickup-feedback",
     name: "Pickup feedback",
-    problem: "Why does picking up a coin feel like nothing happened?",
+    problem: "Make one coin feel worth collecting",
     area: "effects",
     play: RUN_AND_JUMP,
     aka: ["Coin pickup", "Collect effect", "Pickup juice", "Collectible feedback"],
     kw: "coin pickup collect collectible juice feedback pop sparks floating text counter magnet combo pitch Super Mario reward",
     short:
-      "The rule is one line: the coin is gone and the counter goes up. The feeling is a chain of small answers around it.",
+      "Follow a pickup from contact to the counter. Motion, a flash and a quick response in the display connect the reward to the jump.",
     body: "In Super Mario Bros. a coin is a one-line rule, and most of what you feel is everything wrapped around it. Before the grab, the coin bobs and glints, so it reads as wanted, and a magnet that pulls it in over the last few pixels makes the grab feel generous. At the grab, the coin does not vanish. It swells and fades in about a tenth of a second, with a ring and a few sparks. A “+1” floats up from the spot as a receipt. A copy of the coin flies to the counter in the corner, and the counter bumps when it arrives, which teaches the eye where the score lives. Grab several quickly and the pitch of the sound climbs a step each time, the classic trick. This site has no audio, so the staircase in the top corner shows that pitch. Timing matters more than size: the pop takes a tenth of a second and the whole chain is over in half a second, so it never slows you down. Turn every layer off and the coin blinks out while a number changes silently in the corner.",
     prompt:
       "Switch all four layers off and run through the coins. Did you feel each grab? Then add the layers back one at a time and notice which one tells you the most.",
@@ -1331,13 +1365,13 @@ export const TERMS: Term[] = [
   {
     id: "idle-life",
     name: "Idle animation",
-    problem: "How do I get the impatient foot tap from Sonic the Hedgehog?",
+    problem: "Give an idle character a little impatience",
     area: "motion",
     game: "Sonic the Hedgehog",
     aka: ["Idle animation", "Idle fidget", "Breathing idle", "Idle timer"],
     kw: "idle breathing blink fidget foot tap yawn stand still frozen last frame statue cardboard alive juice secondary motion scarf tail ears look at",
     short:
-      "A character that freezes when you let go of the stick looks dead. Layers of small motion keep it alive.",
+      "Leave the hare alone and watch the timer. Breathing starts immediately, a foot taps after a delay, and eventually the hare yawns.",
     body: "Leave Sonic alone for a few seconds in the first game and he looks out at you and taps his foot. A character that holds its last walk frame looks like a cut-out. Life comes in layers, cheapest first. Breathing is a slow one or two pixel rise and fall on a sine. Blinks come at random gaps of two to six seconds, with the odd double blink, because a fixed period looks robotic. Scarf, tail and ears lag behind the body and keep swinging after the stop. The head turns towards something interesting, which also points the player at it. Last comes the fidget: an idle timer that resets on any input starts a foot tap, then a yawn if you keep waiting. Cancel the fidget the moment the player presses anything, or it costs responsiveness. Switch all three layers off to see the statue. Hover to make it follow your pointer. Moving the pointer fast counts as input and resets the timer.",
     prompt:
       "Turn every layer off and watch it after the walk stops. Then switch them on one at a time and note which one first makes it feel alive.",
@@ -1353,12 +1387,13 @@ export const TERMS: Term[] = [
   {
     id: "rubber-banding",
     name: "Rubber banding",
-    problem: "Why are my races decided in the first lap?",
+    problem: "How a racing game keeps the last kart in contention",
     area: "motion",
     game: "Mario Kart",
     aka: ["Catch-up", "Dynamic difficulty", "Comeback mechanic"],
     kw: "racing AI catch up rubber band speed boost behind leader comeback blue shell Mario Kart",
-    short: "Racers who fall behind quietly get faster, so the pack stays together.",
+    short:
+      "Track the gap between the leaders and the pack. A small speed adjustment based on race position changes how quickly the field spreads out.",
     body: "Each rival’s top speed scales with its distance from the leader. Karts far behind get a boost, and the leader gets none. The race stays close, and the player always has someone to overtake. Mario Kart also gives better items to racers further back. The bar along the top shows each kart’s gap to the leader, and a gold flame shows the hidden boost. Set the rubber band to 0 and the field spreads out within a lap.",
     prompt: "Drag the rubber band to 0 and wait a lap. How far behind is the last kart?",
     controls: [range("pull", "Rubber band", 0, 1, 0.1, 0.6)],
@@ -1367,13 +1402,13 @@ export const TERMS: Term[] = [
   {
     id: "boids",
     name: "Boids · a 3D school of fish",
-    problem: "How do I get the schools of fish from ABZÛ?",
+    problem: "How 36 fish turn without a leader",
     area: "motion",
     game: "ABZÛ",
     aka: ["Flocking", "Schooling behaviour"],
     kw: "boid systems fish swimming swarm steering agents AI simulation 3D aquarium separation alignment cohesion",
     short:
-      "Thirty-six fish form a school by steering toward nearby fish, matching headings and keeping some space.",
+      "Follow one fish near the edge. Keeping its distance, matching nearby headings and steering towards the group create the larger pattern.",
     body: "ABZÛ fills its oceans with schools of fish driven by three local rules. Each fish turns toward the centre of its neighbours, matches their average velocity, and pushes away from any that come too close. No fish knows the shape of the school. Pause and orbit the tank to see fish that overlap on screen but are far apart in depth.",
     prompt:
       "Turn off separation. Where do fish bunch up? Scrub back to the start with only alignment enabled and watch which fish take the same heading.",
@@ -1388,13 +1423,13 @@ export const TERMS: Term[] = [
   {
     id: "regiment-formation",
     name: "Regiment formation",
-    problem: "How do I get the marching regiments from Warhammer: Dark Omen?",
+    problem: "Turn a regiment without breaking ranks",
     area: "motion",
     game: "Warhammer: Dark Omen",
     aka: ["Formations", "Unit slots", "Block of troops", "Wheeling", "Crowd of soldiers"],
     kw: "Warhammer Dark Omen Mindscape regiment formation troops soldiers army block ranks files slots wheel wheeling about-face march billboard sprites real-time tactics unit group movement RTS crowd steering",
     short:
-      "You order one regiment, never a soldier. Each man walks to his own slot in the block, so the whole crowd marches, wheels and closes ranks.",
+      "Watch the outside edge of the formation. Each unit pursues a moving slot, and the outer ranks have farther to travel on a turn.",
     body: "Warhammer: Dark Omen (1998) is a real-time tactics game on a 3D battlefield where every regiment is a block of sprite soldiers. Here is how you build that. The regiment is the unit: one position, one facing, a width in files and a depth in ranks. Each soldier owns a slot, a rank and a file, and his target is the regiment's position plus his slot's offset, turned to the regiment's facing. Every frame he walks toward that target with a capped speed, a little lag and a little jitter. That is why the block ripples like marching men instead of sliding like a tile. Orders only move the regiment. It marches forward. It wheels, pivoting about one front corner, so the outer file walks a long arc while the inner file marks time, and the turn rate is limited by how fast the outer man can walk. It about-faces. When a soldier falls, the men behind him in his file step up, so the front rank stays full. Each soldier is a billboard sprite that picks its frame from the direction he is walking. Boids work the other way round: no slots, and the shape emerges from neighbours. Here the shape is decided first and the men fit into it.",
     prompt:
       "Switch off Soldiers chase slots, then watch a corner. What does the block look like when it wheels? Switch it back on and look at the inner and outer files.",
@@ -1409,12 +1444,13 @@ export const TERMS: Term[] = [
   {
     id: "dead-zone",
     name: "Camera window",
-    problem: "Why does my camera jerk around?",
+    problem: "Stop the camera chasing every small step",
     area: "camera",
     game: "Super Mario World",
     aka: ["Dead zone", "Camera box"],
     kw: "camera window dead zone box free move margin push platformer scroll",
-    short: "A box in the middle of the screen where the player can move without moving the camera.",
+    short:
+      "Watch the runner inside the rectangle. The scenery stays still until the runner pushes against an edge.",
     body: "Small movements stay inside the box and the view holds still. The camera scrolls only when the player pushes against an edge. Super Mario World uses a window like this horizontally, so quick turns do not jerk the screen. It keeps the picture calm in games with lots of back-and-forth movement.",
     prompt:
       "Watch a background landmark while the character moves inside the box. What finally makes the landmark shift?",
@@ -1423,12 +1459,13 @@ export const TERMS: Term[] = [
   {
     id: "camera-look-ahead",
     name: "Camera look-ahead",
-    problem: "Why can’t players see what’s coming?",
+    problem: "Show more of the room in front of the player",
     area: "camera",
     game: "Hotline Miami",
     aka: ["Aim look-ahead", "Camera lead"],
     kw: "camera lead offset aim peek",
-    short: "Shifting the camera toward where you aim gives you more screen space in that direction.",
+    short:
+      "Turn the pointer while the courier stands still. Moving the camera towards the aim reveals the space you’re about to enter.",
     body: "The dashed line marks screen centre. The courier stands on the same floor tile throughout. Aim right and the camera shifts ahead, revealing more of the room beyond the lamp. In Hotline Miami, holding the look button pushes this much farther, letting you scout the next room before you open the door.",
     prompt:
       "Point right and compare zero lead with maximum lead. Which key enters the frame while the courier stands still?",
@@ -1439,12 +1476,13 @@ export const TERMS: Term[] = [
   {
     id: "screen-shake",
     name: "Screen shake",
-    problem: "Why do my impacts feel flat?",
+    problem: "Make a landing shake the screen, then settle",
     area: "camera",
     game: "Nuclear Throne",
     aka: ["Camera shake", "Trauma"],
     kw: "impact explosion juice hit punch rumble feel Vlambeer",
-    short: "Jolting the camera for a moment to sell an impact.",
+    short:
+      "Follow the horizon after impact. A fast decay gives the first jolt weight without making the next movement hard to read.",
     body: "The camera is nudged by a small offset that quickly dies away. Vlambeer’s games use it on almost every shot, and it is a large part of why they feel so punchy. A little goes a long way: too much is tiring, and good games let players turn it down.",
     prompt:
       "Set strength to zero for one landing, then raise it. Watch the horizon at the instant the feet touch down.",
@@ -1454,12 +1492,13 @@ export const TERMS: Term[] = [
   {
     id: "juice-layers",
     name: "Juice",
-    problem: "Why does my game feel dead even though it works?",
+    problem: "How much feedback does a bouncing ball need?",
     area: "motion",
     play: "\u2190 \u2192 to move the paddle",
     aka: ["Game feel", "Juiciness", "Juice it or lose it", "Feedback"],
     kw: "juice juicy game feel feedback polish breakout particles shake hit stop squash trail flash tween Jonasson Purho",
-    short: "The same hit can answer the player with nothing, or with eight small things at once.",
+    short:
+      "Add one effect at a time to the same bounce. Watch when the collision becomes clearer and when the extra motion starts hiding the ball.",
     body: "Juice is feedback that changes no rules. In the 2012 talk \u201cJuice it or lose it\u201d, Martin Jonasson and Petri Purho took a plain Breakout clone and, without touching a single rule, added feedback layer by layer until it felt alive. Their aim was maximum output for minimum input: the player does one small thing and the game answers loudly. Here the level slider adds one layer per step, in a fixed order. Bricks fall and tumble instead of vanishing. The ball and paddle squash and stretch. Particles burst in the brick\u2019s colour. The screen shakes a little. Time freezes for a few frames. The ball leaves a trail and flashes. The background pulses and the walls wobble. Each layer is a few lines, and at level 0 and at level 7 the game plays exactly the same. Two rules of thumb. Juice the thing the player does every second, like hitting the ball, before the rare event. And redundancy is the point: several small answers to one input make it feel certain. Stop before they hide what is happening, which is what \u201cToo much\u201d shows. Sound is half of juice and belongs in the same list: a pitch that rises with every brick is as good as any particle. This demo has none.",
     prompt:
       "Start at level 0 and raise it one step at a time. Which layer changes how the hit feels, and which only changes how it looks? Then switch on Too much and find the step where you can no longer follow the ball.",
@@ -1470,13 +1509,14 @@ export const TERMS: Term[] = [
   {
     id: "gun-feel",
     name: "Gun feel",
-    problem: "Why do my guns feel like pea shooters?",
+    problem: "Build a punchy arcade shot in layers",
     area: "camera",
     game: "Nuclear Throne",
     play: "← → to move, hold X or Shift to shoot",
     aka: ["Weapon feel", "Juicy shooting", "Muzzle flash and recoil", "The art of screenshake"],
     kw: "gun weapon shoot shooting feel juice recoil muzzle flash shell casing bullet knockback impact corpse particles Vlambeer Nuclear Throne screenshake weak weapon",
-    short: "A gun feels strong because of what happens around the bullet, not because of the damage number.",
+    short:
+      "Switch the visual cues on one by one. The brief flash, character kick and camera movement each mark a different part of the action.",
     body: "Jan Willem Nijman’s talk “The art of screenshake” (Vlambeer, 2013) takes a limp shooter and makes it feel powerful in small steps, without changing the design. The steps are about the same everywhere. Make the bullet bigger and faster so you can see it, and fire more often. Flash one bright frame at the muzzle, bigger than the bullet. Kick the shooter and the gun backwards, and add a little random spread so shots look alive. Show where bullets land. Flash enemies and knock them back on every hit, and leave a corpse instead of removing them. Eject shell casings that bounce and stay on the floor, so the room shows that a fight happened. Finally lead the camera toward where you aim, and nudge it with each shot. Screen shake and hit stop have lessons of their own. None of this touches damage per bullet, so the pea shooter and the cannon can be the same gun in the code. Slide Feel up one step at a time and watch which layer changes the most.",
     prompt:
       "Start at 0 and add one layer at a time. Which single step makes the gun feel strongest? Then go back to 6 and look at the floor: what does it say about the last ten seconds?",
@@ -1487,14 +1527,14 @@ export const TERMS: Term[] = [
   {
     id: "physics-sword",
     name: "Physics-driven sword",
-    problem: "How do I get the physics sword from Die by the Sword?",
+    problem: "What changes when the swing follows the mouse?",
     area: "motion",
     game: "Die by the Sword",
     play: "Arrow keys move the sword arm, X or Shift thrusts. With Canned swing on, X swings",
     aka: ["Physically based melee", "Active ragdoll sword", "Procedural melee", "VSIM"],
     kw: "sword melee physics based physical combat Die by the Sword Treyarch VSIM arm control numpad mouse swing speed damage momentum spring active ragdoll procedural animation no attack animation 3d low poly low resolution texture software renderer Exanima Hellish Quart Mordhau",
     short:
-      "There is no attack animation. You move the sword arm, physics moves the blade, and a hit hurts as much as the blade was moving.",
+      "Trace the path of the tip through the scene. The moving pose determines which part of the target the game registers.",
     body: "Most melee games play a fixed animation when you press attack, and a hit takes a fixed number off a health bar. Die by the Sword (Treyarch, 1998) did neither. You moved the sword arm yourself, with the mouse or the number pad, and the game worked out the movement with physics instead of playing it back. A blow did more harm the faster the blade was going, and it mattered where it landed. This demo is that idea in three small parts. One: the keys only choose where the hand should be, on a dome in front of the shoulder: left, right, high, low and the corners between, like the keys of a number pad. Two: a spring pulls the hand toward that spot, with damping so it settles instead of bouncing. Three: the blade is a rod hinged at the hand. When the hand jerks one way the blade is left behind and then whips round, and a weaker spring at the wrist pulls it back in line with the arm. Nobody animated the swing; it falls out of those rules. When the blade meets the dummy, damage is the sword’s weight times the speed of the point that touched, doubled for the head. So a thrust from the guard does little, and a cut that was wound up on the other side first does several times more, with the same sword. That is the reward: players invent wind-ups, and skill shows on screen. The cost is real too. The arm can look drunk, timing is hard to read, and tuning the springs takes a long time. Turn on Canned swing to compare: one button, one animation, always 10. The look is from the same year: a handful of boxes, each wearing a 32 by 32 pixel texture drawn with no smoothing, so every texel stays a hard square. The fighter is twenty boxes and the elbow is placed by two fixed bone lengths.",
     prompt:
       "Press X to thrust from the guard and read the number. Then hold → to wind up, and switch to ←. Why is the second hit so much bigger? Then make the sword heavier and find what gets better and what gets worse.",
@@ -1505,13 +1545,13 @@ export const TERMS: Term[] = [
   {
     id: "interior-mapping",
     name: "Fake rooms behind windows",
-    problem: "How do I get the fake rooms behind windows from Marvel’s Spider-Man?",
+    problem: "Put a room behind every window on a flat wall",
     area: "light",
     game: "Marvel’s Spider-Man",
     aka: ["Interior mapping", "Fake interiors", "Parallax interiors"],
     kw: "interior mapping fake room window parallax shader cube building city",
     short:
-      "The rooms you see through skyscraper windows are a flat wall with a shader pretending there is depth behind it.",
+      "Move past the building and watch the furniture slide relative to the glass. The shader traces a view ray into an imaginary box behind each pane.",
     body: "For each pixel of a window, the shader traces a ray from the camera into an imaginary box behind the glass. Whichever wall, floor or ceiling of that box the ray hits decides the colour. There is no geometry inside the building at all, yet the rooms shift in perfect perspective as you swing past. That is how a city can have thousands of furnished rooms.",
     prompt:
       "Turn interior mapping off and swing past the building. What gives away that the windows are flat?",
@@ -1522,12 +1562,13 @@ export const TERMS: Term[] = [
   {
     id: "toon-outline",
     name: "Ink outlines",
-    problem: "How do I get the comic-book outlines from Borderlands?",
+    problem: "Draw ink around the right edges of a 3D scene",
     area: "light",
     game: "Borderlands",
     aka: ["Edge detection", "Toon outline", "Sobel outline"],
     kw: "outline ink edge detection sobel depth normal comic toon cel shading post process",
-    short: "Draw ink lines wherever depth or surface direction jumps between neighbouring pixels.",
+    short:
+      "Look at the crate against the sand. Changes in depth find the silhouette, while changes in surface direction pick out the folds.",
     body: "After the scene is rendered, a post-process compares each pixel’s depth and surface direction with its neighbours’. A big jump in depth means a silhouette edge, and a big jump in direction means a crease. Both get a dark line. Borderlands pairs these outlines with hand-painted textures to make 3D look like a comic book.",
     prompt: "Raise the depth threshold until the outer silhouette breaks up. Which edges survive?",
     hint: "Move horizontally to turn the scene.",
@@ -1540,13 +1581,13 @@ export const TERMS: Term[] = [
   {
     id: "ink-wash",
     name: "Ink-wash painting",
-    problem: "How do I get the ink-wash painting look from Okami?",
+    problem: "Turn a landscape into an ink-wash painting",
     area: "look",
     game: "Okami",
     aka: ["Sumi-e shader", "Watercolour post-process", "Brush outlines"],
     kw: "okami sumi-e ink wash brush painting watercolor watercolour paper outline posterize bleed shader post process",
     short:
-      "Split the scene into flat regions, wash each with thin pigment, ink the region edges with a wobbling brush line, and leave most of the paper bare.",
+      "Watch the mountain ridges as the image changes. Broad pigment washes establish the shapes and uneven strokes pick out their boundaries.",
     body: "Sumi-e, the Japanese ink painting that Okami’s look borrows from, is mostly bare paper with a few confident marks. You can build that look from a scene made of a few flat regions. Colour each region with a thin wash that is darkest at one edge and fades out, and let the colour bleed a little past its outline. Then draw the outline with a brush: it swells and thins as the pressure changes, and breaks up into dry-brush streaks where the pressure is light. Everything is read through a slow noise offset, so lines wander like a hand. A paper texture is multiplied on last. The pointer window shows the same regions as plain flat colour, which is what the brush look starts from.",
     prompt:
       "Set the wobble to zero, then raise it. At what point does the picture stop looking printed and start looking painted?",
@@ -1563,13 +1604,13 @@ export const TERMS: Term[] = [
   {
     id: "rubber-hose-film",
     name: "Old cartoon film",
-    problem: "How do I get the 1930s cartoon film look from Cuphead?",
+    problem: "Give a cartoon run the flicker of old film",
     area: "look",
     game: "Cuphead",
     aka: ["Line boil", "Film grain", "Vintage film filter"],
     kw: "cuphead 1930s cartoon rubber hose film grain line boil dust scratches vignette flicker bloom vintage post process",
     short:
-      "Redraw the outlines a few ways and cycle them, then lay grain, scratches, a vignette and a soft glow over the frame.",
+      "Follow the cat’s outline through a stride. Cycling drawings, moving grain and occasional scratches each contribute a different kind of motion.",
     body: "The look is hand-drawn animation seen through old film. Cuphead’s animation was drawn by hand on paper, so every redrawn line lands in a slightly different place and the outlines shimmer even when the pose barely changes. That shimmer is called line boil. To fake it, define every shape from its own points and, a few times a second, cycle through three versions with each point nudged a little. The film layers go over the finished picture: faded, warm colour, grain that is new on every frame, scratches and specks, dark corners, and a slight blur with light spilling off bright areas. Each is a cheap pass, so each can be switched on its own.",
     prompt:
       "Turn every layer off, then add them back one at a time. Which one makes the biggest difference to how old it feels?",
@@ -1587,12 +1628,12 @@ export const TERMS: Term[] = [
   {
     id: "palette-cycling",
     name: "Palette cycling",
-    problem: "How do I animate a scene without redrawing it?",
+    problem: "Animate a waterfall by changing only its colours",
     area: "look",
     aka: ["Colour cycling", "Color cycling"],
     kw: "palette cycling colour color cycling waterfall fire animation indexed 8-bit Mark Ferrari DOS Amiga",
     short:
-      "A waterfall that animates without redrawing a single pixel: only the colours in the palette rotate.",
+      "Pick a rock beside the falling water. The pixel pattern stays fixed while a rotating set of palette entries carries the highlights downhill.",
     body: "In an indexed image each pixel stores a colour number. If the numbers along the waterfall go 1, 2, 3, 4 in the direction of flow, rotating the colours in palette slots 1 to 4 makes the pattern appear to fall. Artists like Mark Ferrari painted whole animated landscapes this way on hardware that could barely move a sprite. Freeze the cycle to see the still image underneath.",
     prompt: "Freeze the cycle and find the bands of colour numbers. Which way do they run on the waterfall?",
     controls: [range("speed", "Cycle speed", 0, 12, 1, 6), toggle("bands", "Show index bands", false)],
@@ -1601,13 +1642,13 @@ export const TERMS: Term[] = [
   {
     id: "earthbound-backgrounds",
     name: "Wavy battle backgrounds",
-    problem: "How do I get the wavy battle backgrounds from EarthBound?",
+    problem: "Make a battle backdrop ripple one row at a time",
     area: "look",
     game: "EarthBound",
     aka: ["Raster effects", "HDMA", "Scanline distortion"],
     kw: "battle background psychedelic HDMA raster scanline wave distortion SNES",
     short:
-      "EarthBound’s trippy battle backgrounds come from shifting each scanline of a simple tiled pattern.",
+      "Watch the repeating shapes behind the opponent. Moving each scanline by a slightly different amount turns a flat tile into a rolling wave.",
     body: "The SNES could change a background layer’s scroll position between scanlines. EarthBound offsets each row sideways by a sine of its height and the time, which makes a plain tiled pattern ripple. A second layer waves the other way, and the two are blended. Switch to interlaced mode and alternate rows move in opposite directions.",
     prompt: "Set the amplitude to zero, then raise it slowly. At what point does the tile grid disappear?",
     controls: [
@@ -1620,11 +1661,12 @@ export const TERMS: Term[] = [
   {
     id: "silhouette-lighting",
     name: "Lighting a silhouette",
-    problem: "Why does my character vanish in dark scenes?",
+    problem: "Keep a dark character readable in a dark room",
     area: "light",
     game: "INSIDE",
     kw: "cinematic low key composition side view backlight atmospheric contrast Playdead",
-    short: "Place a pool of light behind a dark figure to make its pose readable in a dark room.",
+    short:
+      "Follow the figure past the light. A bright patch on the wall behind the character reveals the pose without lighting the face.",
     body: "INSIDE keeps its boy almost black and lights the wall behind him instead. A slanted band lights the haze behind the figure, the columns interrupt the band, and a separate fill value controls the foreground. Slide the shaft past the head, pause, then lift the fill. Watch for the moment the head blends into the wall.",
     prompt: "Can you make the figure stand out against the wall without increasing its fill light?",
     hint: "Point to place the light shaft.",
@@ -1634,13 +1676,13 @@ export const TERMS: Term[] = [
   {
     id: "depth-fog",
     name: "Fog that hides the draw distance",
-    problem: "How do I get the fog from Silent Hill?",
+    problem: "Hide the end of a level in fog",
     area: "light",
     game: "Silent Hill",
     aka: ["Distance fog", "Depth fog"],
     kw: "3D atmospheric perspective haze draw distance pop in culling PS1 PS2 horror",
     short:
-      "Silent Hill’s famous fog began as a way to hide how little of the town the PlayStation could draw.",
+      "Watch the columns disappear in order. Distant surfaces fade towards the fog colour before they reach the camera’s cutoff.",
     body: "Each surface is blended toward the colour of the air based on its distance from the camera. Push the density up and distant columns vanish before you could see them pop in at the edge of the draw distance. Silent Hill turned that hardware limit into its atmosphere. Move the camera sideways to separate the rows by parallax as well as tone.",
     prompt: "Find the density where the far columns disappear but the nearest row still reads.",
     hint: "Move horizontally to look between the columns.",
@@ -1650,12 +1692,13 @@ export const TERMS: Term[] = [
   {
     id: "cel-lighting",
     name: "Cel-shaded lighting",
-    problem: "How do I get the cel shading from The Wind Waker?",
+    problem: "Paint hard-edged shadows on a round object",
     area: "light",
     game: "The Legend of Zelda: The Wind Waker",
     aka: ["Toon shading", "Cell shading"],
     kw: "3D anime cel shaded diffuse ramp bands",
-    short: "Round the lighting to a few flat bands to paint hard-edged cartoon shadows on round shapes.",
+    short:
+      "Move the light across the spheres. Grouping a smooth range of brightness into a few tones gives each shadow a crisp boundary.",
     body: "For each point on the sphere, the dot product of the surface normal and the light direction gives a smooth diffuse value. Round that value to one of a few levels before choosing the colour. The Wind Waker uses two. As the light moves, the boundary slides across the surface while each band keeps its flat colour.",
     prompt: "Set two bands and move the light. Where does the hard edge travel on each sphere?",
     hint: "Move horizontally to rotate the light.",
@@ -1665,13 +1708,13 @@ export const TERMS: Term[] = [
   {
     id: "anime-3d",
     name: "Hand-drawn look on 3D models",
-    problem: "How do I get the 2D anime look from Guilty Gear Strive?",
+    problem: "How to make a 3D fighter look hand-drawn",
     area: "light",
     game: "Guilty Gear Strive",
     aka: ["Anime 3D", "2D look in 3D", "Limited animation", "Guilty Gear Xrd"],
     kw: "Arc System Works Guilty Gear Xrd cel shaded toon fighting game hand drawn limited animation on twos threes inverted hull outline vertex normals",
     short:
-      "Arc System Works makes 3D characters read as drawings with hard shading, hand-edited normals, outlines and poses held like frames on 2s.",
+      "Watch the shadows move across the costume. Sharp bands, deliberate highlights and a dark contour simplify the model into graphic shapes.",
     body: "The shading is two tones with a hard threshold, not a smooth ramp. The model’s normals are then edited by hand, so the shadow shapes are ones an artist designed instead of whatever the geometry produces. Raw normals split the hair into ragged blotches. Clean ones give one calm shadow across the head. An outline comes from drawing a slightly inflated copy of the model, back faces only, behind it. The last piece is the one people miss. Arc System Works described this in their GDC 2015 talk on Guilty Gear Xrd, and Strive carries it on. Instead of blending between poses, the animation holds each pose for several frames, like hand-drawn animation shot on twos or threes. Here the character is posed nine times a second when Hold poses is on. Turn it off and the same swing becomes smooth 3D motion.",
     prompt:
       "Turn off Hold poses and watch the sword cut. Then turn it back on. Which version looks hand-drawn, and what has been taken away?",
@@ -1687,13 +1730,13 @@ export const TERMS: Term[] = [
   {
     id: "dramatic-lighting",
     name: "Dramatic low-key lighting",
-    problem: "How do I get the dramatic lighting from INSIDE?",
+    problem: "Light a scene with one strong pool of light",
     area: "light",
     game: "INSIDE",
     aka: ["Low-key lighting", "Motivated lighting", "Cinematic lighting"],
     kw: "Playdead dark moody film noir chiaroscuro key light rim light backlight volumetric fog atmosphere cinematography contrast",
     short:
-      "Turn the ambient light almost off, add one strong key light, a rim light and fog, and a flat scene turns cinematic.",
+      "Look at the edges of the figure as it moves into shadow. A narrow rim can separate it from the room even with very little fill light.",
     body: "INSIDE’s lighting follows the same recipe as film lighting. First, turn the ambient light almost off, because a scene lit evenly from everywhere has no shape. Second, add one strong key light that comes from a place the scene explains, such as a lamp or a window, and put it to the side or behind so the shadows run long across the floor. Third, add a rim light so the character separates from the dark background. Fourth, let fog catch the light, so the beam itself becomes visible, and so the pillars cut it into stripes. Finally, keep the colour muted, with one accent. Here that is a warm lamp and a red shirt. Start with the ambient slider high and everything else off, then switch the pieces on one at a time. Silhouette lighting covers the related trick of lighting the wall behind a dark figure.",
     prompt:
       "Start with ambient at full and everything else off. Turn the key on, then lower the ambient. Which of the four pieces changes the picture most?",
@@ -1709,13 +1752,13 @@ export const TERMS: Term[] = [
   {
     id: "stable-dither",
     name: "Dither that doesn’t swim",
-    problem: "Why does my dither pattern crawl when the camera turns?",
+    problem: "Stop a two-colour picture crawling as you move",
     area: "light",
     game: "Return of the Obra Dinn",
     aka: ["Stable dithering", "World-space dither", "1-bit rendering"],
     kw: "Obra Dinn 1-bit dither swim shimmer stable world space sphere mapped Bayer blue noise Lucas Pope Macintosh",
     short:
-      "Obra Dinn draws a 3D world in two colours. The hard part was stopping the dots from crawling when the camera turns.",
+      "Follow the dots on a single crate during a camera pan. The coordinates used to place the dither pattern determine whether it sticks or slides.",
     body: "Each pixel of the lit scene is compared with a threshold pattern and becomes either ink or paper. If the pattern is fixed to the screen, every camera turn slides the world underneath it, and surfaces shimmer as their dots crawl. Lucas Pope instead mapped the pattern onto a sphere around the camera, so the dots stay attached to the directions they cover while the view turns. Switch between the two while the camera pans and watch the walls. Blue noise swaps the four-by-four Bayer pattern for a sixteen-by-sixteen blue-noise tile, which also hides how the pinned pattern stretches slightly toward the edges of the view.",
     hint: "Move horizontally to turn the camera.",
     prompt:
@@ -1726,11 +1769,12 @@ export const TERMS: Term[] = [
   {
     id: "dithered-lighting",
     name: "One-bit dithered lighting",
-    problem: "How do I get the one-bit look from Return of the Obra Dinn?",
+    problem: "Shade a sphere using only two colours",
     area: "light",
     game: "Return of the Obra Dinn",
     kw: "dithering stipple ordered bayer sphere monochrome 1-bit stylized shading Lucas Pope",
-    short: "A repeating threshold pattern turns smooth 3D lighting into just two ink colours.",
+    short:
+      "Inspect the transition from light to dark. Each dot compares the brightness with its own threshold, so density carries the shading.",
     body: "Obra Dinn renders a full 3D scene, then draws each pixel in one of two colours. Here diffuse light on the sphere is compared against a four-by-four Bayer matrix. More bright pixels survive on the lit side, so the eye still reads a smooth gradient. Switch the pattern off to compare the same light against a single hard threshold.",
     prompt:
       "Toggle the pattern while looking at the curve between light and shade. Which parts still use just one ink?",
@@ -1741,10 +1785,11 @@ export const TERMS: Term[] = [
   {
     id: "fresnel-reflection",
     name: "Fresnel reflections",
-    problem: "Why do my materials look flat at the edges?",
+    problem: "Why reflections get stronger at the edges",
     area: "light",
     kw: "3d physically based glass glaze water grazing angle rim",
-    short: "Any glossy surface turns into a mirror when you look at it from a grazing angle.",
+    short:
+      "Compare the centre of a glossy ball with its rim. At a shallow viewing angle more of the environment shows up in the reflection.",
     body: "Look straight down into a lake and you see the bottom. Look across it and you see the sky. Each pixel here reflects a simple studio with a bright window, blended into a teal glaze by Schlick’s approximation. Face-on reflectance is adjustable, but the rim always approaches a mirror.",
     prompt:
       "Sweep the window across the spheres. Why can you still see it at the rim when face-on reflectance is low?",
@@ -1755,13 +1800,13 @@ export const TERMS: Term[] = [
   {
     id: "affine-texturing",
     name: "PS1 texture warp",
-    problem: "Why do textures wobble in PS1 games?",
+    problem: "Where the PlayStation texture wobble comes from",
     area: "look",
     game: "PlayStation",
     aka: ["Affine texture mapping"],
     kw: "PS1 PSX PlayStation 1 affine mapping texture wobble warp perspective correct interpolation",
     short:
-      "PS1 textures bend and swim because the console ignored depth when stretching them across triangles.",
+      "Watch the boards on the crate as it turns. Interpolating texture coordinates across the screen without accounting for depth bends the pattern.",
     body: "The wall has a near edge and a far edge. The PlayStation interpolated texture coordinates straight across the screen, so the checker pattern kinks along the diagonal between the two triangles. Enable perspective correction to weight samples by reciprocal depth, as every GPU since does. Both modes draw the same silhouette.",
     prompt: "Tilt the wall and watch its diagonal. Which interpolation keeps the checks lined up?",
     hint: "Move horizontally to change the depth of the far edge.",
@@ -1771,41 +1816,43 @@ export const TERMS: Term[] = [
   {
     id: "screen-dither",
     name: "PS1 colour dithering",
-    problem: "Why do my gradients have bands?",
+    problem: "Hide colour bands with a four-by-four pattern",
     area: "look",
     game: "PlayStation",
     aka: ["Ordered dithering", "Bayer dithering"],
     kw: "screen space shader post processing banding palette Bayer limited colour 15-bit PS1",
-    short: "The PlayStation drew in 15-bit colour and covered its banding with a fine checker of dots.",
-    body: "With only 32 levels per channel, smooth gradients break into visible steps. The PS1 added a small, fixed pattern to each pixel before rounding, so neighbouring pixels round differently and the eye blends them back together. Lower the levels to exaggerate the effect. Pan along the coast and the grid stays fixed to the screen.",
-    prompt: "Use two levels per channel. Follow the sun’s edge as it crosses the stationary grid.",
-    hint: "Move horizontally to pan along the coast.",
+    short:
+      "Compare the pink sky on both sides of the divider. An ordered pattern trades a visible step in the sky for a fine texture of nearby colours.",
+    body: "With only 32 levels per channel, smooth gradients break into visible steps. The PS1 added a small, fixed pattern to each pixel before rounding, so neighbouring pixels round differently and the eye blends them back together. Lower the levels to exaggerate the effect. Pan across the towers and the grid stays fixed to the screen.",
+    prompt: "Use two levels per channel. Follow the edge of a tower as it crosses the stationary grid.",
+    hint: "Move horizontally to pan across the towers.",
     controls: [range("levels", "Levels per channel", 2, 16, 1, 4)],
     related: ["dithered-lighting", "affine-texturing", "crt-scanlines"],
   },
   {
     id: "crt-scanlines",
     name: "CRT scanlines",
-    problem: "Why does retro pixel art look harsher on my monitor?",
+    problem: "What scanlines do to neon reflections",
     area: "look",
     aka: ["Scanline filter"],
     kw: "screen space shader television cathode ray tube retro 240p raster beam SNES PS1",
     short:
-      "Old consoles drew every other line on a TV, leaving dark gaps that pixel art was designed around.",
+      "Look closely at the lanterns and their reflections. Alternating bright and dim rows change the apparent weight of each detail.",
     body: "Render the landscape, then darken every other output row. Strength controls the gap between lit rows. Many sprites from the 240p era were drawn with these gaps in mind, which is why they can look harsher on a sharp modern screen than they did on a CRT.",
     prompt: "Start at zero strength and increase it slowly. Which part of the sky shows the lines first?",
-    hint: "Move horizontally to pan along the coast.",
+    hint: "Move horizontally to pan across the harbour.",
     controls: [range("strength", "Scanline strength", 0, 1, 0.05, 0.55)],
     related: ["rgb-fringing", "screen-dither"],
   },
   {
     id: "rgb-fringing",
     name: "RGB channel separation",
-    problem: "How do I make an image look like an old TV?",
+    problem: "Pull a picture apart into red, green and blue",
     area: "look",
     aka: ["Colour fringing", "Chromatic aberration"],
     kw: "misregistration screen space post processing shader rgb split CRT",
-    short: "Offset the red and blue samples of the finished image to create coloured fringes along edges.",
+    short:
+      "Look at the lighthouse outline. A tiny difference between the sampling positions of the three channels produces coloured edges.",
     body: "Keep green at the original screen coordinate. Sample red a few pixels to the left and blue the same distance to the right. Flat regions mostly keep their colour. At the lighthouse and the shoreline the three samples come from different surfaces, exposing separate colour edges, like a badly aligned tube TV.",
     prompt: "Set the offset to zero, then raise it. Where does the split become visible first?",
     hint: "Move horizontally to pan along the coast.",
@@ -1815,12 +1862,13 @@ export const TERMS: Term[] = [
   {
     id: "palette-swap",
     name: "Palette swap",
-    problem: "How do I make enemy variants without drawing new sprites?",
+    problem: "Recolour a rogue with a palette swap",
     area: "look",
     game: "Mortal Kombat",
     aka: ["Recolour", "Colour swap"],
     kw: "colour color variation enemy skin team tint ninja",
-    short: "One sprite, several colour tables, several characters.",
+    short:
+      "Follow the swatches as the colours change. The same pose can read as a different character when its shadows, cloth and highlights use another palette.",
     body: "The pixels store colour numbers, not colours. Swapping the table they look up gives a new character without drawing anything new. Mortal Kombat built its ninjas this way, and countless games used it for tougher enemies and second players. It remains the cheapest way to make variants and team colours.",
     prompt: "Pick a patch of the character’s coat. Follow its colour through all four palettes.",
     related: ["texture-filtering"],
@@ -1828,11 +1876,12 @@ export const TERMS: Term[] = [
   {
     id: "texture-filtering",
     name: "Texture filtering",
-    problem: "Why does my pixel art look blurry?",
+    problem: "Why enlarged pixel art goes blurry",
     area: "bugs",
     aka: ["Texture filtering", "Nearest neighbour", "Bilinear filtering"],
     kw: "blurry blur smooth crisp sharp scale zoom fuzzy soft pixel art upscale nearest point linear",
-    short: "Engines blend neighbouring pixels when they scale an image. Pixel art needs that switched off.",
+    short:
+      "Compare the same sprite at the same size. Nearest sampling preserves hard squares while linear filtering mixes adjacent colours.",
     body: "Nearest-neighbour filtering copies each pixel into a crisp block, which is what pixel art needs. Linear filtering blends neighbouring pixels, which suits photos but turns pixel art to mush. Engines usually default to linear. If your pixel art looks blurry, this setting is almost always the reason.",
     prompt:
       "Pause and compare the edge of the same foot on both sides. Where do the intermediate colours appear?",
@@ -1841,13 +1890,13 @@ export const TERMS: Term[] = [
   {
     id: "mode-seven",
     name: "Mode 7 racing floor",
-    problem: "How did the SNES fake a 3D racetrack?",
+    problem: "Turn a flat map into a racing circuit",
     area: "tiles",
     game: "F-ZERO",
     aka: ["Mode 7"],
     kw: "SNES Super Nintendo scanline affine background racing perspective projection Final Fantasy overworld airship world map Mario Kart fake 3d floor",
     short:
-      "The SNES could only rotate and scale one flat picture, so F-ZERO changed the scale on every line.",
+      "Look from the nose of the craft to the horizon. Each horizontal strip samples the track at a different scale to suggest distance.",
     body: "Mode 7 lets the SNES rotate and scale a single background layer. F-ZERO changed its parameters on every scanline. Here each row maps to a distance on a flat track, and rows near the horizon cover more of the map per pixel. Rotate the sample coordinates to steer, and add a forward offset to drive along the surface.",
     prompt: "Raise the horizon setting. How does the amount of road you can see change?",
     hint: "Move horizontally to steer.",
@@ -1857,13 +1906,13 @@ export const TERMS: Term[] = [
   {
     id: "voxel-terrain",
     name: "Voxel space terrain",
-    problem: "How do I get the rolling 3D terrain from Comanche?",
+    problem: "Fly over rolling hills drawn one column at a time",
     area: "tiles",
     game: "Comanche",
     aka: ["Voxel space", "Height map terrain", "Heightmap renderer", "Magic Carpet landscape"],
     kw: "Comanche NovaLogic Magic Carpet Bullfrog Delta Force Outcast height map heightmap voxel space terrain landscape hills 3D without polygons ray marching y-buffer column raycast flight",
     short:
-      "Hills with no polygons. For each screen column, walk across a height map and draw a strip wherever the ground rises.",
+      "Follow the skyline as the camera moves. Sampling a height map from near to far lets the foreground hide the terrain behind it.",
     body: "Comanche (1992) drew its hills without a single polygon. It keeps two flat pictures: a height map and a colour map. For each screen column it steps away from the camera along a line over those maps. Each sample is projected to a screen row: higher ground and nearer ground land higher up the screen. If that row is above anything already drawn in the column, the game fills a vertical strip from there down to the previous top, and remembers the new top. Going front to back means every pixel is written at most once, and distant ground only shows where it peeks over nearer hills. Steps get longer with distance, since far ground is tiny on screen. Fog hides where the walk stops. Magic Carpet (1994) also builds its world from a height map, though it draws textured polygons. Delta Force and Outcast used the same family of terrain drawing. Switch on Flat and every height becomes zero. The same loop now draws a flat floor, which is the Mode 7 trick.",
     prompt:
       "Switch on Flat, then switch it off. What does the height map add to the picture? Raise the draw distance and watch the far hills appear out of the fog.",
@@ -1878,14 +1927,14 @@ export const TERMS: Term[] = [
   {
     id: "billboard-sprites",
     name: "Billboard sprites",
-    problem: "How do I get the 2D sprites in a 3D world from Populous: The Beginning?",
+    problem: "Make flat villagers stand on a curved 3D world",
     area: "tiles",
     game: "Populous: The Beginning",
     aka: ["Billboarding", "Camera-facing sprite", "2D in 3D", "Direction frames", "Sprite impostor"],
     kw: "Populous The Beginning Bullfrog Doom Ragnarok Online Don't Starve Octopath Traveler billboard billboarding sprite 2d in 3d camera facing card eight directions angle frames depth test blob shadow curved planet followers shaman",
     short:
-      "Flat sprites on 3D ground. Each one is a card that turns to face you, so it picks a new drawing for the angle instead.",
-    body: "Populous: The Beginning (1998) puts flat pictures on real 3D ground: the followers, shamans and trees are sprites standing on a land that curves away like a small planet. Four ideas make a flat card sit in the world. First, the card is placed at a 3D point with its feet on the ground, always turns to face the camera, and shrinks with distance like everything else. Second, it is depth-tested against the ground, so a hill in front hides it. Third, because the card always faces you, the picture has to change instead. The game works out the angle between where the unit faces and where the camera is, and picks one of several pre-drawn views, commonly 8 directions, mirroring the left ones. Without that, a unit walking away from you still shows its face. Fourth, a dark blob on the ground under the feet stops it floating. Doom, Ragnarok Online, Don’t Starve and Octopath Traveler all stand flat characters in a 3D scene this way. Round things such as trees need no direction frames, since they look the same from every side.",
+      "Orbit the settlement. The ground turns in perspective while each villager faces the camera and selects a drawing for its viewing angle.",
+    body: "Populous: The Beginning (1998) mixes real 3D polygonal terrain and 3D rotating tribal huts with flat animated 2D sprites for the followers, shamans, campfire flames and trees standing on a land that curves away like a small planet. Four ideas make a flat card sit convincingly alongside 3D geometry. First, the card is placed at a 3D point with its feet on the ground, always turns to face the camera, and shrinks with distance like everything else. Second, it is depth-tested against both the 3D ground and the 3D huts, so hills and buildings in front hide it. Third, because the card always faces you while the 3D huts turn in perspective, the sprite's picture has to change instead. The game works out the angle between where the unit walks and where the camera is, and picks one of several pre-rendered animated views—commonly 8 directions, mirroring the opposite side. Without that, a follower walking away from you still shows its face. Fourth, a dark blob on the ground under the feet stops it floating. Doom, Ragnarok Online, Don’t Starve and Octopath Traveler all stand flat characters in a 3D scene this way. Round things such as trees need no direction frames, since they look the same from every side.",
     prompt:
       "Switch off Direction frames and watch the followers walk. Which way do they seem to move? Then switch off Depth test and look at the followers behind the nearest hills.",
     hint: "Move horizontally to swing the camera around the village.",
@@ -1899,13 +1948,13 @@ export const TERMS: Term[] = [
   {
     id: "flat-to-planet",
     name: "Flat map, round planet",
-    problem: "How do I get the zoom from flat map to planet from Populous: The Beginning?",
+    problem: "Wrap a flat strategy map around a planet",
     area: "tiles",
     game: "Populous: The Beginning",
     aka: ["Curved world", "World bending", "Planet zoom", "Globe projection"],
     kw: "Populous The Beginning Bullfrog Animal Crossing curved world shader world bending rolling horizon wrap torus globe zoom out planet spherical sphere map projection ray sphere azimuthal",
     short:
-      "Play on a flat, wrapping map, and draw it onto a ball. Close up it looks flat. Zoom out and the same map is a planet you can spin.",
+      "Zoom away from the village. The same map coordinates can drive a flat simulation and a curved surface that meets itself around the back.",
     body: "The game's world is a flat map that wraps at its edges, and all play happens on that flat grid: pathfinding, building, walking. The planet is only a way of drawing it. For every pixel, cast a ray at a sphere. Where it lands, measure how far along the surface that point is from the spot the camera is looking at, and in which direction. Then look up the flat map at the focus position plus that distance in that direction. Close to the ground the sphere is so big next to the view that it looks flat. Pull the camera back and tip it to look straight down, and the same lookup shows a ball. You only ever see the half facing you, so the map never has to close up into a real sphere. Scrolling the map, which means moving the focus, looks like the planet turning. A polygon engine does the same with a vertex shader: bend flat geometry down by its distance from the camera. That is the curved world shader, and it also gives Animal Crossing its rolling horizon. Switch off the bend and the identical map becomes an endless flat plane, and zooming out shows the tiles repeating.",
     prompt:
       "Switch off Bend into a planet, then zoom all the way out. What do you see? Switch it back on and turn on Show map edge: where does the orange edge of the map go as it spins round?",
@@ -1920,12 +1969,13 @@ export const TERMS: Term[] = [
   {
     id: "autotile",
     name: "Autotile",
-    problem: "Why am I placing every edge tile by hand?",
+    problem: "Make terrain tiles choose their own edges",
     area: "tiles",
     game: "Terraria",
     aka: ["Auto-tiling", "Rule tile", "Bitmasking"],
     kw: "edges corners neighbours automatic terrain grass top rule tile framing",
-    short: "Tiles that pick their own edges by looking at their neighbours.",
+    short:
+      "Change one block and inspect the neighbours. Each tile reads the surrounding cells to choose an exposed top, a side or an interior.",
     body: "You place ground, and the game works out which cells need a grassy top, a corner or plain dirt by checking which neighbours are filled. Terraria reframes every tile you dig or place this way. Without it you would place every edge piece by hand. Turn it off to see the same terrain with no rules applied.",
     prompt: "Raise a patch of terrain, then switch autotiling off. Look at the tiles along its new edge.",
     hint: "Point at the terrain to push it up.",
@@ -1935,13 +1985,13 @@ export const TERMS: Term[] = [
   {
     id: "biomes",
     name: "Biomes from temperature and moisture",
-    problem: "How do I make biomes?",
+    problem: "Grow a continent from two weather maps",
     area: "tiles",
     game: "Minecraft",
     aka: ["Biome map", "Whittaker diagram", "Climate lookup", "World generation"],
     kw: "biome biomes world generation procedural noise perlin temperature moisture humidity whittaker terrain map seed desert jungle tundra climate lookup table",
     short:
-      "Do not paint biomes. Make a temperature map and a moisture map from smooth noise, then look each spot up in a small table.",
+      "Find two regions with the same temperature. A second value for moisture separates forests from grassland and desert.",
     body: "Generate two big, smooth noise maps over the whole world: one for temperature, one for moisture. Each spot reads its two values and looks its biome up in a small grid: hot and dry is desert, hot and wet is jungle, mild and medium is grassland or forest, cold and dry is tundra, cold and wet is snowy taiga. Because the noise is smooth, neighbours always make sense: a desert never touches snow, because there is always something in between. A third map for height adds oceans, beaches and bare, snowy peaks, and colder air up high. Hard borders look like cells of a grid, so nudge the climate with a little fine noise before the lookup and blend the colours across each edge. Change the seed and you get a new world that is just as believable. Minecraft chooses biomes from climate noise such as temperature and humidity, and since 1.18 it uses several noise parameters: temperature, humidity, continentalness, erosion and weirdness. Nothing is stored. Each pixel here is worked out from its position, which is why the map can scroll for ever.",
     prompt:
       "Switch on the temperature map, then the moisture map, and look at them on their own. Then switch both off and find the same spots in the biome map. Move the pointer and watch the marker in the table.",
@@ -1959,13 +2009,13 @@ export const TERMS: Term[] = [
   {
     id: "ocean-waves",
     name: "Rolling ocean waves",
-    problem: "How do I get the rolling waves from Sea of Thieves?",
+    problem: "Give ocean waves sharper crests",
     area: "effects",
     game: "Sea of Thieves",
     aka: ["Ocean shader", "Gerstner waves", "Trochoidal waves", "Water surface", "Boat buoyancy"],
     kw: "Sea of Thieves Rare ocean sea waves gerstner trochoidal sine sum FFT water surface heightfield vertex displacement foam whitecaps buoyancy boat floating swell",
     short:
-      "A sea is a handful of moving waves added together. Pull each point sideways towards the crest and the bumps turn into waves.",
+      "Follow the boat over a swell. Moving points sideways as well as vertically gathers water into peaks and opens wider troughs.",
     body: "The height of the water is a formula of position and time: a sum of a few waves, each with its own direction, wavelength, height and speed. Long waves travel faster than short ones, so speed follows from wavelength. Add plain sine waves and you get round, pond-like bumps. A Gerstner wave also moves every point sideways towards the nearest crest. Crests sharpen, troughs flatten, and that single change is what reads as sea. Where the surface is squeezed together at the crests, put foam. Because the height is just a formula, the game can run it on the CPU too: sample the water under a boat's bow and stern, and the hull rides the same waves the GPU draws. Rare described the ocean of Sea of Thieves at SIGGRAPH 2018 in The Technical Art of Sea of Thieves. It is built on an FFT ocean, the same idea with hundreds of waves summed efficiently. Gerstner waves are the hand-sized version that most games use.",
     prompt:
       "Switch off Sharpen crests and look at the sea. What makes it look like a pond? Then drop the waves summed to one and add them back one at a time.",
@@ -1980,7 +2030,7 @@ export const TERMS: Term[] = [
   {
     id: "waterline-crossing",
     name: "Surfacing through the waterline",
-    problem: "How do I get the camera surfacing through the waterline from Call of Duty?",
+    problem: "Cross the waterline without a sudden blue flash",
     area: "effects",
     game: "Call of Duty",
     aka: [
@@ -1993,7 +2043,7 @@ export const TERMS: Term[] = [
     ],
     kw: "Call of Duty swim swimming first person camera underwater surfacing waterline water line split screen half underwater above below post process fog lens droplets rain on lens wet lens bubbles meniscus refraction snell window per pixel water level",
     short:
-      "A camera is not a point. Test above or below water per pixel, and the waterline sweeps across the screen instead of popping.",
+      "Watch the pier as the camera surfaces. Testing each viewing ray lets one frame show both the air and the water below.",
     body: "Recent Call of Duty games let you swim, and the first-person camera crossing the surface is a noted effect there. This is how you build it. The naive version switches the whole screen from air to underwater on the frame the camera's centre goes under, and it pops. But a lens has height, so for a moment it is half in and half out, and the surface is a line across the screen. Decide per pixel, not per frame. For each pixel, find where its view ray leaves the lens, the near plane, and compare that height with the water height there, waves included. The result is a waterline that crosses the screen, tilts when the camera rolls and bobs with the waves. Below the line, run the underwater treatment: thick water-coloured fog, red and then green fading out with distance, a slow wobble, and the surface seen from underneath as a bright mirror with a round window of sky in it. The window is Snell's window: light bends at the surface, so the whole sky is squeezed into a cone about 97 degrees wide. Above the line, draw the normal scene. At the line, draw the meniscus: a thin bright band a few pixels thick, with a dark edge and a little refraction, because water clings to a wet lens. After surfacing the lens stays wet for a second or two: a film that wobbles what is behind it and drops that run down and clear. When you go under, a burst of bubbles rushes upward. The sound changes at the same moment, muffled and low-passed below the line, and flat and bright above it.",
     prompt:
       "Turn off Per-pixel waterline and watch the camera pass through the surface. Then turn it on and look at the half-and-half moment.",
@@ -2008,14 +2058,14 @@ export const TERMS: Term[] = [
   {
     id: "submarine-handling",
     name: "Submarine handling",
-    problem: "How do I get the submarine handling from Sub Culture?",
+    problem: "Why a submarine keeps moving after you let go",
     area: "motion",
     game: "Sub Culture",
     play: "← → ↑ ↓ to thrust",
     aka: ["Underwater movement", "Swimming physics", "Drag", "Buoyancy", "Water currents"],
     kw: "submarine underwater swim movement physics drag damping buoyancy neutral current flow water relative velocity top speed momentum space spaceship feel 2D sub boat Sub Culture",
     short:
-      "Underwater there is no ground and no gravity to shape the motion. Drag, neutral buoyancy and moving water give a sub its weight.",
+      "Let go and watch how far the craft coasts. Drag slows the hull while buoyancy determines whether it sinks, rises or holds depth.",
     body: "Sub Culture is a game about freely piloting a small submarine underwater. This is how you build that kind of handling. On land, gravity and friction do most of the work. In water neither helps, so three things take their place. First, drag. The propeller is a force, and drag pushes against the velocity, a little at low speed and much more at high speed. The sub eases up to a top speed that nothing clamps, and when you let go it coasts to a stop in a second or two. With drag at zero, the same thrust never stops: that is a spaceship. Second, neutral buoyancy. Nothing falls, so the sub hangs where you leave it and up is as free as forward. Switch it off and the sub sinks like a platformer character, and every moment of flying is a fight against gravity. Third, the water moves. Keep the sub’s velocity relative to the water: subtract the current’s speed before applying drag, so drag pulls the sub towards the water’s speed, not towards zero. A vent lifts it, a channel carries it, and let go in the stream and you drift with it. The cues make it readable: the nose turns towards the velocity a little late, bubbles leave the propeller in proportion to thrust, and specks and streaks drift with the water, so you can see which way it flows. The kelp leans with the same current.",
     prompt:
       "Fly into the vent and let go, then do the same in the channel between the rocks. Now set drag to zero. What changes about stopping, and about the current?",
@@ -2030,13 +2080,13 @@ export const TERMS: Term[] = [
   {
     id: "underwater-look",
     name: "The underwater look",
-    problem: "How do I get the deep-sea feeling from Sub Culture?",
+    problem: "Make distance look different underwater",
     area: "effects",
     game: "Sub Culture",
     aka: ["Underwater effect", "Deep sea look", "Marine snow", "Caustics", "Underwater lighting"],
     kw: "underwater water ocean sea deep submarine blue tint fog absorption red light caustics god rays light shafts marine snow particles headlamp flashlight torch depth navigation landmarks silhouettes Sub Culture",
     short:
-      "A blue tint is not underwater. Water eats light by colour and distance, a headlamp gives it back, and drifting specks show you are moving.",
+      "Compare the submarine with the rocks behind it. Water absorbs colours unevenly, and the headlamp restores detail over a short range.",
     body: "Sub Culture is set entirely underwater, in a small submarine. This is how you build a look that reads as deep water instead of a blue filter. First, water eats light by colour. Red goes first, then green, then blue, so a coral that is red at the surface is nearly black by thirty metres. Do the same over distance: fade things toward the water colour, much sooner than air fog would, so far shapes lose their own colour and become blue silhouettes. And darken with depth, so the same scene is bright turquoise near the top and almost black at the bottom. Second, the sub’s headlamp gives the colour back. Inside its cone, close things show their true reds and yellows, which is why deep water feels like exploring by torch. Third, light from above: caustics, the bright lines that crawl over shallow surfaces, and soft shafts that fade with depth. Fourth, marine snow, small specks that drift past in a few layers. In open water there is nothing else to look at, so without them you cannot tell whether you are moving or which way. Specks that slide against your motion, plus big landmarks that fade into the blue, are how you find your way. Turn everything off to see the flat blue tint, then turn the snow off in the deep part of the dive.",
     prompt:
       "Switch everything off for the flat tint, then turn on colour loss. Now wait for the deep part of the dive and toggle the marine snow. What can you no longer tell?",
@@ -2053,12 +2103,13 @@ export const TERMS: Term[] = [
   {
     id: "heat-haze",
     name: "Heat haze",
-    problem: "How do I get the heat haze from Super Mario Sunshine?",
+    problem: "Make hot air shimmer above the beach",
     area: "effects",
     game: "Super Mario Sunshine",
     aka: ["Heat shimmer", "Heat distortion", "Mirage", "Screen-space distortion"],
     kw: "heat haze heat shimmer mirage distortion refraction wobble hot air desert road fire scrolling noise uv offset screen space shader Super Mario Sunshine",
-    short: "Read the picture from a slightly wrong place, and move the error upward with scrolling noise.",
+    short:
+      "Follow a straight wall in the distance. Scrolling noise nudges the image samples upwards in a wavering pattern.",
     body: "Super Mario Sunshine is known for wavy air over hot ground and fire. This is how you build that look. Draw the scene as usual. Then, for every pixel, look up the colour from a point shifted by a noise value, so straight edges wobble. Scroll the noise upward and the wobble climbs like rising hot air. Two rules make it read as heat and not as a broken screen. The shift only applies near a hot surface, so a mask is strong at the source, fades with height and is zero elsewhere. And the shift is small, a few pixels, mostly sideways. Switch on the mask view to see where the effect is applied: along the horizon and in a plume that widens above the burning barrel.",
     prompt:
       "Watch the mesa edges and the pole bases, then turn the haze off. Turn on the mask and find where the sky is left alone.",
@@ -2072,12 +2123,13 @@ export const TERMS: Term[] = [
   {
     id: "rain-on-lens",
     name: "Rain on the lens",
-    problem: "How do I get the raindrops on the visor from Metroid Prime?",
+    problem: "Reflect a whole city in a raindrop",
     area: "effects",
     game: "Metroid Prime",
     aka: ["Water on camera", "Rain on the visor", "Raindrops on glass", "Lens droplets"],
     kw: "rain drops raindrops lens visor glass window camera water droplets trails refraction fog steam condensation screen effect shader Metroid Prime",
-    short: "Draw the scene first, then draw drops on top that each show a small upside-down copy of it.",
+    short:
+      "Look inside one drop on the lens. A small inverted sample of the scene bends and moves with the curved surface.",
     body: "Metroid Prime puts the player behind Samus’s visor, and rain, steam and splashes show up on that glass. This is how you build the effect. Draw the scene as usual into a texture. Then draw the glass as a second pass. A water drop is a tiny lens, so a pixel inside it does not read the scene from where it is. It reads from the mirrored spot on the other side of the drop’s centre, which makes a little upside-down copy of the view. Add a bright spot and a dark rim and it looks wet. Give each drop a slow slide with small hesitations, and leave a thin trail above it that bends the view a little. For fog, show a blurred, milky copy of the scene and let only the drops and trails show the sharp one. Then every drop that runs down the glass wipes a clear line through the fog.",
     prompt:
       "Look at one big drop: it holds the whole street, upside down. Turn the fog on and watch the trails wipe lines through it. Point at the glass to wipe it yourself.",
@@ -2092,12 +2144,13 @@ export const TERMS: Term[] = [
   {
     id: "tilt-shift",
     name: "Tilt-shift miniature",
-    problem: "How do I get the toy diorama look from Link’s Awakening?",
+    problem: "Shrink a town into a toy with selective focus",
     area: "effects",
     game: "The Legend of Zelda: Link’s Awakening (2019)",
     aka: ["Tilt-shift", "Miniature effect", "Diorama look", "Depth of field", "Fake miniature"],
     kw: "tilt shift tilt-shift miniature diorama toy model blur depth of field focus band top bottom blur saturation Link's Awakening Zelda remake",
-    short: "Blur the top and bottom of the picture, keep a sharp band, and a whole world reads as a toy.",
+    short:
+      "Watch the buildings above and below the sharp strip. A narrow band of focus makes a street look like a model viewed close up.",
     body: "The 2019 Link’s Awakening is known for looking like a toy diorama, and a strong part of that look is a tilt-shift blur. This is how you build it. A real miniature is photographed from close up, and at that distance only a thin slice of the model is in focus, so the rest melts away. Your eye reads blur like that as small. To fake it, draw the scene normally, then blur each row of the picture by an amount that grows with its distance from a focus band: no blur inside the band, more and more outside it. The picture needs a camera that looks down from above, so the blur matches the depth. Push the colours a little, saturated and with some contrast, because miniatures are bright and clean. Nothing about the scene changes. The same town looks like a model, or like a town, depending on the blur.",
     prompt:
       "Switch tilt-shift off and look at the town: it is full size. Turn it on, then shrink the band by raising the blur. When does it start to look like a model?",
@@ -2113,13 +2166,13 @@ export const TERMS: Term[] = [
   {
     id: "battle-transition",
     name: "Gradient wipe",
-    problem: "How do I get the battle transitions from Pokémon?",
+    problem: "Build a battle transition from a greyscale image",
     area: "effects",
     game: "Pokémon",
     aka: ["Screen wipe", "Gradient wipe", "Transition mask", "Dissolve transition", "Scene transition"],
     kw: "battle transition screen wipe gradient wipe swirl spiral bars diamonds fade to black scene transition threshold mask encounter Pokemon",
     short:
-      "One grey-scale image decides the order. A pixel goes black when a rising number passes its value.",
+      "Compare the order in which the scene disappears. One moving threshold turns the brightness of a mask into the timing of a wipe.",
     body: "Pokémon battles begin with a screen wipe: stripes, spirals, shrinking shapes. This is how you build one. You do not animate the shapes. You draw one grey-scale image once, and give the wipe a single number, the threshold, that rises from 0 to 1. For each pixel, compare the number with that pixel’s grey value. If the number has passed it, the pixel is black. Dark pixels go first, light pixels last, so the picture of the gradient is the order of the wipe. A left-to-right ramp is a plain wipe. Rows that run in opposite directions make bars. A diamond pattern repeated in tiles grows diamonds. A spiral gives a spiral. Run the threshold back down to reveal the next scene. A new look costs one new picture, and any speed or easing is just how you move one number.",
     prompt:
       "Switch on the gradient picture and watch the pixels go black from the darkest grey up. Then try each pattern. Which one still reads as a wipe if you hide the gradient?",
@@ -2134,13 +2187,13 @@ export const TERMS: Term[] = [
   {
     id: "spring-grid",
     name: "Warping spring grid",
-    problem: "How do I get the warping grid from Geometry Wars?",
+    problem: "Make a neon grid buckle around an impact",
     area: "effects",
     game: "Geometry Wars: Retro Evolved",
     aka: ["Spring grid", "Warping grid", "Mass-spring grid", "Neon grid", "Grid distortion"],
     kw: "geometry wars warping grid spring mass spring neon grid distortion explosion ripple black hole glow lines physics simulation points hooke damping stiffness",
     short:
-      "A grid of points on springs. Explosions shove them, the springs pull them home, and glowing lines join them.",
+      "Watch the crossing points after a burst. Springs pull them home while the remaining momentum sends a wave through the grid.",
     body: "The glowing grid in Geometry Wars bends around explosions and black holes. A published write-up of the technique describes it as a grid of points joined by springs, and this is that idea. Each point has a home position. One spring pulls it back home, and four more tie it to its neighbours, so a shove on one point is passed along and a ripple spreads across the grid. Every tick the springs add up to a force, the force changes the speed, and the speed moves the point. Damping takes a little speed away each tick, so the ripple dies out instead of ringing for ever. Explosions give nearby points a push outward, moving ships push the points they pass, and a black hole pulls them in. The lines between the points are drawn sharp and thin, then blurred and added back on top, and the glow makes the grid look lit. Stiffer springs make the grid snap back fast. Soft ones let it wobble.",
     prompt:
       "Turn off the springs between neighbours: the points no longer pass on the push. Then turn off damping, and lower the stiffness. How does each change the ripple after an explosion?",
@@ -2156,12 +2209,12 @@ export const TERMS: Term[] = [
   {
     id: "snapshot-interpolation",
     name: "Snapshot interpolation",
-    problem: "Why do other players stutter online?",
+    problem: "Smooth out movement between network updates",
     area: "motion",
     aka: ["Entity interpolation", "Interpolation delay", "Lerp delay", "Network smoothing", "cl_interp"],
     kw: "multiplayer online network netcode lag stutter jitter choppy rubber band other players remote interpolation extrapolation snapshot update rate tick rate server delay buffer Source engine",
     short:
-      "The server sends other players a few times a second. Draw them a little in the past, between two snapshots, and they glide.",
+      "Compare the gold snapshots with the trail. Drawing a little behind real time gives the client two known positions to interpolate between.",
     body: "A server does not send every frame. It sends a snapshot of the world, say ten times a second, and each one takes a moment to arrive. If you draw a remote player at the newest snapshot, it stays still for a tenth of a second and then jumps, over and over. That is the stutter. The fix is to draw remote players slightly in the past. Keep the last few snapshots and draw the player at a time one snapshot interval behind the newest one, so the target is always between two snapshots you already have. Blend between them by how far along that time is. Now the player moves at an even pace along a line through the real positions. The price is delay: you see the others about one snapshot interval older than you needed to, and a lower send rate costs more. Valve’s Source engine uses this and exposes the delay as cl_interp, with 100 ms as its default. In the demo the yellow squares are snapshots that arrived and the grey ring is the real player. The strip below shows server time: the white mark is now, and the mint mark is the moment you are drawing. Turn interpolation off and the mint mark jumps from snapshot to snapshot. Turn it on and the mark slides, but sits further back.",
     prompt:
       "Set the snapshot rate to 5 and turn interpolation off, then on. Now raise the rate to 30. How much of the stutter is left, and how far behind the grey ring is the player?",
@@ -2172,12 +2225,12 @@ export const TERMS: Term[] = [
   {
     id: "rollback-netcode",
     name: "Rollback netcode",
-    problem: "Why does my fighting game feel underwater online?",
+    problem: "Correct a late input without slowing the fight",
     area: "motion",
     aka: ["GGPO", "Rollback", "Input delay", "Delay-based netcode", "Rewind and resimulate"],
     kw: "fighting game online multiplayer netcode rollback GGPO input delay lag latency ping predict rewind resimulate deterministic frame Street Fighter fighting two player peer to peer",
     short:
-      "Waiting for your opponent’s buttons delays yours. Guess their buttons instead, and when you guess wrong, rewind and replay.",
+      "Watch the frame history when a prediction is wrong. Restore an earlier state and replay the missing frames with the corrected input.",
     body: "A fighting game needs both players’ buttons for every frame. The simple online fix is input delay: hold your own button back until the other player’s has had time to arrive, so both machines run the same frames. It works, and the whole game feels like it is under water, by about half the ping. Rollback, which Tony Cannon built as GGPO and which Street Fighter III: 3rd Strike Online Edition used, does not wait. Your buttons act on the frame you press them. For the other player, the game guesses: it assumes they are still doing what they were doing and plays on. When their real buttons for a past frame arrive, the game compares them with the guess. If they match, nothing happens. If not, the game goes back to the last frame it was sure of, puts in the real buttons, and plays all the frames up to now again, in a single frame of time. The opponent seems to jump a little. For this to work the game must be deterministic and fast: the same buttons must give the same result, and replaying several frames must fit in the time of one. In the demo, the lamp lights when you press a button. The strip along the bottom shows recent frames: blue ones are certain and gold ones are guessed. When a guess is wrong the gold frames turn red for a moment, because they are being played again.",
     prompt:
       "Turn rollback off at a ping of 160 and watch how long the green fighter takes to punch after the lamp lights. Turn it on. Now find the moment the strip turns red. What does the pink fighter do?",
@@ -2188,14 +2241,14 @@ export const TERMS: Term[] = [
   {
     id: "ghost-replay",
     name: "Ghost replay",
-    problem: "How do I get the time trial ghost from Mario Kart?",
+    problem: "Race a ghost that stays on the recorded line",
     area: "motion",
     game: "Mario Kart",
     play: "← → to steer, ↑ or X for gas",
     aka: ["Replay ghost", "Time trial ghost", "Input recording", "Deterministic replay", "Demo recording"],
     kw: "time trial ghost replay record playback racing lap best lap input recording deterministic determinism desync drift positions inputs compression Mario Kart",
     short:
-      "Record a lap, then play it back next to you. Store the positions and it always matches. Store only the buttons and it is tiny, but only works if the game never varies.",
+      "Compare a lap saved as positions with one saved as inputs. Even small differences in the simulation can send the second ghost off course.",
     body: "A ghost is a recorded run played back while you drive a new one. There are two ways to record it. The first stores the car’s position and heading on every step. Playback just puts the ghost car at each stored place, so it can never go wrong, but it is a lot of data: here eight bytes a step. The second stores only the buttons you pressed, one byte a step, and drives the ghost car again with the same physics. That is much smaller, and the ghost files of the Wii Mario Kart, which fans have taken apart, hold controller inputs in this way. It only works because the game is deterministic: the same buttons from the same start must give the same drive, every time. If anything varies from run to run, such as a step that depends on the frame time, an uninitialised number or a random roll, the replayed car takes a slightly different path, and since the buttons never correct for it, the error grows through the lap until the ghost drives into the grass. In the demo the white car is the ghost, with a yellow ring where the recording says it should be. Turn on the inexact simulation and watch the car and the ring part company. Storing positions never drifts. A faster lap of your own becomes the new ghost. Drive with the arrow keys, or leave it alone.",
     prompt:
       "Store inputs with the exact simulation on: the car sits in its ring. Now turn the exact simulation off. What happens by the end of the lap? Then switch to storing positions.",
@@ -2206,7 +2259,7 @@ export const TERMS: Term[] = [
   {
     id: "client-prediction",
     name: "Client-side prediction",
-    problem: "Why does my character feel laggy online?",
+    problem: "Move immediately while the server catches up",
     area: "motion",
     game: "QuakeWorld",
     play: "← → ↑ ↓ to move",
@@ -2219,7 +2272,7 @@ export const TERMS: Term[] = [
     ],
     kw: "multiplayer online network netcode lag latency ping input delay laggy sluggish responsive server authoritative prediction reconciliation rollback correction rubber band snap QuakeWorld Quake",
     short:
-      "If you wait for the server to move your character, every key press takes a full ping. Move at once, then fix it when the server answers.",
+      "Compare the player with the server marker. Local prediction handles the input now and reconciles the result when the reply arrives.",
     body: "In an online game the server decides what happens, so your key press travels to it, the server moves you, and the new position travels back. At 200 ms of ping that is two tenths of a second between pressing a key and seeing anything. QuakeWorld, released in 1996 for play over the internet, fixed this by predicting. The client does not wait. It moves your character the moment you press the key, with the same movement code the server runs, and keeps a list of the inputs the server has not confirmed yet. When a state arrives from the server, the client takes that as the truth and replays the inputs still in the list on top of it. Normally the result is exactly where it already drew you, so nothing seems to happen. When the server knew something you did not, such as a heavy ball that shoved you, the replay lands somewhere else and the picture jumps: that is the correction. In the demo, the white dashed ring is the server’s version of you right now, the blue ring is the newest state the client has heard about, and the mint character is what you see. Your inputs go out along the upper line and the server’s states come back along the lower one. Turn prediction off and the mint character sits on the blue ring, a whole ping behind your keys.",
     prompt:
       "Turn prediction off and walk around at 200 ms, then turn it on. Now steer into the red ball with prediction on. What do you see at the moment it hits, and when does the correction come?",
@@ -2230,13 +2283,13 @@ export const TERMS: Term[] = [
   {
     id: "lag-compensation",
     name: "Lag compensation",
-    problem: "Why did my shot miss when I aimed right at them?",
+    problem: "Which position should count when the network is late?",
     area: "collision",
     game: "Counter-Strike",
     aka: ["Favor the shooter", "Server-side rewind", "Hitbox rewind", "Backward reconciliation"],
     kw: "multiplayer online network netcode lag latency ping hit registration hitreg shot miss shooting hitscan rewind favor the shooter server hitbox Counter-Strike Half-Life Source",
     short:
-      "By the time your shot reaches the server the target has moved. The server rewinds it to where you saw it and tests the hit there.",
+      "Watch the target move between the click and the server reply. Rewinding its hitbox lets the server test the position the player saw.",
     body: "You see another player as they were half a ping ago, and your shot needs another half to reach the server. So when the server checks your shot, the target is a whole ping further along. Aim exactly at the target on your screen, and at 200 ms you miss anything that is moving. Valve’s Half-Life and the games built on it, Counter-Strike among them, solve this on the server, and Valve has written down how. The server keeps a short history of every player’s position. When a shot arrives, the server works out when the shooter fired, which is the arrival time minus the shooter’s latency (and interpolation delay), moves every hitbox back to that moment, runs the hit test, and puts everything back. The hit is judged in the world as the shooter saw it. The cost goes to the target: with a high-ping shooter, a player who already ran behind a corner can still be shot there. In the demo, the pink character is the real target, the blue ring is what your screen shows, and the blue cross is where you aimed. The server tests the dashed box. Without compensation it is drawn where the target is when the shot arrives, in red. With it, the server moves the box back to the blue ring, in yellow. Lower the ping to zero and the two boxes are the same.",
     prompt:
       "Turn lag compensation off at 200 ms and watch a few shots. Now lower the ping bit by bit. At what ping does the shot start to land again without compensation?",
@@ -2247,13 +2300,14 @@ export const TERMS: Term[] = [
   {
     id: "ghost-targeting",
     name: "Chaser personalities",
-    problem: "How do I get the ghost personalities from Pac-Man?",
+    problem: "Give four pursuers four personalities with one rule",
     area: "top-down",
     game: "Pac-Man",
     play: "← → ↑ ↓ to move",
     aka: ["Ghost AI", "Chase AI", "Target tile", "Enemy personalities", "Pursuit"],
     kw: "ghost ai pac-man pacman blinky pinky inky clyde chase target tile maze pursuit personality intersection direction rule enemy behaviour",
-    short: "Four chasers share one movement rule. They differ only in which tile each one aims at.",
+    short:
+      "Follow the coloured target lines around the maze. Changing the destination tile turns the same steering code into a chase, an ambush or a retreat.",
     body: "Pac-Man’s four ghosts do not run four different AIs. They share one rule. At every tile, look at the exits that are open and not straight back, and take the one whose next tile ends closest to the target tile. Ties go to up, then left, then down, then right. The personalities come only from the target. One chaser aims at the player’s own tile, so it chases. Another aims four tiles ahead of the player, so it cuts you off. A third takes the tile two ahead of the player and mirrors the first chaser through it, so it comes from the other side. The fourth chases from far away but aims at its own corner once it is within eight tiles, so it looks shy. The real game also swaps chase for a corner-seeking scatter phase every few seconds. This is how you build it, with an original maze and plain shapes. There is no pathfinding anywhere: each chaser only looks one tile ahead, which is why a player can learn to fool them.",
     prompt:
       "Watch where each coloured box sits as the player turns. Then switch to all chase directly. What happens to the four chasers?",
@@ -2263,14 +2317,14 @@ export const TERMS: Term[] = [
   {
     id: "paddle-angle",
     name: "Paddle aiming",
-    problem: "How do I get the ball control from Pong and Breakout?",
+    problem: "Steer a bounce with the edge of a paddle",
     area: "collision",
     game: "Pong",
     play: "← → to move the paddle",
     aka: ["Paddle bounce", "Breakout paddle", "Ball angle", "Arkanoid paddle", "Reflection angle"],
     kw: "paddle bounce breakout arkanoid pong ball angle reflection hit position aim control block breaker bricks segments",
     short:
-      "The ball leaves the paddle at an angle set by where it landed, not by the angle it arrived at. That is the aim.",
+      "Compare a centre hit with one near the tip. Mapping the contact point to the outgoing angle gives the player control over the return.",
     body: "A true reflection is a poor paddle. The ball would leave at exactly the angle it arrived, and the player could only choose when to be under it. Pong already worked around this: its paddle is divided into segments, and the segments near the middle return the ball straighter than the ones at the ends. Breakout-style games like Arkanoid use the same idea, and this is how you build it. Measure how far from the paddle’s centre the ball landed, scaled from minus one at the left edge to one at the right edge. Multiply that by the biggest angle you allow, and set the new velocity from it: sideways speed from the sine, upward speed from the cosine, with the same total speed as before. The centre sends the ball straight up and the edges send it sideways. Now the player decides where the ball goes, and a good player can aim at one brick.",
     prompt:
       "Watch the mint line leaving the paddle and the tick marks along its top. Switch to true reflection and see whether the paddle can still send the ball anywhere on purpose.",
@@ -2283,14 +2337,14 @@ export const TERMS: Term[] = [
   {
     id: "screen-wrap",
     name: "Wrap-around screen",
-    problem: "How do I get the wrap-around screen from Asteroids?",
+    problem: "Let an object cross both edges of the screen at once",
     area: "motion",
     game: "Asteroids",
     play: "← → to turn, ↑ to thrust",
     aka: ["Screen wrap", "Toroidal world", "Wrap-around", "Edge wrapping", "Seamless wrap"],
     kw: "screen wrap wraparound asteroids toroidal torus edge teleport modulo space ship collision seamless duplicate draw",
     short:
-      "Leaving one edge puts you on the opposite one. The trick is the object that sits across the edge: draw and collide it at every position it overlaps.",
+      "Watch an asteroid straddle the border. Wrapping its centre handles movement, while drawing the overlap on the opposite edge keeps it whole.",
     body: "Wrapping the centre is one line: take the position modulo the screen size. That alone is not enough. A ship halfway across the right edge is cut off, and the missing half should be showing on the left. So draw the object again, shifted by minus one, zero and plus one screen widths and heights, and skip the copies that are off the screen. Near a corner that is up to four visible pieces. Collision has the same problem. A rock on the left edge cannot be hit by a ship on the right edge, unless distances are measured the short way around: take the difference, then subtract the screen size times the rounded ratio, so the difference never exceeds half a screen. Asteroids is the best known game with a screen that wraps, and this is how you build it. Without the copies and the short-way distance, objects pop from one side to the other and pass through each other on the edge.",
     prompt:
       "Watch the ship cross the right edge, then switch seamless off and watch it again. Turn on show the copies to see which pieces are the extra ones.",
@@ -2300,14 +2354,14 @@ export const TERMS: Term[] = [
   {
     id: "polarity",
     name: "Colour polarity",
-    problem: "How do I get the polarity switch from Ikaruga?",
+    problem: "Turn half a bullet pattern into a resource",
     area: "collision",
     game: "Ikaruga",
     play: "← → ↑ ↓ to move, Space or X to switch colour",
     aka: ["Polarity", "Bullet absorb", "Colour switch", "Two-colour bullets", "Bullet absorption"],
     kw: "polarity ikaruga treasure shmup bullet hell absorb colour switch black white bullets charge meter homing laser two colours",
     short:
-      "Two bullet colours and a ship that is one of them. Its own colour is absorbed and charges a meter. The other colour kills.",
+      "Watch the charge meter as the ship switches colour. Matching projectiles feed it and the other colour still counts as a hit.",
     body: "Ikaruga’s ship is either light or dark, and so are the bullets. A bullet of the ship’s own polarity does no harm: it is absorbed, and every absorbed bullet fills a meter that is spent on homing shots. A bullet of the other polarity kills as usual. One button flips the ship. That turns every bullet into a decision. A dense wall of bullets is not something to squeeze between, it is something to read: soak up the colour you match, and flip just before the other colour arrives. In code it is a single comparison where a normal game would test for a hit. If the bullet’s colour equals the ship’s, absorb it and add to the meter, otherwise it is a hit. This demo uses blue and orange so both read on a dark background, and a pilot that flips to match whichever bullet will arrive first.",
     prompt:
       "Watch the ring around the ship and the bullet it is about to meet. Then turn the rule off, so that every bullet kills, and watch the HITS counter climb for the same pilot.",
@@ -2317,7 +2371,7 @@ export const TERMS: Term[] = [
   {
     id: "fewer-is-faster",
     name: "Fewer is faster",
-    problem: "How do I get the speeding-up invaders from Space Invaders?",
+    problem: "Why the last few invaders move so fast",
     area: "motion",
     game: "Space Invaders",
     aka: [
@@ -2329,7 +2383,7 @@ export const TERMS: Term[] = [
     ],
     kw: "space invaders speed up fewer enemies faster one per frame update cursor hardware limitation tension rack marching aliens difficulty curve",
     short:
-      "The invaders speed up as you shoot them because the original moved one invader per frame. Fewer left means each gets its turn sooner.",
+      "Count how long a full march takes. Moving one invader per update brings each survivor’s next turn around sooner as the formation shrinks.",
     body: "Nobody wrote a rule that says speed up when fewer remain. The original machine updated one invader per frame, in order from the bottom left, and drew it. A full rack of 55 takes 55 frames before every invader has moved one step. Dead invaders are skipped without costing a frame, so with ten left the same pass takes ten frames, and the whole rack seems to move five times as fast. The designer, Tomohiro Nishikado, noticed the effect while building the game and kept it, and the rising pace became part of how the game builds tension. The white box is the cursor: the one invader allowed to move this frame. The glow behind it is the last few turns, which shows as a wave sweeping through the rack. If you do want the same tension in your own game, you can build it by design: make the step rate a function of how many are left.",
     prompt:
       "Drag the invaders-left slider and watch how the cursor’s sweep changes. Then switch on constant speed and ask what the player would feel instead.",
@@ -2339,14 +2393,14 @@ export const TERMS: Term[] = [
   {
     id: "invincibility-frames",
     name: "Invincibility frames",
-    problem: "How do I get the blinking after a hit from Mega Man?",
+    problem: "Give the player room to recover after a hit",
     area: "motion",
     game: "Mega Man",
     play: "← → to move, Space to jump over the blob",
     aka: ["I-frames", "Invulnerability frames", "Damage flicker", "Hurt blink", "Grace period"],
     kw: "invincibility invulnerable i-frames iframes blink flicker flash hit damage knockback contact damage health grace period mercy Mega Man",
     short:
-      "After a hit you are pushed back and cannot be hurt again for a moment, and the flicker shows that moment.",
+      "Watch the pilot blink while touching the hazard. A short immunity timer prevents one collision from draining the whole health bar.",
     body: "Contact damage is checked every step. If every step that touches an enemy takes a heart, a blob that overlaps you for a tenth of a second takes all of them. The fix is a timer. When a hit lands, take one point of health, push the player away, and start a short invulnerability timer. While it runs, the damage check is skipped. Mega Man flashes after a hit and cannot be hurt again for a moment, and many action games since do the same. The flicker is only the message: the player is drawn on some frames and skipped on others, so the window is visible. The rule is the timer. Switch the rule off and the same walk into the same blob empties the hearts in a few frames. Switch the flicker off and the rule still works, but it feels unfair, because nothing says why the blob stopped hurting. Keep the window long enough to walk out of the enemy, and short enough that standing in it still costs you.",
     prompt:
       "Let the knight walk into the blob with the rule on, then off. How many hearts does one touch cost each way? Then shorten the window until the knight is hit twice on the way through.",
@@ -2360,14 +2414,14 @@ export const TERMS: Term[] = [
   {
     id: "dodge-roll",
     name: "Dodge roll",
-    problem: "How do I get the dodge roll from Dark Souls?",
+    problem: "Which part of a dodge roll is safe?",
     area: "motion",
     game: "Dark Souls",
     play: "← → to move, X or Shift to roll toward the club",
     aka: ["Roll", "Dodge", "Evade", "Dive roll", "I-frame dodge"],
     kw: "dodge roll evade i-frames invulnerability frames start-up recovery commitment timing telegraph rhythm combat action Dark Souls",
     short:
-      "A roll is start-up, a few invulnerable frames, then recovery. It saves you only if the enemy's hit lands inside the middle part.",
+      "Compare the incoming hit with the highlighted part of the roll. Startup and recovery leave you exposed even while the character is moving.",
     body: "In Dark Souls the dodge roll is not a movement trick, it is a timing contract. The roll has three parts. Start-up comes first, and you can still be hit. Then comes a short stretch of invulnerable frames, where attacks pass through you. Last is recovery, where you are moving or getting up and can be hit again, and cannot act yet. The exact length of each part depends on the game and on how much you carry, so treat the numbers here as a way to see the idea, not as the real ones. An enemy swing is built the same way: a wind-up you can read, a very short active moment, then recovery. A hit lands only if the swing is active at a moment you are not invulnerable. So the player's job is to start the roll so that the invulnerable stretch covers the active moment, and the designer’s job is to make the wind-up readable enough to allow that. The lane under the floor draws both timelines on one scale, and the white line shows where each is now. Make the invulnerable stretch too short and even a well-timed roll fails. Make it long and the roll becomes a panic button. Make recovery long and every roll is a commitment you pay for afterward.",
     prompt:
       "Roll when the club comes down and watch the lanes. Where does the red block fall inside the gold one? Then shrink the invulnerable frames and try to roll at the perfect moment. What changes?",
@@ -2380,14 +2434,14 @@ export const TERMS: Term[] = [
   {
     id: "parry-window",
     name: "Parry window",
-    problem: "How do I get the parry from Street Fighter III?",
+    problem: "Fit a parry into the last few frames before contact",
     area: "motion",
     game: "Street Fighter III",
     play: "X or Shift to parry. Press just before the red tick reaches the white line",
     aka: ["Parry", "Deflect", "Perfect block", "Timing window", "Active frames"],
     kw: "parry deflect perfect block counter timing window frames just frame risk reward whiff recovery freeze hit stop flash Street Fighter III Third Strike Sekiro",
     short:
-      "A parry only works if you press it a few frames before the hit lands. Too early or too late and it fails.",
+      "Line up the guard interval with the incoming mark. A successful overlap interrupts the attack and opens a brief chance to respond.",
     body: "Street Fighter III made this a headline move. Tapping toward an attack just before it connects turns the hit away, with no damage. Sekiro’s deflect rests on a similar timing idea. This is how you build one. Pressing the button opens a window that lasts a few frames. The enemy's swing lands at one instant, and the game checks, at that instant, whether the window is open. If it is, the hit is turned away. If it is not, the hit lands. Two details make it a skill instead of a coin toss. First, a window that closes without catching anything leaves a short recovery, so mashing the button does not work, because the knight is stuck when the real hit comes. Second, the swing is on a rhythm and its wind-up is readable, so a player can learn when to press. The lane at the bottom scrolls toward the left: the white line is now, the red tick is the next hit, and the gold band is the open window. Success should feel good, so give it a reward: a short freeze, a flash, a spark, and an enemy that is thrown off balance and slow to attack again. Widen the window and the parry gets easy and loses its tension. Narrow it and only a perfect press works.",
     prompt:
       "Let the autopilot run once, then try it yourself. Press so that the gold band covers the red tick. What happens if you press a moment too early and then press again? Switch the reward off and notice what you lose.",
@@ -2400,14 +2454,14 @@ export const TERMS: Term[] = [
   {
     id: "air-juggle",
     name: "Air juggle",
-    problem: "How do I get the air juggle from Devil May Cry?",
+    problem: "Keep a combo airborne without letting it last forever",
     area: "motion",
     game: "Devil May Cry",
     play: "← → to move, Space to jump, X to attack. Launch it from the floor, then jump and keep hitting",
     aka: ["Juggle", "Air combo", "Launcher", "Juggle gravity", "Juggle decay"],
     kw: "juggle air combo launcher pop gravity scaling combo limit airborne enemy hit reset fall hang time Devil May Cry Onimusha fighting game",
     short:
-      "A hit on an enemy in the air resets its fall with a small upward pop, so it hangs there. Gravity grows with each hit, so the combo runs out.",
+      "Watch the height of each successive bounce. A small upward push extends the combo while increasing gravity eventually brings it down.",
     body: "Hideki Kamiya, who directed Devil May Cry, has said that juggling started as a bug he saw while Onimusha was being made, where enemies flew up and stayed up when they were hit. The story is widely told, and it is the developers’ own, so take it as the story and not as a record. Here is how you build it. A launcher hits an enemy that is standing and gives it a big upward speed. Every later hit on an enemy that is already in the air throws away its falling speed and sets a small upward one, the pop. The fall starts over each time, so the enemy hangs as long as you keep hitting it. Left alone, that would never end: a player could keep an enemy up forever. So the second rule is that gravity gets stronger with every hit. The pops get lower and the falls get faster, until the next hit would come too late. Many action and fighting games limit combos in a similar way. The dots show the enemy’s path, coloured by how many hits had landed. Each arc is lower than the last. The bar under the hit counter is the gravity the combo has built up. Turn the pop off and a hit in the air does nothing to the fall, so the enemy drops after the launcher and you have no combo. Set the scaling to zero and the combo never ends on its own.",
     prompt:
       "Watch the dots of one combo. Why does each arc end lower than the one before? Then turn the pop off and launch it again. Then raise the gravity scaling to the top and count the hits you get.",
@@ -2420,14 +2474,14 @@ export const TERMS: Term[] = [
   {
     id: "percent-knockback",
     name: "Percent knockback",
-    problem: "How do I get the knockback from Super Smash Bros.?",
+    problem: "Make the same hit launch a rival farther each time",
     area: "motion",
     game: "Super Smash Bros.",
     play: "← → to move, Space to jump, X to hit the fighter on the platform",
     aka: ["Damage percent", "Launch knockback", "Knockback scaling", "Blast zone", "Ring-out"],
     kw: "smash knockback percent damage percentage launch launch angle blast zone ring out stocks no health bar platform fighter Super Smash Bros",
     short:
-      "No health bar. Hits add to a percentage, and the percentage decides how far the next hit launches you off the stage.",
+      "Read the percentage before each impact. Accumulated damage changes the next launch speed and the distance back to solid ground.",
     body: "In Super Smash Bros. a fighter does not have health. It has a damage percentage that starts at zero and goes up with every hit, and you lose a stock when a hit sends you past the edge of the stage. The percentage is the link between the two: the higher it is, the further the next hit launches you. The real formula also uses the target’s weight and numbers belonging to each move. This demo keeps the part that matters. When a hit lands, add its damage to the percentage, then give the fighter a launch speed that grows with the new percentage and send it off at a fixed angle. After that it is just a ballistic arc: gravity pulls it down, and it either lands on the platform again or leaves the stage. The white dots show where the next hit would send it, and they turn red when that arc ends outside the stage. The dots left behind are the arcs of the hits before, tinted by the percentage they were hit at. Early hits barely move it, and later hits send it far. This gives a fight a shape without any health bar: a loser is easy to hit and hard to keep on the stage, a winner is rewarded for landing the same hit later, and the person behind can still come back with one big hit. Turn the scaling off and every hit launches the same distance, so the percentage means nothing and nobody can ever be knocked out.",
     prompt:
       "Watch the white dots as the percentage climbs. At what number do they turn red? Then turn the scaling off and watch the same fight. Set the starting percentage high and see what the first hit does.",
@@ -2440,14 +2494,14 @@ export const TERMS: Term[] = [
   {
     id: "trailing-hair",
     name: "Trailing hair",
-    problem: "How do I get the hair from Celeste?",
+    problem: "Make hair follow a jump with a chain of points",
     area: "motion",
     game: "Celeste",
     play: "← → to run, Space to jump",
     aka: ["Procedural hair", "Follow the leader", "Tail", "Scarf", "Chain follow"],
     kw: "hair tail scarf ribbon chain follow leader trail circles segments max distance procedural animation secondary motion cape Celeste Madeline no animation frames",
     short:
-      "The hair is a chain of circles. Each one follows the one before it but may never be further away than a fixed distance.",
+      "Watch the tip when the climber reverses direction. Each segment follows the one ahead with a limit on how far apart they can drift.",
     body: "There is no hair in the animation frames. The first circle is pinned to the back of the head. Every other circle moves toward the one in front of it and is then pulled back in if it is further away than one segment length. That is the whole rule. When the head runs off, the first circle drags the second, which drags the third, so the tail streams out behind. When the head stops, each circle eases down toward a resting spot and the hair hangs. Circles shrink toward the tip, and the shape reads as hair. This is how you build it. Celeste’s player code was published, and its hair works along these lines. Turn following off to see the alternative: the same hair drawn as part of the sprite, which can only face one way and never reacts to a jump. Switch on the chain to see the circles, the links and the one-segment limit.",
     prompt:
       "Watch the hair when the figure jumps the gap, and again when it stops. Then add segments until the hair feels too long. Turn following off. What did the animation never have to know?",
@@ -2461,14 +2515,14 @@ export const TERMS: Term[] = [
   {
     id: "ninja-rope",
     name: "Ninja rope",
-    problem: "How do I get the ninja rope from Worms?",
+    problem: "Wrap a swinging rope around a corner",
     area: "motion",
     game: "Worms",
     play: "X fires or lets go, ← → pump the swing, ↑ ↓ reel, Space jumps off",
     aka: ["Grappling hook", "Swinging rope", "Rope wrapping", "Rope pivots", "Grapple"],
     kw: "ninja rope grappling hook grapple swing pendulum rope wrap corner pivot unwrap verlet constraint terrain Worms Team17 Spider Liero Bionic Commando",
     short:
-      "The rope is a list of pivots. When the swinging piece would cut through terrain, the corner it cuts becomes a new pivot.",
+      "Follow the bend as the character swings past the block. Adding and removing pivot points keeps the free section clear of the terrain.",
     body: "Worms is known for a rope that bends round the ground as you swing. This is how you build it. The rope is a list of points: the hook, then one point for every corner the rope is wrapped around. Only the last piece, from the last point to the player, can swing. It acts like a pendulum: gravity pulls the player down, and if the player ends up further from the pivot than the free length of the rope, they are pulled back onto the circle and the speed pointing away is removed. The free length is the whole rope minus the pieces that are already fixed between earlier pivots. Each step, test the free piece against the terrain. If it cuts through a rock, find the corner that gives the shortest way past, make it a new pivot and remember which side the rope bent to. The free piece is now shorter, so the swing gets tighter and faster. Each step also checks the last pivot: if the player has crossed back over the line from the previous pivot, and nothing is in the way, the rope straightens and the pivot is dropped. Turn wrapping off to see the plain version: one pivot, and the rope passes straight through the rock.",
     prompt:
       "Follow the rope as it swings under the hanging rock. Where does the gold ring appear, and what happens to the swing when it does? Turn wrapping off and watch the same swing again.",
@@ -2482,14 +2536,14 @@ export const TERMS: Term[] = [
   {
     id: "soft-body",
     name: "Soft-body blob",
-    problem: "How do I get the squishy blob from LocoRoco?",
+    problem: "Make a bouncing blob keep its volume",
     area: "motion",
     game: "LocoRoco",
     play: "← → tip the world, Space pushes the blob up",
     aka: ["Pressure soft body", "Jelly", "Squishy blob", "Spring mass", "Gish"],
     kw: "soft body blob jelly squishy squash pressure spring mass ring polygon area balloon deformable physics LocoRoco Gish verlet slime ooze",
     short:
-      "A ring of points joined by springs, with a pressure inside that pushes every edge outward and keeps the area.",
+      "Watch the outline flatten on landing. Springs pull neighbouring points together while pressure pushes the surface out.",
     body: "A rigid circle can only roll. A blob has to squash, spread and bounce back, so it is built from points instead. Put twenty-four points on a ring and join neighbours with springs, so the outline cannot stretch. That alone gives a floppy hoop that collapses into a heap. The missing part is air. Measure the area of the polygon every step. The smaller it gets, the higher the pressure, like a squeezed balloon. Then push every edge outward by that pressure, along the edge’s outward direction. When the blob lands, the underside is squashed, the area falls, the pressure rises and shoves the whole thing back out. That is the squash, the wobble and the bounce, with no animation. A second set of weaker springs between every other point stops the outline from kinking. The ground only has to push single points out of the terrain, so the blob follows slopes and oozes over bumps by itself. Eyes and cheeks are drawn at the middle of the points, so they squash with it. This is how you build it. LocoRoco is the famous game about a blob you control by tilting the world, and Gish is another well-known blob game. Both are soft-body games; neither is claimed to use exactly this method. Switch on the wire view to see the springs and the pressure arrows.",
     prompt:
       "Watch the landing. Where do the pink arrows get longer? Then set pressure to zero and drop it again. Next raise pressure and lower stiffness. Which of the two decides how bouncy the blob is?",
@@ -2503,7 +2557,7 @@ export const TERMS: Term[] = [
   {
     id: "procedural-legs",
     name: "Procedural legs",
-    problem: "How do I get the creature movement from Rain World?",
+    problem: "Plant feet on uneven ground without a walk cycle",
     area: "motion",
     game: "Rain World",
     play: "← → ↑ ↓ to walk the creature. Point at the picture to make it follow you",
@@ -2517,7 +2571,7 @@ export const TERMS: Term[] = [
     ],
     kw: "procedural animation legs foot planting step inverse kinematics IK two bone spider creature walk cycle crawler Rain World insect many legs",
     short:
-      "No walk cycle. Each foot stays planted until the body has moved too far, then steps ahead. Two-bone IK bends the leg.",
+      "Watch one foot at a time. It stays put until the body moves far enough to trigger a step, then the leg bends to reach the new foothold.",
     body: "A walk cycle is a loop of drawn frames, and it only fits one speed on flat ground. Rain World’s creatures have no such loop; its developers describe animating them procedurally in their GDC talk, and this is how you build the same kind of movement. Each leg has a home spot, a place relative to the body where its foot would like to be. The foot stays planted in the world while the body moves on. When the home spot has drifted further than the step distance, the foot lifts and goes to a new spot a little ahead of home in the direction of travel, then plants again. Legs take turns: two groups, and one group never steps while the other is in the air, so the body is always held up. The leg itself is not animated. Each frame, two-bone inverse kinematics takes the hip, the foot and the two bone lengths and finds where the knee has to be. The knee is where two circles meet, one around the hip and one around the foot, and you pick the meeting point that points away from the body. Everything else falls out of that. Go faster and the legs step more often. Turn and they cross over. Stop and they settle. A short step distance gives small quick steps, a long one gives big lunges. Turn stepping off to see the feet simply stuck to their home spots, dragging. Switch on the home spots to see what each foot is chasing.",
     prompt:
       "Raise the step distance until the legs look like they are lunging. Then lower it as far as it goes. What happens when the creature stops, and when it turns a corner? Turn stepping off and watch the feet.",
@@ -2532,14 +2586,14 @@ export const TERMS: Term[] = [
   {
     id: "active-ragdoll",
     name: "Active ragdoll",
-    problem: "How do I get the wobbly characters from Gang Beasts?",
+    problem: "How to give a ragdoll just enough muscle",
     area: "motion",
     game: "Gang Beasts",
     play: "← → walk, Space jumps, X throws a ball at you",
     aka: ["Physics-based character", "Muscles", "Motors", "Floppy ragdoll", "Procedural animation", "Wobbly"],
     kw: "active ragdoll wobbly floppy physics character joint motor muscle pose target torque balance drunk Gang Beasts Human Fall Flat Totally Accurate Battle Simulator limp stiff",
     short:
-      "A ragdoll whose joints are pulled toward a target pose. Strong muscles stand and walk, weak ones sag, and a push still moves it.",
+      "Change the pull towards the target pose. Weak joints buckle on contact and stronger ones bring the character back upright.",
     body: "A plain ragdoll is a set of bodies joined at the elbows, knees and hips. It falls over and lies there. An active ragdoll adds muscles. A muscle looks at the angle between two bones and pulls it toward the angle a pose asks for. Each step the pose says the knees are straight, the torso is upright and the arms hang, and the muscles pull the body toward it. How hard they pull is the strength. At full strength the body is nearly a statue and a shove hardly moves it. At low strength it sags, lurches and takes a long time to recover. In between it wobbles and then finds its feet, which is the Gang Beasts feel. At zero it is limp and falls in a heap. Walking is the same thing with a pose that changes: the thighs swing, the knees bend on the forward swing, and the arms swing the other way, while the floor’s grip on the feet and a small push on the hips carry the body along. Nothing is animated, and nothing checks whether the body will fall, so a hard knock really can topple it. This is how you build it. Gang Beasts is the best-known example of floppy, physics-driven fighters, and this is not a claim about its exact method. Switch on the pose to see the target the muscles pull toward.",
     prompt:
       "Wait for the first ball, then slide muscle strength down toward zero and watch the next one. Now turn the strength all the way up. At what strength does a hit stop being funny?",
@@ -2552,7 +2606,7 @@ export const TERMS: Term[] = [
   {
     id: "one-way-platforms",
     name: "One-way platforms",
-    problem: "Why can't I jump up through my platform?",
+    problem: "Jump through a platform and land on the way down",
     area: "platformer",
     play: "← → to run, Space to jump, hold ↓ to drop through",
     aka: [
@@ -2562,7 +2616,8 @@ export const TERMS: Term[] = [
       "Pass-through platforms",
     ],
     kw: "one way platform jump through semisolid semi-solid drop down fall through head bump stuck inside teleport top thin platform ledge collision",
-    short: "A thin platform that you can jump up through, land on from above and drop down through.",
+    short:
+      "Follow the feet across the platform surface. A landing counts when they cross from above during a fall.",
     body: "A normal solid stops you from every side, so a platform over your head blocks the jump. A one-way platform only catches you on the way down, and only if your feet were above its top edge on the previous frame. That one extra test is the whole trick. A body rising through the platform is ignored, and so is one that is already inside it when it starts to fall, so nothing pops you up on top. Holding down skips the check entirely, which lets you fall out through the floor you were standing on. A green ring marks a clean pass through the platform, and a red ring marks a bump or a pop. Turn the rule off and the platform becomes a block that stops your head. Turn off only the last-frame test and the platform throws you up onto its top whenever you fall with it around your body.",
     prompt:
       "Jump up under each platform with the rule on, then off. Then switch the rule back on and turn off only the last-frame test, and drop down through the high platform. Where does the runner end up?",
@@ -2572,13 +2627,13 @@ export const TERMS: Term[] = [
   {
     id: "moving-platforms",
     name: "Moving platforms",
-    problem: "Why does my player slide off moving platforms?",
+    problem: "Carry a rider across a gap without sliding",
     area: "platformer",
     play: "← → to run, Space to jump",
     aka: ["Carrying riders", "Platform velocity", "Elevator platforms", "Kinematic platforms"],
     kw: "moving platform ride carry slide off elevator conveyor velocity momentum inherit jump off kinematic rider stick friction",
     short:
-      "Move the platform first, move whatever stands on it by the same amount, and let the jump keep its speed.",
+      "Compare the rider with the edge of the moving platform. Apply its displacement before the rider’s own movement and keep the momentum on takeoff.",
     body: "A platform that moves is only a collider with a new position each frame. The player stands still in world space, so the platform slides out from under the feet and the player drops off the back. The fix is an order of operations. Move the platform and note how far it went. Then move every body that was standing on it by that same amount, before the bodies do their own movement. Jumping needs a second rule. A runner on a platform moving right is moving right, so the jump should start with the platform's velocity added to its own. Without that, the runner goes straight up in world space, the platform keeps going, and the landing is behind it. The green arrow shows the platform's velocity. A green ring marks a landing on the platform. Turn carrying off to watch the platform leave without its rider. Keep carrying on and lower the inherited speed to watch the hop miss.",
     prompt:
       "Jump straight up while the platform is moving at full speed. Turn the inherited momentum down to zero and do it again. Where do you come down?",
@@ -2588,13 +2643,14 @@ export const TERMS: Term[] = [
   {
     id: "slope-momentum",
     name: "Slope momentum",
-    problem: "How do I get the slope momentum from Sonic the Hedgehog?",
+    problem: "Turn a downhill run into an uphill launch",
     area: "platformer",
     game: "Sonic the Hedgehog",
     play: "← → to run, Space to hop",
     aka: ["Ground speed", "Slope factor", "Hill physics", "Rolling downhill", "Ramp launch"],
     kw: "slope momentum ground speed hill downhill uphill gravity along slope ramp launch speed loop Sonic Physics Guide Sonic the Hedgehog rolling ball",
-    short: "Keep one speed along the ground and let slopes add to it or take from it, so hills become ramps.",
+    short:
+      "Follow the speed meter through the dip. Gravity adds speed along the slope and the surface angle sets the direction at takeoff.",
     body: "In the classic Sonic games the character does not have a sideways speed on the ground. It has a ground speed, measured along whatever it is standing on. Each step the slope adds to it: the sine of the slope angle times a constant. Downhill that is a push and uphill a drag, and the number is not capped by the top running speed, so a long hill gives more speed than the player can reach by running. This is the model the fan-written Sonic Physics Guide documents for the original games, with a slope factor of 0.125 per frame at full running. When the track ends, the ground speed turns back into a sideways and an upward speed along the slope, which is what makes a ramp launch. The bar shows the ground speed, and the white tick is the top running speed. It turns gold when a hill carries you past it. The white dots trace the last flight. With slope physics off, the ball only runs: same speed on every hill, and a short hop off the ramp.",
     prompt:
       "Let the ball roll down the hill and over the ramp. Then turn slope physics off and watch the same run. Where does it land? Raise the top speed to 80. Does the hill still matter?",
@@ -2604,13 +2660,14 @@ export const TERMS: Term[] = [
   {
     id: "pogo-bounce",
     name: "Pogo bounce",
-    problem: "How do I get the pogo bounce from Hollow Knight?",
+    problem: "Bounce across spikes with a downward strike",
     area: "platformer",
     game: "Hollow Knight",
     play: "← → to run, Space to jump, hold ↓ and press X to strike down",
     aka: ["Downward strike", "Pogo", "Down attack bounce", "Spike bounce", "Nail bounce"],
     kw: "pogo bounce downward strike down attack nail spikes enemy refresh double jump dash air attack rebound platformer Hollow Knight",
-    short: "A strike aimed down that lands on something bounces you up and gives your air moves back.",
+    short:
+      "Watch for the white arc beneath the wisp. Contact resets vertical speed and restores the air moves needed for the next crossing.",
     body: "In Hollow Knight, a downward strike that hits an enemy or a spike throws the player upward, and the bounce restores the air jump and dash. That turns the things you must avoid into platforms, and chains of them into routes. This is how you build it. While the body is in the air, a strike action puts a hit box under the feet for a few frames. Each frame, test it against enemies and hazards. On the first overlap, do three things at once. Set the vertical speed to a fixed upward value, so every bounce is the same height. Give the spare jump back. Cancel the strike. The body itself never has to touch the hazard, because the strike box reaches further down than the feet. The dot above the runner is the spare jump, and a gold ring marks a bounce. With the bounce off, the same strike still lands, but nothing happens and the runner falls onto the enemy or the spikes.",
     prompt:
       "Hold down and press X while falling onto an enemy. Then jump from the bank to the far side using only bounces. Turn the bounce off and try the same thing. What does the strike do now?",
@@ -2620,13 +2677,14 @@ export const TERMS: Term[] = [
   {
     id: "ledge-grab",
     name: "Ledge grab",
-    problem: "How do I get the ledge grab from Prince of Persia?",
+    problem: "Catch a ledge when a jump falls short",
     area: "platformer",
     game: "Prince of Persia",
     play: "← → to run, Space to jump, ↑ to climb, ↓ to let go",
     aka: ["Ledge hang", "Edge grab", "Hang and climb", "Mantle", "Ledge climb"],
     kw: "ledge grab hang climb edge mantle probe raycast two raycasts corner wall top hands catch platformer Prince of Persia",
-    short: "Catch the edge when the hands pass it while falling, hang there, then climb up.",
+    short:
+      "Watch the hands as the acrobat begins to fall. Crossing the lip within reach turns a miss into a hang and a climb.",
     body: "Prince of Persia is known for characters that hang from edges and pull themselves up, and platformers have copied the idea since. This is how you build it. Two probe points sit at the front of the head, one just above the other. Every frame while the body is falling, ask two questions. Is the upper point in open air? Is the lower point inside a block? If both answers are yes, the hands have just passed the top of a ledge, and the character grabs. Snap the body to the wall with the hands level with the ledge, stop all movement and wait. The upper probe stops a grab on a wall that keeps going up, because both probes are then inside it. From the hang, the climb is a short fixed path: up the wall, then over the edge. Green marks a probe in open air and red a probe inside a block, and a gold ring marks the grab. With the grab off, the runner slides down the wall.",
     prompt:
       "Jump at the wall and watch the two probes. At which moment does the lower one turn red? Turn the grab off and jump at the same place.",
@@ -2636,14 +2694,14 @@ export const TERMS: Term[] = [
   {
     id: "raycast-walls",
     name: "Raycast walls",
-    problem: "How do I get the 3D maze from Wolfenstein 3D?",
+    problem: "Draw a 3D corridor from a flat maze",
     area: "tiles",
     game: "Wolfenstein 3D",
     play: "← → to turn, ↑ ↓ to walk",
     aka: ["Raycasting", "Raycaster", "Grid ray casting", "DDA", "Fisheye correction"],
     kw: "Wolfenstein 3D raycasting raycaster ray casting maze corridor walls grid map 2D map DDA digital differential analyzer column strip wall height distance perspective fisheye perpendicular distance id Software Doom first person shooter software renderer 320x200 textured walls",
     short:
-      "A 3D maze from a flat grid. Shoot one ray per screen column until it hits a wall, then draw a strip as tall as one over the distance.",
+      "Compare the overhead map with the view ahead. Each screen column uses the distance to the first wall along a ray.",
     body: "The world is a grid of cells, each empty or a wall. The picture is 320 columns wide, and every column gets one ray. The ray starts at the player and looks along that column's direction. Walk it across the grid one cell border at a time, always taking the nearer of the next vertical border and the next horizontal border. That is the DDA. Stop in the first cell that holds a wall. Now you know the distance, which side of the wall you hit, and how far along the wall the ray landed. The distance sets the height: a wall twice as far away is half as tall, so the strip is one divided by the distance, centred on the horizon, with the ceiling colour above it and the floor colour below. The place along the wall picks which column of the wall picture to stretch over the strip. Darken one of the two wall sides and the corners show. Wolfenstein 3D (id Software, 1992) is the famous game built this way, with a flat floor and ceiling and walls on a grid. One trap: the length of the ray is not the right distance. Rays towards the edge of the view are longer than the ones straight ahead, so a flat wall comes out curved, the fisheye. Use the distance measured straight ahead of the player instead, and the wall is flat. The map in the corner shows every sixth ray.",
     prompt:
       "Turn the fisheye fix off and face a wall at the end of a corridor. Which way does the wall bend? Then turn it on and watch the same wall.",
@@ -2658,13 +2716,13 @@ export const TERMS: Term[] = [
   {
     id: "doom-fire",
     name: "Doom fire",
-    problem: "How do I get the fire from DOOM?",
+    problem: "Make fire climb a grid one row at a time",
     area: "effects",
     game: "Final DOOM (PlayStation)",
     aka: ["Fire effect", "Doom fire", "Classic fire", "Heat propagation", "Palette fire"],
     kw: "DOOM Final DOOM PlayStation PSX fire effect flames heat grid cellular automaton palette lookup cooling wind low resolution pixel fire demoscene Fabien Sanglard retro",
     short:
-      "A grid of heat numbers. Each cell copies the one below it, a little cooler and a little sideways, and a palette turns heat into flame colours.",
+      "Follow a bright patch up from the base. Copying heat upwards with a little cooling and sideways drift creates a flickering flame.",
     body: "Fabien Sanglard wrote up this effect from the PlayStation version of Final DOOM, and it is about as small as an effect gets. Keep a grid of numbers, each one a heat from 0 to 36. Fill the bottom row with 36 and everything else with 0. Then, once per step, every cell takes the heat of the cell below it, subtracts a random amount, and lands one cell left, right or straight up from where it came. That is the whole simulation. Separate flames only changes which cells of the bottom row start lit, so the tongues and the wind are easier to see. The cooling is why flames end: heat drops a little with every row, so a flame can only climb so far. The random sideways step is why they flicker, and a small bias in it is wind. The grid has no colours in it at all. A palette of 37 entries maps each heat to a colour: black at 0, deep red, orange, yellow, and white at the top. Switch to raw heat to see the grey numbers the palette hides. The grid is tiny, 128 by 80 here, and the blocky look is the lookup of that small grid, not a filter. The same lookup trick is how palette cycling and other old effects colour a plain number grid.",
     prompt:
       "Switch to raw heat and watch the grey values. Where do they come from, and why do they fade to black? Then lower the cooling and see how high the flames climb.",
@@ -2680,14 +2738,14 @@ export const TERMS: Term[] = [
   {
     id: "pseudo-3d-road",
     name: "Pseudo 3D road",
-    problem: "How do I get the road from OutRun?",
+    problem: "Bend a racing road one scanline at a time",
     area: "tiles",
     game: "OutRun",
     play: "← → to steer, ↑ to go faster, ↓ to brake",
     aka: ["Pseudo 3D", "Sprite scaling road", "Scanline road", "Arcade racing road", "Super Scaler"],
     kw: "OutRun Sega pseudo 3D road scanline racing arcade curves hills sprite scaling Super Scaler Pole Position Lou's pseudo 3d perspective stripes horizon fake 3D racer",
     short:
-      "No 3D at all. The road is drawn one screen row at a time, narrower the higher the row. A bend is a sideways nudge that grows row by row.",
+      "Watch the lane markings approach the car. Rows widen towards the bottom of the picture and shift sideways through a curve.",
     body: "Arcade racers like OutRun drew their roads without any 3D. This is how you build one. Draw the road from the bottom of the screen up to the horizon, one row at a time. The row tells you the distance: the lower it is, the nearer, and the distance is one over the row's height above the horizon. The row's road is as wide as one divided by that distance, so rows shrink to a point at the horizon. Light and dark bands come from the distance too: take the distance along the track, divide by the band length, and look at whether the result is even or odd. As you move, the bands slide towards you and that is the speed. A bend adds a small sideways nudge at every row, and the nudge itself grows with distance, so the road starts straight near you and swings away far off, which is how a real bend looks. A hill does the same upwards. Each row is lifted by the height of the road at that distance, scaled by the same one over distance. Keep the highest row filled so far: a row that is lifted below it is behind a crest and is skipped, so the hill hides what is past it and shows it again over the top. Trees and signs are flat pictures placed at fixed spots along the track, scaled by the same number and cut off at the highest row the road has reached, so a hill covers them too. Turn on the scanline marks to see the rows. Sega's Super Scaler arcade boards scaled sprites in hardware for this look. Here it is plain pixel drawing.",
     prompt:
       "Switch hills off and set the curve to zero: what is left is a flat trapezoid with bands. Then add the curve back and watch where the road bends first, near or far?",
@@ -2703,13 +2761,13 @@ export const TERMS: Term[] = [
   {
     id: "pixelated-3d",
     name: "Pixel art from 3D",
-    problem: "How do I get the 3D-made pixel art from Dead Cells?",
+    problem: "Turn a 3D run cycle into crisp pixel art",
     area: "look",
     game: "Dead Cells",
     aka: ["3D to 2D sprites", "Pixelated 3D", "Low-res 3D render", "Toon shading", "Pre-rendered sprites"],
     kw: "Dead Cells Motion Twin pixel art 3D model low resolution render no anti-aliasing nearest neighbour point sampling toon shader cel shading normal map sprites animation pipeline pixelated 3D Thomas Vasseur",
     short:
-      "Model and animate in 3D, render it tiny with no smoothing, and light it in a few flat steps. The result reads as hand-drawn pixel art.",
+      "Compare the two figures at the same instant. A small render target and stepped lighting turn the moving model into a readable sprite.",
     body: "Thomas Vasseur, the art director of Dead Cells, described the game's pipeline in a 2018 write-up. The characters were modelled and animated in 3D, then rendered by a small tool of their own at a very small size, without anti-aliasing, with a normal map saved for each frame so the volume could be lit with a basic toon shader. A character there is only about fifty pixels tall. This demo is that idea in one shader. Both halves draw the same little 3D figure. The left half is the render at full size, with four samples per pixel for smooth edges. The right half renders a grid of only a few pixels, and each cell is rendered once at its centre and filled with one hard colour: nearest-neighbour sampling, no blending. Two things make it look like pixel art. First, the toon shading. Take the light on a surface from its normal, and instead of a smooth blend cut it into three steps: shadow, middle and light. Each step is one chosen colour, and the shadows lean cool and the lights warm, the way a pixel artist ramps a colour. That keeps the palette to a few colours. Second, the missing smoothing. Switch on smooth upscaling and the same few pixels are blended into each other, which looks like a blurry photo of a small image. Keep it off and every pixel stays a hard square. Lower the resolution and the animation changes too: the figure is one cell wide at the edges, and details shimmer from frame to frame. Vasseur notes that flickering pixels were a problem they never fully solved.",
     prompt:
       "Lower the resolution to the smallest that still reads as a person. Then turn the toon steps off and on. What does the shading add to so few pixels? Switch on smooth upscaling and see what is lost.",
@@ -2724,14 +2782,14 @@ export const TERMS: Term[] = [
   {
     id: "lock-on-targeting",
     name: "Lock-on targeting",
-    problem: "How do I get the lock-on from Ocarina of Time?",
+    problem: "Make left and right circle a locked target",
     area: "camera",
     game: "The Legend of Zelda: Ocarina of Time",
     play: "← → ↑ ↓ to move, X or Shift to swing",
     aka: ["Z-targeting", "Lock-on", "Target lock", "Strafing around a target", "Combat camera"],
     kw: "Ocarina of Time Zelda Z-targeting L-targeting lock on target lock strafe circle enemy relative movement combat camera facing target Dark Souls Monster Hunter third person action melee",
     short:
-      "Lock on and the stick changes meaning: left and right circle the target, up and down close or open the distance, and the camera frames both.",
+      "Watch the line between the two figures. Locking on gives movement a new pair of axes along and across that line.",
     body: "Ocarina of Time made the lock-on famous. Hold the target button and the hero stops caring about where you point the stick and starts caring about the enemy. This is how you build that. Without a lock, the stick is a direction on the map and the hero faces the way it walks. To circle an enemy you must keep turning the stick, and the hero faces sideways to it the whole time. With a lock, change what the stick means. Up and down are along the line to the target, closer and further. Left and right are along the circle around the target, at the same distance. Do the circle exactly: move the hero sideways, then put it back at the old distance from the target. Now holding left or right is a perfect orbit. The hero faces the target every frame, so a swing always points at it. That is why hits land. The camera changes with it. It stops following the hero and sits in the middle of the hero and the target, zoomed just enough that both stay in the picture. Black bars and a mark on the target tell the player that the mode is on. The demo plays the same plan in both modes: circle, step in, swing while circling, back off. Count the hits.",
     prompt:
       "Turn the lock off and watch the same plan. Where does the knight face while circling, and what happens to the hit count? Then turn on the lock and turn off the camera framing, and see where the enemy sits in the picture.",
@@ -2742,13 +2800,13 @@ export const TERMS: Term[] = [
   {
     id: "last-sliver-health",
     name: "The last sliver of health",
-    problem: "How do I make players survive by a hair more often?",
+    problem: "Why the last sliver of health lasts so long",
     area: "motion",
     game: "Assassin's Creed",
     aka: ["Hidden health", "Last bit of health", "Cheating death", "Near-death mercy"],
     kw: "health bar hidden hit points last sliver low health survive close call near death mercy fairness secret Assassin's Creed DOOM",
     short:
-      "The last part of the health bar is worth more real hit points than it shows, so players live through close calls.",
+      "Compare the two bars after each hit. Mapping health unevenly leaves more real points inside the final visible segment.",
     body: "Game developers have said in public that Assassin's Creed and DOOM (2016) treat the end of the health bar this way: when the bar shows 15%, the player has more than 15% of the real hit points left. This is how you build it. Keep the health in the bar's own units, and in the last 15% make each hit drain the bar more slowly, say half as fast. The bar still looks nearly empty, but it takes twice as many hits to finish it. Nobody counts hit points, so nobody notices. What they remember is the fight they won with a sliver left. The top bar is what the player sees and the bar below is the real hit points. The gold line marks where the sliver starts, and on the real bar that part is wider. Thirty fights play in a loop with the same random hits each time. Gold squares are close escapes and red ones are deaths. Turn the trick off and the same hits kill far more often.",
     prompt:
       "Turn the sliver off and watch the deaths. Then turn it on and raise its worth to 4. What happens to the close escapes?",
@@ -2762,13 +2820,13 @@ export const TERMS: Term[] = [
   {
     id: "true-hit",
     name: "True hit",
-    problem: "How do I get the hit chances from Fire Emblem?",
+    problem: "When does a 90% chance beat the odds?",
     area: "motion",
     game: "Fire Emblem",
     aka: ["2RN", "Two-roll hit", "Hit chance that feels honest", "Averaged rolls"],
     kw: "hit chance accuracy percent random roll two rolls average true hit 2RN tactics RPG miss 90% 10% unfair Fire Emblem XCOM",
     short:
-      "Roll two random numbers and average them: a shown 90% hits more often than 90%, and a shown 10% hits less.",
+      "Compare the curve with the diagonal. Averaging two rolls pulls results towards the middle and changes the odds at both ends.",
     body: "Players remember the misses. A shown 90% that misses feels like a cheat, and a shown 10% that hits feels like luck, so players distrust the numbers. Many Fire Emblem games, starting with The Binding Blade on the Game Boy Advance, fix that with what fans call true hit. The game rolls two random numbers from 0 to 99 and averages them, and the attack lands if the average is below the shown chance. The average of two rolls clusters around the middle, so high chances come true more often and low chances less often. At 50% nothing changes. At 75% the real chance is 87.5%, at 90% it is 98%, and at 25% it is 12.5%. The bars show how often attacks really hit for each shown chance, measured from simulated attacks. The white dashed line is what one roll gives, and the gold curve is two rolls. Pick a shown chance with the slider to see its last forty attacks.",
     prompt:
       "With two rolls on, set the shown chance to 90, then to 10. How do the last forty attacks look compared with one roll?",
@@ -2779,13 +2837,13 @@ export const TERMS: Term[] = [
   {
     id: "pseudo-random-crits",
     name: "Pseudo-random crits",
-    problem: "Why does my 25% crit chance feel unfair?",
+    problem: "Cut down long runs of bad luck",
     area: "motion",
     game: "Dota 2",
     aka: ["PRD", "Pseudo-random distribution", "Bad luck protection", "Crit streaks", "Fair randomness"],
     kw: "crit chance critical hit random streak unlucky unfair drought pseudo random distribution PRD Warcraft III Dota 2 proc chance dice luck",
     short:
-      "A true 25% crit has long droughts and long streaks. Raise the chance with every miss and reset it on a hit to tame them.",
+      "Follow the chance meter through a dry spell. Raising the odds after a miss and resetting them after a success changes the spacing of critical hits.",
     body: "A flat 25% chance sounds fair, but real random numbers clump. Four misses in a row happens about one time in three, and nine misses in a row is not rare over a long fight. Players remember those droughts and the lucky streaks, and the game feels unfair either way. Warcraft III introduced a fix that Dota 2 documents in its wiki, called pseudo-random distribution. The chance starts low and grows by a fixed step with every attack that does not crit. When one crits, it drops back to the start. The step is picked so the long-run rate is still exactly the chance you set. The top strip shows attacks one by one, with the bars under them showing how likely each was. With the pseudo-random rule they climb like a saw until a crit lands. The histogram counts how many attacks pass between crits, for the same random numbers. True random piles up at one and has a long tail. Pseudo-random bunches around the average and the tail is cut short, so the longest drought is much shorter.",
     prompt:
       "Set the crit chance to 25 and turn the pseudo-random rule on and off. Compare the longest drought of each at the bottom.",
@@ -2796,13 +2854,13 @@ export const TERMS: Term[] = [
   {
     id: "seven-bag",
     name: "The seven bag",
-    problem: "How do I get the fair piece order from Tetris?",
+    problem: "How long can you wait for a straight piece?",
     area: "motion",
     game: "Tetris",
     aka: ["7-bag randomiser", "Shuffle bag", "Random generator", "Piece drought", "Fair random order"],
     kw: "tetris randomizer randomiser 7-bag seven bag shuffle bag piece drought long bar I piece random sequence fair loot drops deck of cards",
     short:
-      "Put all seven pieces in a bag, shuffle, deal them, then refill. No piece ever waits more than twelve deals.",
+      "Watch the boundaries between bags. Dealing each of seven pieces once per shuffle puts an upper bound on the wait between repeats.",
     body: "If every piece is a fresh random pick, the same piece can repeat, and one piece can go missing for twenty deals or more. In a falling-block game that means no long bar for a whole stack, and players blame the game. The Tetris Guideline asks for a randomiser that is usually called the seven bag. Put one of each of the seven pieces in a bag, shuffle it, and deal them one by one. When the bag is empty, fill it again. Each piece appears exactly once in every seven deals, so a piece can wait at most twelve deals: dealt first in one bag, last in the next. The queue at the top shows the next pieces, with gold lines between bags. The strip lights up only the piece you chose, so a drought shows as a dark gap. The histogram counts how many pieces pass between two of the chosen piece, for pure random and for the bag. The same trick fits loot drops and card decks: shuffle a set and deal it out before reshuffling.",
     prompt:
       "Look at the strip with pure random, then with the bag. Pick another piece with the slider. How long is the longest drought of each?",
@@ -2813,13 +2871,13 @@ export const TERMS: Term[] = [
   {
     id: "ai-director",
     name: "The AI director",
-    problem: "How do I get the pacing from Left 4 Dead?",
+    problem: "Give a horde a sense of pacing",
     area: "motion",
     game: "Left 4 Dead",
     aka: ["AI Director", "Dynamic pacing", "Intensity tracking", "Build up and relax", "Spawn director"],
     kw: "ai director pacing intensity spawn waves horde relax peak build up Left 4 Dead survival horror shooter encounter design rhythm dynamic difficulty",
     short:
-      "A constant stream of enemies wears players out. A director that tracks intensity builds, peaks, then lets them rest.",
+      "Match the pressure graph to the activity above it. A director can build to a peak and leave a quiet stretch for recovery.",
     body: "A steady trickle of enemies sounds fair, but the pressure never changes, so it stops meaning anything. Valve described the AI Director of Left 4 Dead in public talks. This is how you build the idea. Track an intensity number for the players. It goes up when enemies are close or hurting them and falls back when nothing is near. Then cycle through four moods. Build up: spawn enemies until intensity reaches a high mark. Peak: stop spawning, keep the fight going for a few seconds. Fade: wait for intensity to drop. Relax: spawn nothing for a while, so the players can breathe and recover, and then start again. Players feel a story of tension and relief instead of noise. The corridor shows four survivors being attacked by a zombie stream. The graph below records intensity over the run, coloured by the director's mood. Turn the director off and the same spawns arrive constantly: intensity pins near the top and never lets go.",
     prompt:
       "Watch two or three cycles with the director on. Then switch to constant spawns. What happens to the graph, and which one would you rather play?",
@@ -2830,13 +2888,13 @@ export const TERMS: Term[] = [
   {
     id: "wave-function-collapse",
     name: "Wave function collapse",
-    problem: "How do I get the self-building towns from Townscaper?",
+    problem: "Grow a town from rules about neighbouring tiles",
     area: "tiles",
     game: "Townscaper",
     aka: ["WFC", "Constraint solving", "Procedural tiles", "Tiled model"],
     kw: "wave function collapse wfc procedural generation tiles constraint solver propagation entropy contradiction townscaper bad north oskar stalberg maxim gumin map generation roads town",
     short:
-      "Every cell starts able to be any tile. Collapse the cell with the fewest choices, drop what no longer fits next to it, and repeat.",
+      "Watch the open cells beside a new tile. Each choice removes incompatible neighbours and narrows the next decision.",
     body: "Give every cell a list of the tiles it could still be. At the start that is all of them. Then loop. Pick the undecided cell with the fewest tiles left and choose one of them at random, favouring the common ones. Now spread the news: each neighbour keeps only the tiles that agree with what is left in this cell along the shared edge, and if that changes it, its neighbours check in turn. The number in each cell here is how many tiles it can still be. The rule that makes it work is that every tile lists what may sit beside it. Here a tile is four edges, each with or without a road, and two touching edges have to match. There are no dead ends, so every road must loop back. Always taking the cell with the fewest choices is what keeps it out of trouble, because the most constrained spot is the one most likely to fail. Turn that off and it picks cells at random, and sometimes a cell ends up with no tile at all. That is a contradiction. The usual fix is to throw the map away and start again, which is what happens here after a short pause. Point at the map to drop a road seed: the patch around it is cleared and solved again around the rest. The algorithm was published by Maxim Gumin in 2016. Oskar Stålberg, who made Bad North and Townscaper, has said both use it. Townscaper builds on an irregular grid with far more tiles, but the loop is the same.",
     prompt:
       "Watch the numbers fall as each cell is chosen. Then turn off fewest-first and wait for a red cell. Why did the solver get stuck there?",
@@ -2851,13 +2909,13 @@ export const TERMS: Term[] = [
   {
     id: "guaranteed-path",
     name: "A guaranteed path",
-    problem: "How do I get the always-beatable random levels from Spelunky?",
+    problem: "Guarantee a way out of a random level",
     area: "tiles",
     game: "Spelunky",
     aka: ["Solution path", "Room templates", "Procedural levels", "Random level generation"],
     kw: "spelunky procedural level generation random rooms grid path solution path guaranteed solvable beatable exit reachable derek yu room templates roguelike flood fill",
     short:
-      "Do not make a random level and hope it can be finished. Walk a path from the start to the exit first, then build the level around it.",
+      "Trace the numbered route before the other rooms appear. Reserving a connected path first leaves space for variation around it.",
     body: "Random rooms stuck together will often have no way through. So do it the other way round. Split the level into a grid of rooms, four by four here. Pick a room in the top row, then walk: sideways, or down, until you leave the bottom row. That walk is the solution path, and the last room holds the exit. Now give each room on the path the exits it needs: left and right where the path goes sideways, a hole in the floor where it goes down, and a hole in the ceiling of the room it lands in. Fill in those rooms from templates that keep the way open, with ledges, spikes and gems around it. The rest of the rooms are not on the path, so they can be anything at all: solid rock, a dead end, a big cave. Whatever they are, the path through the middle is still there. Derek Yu describes this idea for Spelunky in his book on the game, and it is why a random level can have secrets and traps without ever being impossible. The explorer check shows the proof: flood fill the open tiles from the start and see whether the fill reaches the exit. Turn the guarantee off and every room gets random exits instead. Each room still looks fine on its own, but the exits rarely line up, and most levels cannot be finished.",
     prompt:
       "Watch a few levels with the path on, then turn the path overlay off. Can you still see why the cave is open? Then turn the guarantee off and count how often the exit stays red.",
@@ -2868,13 +2926,13 @@ export const TERMS: Term[] = [
   {
     id: "flow-field",
     name: "Flow field",
-    problem: "How do I get hundreds of units to path at once from Supreme Commander 2?",
+    problem: "Guide a crowd with one shared map",
     area: "top-down",
     game: "Supreme Commander 2",
     aka: ["Flow field pathfinding", "Vector field", "Crowd pathfinding", "Dijkstra map", "Distance field"],
     kw: "flow field pathfinding crowd rts units swarm many units flood fill breadth first search dijkstra map distance field goal vector field steering supreme commander tower defense obstacles",
     short:
-      "Do not search once per unit. Flood fill from the goal one time, and every unit walks toward whichever neighbour has the smaller number.",
+      "Follow the arrows backwards from the destination. One search assigns a cost to each cell and every unit can head towards a cheaper neighbour.",
     body: "Pathfinding for one unit is a search from that unit to the goal. For a thousand units that is a thousand searches, most of them nearly the same. Turn it round. Search once, from the goal outwards: the goal is 0, its open neighbours are 1, theirs are 2, and so on until the whole map is numbered. Walls are never numbered, so the fill goes around them. Each number is the distance to the goal along the shortest way. Now a unit needs no search at all. It looks at the cells around it and steps toward the smallest number. The arrows show that choice for every cell, and together they are the flow field. The cost is one fill per goal, however many units use it, so the crowd can be as large as you like. The goal can move, too: when it does, run the fill again and every unit turns at once. The cup is the case that breaks steering straight at the goal, because a unit on the wrong side of the wall never gets round. The numbers go round without being told. Units still need to keep apart, so each one also pushes away from close neighbours. Elijah Emerson of Gas Powered Games describes a version of this for Supreme Commander 2 in the book Game AI Pro, where the map is cut into tiles with a field built for each. This lesson uses one small grid.",
     prompt:
       "Turn on the field and watch the arrows change when the goal moves. When the goal is inside the cup, where do the units walk first?",
@@ -2889,13 +2947,13 @@ export const TERMS: Term[] = [
   {
     id: "block-light",
     name: "Block light",
-    problem: "How do I get the torch light from Minecraft?",
+    problem: "Watch torchlight travel around a corner",
     area: "light",
     game: "Minecraft",
     aka: ["Voxel lighting", "Flood fill lighting", "Light levels", "Smooth lighting", "Torch light"],
     kw: "minecraft torch light level 0 15 block light flood fill propagation voxel lighting smooth lighting ambient occlusion cave dark no raycast shadows bend corners terraria tile light",
     short:
-      "Every block holds a light number from 0 to 15. A torch sets 14 and the number spreads, losing one per step. Walls stop it, and it bends round corners.",
+      "Read the numbers beside the torch. Each open neighbour receives a little less light, and walls stop the spread.",
     body: "There are no rays and no shadows. Each block stores one number, the light that reaches it. A torch block is a source, set to 14. Then spread: every block gives its open neighbours one less than its own number, as long as that is more than they have. Light keeps going until it reaches 0, so a torch lights a diamond about fourteen blocks across. Solid blocks do not pass it on, so a wall stops it and a doorway lets it through. The same rule makes it turn corners, because the number spreads like water, so the other side of a pillar is lit as well as the near side. Digging a block out makes it open, and the light floods in. Placing one stops it. Start from the torch, pick up the torch, and the numbers have to be worked out again, but only near it. Drawing is the second half. A block drawn with its own number looks like stairs. Smooth lighting takes each corner of a block and averages the numbers of the four blocks that meet there, then blends across the block, and the steps become a glow. Minecraft stores block light as a level from 0 to 15, and a torch gives 14. Turn on the numbers, and drag the torch level down to see how far one source reaches.",
     prompt:
       "Wait for the tunnel to be dug, then the stone placed in it. Watch the numbers on each side. Then turn off smooth lighting. Which blocks change?",
@@ -2910,13 +2968,13 @@ export const TERMS: Term[] = [
   {
     id: "fire-spread",
     name: "Spreading fire",
-    problem: "How do I get the spreading fire from Far Cry 2?",
+    problem: "Make a fire spread across a landscape",
     area: "effects",
     game: "Far Cry 2",
     aka: ["Fire propagation", "Cellular fire", "Wildfire", "Grass fire", "Heat diffusion"],
     kw: "fire spread propagation grass wildfire burning cellular automaton heat fuel ignite threshold wind firebreak wet rain embers sparks far cry 2 simulation burnt ground",
     short:
-      "Fire is not a particle effect. It is a grid of fuel and heat: burning cells heat their neighbours, and wind pushes the heat downwind.",
+      "Watch the ground just ahead of the flames. Heat accumulates in nearby fuel until it catches, and spent patches stop feeding the fire.",
     body: "Treat the ground as a grid. Every cell has some fuel and some heat. A burning cell burns its fuel away, and while it does it heats the cells around it. A cell that has not caught yet collects that heat, loses a little of it every step, and catches fire once its heat passes a threshold. When the fuel is gone the cell becomes ash. That is the whole simulation. The shape of the fire comes from small choices. Give cells different thresholds and the edge of the fire is ragged instead of a circle. Give tall grass a lower threshold and trees a higher one, and it races through the meadow and creeps through the wood. Wind adds heat to the cells downwind and takes it from upwind, so a round fire leans into an oval and runs with the wind. Strong wind also throws sparks, which light small fires far ahead. A firebreak works because there is no fuel to burn, and no cell to collect heat, so the front has nowhere to go. Rain raises every threshold, so the same fire dies out. Jean-Francois Levesque, who worked on Far Cry 2, has described its fire as a simulation like this, where the spread depends on what the ground is and on the wind. This version is a small model of the idea.",
     prompt:
       "Let the fire run with the wind slider in the middle, then push it to the right. Then turn on the firebreak. Does the strip stop it at full wind?",
@@ -2931,14 +2989,14 @@ export const TERMS: Term[] = [
   {
     id: "destructible-terrain",
     name: "Destructible terrain",
-    problem: "How do I get the destructible terrain from Worms?",
+    problem: "Cut a crater that changes where you can stand",
     area: "collision",
     game: "Worms",
     play: "← → walk, ↑ ↓ aim, X or Shift fires",
     aka: ["Deformable terrain", "Pixel terrain", "Terrain bitmap", "Craters"],
     kw: "destructible terrain deformable bitmap mask crater explosion worms artillery pixel collision erase circle cave digging scorched earth tile",
     short:
-      "The land is a bitmap, not tiles. A blast erases a circle of pixels, and collision reads the same bitmap.",
+      "Watch the terrain after the blast. Erasing a circle from the same bitmap used for collision makes the new edge immediately playable.",
     body: "In the Worms series the ground is not a grid of tiles and not a set of polygons. This is how you build that: the level is one image with a second image beside it, a mask with a single byte per pixel, 1 for ground and 0 for air. A shell flies through the air, and every step the game looks up the mask at its position. When it reads 1, the shell has hit ground and explodes. The explosion is the whole trick: set every mask pixel inside a circle to 0. The next frame paints those pixels as sky, and the next lookup finds air there, so the hole is a real hole. Blobs and shells use the same lookup to stand on the ground and to fall when it is gone. Nothing else needs to know the level changed. The picture is small and chunky on purpose, because one pixel is one cell of the mask. Turn on the mask view to see what the game itself sees: white is ground, black is air. Turn on tile terrain to compare. A tile map can only remove whole squares, so the same blast leaves a blocky bite. Keep the cost in mind: a full-screen mask is cheap at this size, but a large level means erasing and repainting only the part near the blast.",
     prompt:
       "Fire two shots at the same spot and watch where the second one lands. Then turn on the mask view and find the little red dot: that is the one pixel the shell is reading. Raise the blast radius and open the cave in the hill.",
@@ -2952,13 +3010,14 @@ export const TERMS: Term[] = [
   {
     id: "katamari-rolling",
     name: "Sticky growing ball",
-    problem: "How do I get the rolling ball from Katamari Damacy?",
+    problem: "Grow a rolling ball from loose objects",
     area: "motion",
     game: "Katamari Damacy",
     play: "Arrow keys roll the ball",
     aka: ["Katamari ball", "Sticky ball", "Growing ball", "Pick-up ball", "Snowball roll"],
     kw: "katamari damacy sticky ball roll grow bigger pick up objects stick attach size rule threshold collect snowball lumpy collision Namco",
-    short: "Things smaller than the ball stick to it and make it bigger. Bigger things only bump it.",
+    short:
+      "Follow an object that is initially too large to collect. Each smaller pickup increases the ball’s size until it clears the next threshold.",
     body: "This is how you build the ball from Katamari Damacy, not a claim about its code. The ball has one number that matters, its size, and every object in the level has a size too. When the ball touches an object, compare the two. If the object is small enough, it sticks: you remember where on the ball it landed, and you add its size to the ball’s. If it is too big, nothing sticks, and the ball is pushed back out and bounces. That one comparison is the whole level design: small things first, and each pick-up unlocks the next size up. The part that makes it feel like a ball of junk is where the stuck things live. Each one is stored as a direction on the ball’s surface, measured in the ball’s own frame, not the world’s. When the ball rolls, you turn that frame, and every stuck thing turns with it. You never move a stuck object by hand. Draw them in order of how far they point toward the camera, and squash each one along the radius when it sits near the edge, because you see it at a slant. Things at the rim stick out past the plain ball, so the outline becomes bumpy. Add a camera that pulls back as the ball grows, and a top speed that grows with it, so the screen always feels the same. Move the ratio to change how fussy the ball is. Turn the size rule off and everything sticks at once, houses and all, and there is nothing left to work toward.",
     prompt:
       "Watch the white rings: they mark what the ball can pick up right now. Raise the ratio and see how fast the rings spread. Then turn the size rule off. What stops being interesting?",
@@ -2971,14 +3030,14 @@ export const TERMS: Term[] = [
   {
     id: "gravity-gun",
     name: "Gravity gun carry",
-    problem: "How do I get the gravity gun from Half-Life 2?",
+    problem: "Make a carried crate lag behind the cursor",
     area: "motion",
     game: "Half-Life 2",
     play: "← → walk, ↑ ↓ aim, hold X or Shift to pull and carry, Space to launch",
     aka: ["Grab gun", "Physics gun", "Object carrying", "Zero-point energy field manipulator"],
     kw: "gravity gun half-life 2 half life carry pick up grab physics object spring hold point launch throw impulse mass weight lag valve source engine joint",
     short:
-      "The gun does not move the object. It pulls it toward a hold point with a spring, and a launch is one push.",
+      "Move the hold point quickly and watch the crate catch up. A spring pulls it towards the target while damping settles the swing.",
     body: "In Half-Life 2 you pick up crates and sawblades with the gravity gun and hurl them. This is how you build that feel. There is a hold point a short way in front of the player. While the button is held, a spring pulls the held object toward the hold point: the force grows with the distance, and a damper takes the speed out so it settles instead of ringing. Gravity is switched off for the held object, so it hovers. Because it is a force and not a position, you get everything for free. A light object arrives fast and a heavy one lags and swings, which is its weight. If something stands in the way, the object collides with it like any other body, and the spring just keeps pulling. The player can carry a crate along the floor and it will push other crates. A launch is one push: set the object’s speed to a fixed impulse divided by its mass, and release it. A ball fires across the room and a boulder lobs a short way. Turn off the spring to see the shortcut: put the object at the hold point every frame. It has no lag, no weight, and it goes through the wall, because nothing is pushing it, it is simply placed.",
     prompt:
       "Hold X to grab the ball, then the boulder, and watch how late each one arrives. Then walk into the wall with something held. Turn the spring off and try again.",
@@ -2988,14 +3047,14 @@ export const TERMS: Term[] = [
   {
     id: "planet-gravity",
     name: "Tiny planet gravity",
-    problem: "How do I get the tiny planets from Super Mario Galaxy?",
+    problem: "Which way is down between two planets?",
     area: "motion",
     game: "Super Mario Galaxy",
     play: "← → walk round the planet, Space to jump",
     aka: ["Spherical gravity", "Planet gravity", "Walking on a sphere", "Radial gravity", "Gravity wells"],
     kw: "super mario galaxy planet gravity sphere radial nearest centre up vector walk around jump between planets camera orientation align to surface Nintendo",
     short:
-      "Gravity points at the nearest planet’s centre. “Up” is away from it, and the character and camera turn to match.",
+      "Watch the character cross the gap. Changing the centre of attraction also changes the local direction of up.",
     body: "Super Mario Galaxy is full of small round worlds you walk all the way around. This is how you build the simplest version of that. First, replace the world’s down. Every frame, find the planet whose surface is nearest to the character, and gravity pulls toward that planet’s centre. “Up” is the opposite direction: the vector from the centre to the character. Second, make everything else use that up. Walking moves the character along the tangent, the line at right angles to up, and then puts it back on the surface. A jump pushes along up. The character is drawn rotated so its head points along up. Third, turn the camera. If the camera stays still, the character ends up sideways and then upside down on the far side of a planet, and controls feel wrong. Turn the camera by the same angle as up, a little late so it glides, and the planet seems to roll under the character while the character stays upright on screen. To go between planets, jump straight up from the point of a planet that faces the next one. Once the character is closer to the other surface, the nearest planet changes and gravity swings round to pull it down onto the new one. Turn the camera option off to see what the character sees from outside. Galaxy also has flat floors, tubes and blended zones where gravity eases from one planet to another, which this sketch leaves out.",
     prompt:
       "Watch the camera as the character walks round a planet and crosses a gap. Turn off “camera follows up” and see what happens on the far side. Then lower the gravity and find the point where a jump stops reaching the next planet.",
@@ -3005,14 +3064,14 @@ export const TERMS: Term[] = [
   {
     id: "orbit-prediction",
     name: "Orbit prediction line",
-    problem: "How do I get the orbit lines from Kerbal Space Program?",
+    problem: "Preview an orbit before the ship gets there",
     area: "motion",
     game: "Kerbal Space Program",
     play: "↑ burn prograde, ↓ burn retrograde",
     aka: ["Trajectory prediction", "Orbit line", "Orbit preview", "Predicted path", "Apoapsis and periapsis"],
     kw: "kerbal space program ksp orbit prediction trajectory line apoapsis periapsis prograde retrograde burn gravity simulate ahead patched conics sphere of influence kepler conic ellipse maneuver node",
     short:
-      "Draw where the ship will go by running the physics ahead on a copy, then watch the line change as you burn.",
+      "Compare the simulated path with the moving ship. Advancing a copy of the current state shows how a change of speed reshapes the orbit.",
     body: "Kerbal Space Program draws each orbit as a conic section, a closed-form curve worked out from the ship’s position and speed, and it patches those curves together at each planet’s sphere of influence. That is exact and cheap, but it needs the maths of Kepler orbits. The simple way to build the same picture is to step the simulation ahead. Copy the ship, run the same gravity code on the copy with no engine, and record where it is at every step until it has gone once round the planet or hit it. Draw those points as a line. Because it is the same code as the real ship, the line is right for whatever forces you add, and you can end it on the planet and mark the crash. Two points on the line are worth marking. The apoapsis is the farthest point and the periapsis is the nearest. A prograde burn pushes along the direction of travel and raises the opposite side of the orbit, the one half a lap away. A retrograde burn does the reverse. The bars show the same two distances worked out in one go from the ship’s speed. The cost of stepping ahead is that the line is only as good as its step. Raise the step size and the line stops closing, because each big step skips over some of the curve. Watch the autopilot drop its near side into the planet: the line shows the crash before it happens, and the second burn saves it.",
     prompt:
       "Burn prograde at the lowest point and see which side of the orbit moves. Then try a retrograde burn at the far point until the line ends in a red cross. Finally raise the prediction step and watch the line stop closing.",
@@ -3022,13 +3081,13 @@ export const TERMS: Term[] = [
   {
     id: "lit-pixel-art",
     name: "Lit pixel art",
-    problem: "How do I get the lit pixel art from Eastward?",
+    problem: "Move a light across a flat pixel-art room",
     area: "light",
     game: "Eastward",
     aka: ["Normal-mapped sprites", "2D normal maps", "Dynamic lighting for pixel art", "HD-2D lighting"],
     kw: "eastward pixel art lighting normal map sprite 2d lights dynamic light shading n dot l lambert specular surface direction texel flat sprite point light Pixpil",
     short:
-      "Give each flat sprite a second image of surface directions, and a moving light can shade it as if it had shape.",
+      "Watch the edges of the crate and the leaves. A second texture tells the light which direction each painted surface faces.",
     body: "Eastward is pixel art that is lit by moving lights. This is how you build that look. A sprite is a flat picture, so a light has nothing to push against: all it can do is brighten a patch. The fix is a second image the same size, a normal map. Each texel stores which way that spot of the surface faces, with x, y and z packed into red, green and blue. A bevel on a brick leans left on its left edge, a barrel curves round from left to right, a ball faces every way. Then the shader does the usual lighting sum per texel: the direction to the light, dotted with the stored direction, times a falloff with distance. Add a shine where the surface is half way between the light and the viewer, and metal and wet stone glint. The art stays chunky because both images are sampled at the pixel grid. Only the light is free to move. Here both images are made up in the shader, one texel at a time, so there is nothing to download. In a game you paint or generate the normal map next to each sprite and draw them together. Turn the normal map off to see a flat sprite: the light is just a bright patch. Turn on the normals view to see the second image on its own.",
     prompt:
       "Follow the light across the pillar and the ball, then turn the normal map off. Lower the light and watch the brick edges. Switch to the normals view and find the pillar flutes.",
@@ -3043,13 +3102,13 @@ export const TERMS: Term[] = [
   {
     id: "caustics",
     name: "Underwater caustics",
-    problem: "How do I get the dancing light on the sea floor from Subnautica?",
+    problem: "Make pools of light crawl over the seabed",
     area: "light",
     game: "Subnautica",
     aka: ["Caustics", "Water caustics", "Dancing light", "Underwater light pattern", "Light projection"],
     kw: "subnautica underwater caustics sea floor dancing light water bright lines projected scrolling voronoi cells refraction sunlight rocks depth fade shader ocean",
     short:
-      "Two networks of bright wobbling lines, scrolling against each other, projected down from the surface onto everything below.",
+      "Follow the bright lines across a rock. Two moving patterns overlap to create a shifting network of underwater light.",
     body: "Sunlight entering a rippled water surface is bent, and the bends gather it into bright lines on whatever lies below. Simulating that is slow. This is how you build the look instead. Make one pattern of bright lines: the edges of a field of cells whose centres drift about, wobbled a little by a slow warp. Make a second one at a different size and let it scroll another way. Lay them over each other and the lines slide across one another, which is what makes the web seem to dance. Where lines of both patterns cross, add extra brightness. Now use it as the sunlight. For every pixel, take the point it shows in the world, and look the pattern up at the position straight above it on the surface, tilted a little toward the sun. Because the lookup depends only on the world position, the pattern lies over the floor, wraps round the rocks and slides across the tops of them, and it holds still as the camera moves. Two last touches make it read as deep water: the pattern fades with depth, so the floor is calmer than the rock tops, and the water takes the red out of the light first. Turn the pattern off and the same scene has plain, even sunlight. Turn off the depth fade to see the pattern spread evenly down every surface.",
     prompt:
       "Watch a lit patch slide across the top of a rock and then onto the sand. Raise the speed and the strength, then turn the depth fade off and see which parts of the scene change most.",
@@ -3065,13 +3124,13 @@ export const TERMS: Term[] = [
   {
     id: "tf2-shading",
     name: "Painterly character shading",
-    problem: "How do I get the painterly shading from Team Fortress 2?",
+    problem: "Keep a stylised character readable in shadow",
     area: "light",
     game: "Team Fortress 2",
     aka: ["Half-Lambert", "Warp ramp", "Rim light", "Illustrative rendering", "Valve shading"],
     kw: "team fortress 2 tf2 valve painterly illustrative shading half lambert diffuse warp ramp texture rim light fresnel character readability warm cool shadow hue shift Mitchell Francke Eng npar 2007",
     short:
-      "Three changes to plain lighting: shadows stay grey and not black, shadow tints cool while light stays warm, and a bright rim outlines the shape.",
+      "Compare the lit and shaded sides of the face. Cool shadows, warm light and a bright rim help the forms survive a dark background.",
     body: "Valve described the look of Team Fortress 2 in a 2007 paper, “Illustrative Rendering in Team Fortress 2”. This is how you build the three ideas it is known for. Start from plain lighting: the surface brightness is the dot product of the surface normal and the light direction, cut off at zero. Everything facing away is black, and the character looks like a cut-out. First, half-Lambert: multiply that dot product by one half and add one half, so the far side keeps some light and the dark side is a soft grey with the form still visible. Second, a ramp. Instead of multiplying the colour by a brightness, look the brightness up in a short gradient that runs from a cool, saturated shadow to a warm light, the way a painter shifts hue and does not just add black. Valve used a small texture for this lookup, so artists could redraw the curve. Third, a rim: add a bright colour where the normal turns away from the eye, strongest on top. It outlines the silhouette so the character reads against a dark wall and a pale sky alike. The three are independent. Turn them all off to see plain lighting, then turn each on in turn. The character is a ray-marched toy made of a few rounded shapes, so the lighting is the only art here.",
     prompt:
       "Turn all three off and watch the light swing round: where does it go black? Switch on the layers one at a time. Then slide the background to white and see which layer helps most.",
@@ -3087,13 +3146,13 @@ export const TERMS: Term[] = [
   {
     id: "black-hole-lens",
     name: "Black hole lensing",
-    problem: "How do I get the black hole from Outer Wilds?",
+    problem: "Bend a star field around a black hole",
     area: "effects",
     game: "Outer Wilds",
     aka: ["Gravitational lensing", "Einstein ring", "Screen-space lens", "Black hole shader", "Ray bending"],
     kw: "outer wilds black hole gravitational lensing einstein ring bend light screen space distortion shader starfield event horizon mass warp background wrap refraction",
     short:
-      "Bend each view ray toward the hole by an amount that falls with distance, and the sky wraps into a ring round a dark disc.",
+      "Track a distant planet near the dark centre. Deflecting viewing rays more strongly at close range bends the background into a ring.",
     body: "Outer Wilds has a black hole you can fall into, and the stars bend round it. This is how you build a look like that with a screen effect. It is not a physics simulation. For every pixel, ask which part of the sky it should show. Far from the hole the answer is its own position: no change. Close to the hole the ray has been pulled toward it, so the pixel reads the sky from nearer the hole's centre. A simple rule gives the right picture: a pixel at distance r reads the sky at distance r minus E squared over r, in the same direction away from the hole. E is the ring radius. At r equal to E the sky position is zero, so the whole patch of sky straight behind the hole is smeared round a ring. Closer in, the number goes negative, so the pixel reads the opposite side of the sky: a second, flipped image of everything inside the ring. Then paint a black disc in the middle, where no light comes back. Stars and planets passing behind the hole bend into arcs and show twice. The mass sets E: the ring grows with its square root. Turn off the bending and you get what it looks like without the effect: a black ball in front of ordinary stars.",
     prompt:
       "Watch a planet swing behind the hole and find its two images. Raise the mass and see the ring grow. Turn off the bending and compare it with a plain black circle.",
@@ -3104,13 +3163,13 @@ export const TERMS: Term[] = [
   {
     id: "toon-smoke",
     name: "Cartoon smoke puffs",
-    problem: "How do I get the cartoon explosions from The Wind Waker?",
+    problem: "Build a cartoon smoke cloud from curling puffs",
     area: "effects",
     game: "The Legend of Zelda: The Wind Waker",
     aka: ["Toon smoke", "Cel-shaded explosion", "Stylised smoke", "Cartoon explosion", "Flat-shaded puffs"],
     kw: "wind waker zelda cartoon explosion toon smoke puffs cel shaded flat two tone outline curl swirl stylised particles vfx grow rotate shrink cloud nintendo",
     short:
-      "Build smoke from a few big flat puffs with hard two-tone shading and an outline, and let each pop, turn and shrink away.",
+      "Follow one puff from the burst to its fade. A dark contour and two flat tones keep the expanding shapes easy to read.",
     body: "The Wind Waker is known for explosions and smoke that look drawn: round puffs with a flat light side, a flat shadow side and a dark outline, not soft transparent clouds. This is how you build that look. Start with the shape. A puff is a ring of round lobes round a middle ball, merged with a plain minimum so the lobes leave sharp notches like a cartoon cloud. Use few puffs and make them big. Colour has two tones only: pick the dark one where the surface faces away from a fixed light, with a hard edge and no blend. Draw a dark outline just inside the edge, and add one curled stroke inside, which is what makes a flat disc look like billowing smoke. The motion carries the rest. Each puff pops to full size in the first quarter of its life, drifts up while turning, then shrinks to nothing and does not fade. Hot puffs start yellow and orange and turn pale grey as they age. Everything is a function of time since the explosion, so the picture is the same whenever you scrub to it. Turn on soft smoke to see the same puffs drawn as blurry noisy blobs: it looks like real smoke, and it also looks like any other game. Move the puff count to see how few it takes.",
     prompt:
       "Count the puffs at the moment of the blast, then slide the number down to three. Follow one puff to see it grow, turn and shrink. Switch to soft smoke and compare how readable each one is.",
@@ -3120,14 +3179,14 @@ export const TERMS: Term[] = [
   {
     id: "match-cascade",
     name: "Match cascades",
-    problem: "How do I get the cascades from Bejeweled?",
+    problem: "How one match sets off a cascade of gems",
     area: "tiles",
     game: "Bejeweled",
     play: "← → ↑ ↓ move the cursor, Space picks a gem up, then an arrow swaps it",
     aka: ["Match three", "Chain reaction", "Combo", "Gem swap", "Falling gems"],
     kw: "bejeweled match three match 3 cascade chain combo candy crush swap gems clear gravity refill board loop puzzle",
     short:
-      "One swap starts a loop: clear the runs, let gems fall, refill from the top, and check again until the board is quiet.",
+      "Follow the highlighted step beside the board. Clearing, dropping and refilling can create another match before the player gets a turn.",
     body: "A match-three board has no special code for a cascade. A move swaps two gems. Then one loop runs. Find every run of three or more in the rows and the columns. Clear them. Slide every gem down to the lowest free cell. Fill the empty cells at the top with new gems. Then run the same check again, because the fall may have lined up new runs by luck. Each trip around the loop adds one to the chain, and the score for a clear is multiplied by the chain number, which is why a long chain is worth so much. The loop stops when a check finds nothing. This board slows each step down and lights the step it is in. The logic does not wait for the picture: the board changes at once, and the gems carry a small offset that the picture slides to zero. If a swap finds no run, the gems swap back. Switch off the check and the board stops after the first clear, with any runs the fall made left sitting there.",
     prompt:
       "Watch one move through the list on the right. How many times does the loop run? Switch off “check again” and play the same move: what is left on the board?",
@@ -3138,14 +3197,14 @@ export const TERMS: Term[] = [
   {
     id: "rules-as-objects",
     name: "Rules as objects",
-    problem: "How do I get the rewritable rules from Baba Is You?",
+    problem: "Turn a sentence into a rule you can push around",
     area: "tiles",
     game: "Baba Is You",
     play: "← → ↑ ↓ move and push, Space starts over",
     aka: ["Rewritable rules", "Word blocks", "Text rules", "Rules you can push", "Rule parsing"],
     kw: "baba is you rules words text blocks push noun is property parse rewrite puzzle sokoban logic table meta rule engine",
     short:
-      "The rules are words lying in the level. After every move, scan for NOUN IS PROPERTY and rebuild the rule table.",
+      "Move a word and read the rules panel. Scanning the board again changes which objects can move and what counts as a win.",
     body: "Baba Is You makes its rules out of word blocks that you push around like crates. This is how you build the idea. The game has no fixed list of what is solid, what you steer and what wins. It has a rule table with one row per noun and one bit per property. After every move, clear the table, then scan every row from left to right and every column from top to bottom. Wherever three words in a row read a noun, IS and a property, set that bit. The rest of the game only asks the table: a move is blocked if the thing in the way is solid, you steer whatever is ME, and you win by touching whatever is HOME. Pushing a word out of a line deletes the rule, and the next scan makes the world different. The words that currently form a rule are lit. Here the wall is solid because STONE IS SOLID. Push SOLID out of its row and the stones become faint and the newt walks through. Switch off the rescan and the table is only read once, so pushing words changes nothing.",
     prompt:
       "Watch which words are lit before and after the newt pushes SOLID up. What does the wall do? Then play it yourself: push LOOSE into the line instead and see what the stones become.",
@@ -3159,13 +3218,13 @@ export const TERMS: Term[] = [
   {
     id: "chain-reaction",
     name: "Chain reactions",
-    problem: "How do I get the chains from Puyo Puyo?",
+    problem: "Set off a chain reaction by removing one group",
     area: "tiles",
     game: "Puyo Puyo",
     aka: ["Chains", "Combos", "Falling blobs", "Chain multiplier", "Setups", "Rensa"],
     kw: "puyo puyo chain combo rensa blob group four connected pop fall gravity multiplier score setup stack flood fill puzzle falling block",
     short:
-      "Groups of four pop, everything above falls, and a new group formed by the fall pops too. Every link is worth more than the last.",
+      "Watch what falls into the empty cells. Four touching blobs pop together and the next group formed by gravity raises the multiplier.",
     body: "In Puyo Puyo, four or more blobs of one colour that touch pop. Whatever sat above them falls into the gap, and if the fall brings four of a colour together, they pop as well. This is how you build it. Find the groups with a flood fill from every blob that has not been visited: join up, down, left and right, never diagonally, and mark any group of four or more. Remove the marked blobs. Let each column fall. Then run the same check again, and stop when it finds nothing. Each pass is one link of a chain, and the score for a link is its blob count times a multiplier that grows with the link number. In Puyo Puyo the multiplier starts at nothing and then climbs by large steps, which is why players spend their time on setups: stacks built so that one pop makes the next group fall into place. Here a prepared stack runs a long chain on its own. The bars on the right show what each link is worth. Turn the multiplier off and every link is worth the same, and a setup is worth no more than the same blobs popped one group at a time.",
     prompt:
       "Count the links in the chain and watch the bars. Then switch off the multiplier. What would you do differently when you build a stack?",
@@ -3176,14 +3235,14 @@ export const TERMS: Term[] = [
   {
     id: "gravity-flip",
     name: "Gravity flip",
-    problem: "How do I get the gravity flip from VVVVVV?",
+    problem: "Make gravity itself the jump button",
     area: "platformer",
     game: "VVVVVV",
     play: "← → to run, Space or X to flip gravity",
     aka: ["Gravity switch", "Gravity inversion", "Flip", "No-jump platformer", "Reverse gravity"],
     kw: "vvvvvv gravity flip reverse invert switch no jump single button ceiling floor spikes platformer rooms terry cavanagh",
     short:
-      "There is no jump. One button reverses gravity, but only when you stand on something, so every flip is a committed trip.",
+      "Watch when the direction can change. Requiring contact before another flip turns the distance between floor and ceiling into a timing puzzle.",
     body: "VVVVVV drops the jump and gives the player one button that flips gravity. This is how you build it. Gravity is one number with a sign. The flip button negates it. You then fall toward the ceiling exactly as you used to fall toward the floor, and all the usual collision code works unchanged: the ground is whatever you land on in the direction gravity points. The one rule that makes it a game is that the flip is only accepted while you are standing on a surface. In mid-air the button does nothing, so every flip is a trip with a fixed length and a landing you have to be able to survive, and the rooms can be designed around that: spikes on the floor, spikes on the ceiling, and a safe landing placed so you only just reach it. The eyes of the character are lit while a flip would work. Switch the standing rule off and you can flip again halfway across. Players can then hover and dodge, and the rooms stop meaning anything. The autopilot hovers when it is allowed to.",
     prompt:
       "Run toward the spikes and flip just before them. Where do you land? Then switch on flips in mid-air and cross the same room.",
@@ -3194,14 +3253,14 @@ export const TERMS: Term[] = [
   {
     id: "sliding-tiles",
     name: "Sliding tiles",
-    problem: "How do I get the sliding tiles from 2048?",
+    problem: "Keep sliding tiles separate from the board logic",
     area: "tiles",
     game: "2048",
     play: "← → ↑ ↓ slide the tiles",
     aka: ["2048", "Tile merging", "Merge once", "Tween tiles", "Logic and view split", "Slide and merge"],
     kw: "2048 sliding tiles merge slide tween animation separate logic view previous position merged from grid puzzle swipe gabriele cirulli",
     short:
-      "The board is worked out instantly. A separate layer slides each tile from where it was to where the logic put it.",
+      "Compare the two boards during a merge. The result is already settled while the display is still moving each tile into place.",
     body: "2048 plays like a smooth animation, but the rules never wait for it. This is how you build the same split. For one move, take each row or column and pack its tiles toward the wall. When a tile meets an equal tile that has not merged yet, the two become one, and nothing merges twice in one move, so 2, 2, 4 becomes 4, 4 and not 8. The new board exists at once. While it works, the logic writes down for every tile where it was and where it ended up, and which tiles merged. The picture reads that list: it moves each tile from the old cell to the new one over a short time, and once they arrive it pops the merged tiles and fades in the tile that the game added. The open-source 2048 stores each tile’s previous position and the tiles it merged from for exactly this. The left board is the logic. The right board is the picture. Switch the animation off and the picture simply matches the logic. Slow the tween and the logic is already finished while the tiles are still sliding, which is why input can be queued without breaking anything.",
     prompt:
       "Look at the first move. The logic board has finished before anything moves on the right. Which tiles merged, and why did 2, 2, 4 not become 8? Then raise the tween time and watch the gap grow.",
@@ -3212,14 +3271,14 @@ export const TERMS: Term[] = [
   {
     id: "dynamic-split-screen",
     name: "Dynamic split screen",
-    problem: "How do I get the splitting screen from the LEGO games?",
+    problem: "Split the screen only when players drift apart",
     area: "camera",
     game: "LEGO Star Wars",
     play: "← → ↑ ↓ walk player one, player two walks on its own",
     aka: ["Split screen", "Dynamic split", "Shared camera", "Co-op camera", "Two player camera"],
     kw: "dynamic split screen splitscreen coop co-op two player shared camera divider diagonal line viewport merge LEGO Star Wars TT Games",
     short:
-      "Two players share one view while they are close. When they drift apart the screen splits across the line between them, and merges again when they meet.",
+      "Follow the line between the players. Their separation controls when the shared view divides and how the split rotates.",
     body: "The LEGO games are known for a split line that swings round as the two players move. This is how you build it. While the players are close, one camera sits at the point halfway between them, so both are on screen. When they get further apart than a set reach, draw the world twice. The split line goes through the middle of the screen at right angles to the line from player one to player two, so each half of the screen is the side that player is on. Each half gets its own camera. Place it so that its player stands exactly where that player stood in the shared view, half a reach from the middle of the screen, and you get a cut with no jump: the two halves show the same picture at the moment of the split, and then pull apart. In code each half is the same world drawn with a clip that keeps only that side of the line. The fixed split is the plain way: always a vertical line, player one on the left, whatever they do. It wastes half the screen when the players are standing together, and it cannot keep a player on their own side when they swap places. Raise the reach and the split comes later, at the price of the players being further from the middle of the screen.",
     prompt:
       "Watch the split line as the two players walk round. Which way does it point compared with the line between them? Raise the reach and see when the split appears. Then turn dynamic off and compare the same walk.",
@@ -3230,7 +3289,7 @@ export const TERMS: Term[] = [
   {
     id: "tank-controls",
     name: "Tank controls",
-    problem: "How do I get the tank controls from Resident Evil?",
+    problem: "Keep movement consistent across a sudden camera cut",
     area: "camera",
     game: "Resident Evil",
     play: "← → turn, ↑ walk forward, ↓ back up",
@@ -3243,7 +3302,7 @@ export const TERMS: Term[] = [
     ],
     kw: "tank controls fixed camera angles cuts character relative camera relative left right turn walk forward survival horror Resident Evil Alone in the Dark Silent Hill",
     short:
-      "Left and right turn the character and up walks the way it faces, so the controls mean the same thing after a fixed camera cuts to a new angle.",
+      "Watch the character’s facing as the view changes. Forward keeps its meaning because movement is relative to the character.",
     body: "Resident Evil and the other fixed-camera survival horror games of the 1990s are known for tank controls. The camera does not follow the character. It sits in a fixed spot in each part of the room and cuts to another spot when the character walks into the next part. Each camera looks from a different side, so the room turns on the screen at every cut. If the stick meant “toward the top of the screen”, a player holding up as the character crosses a border would find that up now points back where they came from, and would walk back across and trigger another cut. Tank controls avoid that. Left and right change the character’s heading, and up walks forward along that heading, as in a tank. The heading belongs to the character in the room and not to the picture, so a cut changes how the character is drawn but not what the buttons do. Hold up through the cut and the character carries straight on. This is how you build it: keep one angle for the body, turn it by the left and right input, and move along it. The cost is that turning takes time, which suits a game that wants the player to feel clumsy. In the demo the left square shows the room from above, with the cameras, and the right square shows what the active camera sees. Switch to screen-relative controls: the player presses toward the corner on screen, and for a moment after each cut they still press for the old picture.",
     prompt:
       "Follow the character across a border in the room on the left. Watch the right square when the camera cuts: which way is screen up now? Then switch to screen-relative controls and watch the white trail near each border.",
@@ -3254,13 +3313,13 @@ export const TERMS: Term[] = [
   {
     id: "multi-target-camera",
     name: "Multi-target camera",
-    problem: "Why does my co-op camera lose a player?",
+    problem: "Keep every player inside one camera shot",
     area: "camera",
     play: "← → ↑ ↓ walk player one, the others wander",
     aka: ["Group camera", "Co-op camera", "Target group", "Framing several targets", "Shared camera"],
     kw: "multi target camera group camera co-op coop multiplayer shared camera bounding box zoom fit frame all players target group follow one player lose offscreen margin smoothing zoom limits",
     short:
-      "A camera that follows one player loses the others. Frame the box around everyone instead: centre on it and zoom until it fits.",
+      "Follow the dotted rectangle as the group spreads out. Its centre determines where to look and its size sets the zoom.",
     body: "A camera that follows player one is fine alone. With four players, the others walk off the edge and the game cannot be played. The fix is to follow all of them. Every frame, find the smallest box that holds every player. Put the camera at the middle of that box. Then work out the zoom that fits the box into the screen with a margin on each side: the screen width less the margins divided by the box width, and the same for height, and take the smaller of the two. Two details keep it comfortable. First, smooth the camera. If it jumps straight to the new middle and the new zoom, every step of every player makes the picture shake. Move a fraction of the way each frame, and do the zoom in log space so zooming in and out feel the same. Second, limit the zoom. Without a limit the picture would zoom in on a single player until the screen is all ground, and with one very far away it would zoom out until everyone is a dot. Clamp the zoom between two values. If the players are further apart than the minimum zoom can show, someone has to go off screen, and a real game then has to do something else: pull the far player back, or split the screen as the splitting-screen lesson does. The white dashed box is the box around the players and the grey one is the frame it is fitted to.",
     prompt:
       "Watch the white box as the players drift to the corners. Raise the zoom limit until someone is lost. Then turn off framing everyone and count how many are on screen.",
@@ -3277,7 +3336,7 @@ export const TERMS: Term[] = [
   {
     id: "room-scroll",
     name: "Screen-by-screen scrolling",
-    problem: "How do I get the screen-by-screen scrolling from The Legend of Zelda?",
+    problem: "Slide the whole room when a player crosses the edge",
     area: "camera",
     game: "The Legend of Zelda",
     play: "← → ↑ ↓ to walk",
@@ -3290,7 +3349,7 @@ export const TERMS: Term[] = [
     ],
     kw: "room scroll screen by screen scrolling flip screen transition grid of rooms camera locked screen edge slide pause top down adventure Zelda Metroid Link's Awakening",
     short:
-      "The world is a grid of screens. The camera stays locked to one, and when you cross an edge play pauses and the camera slides to the next.",
+      "Watch the character during the transition. A short pause lets the camera travel exactly one screen before control resumes.",
     body: "The Legend of Zelda is the best-known game with this camera. The world is a grid of screens and the camera does not follow the player at all. It stays exactly on one screen. When you walk out of the edge, the game stops running, the picture slides one screen over, and when it stops you are standing a few steps inside the new one. This is how you build it. Store the camera as the number of the room it is locked to, and draw the world at that room’s corner. Every step, check whether the player has left the room’s rectangle. If so, start a slide: pause everything, move the camera from one room’s corner to the next by easing over about half a second, and move the player along the same time by a fixed distance, so they end inside the new room and not in the doorway. Pausing matters: the enemies are not updated until the slide is done, so nothing hits you while you cannot see. A common detail is to start the enemies of the room you enter from the beginning. Each room is one screen, so a level designer can lay out, test and think about every screen as one picture, and the world can be as large as there are screens. Turn the room camera off for a free camera that follows the player: it shows more of what is ahead and nothing is ever cut off, but every screen of the world now has to look good at every offset. The small map shows the rooms, and the gold frame is the screen in view.",
     prompt:
       "Follow the hero out of a doorway. What stops moving while the screen slides, and where does the hero end up? Lengthen the slide time and notice how long play is stopped. Then switch to the free camera and compare the same walk.",
@@ -3304,13 +3363,13 @@ export const TERMS: Term[] = [
   {
     id: "camera-collision",
     name: "Spring arm camera",
-    problem: "Why does my camera clip through walls?",
+    problem: "Stop the camera backing through walls",
     area: "camera",
     play: "← → ↑ ↓ to walk",
     aka: ["Spring arm", "Camera collision", "Third-person camera", "Camera clipping", "Camera occlusion"],
     kw: "camera collision spring arm clipping through walls third person follow camera occlusion raycast sweep probe pull in ease out inside wall near plane Unreal SpringArm Cinemachine deoccluder",
     short:
-      "Cast a line from the player to where the camera wants to be. If it hits a wall, put the camera just in front of the wall, and let it ease back out afterwards.",
+      "Compare the overhead path with the side view. An obstruction between the player and the intended camera position shortens the camera arm.",
     body: "A third-person camera sits some way behind the player, and nothing stops that spot from being inside a wall. When it is, the player sees the back of the wall or the inside of it and loses the player. The usual fix is a spring arm, a name from Unreal Engine that many engines have copied. Think of the camera on the end of a stick fixed to the player. Each step, find the spot where the camera wants to be: the arm’s full length behind the player, along the direction the camera is facing. Cast from the player toward that spot. If the cast hits something, the camera goes to the hit point instead, so it is in front of the wall and not behind it. A small gap is kept, and the camera is given a radius, tested with a few points around it, so it does not sit in the wall’s face. Pulling in must be instant, or the camera is inside the wall for a frame. Going back out must not be: if the arm jumps to full length the moment the wall is gone, the picture snaps. So let it ease out at a set speed. Also turn the camera after the player, a little late, and it swings round corners, which is where the arm gets cut the most. On the left is the room from above. The dashed line is the full arm, the green line is the part that is free, the red cross is the first wall it touched and the gold camera looks back at the player. On the right is what that camera sees, drawn with a small raycaster. Turn the arm off: the camera goes where it wants and ends up inside the wall.",
     prompt:
       "Watch the red cross at each corner of the corridor, and the view on the right. Turn the arm off and look at the same corners. Then slow the ease-out right down and watch how long the camera stays close after the corner.",
@@ -3324,14 +3383,14 @@ export const TERMS: Term[] = [
   {
     id: "air-strafing",
     name: "Air strafing",
-    problem: "How do I get the air strafing from Quake?",
+    problem: "How turning in midair can build speed",
     area: "motion",
     game: "Quake",
     play: "← → turn the view, ↑ push",
     aka: ["Strafe jumping", "Bunny hopping", "Air acceleration", "Circle jumping"],
     kw: "air strafing strafe jump bunny hop bhop air acceleration wish direction velocity dot product speed cap quake source counter-strike movement",
     short:
-      "Air acceleration only limits your speed along the way you push. Push across your velocity, keep turning, and you keep gaining speed.",
+      "Compare the velocity arrow with the input arrow. A limit along the input direction can still leave room to accelerate sideways.",
     body: "Quake players gain speed in the air by turning, and it comes from one quirk in the air-movement code, not from a feature someone designed. Each step in the air, the code takes the direction you are pushing and measures how fast you are already going along it. It adds speed only while that number is under a small limit, 30. It never looks at your total speed. Push straight ahead while running at 320 and you are far over the limit in that direction, so nothing is added. Push at a right angle to your velocity and you are going zero along it, so the code adds a little, and because the push is sideways, the total gets a little bigger. Turn the view as you go and the push stays across your path, so every step adds a little more. The path curves and the speed keeps rising. Players call this strafe jumping, or bunny hopping when they jump again on landing, because friction on the ground would eat the speed. The best angle between push and velocity is just under 90 degrees: the autopilot holds it at 85. Here the speed has no top limit except this rule, so the line climbs well past the run speed. Switch on the cap, an ordinary top speed on everything, and it goes flat. The numbers differ between Quake, Quake 3 and later games built on the same code, but the shape of the rule is the same.",
     prompt:
       "Watch the push arrow and the velocity arrow. When does the speed line start to climb? Turn on the speed cap and watch it go flat. Then lower the air acceleration and see how much slower it climbs.",
@@ -3341,14 +3400,14 @@ export const TERMS: Term[] = [
   {
     id: "rocket-jump",
     name: "Rocket jump",
-    problem: "How do I get the rocket jump from Quake?",
+    problem: "How an explosion launches a jump",
     area: "motion",
     game: "Quake",
     play: "X fires, ← → run, Space jumps, ↑ ↓ aim up or down",
     aka: ["Explosion knockback", "Blast jump", "Self-knockback", "Splash damage"],
     kw: "rocket jump blast knockback explosion splash damage radius impulse falloff self damage quake team fortress soldier launcher grenade",
     short:
-      "An explosion pushes everything inside its radius away from the centre, harder the closer it is. Fire at your own feet and you are one of those things.",
+      "Watch the arc and the health meter together. The game applies a radial impulse to the character, trading health for height.",
     body: "Quake gave its rocket launcher a blast that hurts and pushes everything inside a radius, with no special case for the player who fired it. So firing at the ground by your own feet launches you, and players use that to reach ledges no jump can reach, paying for it in health. This is how you build it. When a rocket hits something, find every body within the blast radius. For each one, take the line from the blast to the body’s middle, and work out how close it is as a fraction: 1 at the centre, 0 at the edge of the radius. Push the body along that line by that fraction times the blast power, and hurt it by the same fraction times the damage. A body just outside the radius is not touched at all. Because the push points away from the blast, the way you aim decides where you go. Fire down and behind you and the push goes up and forward. Here the player stands next to a ledge that is too high to jump to. The slider scales the push the shooter receives, and the barrel gets the full push, so you can see it is the same blast. Turn self-damage off to see what players were paying for. Many games let you tune the shooter’s share separately, so the trick is allowed, costly or removed.",
     prompt:
       "Follow the pink arrow after each blast. How does the direction of the push relate to where the rocket landed? Shrink the radius and see what happens to the ledge. Then turn self-knockback down to zero and watch what the barrel still does.",
@@ -3362,14 +3421,14 @@ export const TERMS: Term[] = [
   {
     id: "recoil-pattern",
     name: "Spray pattern",
-    problem: "How do I get the spray pattern from Counter-Strike?",
+    problem: "Why a burst draws the same pattern twice",
     area: "collision",
     game: "Counter-Strike",
     play: "Hold X or Space to fire, ← → ↑ ↓ to pull",
     aka: ["Recoil pattern", "Spray control", "Weapon recoil", "Bullet spread", "Spray transfer"],
     kw: "recoil pattern spray control bullet spread weapon kick fixed pattern random inaccuracy ak-47 counter-strike cs go cs2 valorant shooter aim punch",
     short:
-      "Each bullet in a burst gets a fixed offset from a list, so the spray draws the same shape every time. Players learn it and pull the other way.",
+      "Follow the numbered marks on the target. An indexed sequence of offsets gives the game a repeatable pattern across successive shots.",
     body: "Counter-Strike weapons do not fire at random. Each gun has a recoil pattern, a fixed path that the shots follow while you hold the trigger: up for the first stretch, then side to side. Because the path is the same every time, players memorise it and move their aim the opposite way as they fire, which keeps the bullets together. This is how you build it. Keep a count of how many bullets you have fired in this burst. For each bullet, look up an offset for that count, and aim the bullet at the crosshair plus that offset. Add a little random noise so it is not a perfect copy. When the player stops firing for a moment, set the count back to zero, so the next burst starts from the first offset again. The pattern here is a rise that levels off, then a swing left and right. The crosshair is where the player is aiming, and the bullets go where the pattern sends them. With the pull on, the crosshair drifts the other way by the same amount, a little behind, and the holes close up. Random spread is the other way to build a gun: every bullet lands somewhere in a cone that opens as you fire. There is nothing to learn, so nothing to pull against, and every burst is different. Real games usually mix the two, with a pattern for skill and a little random spread for the rest.",
     prompt:
       "Watch the line joining the holes. Does the second spray follow the first? Turn on the pull and see how much of the pattern is left. Then turn on random spread and try the same pull.",
@@ -3383,14 +3442,14 @@ export const TERMS: Term[] = [
   {
     id: "regenerating-shield",
     name: "Recharging shield",
-    problem: "How do I get the recharging shield from Halo?",
+    problem: "Give a damaged shield time to recharge",
     area: "motion",
     game: "Halo",
     play: "← → ↑ ↓ to move out from behind the wall and back",
     aka: ["Shield recharge", "Regenerating health", "Recharge delay", "Duck and cover"],
     kw: "recharging shield regenerating health regen recharge delay cover shooter halo call of duty energy shield health bar fight rhythm",
     short:
-      "Damage hits a shield first. After a few quiet seconds the shield refills fast. The health under it never does.",
+      "Watch the delay after the last hit. A fresh hit restarts the countdown while a quiet interval lets the shield refill.",
     body: "Halo gives the player a shield over their health. Damage is taken by the shield first, and only what is left over reaches the health. This is how you build it. Keep two numbers, and a timer that stores the moment of the last hit. Every hit empties the shield, then the health, and sets the timer to now. Each step, if the time since the last hit is longer than the delay, add to the shield at the recharge rate, up to its maximum. Health gets no such rule. The delay is the whole design. While the shield is empty and the delay is running, the player is fragile, so they run for cover. Once the shield is back they can step out again. Fights become bursts with retreats between them, and a pause in the shooting is worth as much as a pickup. The strip at the bottom shows both bars over time: shield on top, health under it. Switch to the plain bar and the same hits wear down one bar for good, so the player is down by the second trip out. Raise the delay and the shield has not come back by the second trip. Raise the rate and the wait gets shorter. Halo also has health packs and different shield rules between games, so treat these numbers as one way to set it up.",
     prompt:
       "Watch the shield bar and the strip below it through two trips out from behind the wall. Raise the delay to 6 and see what the second trip costs. Then switch to a plain health bar and run the same two trips.",
@@ -3404,14 +3463,14 @@ export const TERMS: Term[] = [
   {
     id: "bullet-time",
     name: "Bullet time",
-    problem: "How do I get the bullet time from Max Payne?",
+    problem: "Slow the world while keeping the pointer responsive",
     area: "collision",
     game: "Max Payne",
     play: "X holds bullet time, ← → run, Space jumps, mouse aims",
     aka: ["Slow motion", "Slow-mo", "Time scale", "Shoot dodge", "Focus meter"],
     kw: "bullet time slow motion slow mo time scale time dilation max payne matrix shootdodge focus meter aim speed real time delta shooter",
     short:
-      "Slow the whole world down by one number, but keep the player’s aim on the real clock. That gap is the power.",
+      "Compare the motion in the alley with the reticle. Separate clocks let the scene slow down while aiming stays on real time.",
     body: "Max Payne made bullet time famous: hold a button and the world slows to a crawl while you stay quick enough to aim. This is how you build it. Give the game one number, the time scale. Every object in the world advances by its own time step times that number: bullets, enemies, falling and jumping. At 0.2 a bullet covers a fifth of its usual distance each frame, and a jump takes five times as long. The player’s aim is left out. The crosshair moves by the real time step, so while everything else crawls, the aim crosses the screen at full speed, and in world time it is five times faster than usual. That is why you can pick off three enemies before the first bullet reaches you. A meter limits it. It drains in real seconds while bullet time is on and fills again when you let go, or, in Max Payne, as you kill. The scale eases in and out over a tenth of a second so the change is felt, not just seen. The scene is the same each time: three gunmen fire together, the player jumps over the volley and shoots back. The autopilot presses the same buttons, off the world clock. Turn on the slow aim and the crosshair uses the world’s step too. It now crawls in real time, takes as long in world time as before, and the three gunmen are no easier to hit than with no bullet time at all. That feels like aiming through mud.",
     prompt:
       "Watch the crosshair and the grey dashed line to where it wants to go. How far behind is it with the normal setup, and with the slow aim on? Turn bullet time off and count the gunmen the same autopilot hits.",
@@ -3425,7 +3484,7 @@ export const TERMS: Term[] = [
   {
     id: "impossible-geometry",
     name: "Impossible geometry",
-    problem: "How do I get the impossible buildings from Monument Valley?",
+    problem: "Connect two paths that never meet in 3D",
     area: "camera",
     game: "Monument Valley",
     aka: [
@@ -3437,7 +3496,7 @@ export const TERMS: Term[] = [
     ],
     kw: "monument valley impossible geometry escher penrose stairs isometric orthographic illusion connect on screen path graph camera angle rotate world depth ustwo",
     short:
-      "With no perspective, two places at different depths can land on the same pixel. The game just declares them connected.",
+      "Compare the walkway with the inset. An orthographic view lets distant endpoints share a screen position and a movement link.",
     body: "In an isometric view there is no perspective, so distance does not shrink anything. A whole line of points, running toward and away from the camera, lands on one spot of the screen. That line is the view direction. Here it is the step of one unit along x, one along z and one up. A walkway three units higher and three units nearer along both axes ends up exactly where the first one ends, and nothing on screen says it is not touching. Monument Valley is the famous game built on illusions like this, and this is how you build one. The walker does not follow the geometry. It follows a graph: each walkway is a run of nodes, and a link joins two nodes that look joined from the current camera. When the walker crosses a link its 3D position jumps from one node to the other, and the screen position does not change, so the player sees one step. The view in the demo is only turned about the vertical axis, so the link is correct for a single angle. Turn the view and the two ends slide apart: the line of points that hid the gap now slants across the screen. A game that turns its world can switch links on only while the camera is at the right angle. The inset shows the real layout from above.",
     prompt:
       "Watch the walker cross from the sand walkway to the coral one. Where does it move on screen? Turn the view and watch the same hop again, then look at the inset to see how far apart the two walkways are.",
@@ -3447,13 +3506,13 @@ export const TERMS: Term[] = [
   {
     id: "world-rotate",
     name: "Rotating flat world",
-    problem: "How do I get the rotating world from Fez?",
+    problem: "Find a new route by turning the world a quarter turn",
     area: "camera",
     game: "Fez",
     aka: ["2D in 3D", "Flat view of a 3D world", "Depth collapse", "Turn the world", "Perspective shift"],
     kw: "fez rotate world 2d 3d depth flat projection orthographic turn 90 degrees platformer perspective shift neighbours adjacent Polytron",
     short:
-      "The world is 3D, but you play on its flat picture. Turn it a quarter and different blocks end up side by side.",
+      "Watch the overhead map and the playable view together. A rotation brings previously separated blocks next to each other on screen.",
     body: "Fez is the well-known platformer where the world is a small 3D block world that you only ever walk on in 2D. This is how you build that. Keep the world as real 3D blocks. The camera looks along one axis with no perspective, so every block is drawn the same size and depth is lost: two blocks at different depths but at the same screen column and height are neighbours on screen. The walker moves in that flat picture. Walking right means going to the next screen column, and wherever a block stands at that column and height, whatever its depth, the walker steps onto it. Only its depth changes, and in an orthographic view the picture does not show it. When the player turns the world, the camera moves a quarter turn about the world’s centre, and the screen column is now the old depth. Blocks that were far apart in depth become neighbours, and blocks that touched drift apart. The walker keeps its true 3D place through the turn. The yellow bar in the top-down view is the flat picture, and the dashed lines are the rays from the camera: A’s end and B’s start land on the same spot of the bar. The small tilt during the turn is only there so you can see the depth that the flat view hides. Switch off “Ignore depth” to walk by the true 3D positions instead: the walker stops at the end of A, because B is three blocks deeper.",
     prompt:
       "Watch the walker cross from A to B, then look at the top-down view to see how far apart they are. Wait for the turn: which platform is now next to B? Then switch off “Ignore depth” and try the first crossing again.",
@@ -3463,7 +3522,7 @@ export const TERMS: Term[] = [
   {
     id: "forced-perspective",
     name: "Forced perspective resize",
-    problem: "How do I get the size-changing objects from Superliminal?",
+    problem: "Make an object grow by placing it farther away",
     area: "camera",
     game: "Superliminal",
     aka: [
@@ -3475,7 +3534,7 @@ export const TERMS: Term[] = [
     ],
     kw: "superliminal forced perspective resize scale distance pick up drop object same size on screen ray cast depth huge tiny illusion pillow castle",
     short:
-      "Hold an object and it keeps its size on screen. Drop it far away and it is scaled up by the distance, so it looks the same.",
+      "Compare the side view with the player’s view. Keeping the same apparent size while increasing distance requires a larger object.",
     body: "Superliminal is the puzzle game where an object you pick up and put down far away comes out huge. This is how you build that. The eye sees an object’s size as its width divided by its depth. If you double the depth and double the width, the picture does not change. So while the player holds the box, keep it the same size on screen: it stays at a fixed depth in front of the eye. When the player lets go, cast a ray from the eye through the box’s centre and find where it hits the world. Put the box there, push it back along the ray until it no longer pokes through the floor, and scale it by new depth divided by held depth. In the first-person view it has not changed at all. Only the clues around it say what it is now: it sits near the horizon, the posts next to it look small, and the floor tiles run off into the distance. The player reads a giant box far away. The side view shows why it works: both boxes fit inside the same two yellow rays. Aim down at the floor and the box is small and close. Aim near the horizon and the ray runs far before it meets the floor, so the box is large. Switch off “Rescale on drop” to see the ordinary result: the same box set down in the same place is a tiny thing in the distance.",
     prompt:
       "Watch the pink box in the first-person view while the aim sweeps. What changes on screen, and what changes in the side view? Then switch off “Rescale on drop” and compare it with the posts.",
@@ -3490,13 +3549,13 @@ export const TERMS: Term[] = [
   {
     id: "looping-hallway",
     name: "Looping hallway",
-    problem: "How do I get the endless hallway from P.T.?",
+    problem: "Build an endless walk from one short hallway",
     area: "camera",
     game: "P.T.",
     aka: ["Endless corridor", "Infinite hallway", "Teleport loop", "Looping level", "Corridor loop"],
     kw: "pt p.t. playable teaser silent hills endless hallway corridor loop teleport seam infinite loop reuse level descent horror door counter kojima",
     short:
-      "The hallway is one short piece. Walk through the end door in the dark, and you are put back at the start with a little changed.",
+      "Watch the position marker as you pass through the door. A hidden reset returns the camera to the start of the same corridor.",
     body: "P.T. is the playable teaser that sends you round the same hallway again and again. This is how you build the idea. Make one short hallway and nothing more. At the far end put a door, and at the near end put the door you came in by, so the start and the end line up. When the player walks through the end door, the screen is dark for a moment, because the door is a black opening that fills the view as you reach it. In that moment the player is moved back to the start, keeping their facing and speed. The next frame is the start of the same hallway, so nothing jumps. A counter on the loop adds a little each time. Here the pictures tilt more, a door opens, the lamps flicker, then go dim and orange, and stains appear. The changes are small, so the player sees the corridor getting worse and not a corridor that repeats. The hallway is built once, so it costs nothing to run for ever. The seam is the one place where a loop can show. If the start does not look like the end, the player sees it. The dashed arrow in the top-down strip is the whole trick. Switch off “Change each loop” and watch the same walk: without the changes the player knows what happened at once.",
     prompt:
       "Watch the end door and the moment after it. What do you see change on screen? Turn on “Show seam” and find where the walker goes in the strip. Then switch off “Change each loop” and compare loop 5 with loop 1.",
@@ -3506,12 +3565,12 @@ export const TERMS: Term[] = [
   {
     id: "isometric-sort",
     name: "Isometric draw order",
-    problem: "Why do my isometric sprites draw in the wrong order?",
+    problem: "Draw an isometric character on the right side of a wall",
     area: "tiles",
     aka: ["Depth sorting", "Painter’s algorithm", "Y-sort", "Isometric z-order", "Sprites in front of walls"],
     kw: "isometric draw order depth sort y sort z order painter algorithm sprite behind wall pillar feet position long wall split tall object overlap sorting key",
     short:
-      "Draw order has to follow depth. Sort by where each thing’s feet are, and cut long things into pieces so each piece has its own key.",
+      "Follow the feet past the corner. Sorting by ground contact works for small objects, while long walls need separate pieces.",
     body: "Sprites are drawn one on top of another, so whatever is drawn last wins. If you draw in the order you created things, a character made last is always in front, even when it is walking behind a wall. The fix is a sort key. In an isometric view the ground runs down the screen, so a thing that is farther down the screen is nearer the viewer. Give every object one number for how far down its feet are: here it is x plus y on the ground. Sort all objects by that number, farthest first, and draw them in that order. A character behind a pillar has a smaller number, so it is drawn first and the pillar covers it. That is enough for things that fit in one tile. It breaks for long things. A wall is one object with one key, taken at its middle. A character at the west end, in front of the wall, has a key below the wall’s and is drawn first, so the wall covers it. At the east end, behind the wall, the key is above the wall’s and the character is drawn on top. A single point cannot stand for a thing that is long. Cut the wall into pieces one tile long, each with its own key, and the sort puts the character between them. Tall objects work the same way: the key is the feet, not the top. Turn the options off one at a time and watch where the walker’s outline cuts through the wall. The numbers are the keys.",
     prompt:
       "Follow the walker round the wall with sorting off. When does it go wrong? Turn sorting on but leave the wall in one piece, and find the two places where it still goes wrong. Then split the wall and compare the keys.",
@@ -3525,12 +3584,13 @@ export const TERMS: Term[] = [
   {
     id: "alien-leash",
     name: "Director leash",
-    problem: "How do I get the stalking monster from Alien: Isolation?",
+    problem: "Let a pursuer find you without knowing your exact location",
     area: "top-down",
     game: "Alien: Isolation",
     aka: ["Stalker AI", "Director hints", "Menace gauge", "Two-brain AI"],
     kw: "stalker monster enemy AI director hint search area leash senses sight hearing hunt horror Alien Isolation",
-    short: "A director that always knows where you are gives the creature only a rough area to search.",
+    short:
+      "Compare the director’s view with the search area. A rough hint keeps the creature nearby while leaving it room to lose the trail.",
     body: "Talks and articles about Alien: Isolation describe two separate brains. The director always knows where the player is, but it never controls the creature. It only hands over a rough area to search, and it widens or narrows that area to shape the pressure. The creature has no such knowledge. It has to find you with its own senses: eyes that see in a cone and are blocked by walls, and ears that catch footsteps close by. This is how you build it. The pink circle is the hint. It is never centred exactly on the player. The longer the creature goes without seeing the player, the smaller the circle gets, so it ends up searching the same corridors you are in. After a catch the creature backs off, and the circle turns blue and moves to the far side of the map for a while, so the player gets room to breathe. The creature feels clever because it keeps turning up near you, yet it never cheats: a chase only starts when it really sees you. Turn the director off and the creature searches the whole map at random. It wanders away from the player, and the game goes quiet.",
     prompt:
       "Watch the circle shrink while the creature fails to see the player. What happens to it right after a chase? Then turn the director off and see how long the creature goes without finding anyone.",
@@ -3541,14 +3601,14 @@ export const TERMS: Term[] = [
   {
     id: "enemy-telegraph",
     name: "Attack telegraph",
-    problem: "How do I get the readable attacks from Punch-Out!!?",
+    problem: "Show a punch before it arrives",
     area: "top-down",
     game: "Punch-Out!!",
     play: "← → to step aside, Space to jump, X to counter when it is open",
     aka: ["Tell", "Wind-up", "Anticipation", "Fair attacks", "Boss patterns"],
     kw: "telegraph tell windup anticipation recovery startup active frames boss attack pattern readable fair dodge Punch-Out Dark Souls",
     short:
-      "Every attack starts with a distinct tell and a fixed wind-up, so a hit is always the player's mistake.",
+      "Watch the boxer’s stance before each swing. A distinct pose and a consistent delay give the player time to recognise the attack.",
     body: "Punch-Out!! is known for opponents you can beat by reading them. Each attack has three parts. The wind-up is the tell: a pose or flash that only this attack has. The active part is the short moment when the blow can land. The recovery leaves the opponent open for a counter. Every part has a fixed length, so a player who learns the tells can always dodge. This is how you build it. Here the left hook pulls the left fist back and flashes blue, the right hook does the same on the right in orange, and the slam raises both fists in red. Each one is beaten by a different move: step right, step left, jump. The strip at the bottom is the timeline of the attack on screen. The white line moves along it. Short wind-ups make the same attack unfair, because nobody can react in time. Take the tell away and the player has to guess, so hits feel random instead of earned. The autopilot needs about a fifth of a second to notice a tell.",
     prompt:
       "Shorten the wind-up until the autopilot starts getting hit. Where is the limit? Then bring it back and turn the tells off. What is the autopilot reduced to?",
@@ -3558,11 +3618,12 @@ export const TERMS: Term[] = [
   {
     id: "path-smoothing",
     name: "Path smoothing",
-    problem: "Why do my units walk in zigzags?",
+    problem: "Straighten a grid path without cutting through corners",
     area: "top-down",
     aka: ["String pulling", "Line-of-sight smoothing", "Staircase paths", "Waypoint pruning"],
     kw: "pathfinding A star astar grid zigzag staircase waypoint smoothing string pulling funnel line of sight raycast unit movement RTS",
-    short: "A grid search returns a staircase of cells. Drop every waypoint you can see past.",
+    short:
+      "Compare the staircase with the shorter line. A waypoint can go when the next visible destination is reachable in a straight line.",
     body: "A search on a grid can only move from cell to cell, so its answer is a list of cell centres, and every turn is a stair step. A unit that follows it walks a zigzag where a straight line would do, and it takes the longer way. The fix is to clean up the path after the search. Stand at the first waypoint. Look along a straight line to the last one, and if nothing blocks it, walk there directly. If it is blocked, try the one before it, and so on. The furthest waypoint you can see becomes the next point on the new path, and you repeat from there. This is often called string pulling, because the path ends up like a string pulled tight round the corners. The line-of-sight check must be as wide as the unit, otherwise it clips the corners of walls. Here the check tests three lines, one in the middle and one on each side. Switch smoothing off and both units walk the staircase.",
     prompt:
       "Count the waypoints before and after, then watch which unit arrives first. Which waypoints survive, and what is each one holding the path around?",
@@ -3572,11 +3633,12 @@ export const TERMS: Term[] = [
   {
     id: "spatial-hash",
     name: "Spatial hash grid",
-    problem: "Why does my game crawl with a thousand enemies?",
+    problem: "How many neighbours does a crowd really need to check?",
     area: "collision",
     aka: ["Spatial hash", "Uniform grid", "Broad phase", "Bucket grid", "Neighbour search"],
     kw: "performance collision broad phase n squared pairs grid bucket neighbours swarm horde crowd many enemies slow lag optimisation",
-    short: "Checking every pair is n squared. Bucket units into grid cells and only test the neighbours.",
+    short:
+      "Compare the pair counts while the dots move. Grouping nearby units into grid cells cuts out comparisons across the map.",
     body: "Horde games fill the screen with enemies, and that makes a simple problem easy to see. To find out which units overlap, the obvious loop tests every unit against every other. For n units that is about n times n divided by two tests. A thousand units mean half a million tests every time you check, and ten times more units mean a hundred times more work. The fix is to sort the units first. Cut the world into square cells a little wider than a unit. Each step, put every unit into the list for the cell it stands in. A unit can only touch things in its own cell and the eight around it, so it tests just those lists. The sorting costs one pass over the units, and the rest of the work no longer grows with the square of the crowd. Here the yellow cells are what the followed unit checks, and the yellow dots are the only units it meets. The counter shows the real number of tests made each time, next to what checking every pair would cost. Turn the grid off and every unit is tested. Raise the unit count and watch the two numbers part ways.",
     prompt:
       "Slide the count up to the maximum and compare the two numbers. How many times fewer tests does the grid make? Then turn it off and count what the followed unit has to test instead.",
@@ -3586,12 +3648,13 @@ export const TERMS: Term[] = [
   {
     id: "lead-the-target",
     name: "Lead the target",
-    problem: "Why do my turrets always miss moving targets?",
+    problem: "Why aiming straight at a moving target misses",
     area: "top-down",
     play: "← → ↑ ↓ to strafe and dodge both turrets",
     aka: ["Target leading", "Intercept", "Predictive aim", "Deflection shooting", "Lead shot"],
     kw: "turret aim miss moving target lead intercept predict prediction projectile speed quadratic deflection shooting enemy AI bullet travel time",
-    short: "Aim where the target will be, not where it is: solve for the time the bullet needs to reach it.",
+    short:
+      "Compare the two paths. The game predicts where the target and the moving projectile will reach the same point at the same time.",
     body: "A bullet takes time to arrive. A turret that aims at the target's position when it fires sends the bullet to a place the target has already left, so every shot behind a strafing target misses. To lead it, find the time t at which the bullet and the target are in the same place. The bullet has flown s times t, where s is its speed. The target has moved from P to P plus V times t, where V is its velocity. The two meet when the distance from the turret to that point equals s times t. That is a quadratic in t. If the target is slower than the bullet, it has one useful answer, and the smallest positive root is the one to use. Put t back into P plus V times t and you have the point to aim at. The red turret aims at the target. The mint turret aims at the ring, which is where it expects to meet the target. A slower bullet needs more lead, and a target that changes direction after the shot can still make the mint turret miss. If the target is faster than the bullet there may be no answer, and the turret falls back to aiming at the target.",
     prompt:
       "Slow the bullets down and watch the ring move further ahead of the target. When does the mint turret start missing? Then turn leading off and compare the hit counts after a few seconds.",
@@ -3601,13 +3664,13 @@ export const TERMS: Term[] = [
   {
     id: "atb-gauge",
     name: "Active Time Battle",
-    problem: "How do I get the Active Time Battle from Final Fantasy?",
+    problem: "Decide whose turn comes next with a filling gauge",
     area: "motion",
     game: "Final Fantasy IV",
     aka: ["ATB", "Active Time Battle", "Time gauge", "Turn gauge", "Speed-based turns"],
     kw: "atb active time battle gauge turn based jrpg final fantasy speed stat wait mode active mode initiative timeline turn order real time turn based command menu cooldown",
     short:
-      "Each fighter has a gauge that fills at a rate set by its speed. A full gauge is a turn, so fast fighters act more often and nobody needs a turn list.",
+      "Compare the three bars during battle. Each character earns a turn when their gauge fills, so a faster character acts more often.",
     body: "Hiroyuki Ito designed the Active Time Battle for Final Fantasy IV, and the games after it kept it. Instead of a fixed turn order, every fighter has a gauge. Each frame the gauge grows by the fighter's speed times the time that passed. When it reaches full, that fighter may act, and after the action the gauge goes back to zero. That one number is the whole scheduler: a fighter with twice the speed acts twice as often, and a slow one waits. Enemies simply act when they fill. A hero opens a command menu, and the menu is where the design choice sits. In active mode the other gauges keep filling while you choose, so a slow decision costs you a hit. In wait mode every gauge stops while the menu is open, which makes it closer to a calm turn-based game. Both modes use the same gauge, and the only difference is whether the clock runs during the menu. When two gauges fill close together, the one that filled first gets the menu first, so keep the time each one filled. Here the gauges are on the bottom left and the heroes bob when they are ready. The knight is the one the speed slider changes. The turn log on the right is what makes the speed difference visible. After a minute you can read each fighter's speed straight off how often its name appears.",
     prompt:
       "Watch the log for a while. Which fighter acts most often, and why? Then raise the knight's speed to the top. Then switch to wait mode and watch what the gauges do when a menu opens.",
@@ -3620,14 +3683,14 @@ export const TERMS: Term[] = [
   {
     id: "timed-hits",
     name: "Timed hits",
-    problem: "How do I get the timed hits from Super Mario RPG?",
+    problem: "Put a skill check inside a turn-based attack",
     area: "motion",
     game: "Super Mario RPG",
     play: "X or Shift on every attack, once, just before the red line",
     aka: ["Timed hit", "Action command", "Timed button press", "Timed block", "Quick time event"],
     kw: "timed hit action command timing window button press extra damage block guard turn based rpg Super Mario RPG Paper Mario Mario and Luigi quick time event rhythm",
     short:
-      "A turn-based attack is an animation with one moment of impact. Press the button just before it and you add damage, or block the enemy's blow.",
+      "Watch the marker approach the contact line. A well-timed press changes the outcome of an attack already in motion.",
     body: "Super Mario RPG brought timed hits to turn-based battles in 1996, and Paper Mario and the Mario and Luigi games kept the idea. Choosing an attack does not end your part in it. The attack plays as an animation, and pressing the button at the right moment makes it stronger. The same press on the enemy's turn can soften or stop the blow. This is how you build it. Give every move a fixed clock and one instant of impact, a number of seconds after the move starts. Put a window just before that instant. When the button goes down, compare the time of the press with the window. Inside it is a good press, before it is too early, after it is too late. At the impact, look at what the press was and add the bonus or the block. Keep the check at the one instant, as in the parry lesson, and keep it fair in three ways. Only the first press of a turn counts, or mashing wins. The animation tells the player when the blow will land: here the attacker runs in, leaps, and comes down. And the window is wide enough for a person. The lane at the bottom is the move laid out on a line. Blue is the run-in, purple is the leap, the red line is the impact and the gold band is the window. The white line is now. Widen the band and every press is good, so the skill goes away. Narrow it and the move needs frame-perfect presses. Switch the timing off and the same fight is a plain turn-based one.",
     prompt:
       "Let it run once and watch the green press mark land inside the gold band on the good turns. Then take over: press X once per move, just before the red line. How narrow can you make the window before you miss every time? Then switch the timing off and see what the fight loses.",
@@ -3638,14 +3701,14 @@ export const TERMS: Term[] = [
   {
     id: "typewriter-text",
     name: "Typewriter text",
-    problem: "How do I get the talking text from Ace Attorney?",
+    problem: "Give written dialogue a speaking rhythm",
     area: "motion",
     game: "Ace Attorney",
     play: "X or Shift skips to the end of the message, and starts it again",
     aka: ["Typewriter text", "Dialogue box", "Text blips", "Letter by letter text", "Rich text tags"],
     kw: "typewriter text dialogue dialog box letter by letter blip talking sound pause punctuation skip speed tags shake slow fast visual novel Ace Attorney Phoenix Wright Undertale Animal Crossing",
     short:
-      "Show the message one letter at a time. A blip for each letter, a pause at punctuation, tags in the string for speed and shake, and a press skips ahead.",
+      "Follow the letters through a pause or an exclamation. Character timing and punctuation let the text deliver a line with a particular voice.",
     body: "The Ace Attorney games put every line of dialogue on screen one letter at a time, with a short talking sound for each letter, and plenty of other games do the same. Done well it gives a voice to a character who has none. This is how you build it. Write the message as one string with a few tags in it, here [s] for slow, [f] for fast, [!] for shake and [/] to go back to normal. Before drawing, walk the string once and work out when each letter should appear: each letter takes a little time, slow text takes longer, fast text takes less, and a comma or a full stop adds a pause after it. Store that time next to the letter. Drawing is then easy. Show every letter whose time is less than the age of the message. Because the time is worked out first and not counted frame by frame, the same code can skip to the end, restart, or follow a scrubbed timeline. Skipping is just showing everything. Play a blip for each letter that is not a space, and nothing for the spaces, or the sound turns into a buzz. There is no sound here, so the strip at the top shows each blip as a tick that scrolls to the left, and the dot on the right pulses when one plays. The gaps in the strip are the pauses. Watch the slow stretch spread the ticks out, and the fast stretch pack them together. Switch the pauses off and a message reads like a ticker tape. Speed the whole thing up and it still keeps its rhythm.",
     prompt:
       "Watch the strip while the message types and find the gaps. Which letters cause them? Switch the pauses off and read the message again. Then drag the speed down and up. Is there a speed where it stops feeling like a person talking?",
@@ -3659,13 +3722,13 @@ export const TERMS: Term[] = [
   {
     id: "grid-inventory",
     name: "Grid inventory",
-    problem: "How do I get the attaché case from Resident Evil 4?",
+    problem: "Why a full suitcase can still have empty squares",
     area: "tiles",
     game: "Resident Evil 4",
     aka: ["Grid inventory", "Tetris inventory", "Attaché case", "Item packing", "Inventory grid"],
     kw: "grid inventory attache case attaché tetris inventory item shape cells rotate packing fit place drag drop backpack resident evil 4 diablo tarkov bin packing first fit",
     short:
-      "Items are shapes made of cells. To place one, turn it if you want, then check that every cell it covers is inside the case and empty.",
+      "Turn an item and inspect the space it needs. A placement succeeds only when every occupied cell fits inside the case and misses the other items.",
     body: "Grid inventories are older than Resident Evil 4. Diablo had one in 1996. The attaché case in Resident Evil 4 made packing the main event, because you could turn each weapon and item to fit it in. Under the hood it is a grid of cells and a shape for every item. An item is a short list of cells, like a rifle that is five cells in a row or a medkit that is a T. To turn it, rotate each cell around the origin and then shift the shape so its top left is at zero again. To place it at some spot, check every one of its cells: the cell must be inside the case and the cell it lands on must be empty. One blocked cell and the whole placement fails. When the player drags an item the game runs the same check as the cursor moves and tints the shape green or red. The case here packs itself with the plainest method there is. For each item it tries each turn in order and scans the case from the top left, and takes the first place where every cell is free. The dots on the ghost are the check. Green means that cell is free and red means it is taken. The first turn is tried at every spot before the next turn is tried, so items only turn when nothing else works. Turning is what lets it pack tight. Switch it off and the long items run out of room and are left out. Even with turning, this method is not perfect: the order the items arrive in decides how much space is left over. The free cell count shows what the packing cost.",
     prompt:
       "Watch one item try its way across the case and read the dots. Why does it turn at all? Then switch turning off and compare how many items are left out. Which items are the first to be left behind?",
@@ -3675,13 +3738,13 @@ export const TERMS: Term[] = [
   {
     id: "npc-schedules",
     name: "NPC schedules",
-    problem: "How do I get the clockwork townspeople from Majora's Mask?",
+    problem: "How a town wakes up, works and goes to bed",
     area: "top-down",
     game: "The Legend of Zelda: Majora's Mask",
     aka: ["NPC schedule", "Daily routine", "Timetable", "Radiant AI", "Day cycle"],
     kw: "npc schedule daily routine timetable clock town time of day day night cycle townspeople rewind time three day cycle majora's mask villagers radiant ai stardew valley wander",
     short:
-      "Give each person a timetable of where to be at what hour. The world clock is the only thing that moves, so position is a function of time and you can rewind the day.",
+      "Follow a resident between the clock’s appointments. A small timetable turns the same streets into different meeting places throughout the day.",
     body: "In Majora's Mask the people of Clock Town follow set routines over three days, and the player can send the clock back to the start of the first day. The cheap way to build a village like that is to not simulate the people at all. Give each person a timetable: from this hour, head for that place. The world clock is the one value that changes. To find where someone is, look up the latest entry whose hour has passed. That is where they are going, and the entry before it is where they came from. If the clock is within a short walk of the entry's start, the person is on the road, a fraction of the way along the route. If it is later than that, they are at the place. Nothing is remembered from frame to frame, so there is nothing to get out of step. Set the clock to any hour and everyone is where they should be, and run the clock backwards and everyone walks backwards. Quest logic gets easy too, because you can ask where the baker will be at nine tonight and know the answer. The ring marks the person whose day is drawn at the bottom. Point at someone to see their timetable. The strip is the same list the code reads, one colour per place, with the white line at the current hour. Now switch to wandering. Each person picks a place at random every few hours. It looks busy, but it means nothing, and the villagers are never at the bakery when the bakery is open. Rewinding it also gives you the same walk, because the picks here come from a fixed hash. A real random walk could not be rewound at all.",
     prompt:
       "Point at the baker and read the strip: where will they be at 18:00? Then switch the clock off, drag the hour to 18 and check. Drag it back to 5 in the morning. Then switch on wandering and try to predict anyone.",
@@ -3696,14 +3759,14 @@ export const TERMS: Term[] = [
   {
     id: "light-gem",
     name: "Light gem",
-    problem: "How do I get the light gem from Thief?",
+    problem: "Turn light and movement into a stealth meter",
     area: "top-down",
     game: "Thief: The Dark Project",
     play: "← → ↑ ↓ to move, hold X or Shift to creep",
     aka: ["Visibility meter", "Light level", "Stealth meter", "Hidden in shadow"],
     kw: "thief light gem visibility stealth shadow dark lamp light level sneak guard detection crouch noticed hud",
     short:
-      "How visible you are is one number: the light that falls on you, reduced when you creep or keep still. The guard reads that number.",
+      "Compare the readout in a pool of light and in the shade. Movement changes how easily a guard can pick out the character.",
     body: "In Thief the player has a gem on the screen that glows when they are well lit and goes dark in shadow, and how you move changes it too. This is how you build the same thing. Light is a sum over the lamps: each lamp gives a smooth falloff with distance, and gives nothing at all if a wall lies between the lamp and you. The same sum is used to paint the floor, so what you see is what the guard gets. Then scale it by how you move: full strength while walking, less while creeping, less again when standing still. That product is visibility, and the gem simply shows it. The guard does not ask only whether you are inside its cone. While you are in view, its suspicion rises at a rate set by your visibility, so a figure standing three steps away in a dark corner can go unseen while one in the lamp light is spotted from across the room. Turn the gem off and the guard falls back to a plain cone: anyone inside it is caught, whatever the light. Switch on the light levels to see the number itself as bands across the floor, and you can plan the route.",
     prompt:
       "Watch the sneaking figure wait in the dark pocket while the guard turns toward it, then step into the lamp light. Turn off “Guard reads the gem” and watch the same route fail. Then play it yourself and find the darkest path.",
@@ -3714,14 +3777,14 @@ export const TERMS: Term[] = [
   {
     id: "last-known-position",
     name: "Last known position",
-    problem: "How do I get the last known position ghost from Splinter Cell: Conviction?",
+    problem: "Leave a decoy at the last place a guard saw you",
     area: "top-down",
     game: "Splinter Cell: Conviction",
     play: "← → ↑ ↓ to move",
     aka: ["Last seen marker", "Player ghost", "Search position", "Enemy memory", "Stealth ghost"],
     kw: "splinter cell conviction last known position silhouette ghost marker enemy search investigate memory stealth flank guard ai lost sight",
     short:
-      "When sight is broken, a silhouette stays where the guards last saw you. They search it and shoot at it while you move.",
+      "Break the line of sight and watch the silhouette. The guard searches the remembered position while the player moves elsewhere.",
     body: "Splinter Cell: Conviction shows the player a white silhouette where the enemies last saw them. This is how you build that. The guard does not store where you are. It stores one remembered spot. While the guard can see you, the spot is overwritten with your position every step, so it follows you. The moment sight breaks, the writing stops and the spot is frozen. That frozen spot is the ghost. The guard walks to the ghost, not to you, and while it has a clear line to the ghost it fires at it. Arriving, it looks around for a few seconds, then gives up and goes back to patrolling. All of that is one position and a few rules, and it gives the player something to play with: they can leave a decoy, circle round the blocks, and come at the guard from behind. The marker is only the display of that memory. Switch it off and the guard behaves the same, but the player has to guess. Switch on “Guard knows where you are” to see the alternative: the guard follows your real position through every corner, and there is nothing to outwit.",
     prompt:
       "Break line of sight behind a block and watch the ghost freeze where you were seen. Walk round the long way while the guard searches it. Then turn on “Guard knows where you are” and try the same.",
@@ -3735,14 +3798,14 @@ export const TERMS: Term[] = [
   {
     id: "sound-propagation",
     name: "Sound propagation",
-    problem: "How do I get the guards that hear you through doors from Thief?",
+    problem: "Let footsteps travel through doors and around walls",
     area: "top-down",
     game: "Thief: The Dark Project",
     play: "← → ↑ ↓ to move, X to creep, Space to run",
     aka: ["Noise propagation", "Guard hearing", "Footstep noise", "Sound through doors", "AI hearing"],
     kw: "thief stealth sound noise footsteps hearing guard ai propagation doors rooms portals flood fill pathfinding carpet metal creep run loudness distance wall",
     short:
-      "A footstep floods outward over the walkable floor and gets quieter at every step, so it goes through a door but not through a wall.",
+      "Watch the sound spread from one floor tile to the next. The route and the floor material determine how much reaches a listener.",
     body: "In Thief the guards react to the noise you make: footsteps are louder on stone or metal than on carpet, and louder when you run than when you creep. Its designers have described sound travelling through the level’s rooms and doors, not as a plain circle. This is how you build that. Start with a loudness: the surface under your feet times how you move. Then flood outward from the footstep over the cells a body could walk. Each step to a neighbour costs a little, a diagonal a little more, and the flood stops when the noise has run out. Walls are not walkable, so the flood never enters them; it leaks out through the door and fans into the next room. A guard hears the step if the flood reached its cell. The ripples show it happening. Now turn the paths off. With straight-line hearing, the guard behind the wall is only a few cells from you, so it hears every footstep through the stone, and it comes round to find nothing in the room. With paths on, the same guard hears nothing until you are at the door, and then it hears at once. The distance that matters is how far a body would have to walk, not how far apart two points are.",
     prompt:
       "Watch the guard in the stone room while the player creeps down the carpet beside its wall, then runs for the door. Turn off “Noise follows the floor” and see the guard react to the wall. Then play: run on the metal floor and creep on the carpet.",
@@ -3753,7 +3816,7 @@ export const TERMS: Term[] = [
   {
     id: "alert-states",
     name: "Alert states",
-    problem: "How do I get the alert phases from Metal Gear Solid?",
+    problem: "How a suspicious guard gets back to normal",
     area: "top-down",
     game: "Metal Gear Solid",
     aka: [
@@ -3766,7 +3829,7 @@ export const TERMS: Term[] = [
     ],
     kw: "metal gear solid alert evasion caution phase timer guard ai state machine suspicious patrol search stealth countdown noticed",
     short:
-      "Guards go from patrol to suspicious to alert to evasion to caution and back, each on its own timer, so being seen is not all or nothing.",
+      "Follow the highlighted state after the player slips away. Timers let the guard move from a search through caution and back to patrol.",
     body: "Metal Gear Solid names its alert phases and counts them down on screen: alert when you have been seen, evasion once you are out of sight, caution after that, then back to normal. Many stealth games add a suspicious step before the alert. This is how you build the set. The guards are one small state machine. In patrol they walk between posts. Seeing you does not trigger a chase. It fills a noticing bar, faster when you are close, and a guard whose bar is part full goes to look at the place it saw you. Only a full bar is an alert: everyone knows the last place you were seen and goes there, and shoots when they have a line. Every moment of sight refills the alert timer, so you cannot simply step out of view and be forgotten. When the timer runs out the guards enter evasion: they sweep round the last known position for a while, and seeing you again returns them to the alert. Evasion ends in caution. The guards go back to their posts, but they see further and notice twice as fast. Finally the timer ends and it is patrol again. Each state is a place to read what the guards know and a window to act in. Switch on “Instant alert” and the machine has only two states. One glance is a full chase, and losing sight is forgetting. There is nothing to read, nothing to recover from, and no reason to try to hide.",
     prompt:
       "Watch the meter while the figure steps into view and back out, then is spotted. Count the timers down through evasion and caution, and see how the cones widen in caution. Then switch on “Instant alert” and watch the same route.",
@@ -3776,13 +3839,13 @@ export const TERMS: Term[] = [
   {
     id: "goap-planning",
     name: "Goal-oriented planning",
-    problem: "How do I get the planning AI from F.E.A.R.?",
+    problem: "Let a character find a new plan when a door closes",
     area: "top-down",
     game: "F.E.A.R.",
     aka: ["GOAP", "Goal-oriented action planning", "AI planner", "Action planning", "STRIPS planner"],
     kw: "fear goap goal oriented action planning ai planner preconditions effects search a star soldier replan cover flank orkin three states and a plan behaviour tree state machine",
     short:
-      "Actions say what they need and what they change. The soldier searches for the cheapest chain that reaches its goal, and searches again when the world changes.",
+      "Follow the action list as the room changes. Each step has conditions and a cost, so a blocked route can make another plan cheaper.",
     body: "F.E.A.R. is the well-known example of a planner in a shooter. Its AI programmer, Jeff Orkin, described it in a talk called Three States and a Plan: the soldiers have only a few states, and the sequencing is worked out by a search over actions. This is a small version of it. The world is a handful of true or false facts: there is a gun on the table, the door is shut, there is a crate to hide behind. The goal is one more fact: the target is down. Each action is a row of data. It lists the facts that must be true before it can run, and the facts it makes true or false afterwards, and it has a cost. Opening the door needs the door shut and makes it open. Cover fire needs a gun, an open door and cover, and makes the target dead. Shooting without cover needs only the gun and the door, but costs more. The planner searches from the facts as they are now and finds the chain of actions with the lowest total cost that ends with the goal true. Nothing says gun first, then door. That order falls out of the preconditions. The soldier walks to each action and does it. Every time the facts change, because it did something or because something was taken away, it plans again from where it stands. Take the crate and the plan becomes a plain shot. Take the gun and it goes for the grenade. Take the door and the open-door step disappears. Switch to the fixed script and the soldier does the same four steps whatever happens, and is left standing at a step it can no longer do.",
     prompt:
       "Watch the chain above the soldier change as the crate, the gun and the door go missing in turn. Rest the pointer on the gun or the crate and watch it replan at once. Then switch to the fixed script and see where it gets stuck.",
@@ -3793,14 +3856,14 @@ export const TERMS: Term[] = [
   {
     id: "active-reload",
     name: "Active reload",
-    problem: "How do I get the active reload from Gears of War?",
+    problem: "Put a timing challenge inside a progress bar",
     area: "motion",
     game: "Gears of War",
     play: "Hold X or Shift to shoot. When empty, tap X to reload, then tap X again in the green zone",
     aka: ["Reload minigame", "Timed reload", "Reload skill check", "Quick-time reload"],
     kw: "active reload reload timing bar marker zone skill check jam perfect reload bonus damage Gears of War shooter ammo magazine dead time",
     short:
-      "A reload bar with a moving marker: press again inside the zone to finish early, miss and the gun jams.",
+      "Watch the moving mark cross the highlighted interval. The second press can shorten the wait or add a delay if it misses.",
     body: "Reloading is dead time, and Gears of War turns it into a small skill check. Press reload and a bar appears with a marker sweeping along it. A short zone on the bar is the target. Press the button again while the marker is inside it and the reload finishes at once. A thin strip inside that zone is the perfect hit, and in Gears it also gives a damage bonus on the next magazine. Press outside the zone and the gun jams for longer than a plain reload would have taken. If you do nothing, the reload finishes at the normal time, so the choice is always between a safe wait and a gamble. Three numbers tune it. The zone width sets how forgiving it is, and a wider one makes every reload a free speed-up. The speed of the marker sets how hard it is to time. The jam time sets how much a miss hurts. This sketch is how you build the idea, not Epic’s exact numbers. Turn Active reload off and the bar becomes a plain wait. Watch the kill counter: a skilled player finishes the same magazines in far less time.",
     prompt:
       "Watch the autopilot hit the zone, hit the gold strip, press too early and jam, and hit the zone again. Then widen the zone until the jam never happens, and compare the kill count. Turn Active reload off and see how much the dead time costs.",
@@ -3811,7 +3874,7 @@ export const TERMS: Term[] = [
   {
     id: "glory-kill",
     name: "Glory kills",
-    problem: "How do I get the push-forward combat from DOOM (2016)?",
+    problem: "Make a close finish pay back health",
     area: "motion",
     game: "DOOM (2016)",
     play: "← → ↑ ↓ to move, hold X or Shift to shoot, or to finish a glowing enemy up close",
@@ -3824,7 +3887,7 @@ export const TERMS: Term[] = [
     ],
     kw: "glory kill push-forward combat DOOM health drop stagger finisher melee execute aggressive risk reward retreat hide regeneration pickup arena shooter id Software",
     short:
-      "A badly hurt enemy staggers and glows, and finishing it up close drops health. Healing means charging in.",
+      "Watch for the enemy’s change of state. A brief opportunity to recover health gives the player a reason to move closer.",
     body: "Most shooters heal you when you hide, so the safest play is to retreat and wait. id Software described DOOM (2016) as push-forward combat and built the health system to reward the opposite. When an enemy is hurt enough it staggers, freezes for a few seconds and glows. Walk up to a staggered enemy, press the button and you dash in, finish it with a short animation and it bursts into health pickups. The pickups scatter, then fly to you. This sketch is how you build the idea, not DOOM’s exact numbers. Three parts make it work. First, a clear cue: the glow tells you which enemy is worth risking a trip for. Second, a short window: if the enemy recovers before you reach it, the chance is gone. Third, protection during the finisher: you cannot be hit while you dash and finish, so the reward does not cost health on the way. The stagger also makes the dangerous choice cheap, because the enemy cannot attack you while you cross the gap. Turn the drops off and the finisher is just a kill. The autopilot then stops charging and runs from the crowd while it recovers slowly, which is the same retreat-and-wait loop the system was made to remove.",
     prompt:
       "Watch what the player does when the health bar drops with the drops on, and where it goes. Then turn the drops off and see how the same player moves. Which version has more kills after a minute?",
@@ -3835,14 +3898,14 @@ export const TERMS: Term[] = [
   {
     id: "combo-balance",
     name: "Trick combos and manuals",
-    problem: "How do I get the combo system from Tony Hawk’s Pro Skater?",
+    problem: "Carry a trick combo across flat ground",
     area: "motion",
     game: "Tony Hawk’s Pro Skater",
     play: "Space to jump, X or Shift for a trick in the air, hold ↑ as you land for a manual, ← → to balance, Space to jump out",
     aka: ["Combo multiplier", "Trick chain", "Manual link", "Balance meter", "Score pot", "Bank on landing"],
     kw: "combo trick multiplier score pot bank land manual balance meter link chain skate skateboard Tony Hawk Pro Skater bail risk reward arcade",
     short:
-      "Tricks add to a pot and a multiplier that only pay out on a clean landing. A manual keeps the combo alive.",
+      "Follow the score and balance meter between tricks. Holding a manual keeps the multiplier alive until a clean landing banks the points.",
     body: "Each trick in a Tony Hawk’s Pro Skater combo adds to a pot of points and raises a multiplier, but nothing is yours yet. The total is the pot times the multiplier, and it is banked only when you land cleanly. Bail and it is all gone, so every extra trick is a bet against the next landing. That is the whole risk and reward loop in two numbers. The manual, added in the second game, lets you extend the bet. Instead of banking on landing, you balance on two wheels, and the combo stays open until you jump into the next trick. The multiplier carries over, so the longer the chain the more each trick is worth. To make that a choice and not a free ride, the manual needs a balance meter. A needle drifts away from the centre and you push back against it, and the drift grows the longer you hold, so every extra second is a bigger bet. This sketch is how you build the idea, not the game’s exact numbers. Build it as five parts: a pot that tricks add to, a multiplier that tricks raise, a bank step that runs only on a clean landing, a bail that clears the pot, and a link state between two jumps with its own meter. Turn the manual link off and every jump banks on its own, so the totals stay small.",
     prompt:
       "Watch the autopilot’s first chain: two jumps, a manual between them, one big payout. Then watch the second manual, where it lets go and loses the pot. Turn the link off and compare the scores after the same time.",
@@ -3853,13 +3916,14 @@ export const TERMS: Term[] = [
   {
     id: "damage-numbers",
     name: "Floating damage numbers",
-    problem: "How do I get the damage numbers from Borderlands?",
+    problem: "Make overlapping damage numbers readable",
     area: "effects",
     game: "Borderlands",
     play: "Hold X or Shift to fire, ↑ ↓ to aim up and down the target",
     aka: ["Floating combat text", "Damage popups", "Hit numbers", "Critical hit numbers", "Damage text"],
     kw: "damage numbers floating combat text popup hit critical crit colour size arc fade spread stacking merge looter shooter RPG Borderlands readable",
-    short: "Each hit throws a number out of the hit point. Size and colour show how big the hit was.",
+    short:
+      "Watch where each number starts and where it drifts. Size and colour draw attention to big hits while separating paths keep the digits legible.",
     body: "Borderlands made floating damage numbers part of its look. Every hit spawns a number at the point it landed, and the number tells you how well you hit. This sketch is how you build the idea, not the game’s exact styling. A number is a small object with a position, a velocity, an age and a value. It pops a little bigger for a moment, flies up on a short arc, and fades out over about a second. Size follows the square root of the damage, so a hit ten times stronger is only about three times larger and still fits. Colour carries the kind of hit: white for normal, gold for critical, orange for a massive critical. The hard part is a fast stream of hits. If every number starts on the same point and rises straight up, they pile into one unreadable smear. Three small fixes keep it legible. Start each number at a random offset from the hit point. Send each on its own arc, alternating left and right. Merge a quick run of small hits into one number that grows. Turn Spread off and push the rate up to see the pile. Turn Numbers off and see how much of the fight you can no longer read.",
     prompt:
       "Raise the rate to 30 with Spread off and see where the numbers become unreadable. Turn Spread on and compare. Then turn the numbers off and judge how much a plain hit flash tells you.",
@@ -3874,13 +3938,13 @@ export const TERMS: Term[] = [
   {
     id: "loot-drop",
     name: "Loot explosion",
-    problem: "How do I get the loot explosion from Diablo III?",
+    problem: "Make rare loot stand out in a crowded drop",
     area: "effects",
     game: "Diablo III",
     aka: ["Loot burst", "Item drop", "Loot beams", "Rarity colours", "Drop effects", "Loot pile"],
     kw: "loot drop explosion burst items bounce arc rarity colour light beam pillar legendary rare pile readable Diablo III ARPG treasure reward",
     short:
-      "Items burst from a defeated enemy on little arcs and bounce. Colour and a light beam show rarity at a glance.",
+      "Follow the arcs as the items scatter. Bounce separates the pickups and a tall beam makes the rarest one visible above its neighbours.",
     body: "Diablo III turns a kill into a small firework of loot. This is how you build that picture, not the game’s exact art. Each item is a small body with a height above the floor. At the kill it starts at the enemy and gets a random sideways speed and an upward speed. Gravity pulls its height down, and on each landing it keeps a part of its vertical speed as a bounce and loses some sideways speed. After two or three bounces it stops and a small dust ring marks the landing. Give every item a shadow on the floor that shrinks as the item rises, so the arc reads even from above. The second job is readability. A pile of twenty items is only fun if you can pick out the good ones without reading names. Colour does most of the work: one hue per rarity. For the rare tiers, add a column of light that rises from the item and fades toward the top. The better the item, the taller the column. Beams carry across the screen and past other items, where a small icon on the floor does not. Raise the luck slider to see many beams, and notice that when every item has one the signal starts to wash out. Turn the burst off and the items just appear, which tells you where the game’s reward moment went.",
     prompt:
       "Watch one kill and follow a single item from the burst to its rest. Then turn the beams off and see which items you still spot in the pile. Raise the luck to the top and ask whether a beam on everything still helps.",
@@ -3895,13 +3959,13 @@ export const TERMS: Term[] = [
   {
     id: "energy-shield",
     name: "Energy barrier",
-    problem: "How do I get the energy barrier from Overwatch?",
+    problem: "Reveal an energy shield where it touches the world",
     area: "effects",
     game: "Overwatch",
     aka: ["Energy shield", "Force field", "Hex shield", "Barrier shader", "Fresnel shield"],
     kw: "energy shield barrier force field hex hexagon fresnel rim glow intersection depth soft edge ripple impact hit overwatch bubble dome transparent",
     short:
-      "A see-through surface with a hex pattern. It glows at glancing angles and where it touches the world, and a ring spreads from every hit.",
+      "Follow the luminous rim around the barrier. A grazing view and a nearby surface each bring out parts of the otherwise transparent field.",
     body: "Overwatch has barriers that soak up shots and show each hit. This is how you build that look, not a claim about how Blizzard made theirs. The shield is a see-through surface, and three cheap tests decide how bright each pixel of it is. First, how edge-on you see it. Take the dot product of the surface normal and the direction you look along. Face-on it is large, glancing it is near zero, so one minus its absolute value is a Fresnel term. Raise it to a power and the shield is nearly invisible when you look straight through it and bright at the edges, the way glass and soap bubbles are. Second, how far behind the shield the world is. Where the shield meets the ground or a crate, the distance from the shield to what is behind it shrinks to nothing, and a glow that rises as that gap falls draws a bright line right where they touch. In an engine this is the depth difference: read the scene depth, subtract the shield’s own depth. Here both come from the ray distances. Third, hits. Keep a short list of recent hits, each with a position and an age. For every pixel, measure the distance to each hit and draw a ring where that distance equals the age times a speed, fading with age. Light a hex cell by testing the ring at the cell’s centre rather than at the pixel, so whole cells flash as the wave passes instead of a smooth smear. The hex pattern comes from folding the surface coordinates into cells and measuring the distance to the cell’s edge. The shield here is a piece of a cylinder, so the distance along the curve and the height lay out flat and the cells do not stretch.",
     prompt:
       "Turn off Ripples and Meeting glow and compare. Which of the three tests gives the shield its shape, and which makes it feel hit? Then lower Glow to zero and see what is left of the hex pattern.",
@@ -3916,13 +3980,13 @@ export const TERMS: Term[] = [
   {
     id: "hurt-vignette",
     name: "Damage vignette",
-    problem: "How do I get the red screen edges from Call of Duty?",
+    problem: "Show low health at the edge of the screen",
     area: "effects",
     game: "Call of Duty",
     aka: ["Damage vignette", "Blood vignette", "Hurt screen", "Low health effect", "Regenerating health"],
     kw: "damage vignette red screen edges blood low health hurt desaturate grey pulse heartbeat regenerating health no health bar call of duty cod shooter post processing",
     short:
-      "Show health on the picture itself. The edges go red, the colour drains and a heartbeat pulses, then it all fades as you recover.",
+      "Watch the colour drain and the border pulse. A vignette leaves the centre open while signalling how urgently the player needs to recover.",
     body: "Call of Duty made this familiar: no health bar, and when you are hurt the edges of the screen turn red until you duck behind cover and recover. This is how you build it. It is a post effect over the finished picture, driven by one number, how damaged the player is. First the vignette: take each pixel’s distance from the screen centre and blend towards a dark red as that distance grows. The damage number moves the edge of the clear area, so low health eats further towards the middle. Second, drain the colour. Mix each pixel towards its own brightness, the grey it would be on a black and white screen. The whole picture goes dull, which says hurt more clearly than any bar. Third, a pulse. Add a double thump, two quick bumps per beat, to the vignette’s strength, and make the beat faster as health falls. Fourth, hits. Each hit adds a short kick that decays in a fraction of a second, so the player sees which moment hurt. Regenerating health then just means the damage number drifts back to zero and everything fades together. A little noise in the red keeps it from looking like a clean gradient. Use a vignette texture, or a few lines in a screen shader, and set the damage as a parameter each frame. It is worth keeping the effect off the HUD: the screen is the health bar.",
     prompt:
       "Move Health down to 20 and watch the edges and the colour in the middle. Then turn off Desaturate and Pulse one at a time. Which one tells you more about how close you are to dying?",
@@ -3936,13 +4000,13 @@ export const TERMS: Term[] = [
   {
     id: "night-vision",
     name: "Night vision goggles",
-    problem: "How do I get the night vision goggles from Splinter Cell?",
+    problem: "Build a night-vision view from a dark scene",
     area: "effects",
     game: "Splinter Cell",
     aka: ["Night vision", "Night vision goggles", "NVG", "Green goggles", "Thermal and night vision"],
     kw: "night vision goggles nvg green grain noise scan lines gain amplify brightness bloom lens vignette dark post processing splinter cell stealth monochrome phosphor",
     short:
-      "Make the picture far brighter, throw the colour away and paint it in one green, then add grain, scan lines and a dark lens edge.",
+      "Compare the shadow detail before and after the brightness lift. Green tint, grain and the lens mask finish the effect.",
     body: "The goggles in the Splinter Cell games are a small chain of post effects, and you can build the look in five steps. This is how you build it, not a claim about how Ubisoft made theirs. Start from a scene that is dark enough to need them. Step one, gain: multiply the picture’s brightness by a big number, ten or twenty. Things that were nearly black become readable, and the lights, already bright, go far past white. Step two, one colour: reduce each pixel to a single brightness value and paint it in a green. A real tube makes a green image, and a single colour also hides the fact that colour information was never there. Run the value through a soft curve such as one minus exp(-x), so very bright spots roll off instead of clipping to a flat patch. Step three, grain: add random noise that changes every frame, and make it bigger where the signal is stronger or where you amplified more, because a real tube is noisy when it works hard. Step four, scan lines: a faint repeating dark line across the picture, and a slow brighter bar drifting down, so it looks like a screen. Step five, the lens: darken from the middle outward and cut the corners to black, like looking through a tube. Bloom helps the lights. Blur the amplified picture, keep only what is above white, and add it back, so a bulb leaves a halo and washes out what is near it, which is the real reason goggles hurt in a lit room. Without the goggles the yard here is almost black, and a person walks through it.",
     prompt:
       "Turn the goggles off and find the person crossing the yard, then turn them on. Slide Gain to 3 and then to 40: what do you gain, and what do you lose as the lamps get brighter? Then turn Bloom off and see how a lamp changes.",
@@ -3956,7 +4020,7 @@ export const TERMS: Term[] = [
   {
     id: "screen-glitch",
     name: "Screen glitch",
-    problem: "How do I get the glitch effect from NieR: Automata?",
+    problem: "Make a screen break up in short bursts",
     area: "effects",
     game: "NieR: Automata",
     aka: [
@@ -3969,7 +4033,7 @@ export const TERMS: Term[] = [
     ],
     kw: "glitch screen effect digital corruption broken signal slice shift sideways rgb split channel offset repeated rows blocks noise burst timer nier automata hacking post processing",
     short:
-      "Cut the finished picture into bands and blocks, read some from the wrong place, and split the colours. Switch it on in short bursts.",
+      "Watch the straight edges of the city. Shifting strips and blocks of the image for a few frames makes the distortion feel like a failing signal.",
     body: "NieR: Automata is known for a broken-signal look: slices of the picture jump sideways, colours part, and the screen tears when the story or a hack goes wrong. This is how you build that kind of glitch, not a claim about how Platinum Games made it. A glitch is the finished picture read back from the wrong place. So for every pixel, change where it looks before it samples the scene. Start with bands. Cut the screen into horizontal rows of random height and give each row a random number. If a row’s number is high enough, slide its pixels sideways by a random amount. Next, blocks. Cut the screen into a grid and, for a few cells, read from a place somewhere else. Then repeated rows: pick a few bands and make every pixel in them read the same single row, which smears one row into long streaks. Last, a colour split: sample red, green and blue from places a little apart along x, so edges grow coloured fringes. Intensity decides how many bands and blocks are hit and how far they move. The random numbers come from a hash of the band and a seed, and the seed is the time cut into steps of about a fiftieth of a second. That makes the pattern jump instead of slide, which is what makes it look like data. The last ingredient is timing. A constant glitch is tiring, so run it on a timer: a strong burst for a third of a second, a weak warning flicker just before the next one, and clean picture in between. Turn the timer off to hold the glitch on and look at what each layer does.",
     prompt:
       "Turn off the timer so the glitch stays on and switch the layers off one at a time: colour split, then repeated rows. Which one makes it look broken and which one only makes it look noisy? Then set Intensity to 0.2 and compare.",
@@ -3984,13 +4048,13 @@ export const TERMS: Term[] = [
   {
     id: "hologram",
     name: "Hologram interface",
-    problem: "How do I get the hologram interface from Dead Space?",
+    problem: "Put a glowing display inside the game world",
     area: "effects",
     game: "Dead Space",
     aka: ["Hologram UI", "Holographic panel", "Diegetic interface", "In-world UI", "Projected menu"],
     kw: "hologram holographic interface ui panel diegetic in world projected scan lines flicker glow additive blending parallax sci fi hud dead space inventory rig",
     short:
-      "Draw the interface as a flat picture in the world and add its light to what is behind it. Scan lines, flicker and a glowing edge do the rest.",
+      "Look through the interface at the room behind it. Adding the panel’s light to the scene and breaking it into scanlines makes it feel projected.",
     body: "Dead Space has no health bar on the screen. The health meter is part of the suit, and menus open as holographic panels in the world, so the player never leaves it. This is how you build that look. Draw the interface as a flat picture on a quad placed in the world, and combine it with the world by adding, not by covering. Light adds up, so a bright line brightens whatever is behind it and a dark part of the panel changes nothing. The world shows through, and that is what makes it read as light instead of a window. Then three small layers sell it. Scan lines: darken thin rows and send one bright band rolling up the panel, so it looks drawn by a beam. Flicker: a little hum all the time, and now and then a short dropout where a few rows tear sideways. Edge glow: the border is the brightest line, and a soft falloff outside it looks like it lights the air. The last layer is parallax. The panel floats in front of the wall, so when the camera moves it should slide further across the picture than the wall does. Without that it looks printed on the screen. Here the whole thing is one fragment shader. In a real game you would put the panel on a quad with an additive material, and keep the scan lines and flicker in the material.",
     prompt:
       "Turn Additive off and see what the panel becomes. Then turn the layers off one at a time and decide which one you would miss most. Move the pointer over the picture and watch the panel slide against the wall.",
@@ -4007,11 +4071,12 @@ export const TERMS: Term[] = [
   {
     id: "health-bar-ghost",
     name: "Ghost health bar",
-    problem: "Why does losing health not feel like anything?",
+    problem: "Show the damage a health bar just took",
     area: "motion",
     aka: ["Trailing health bar", "Damage bar", "Recent damage bar", "Lag bar", "Chip damage bar"],
     kw: "health bar ghost trail damage lag delayed second bar drain catch up recent damage hit size feedback boss bar fighting game",
-    short: "A second bar behind the real one waits a moment after a hit, then drains to catch up.",
+    short:
+      "Compare the solid bar with the strip left behind. A delayed second value holds the size of the hit in view before catching up.",
     body: "When a hit lands, the health bar jumps to its new size in one frame. Small hits barely move it, and the player cannot tell a hit for 10 from a hit for 25. The fix is a second bar behind the real one. When damage arrives, the real bar drops at once, as it should, because the game state has changed. The second bar stays where it was and holds still for a short wait. After the wait it drains down at a steady speed until it reaches the real bar. For that moment the gap between the two is exactly the size of the hit, and the pale chunk draining away is what the eye follows. If another hit lands while the chunk is still there, restart the wait, so a flurry reads as one big loss. Healing snaps the ghost up to the real bar. Many fighting games and action games use a trailing bar like this. Here the whole fight is replayed from the start every frame, so scrubbing the timeline lands on the right state. Turn the ghost off and the same fight reads as a bar twitching.",
     prompt:
       "Watch the fight with the ghost on, then off. Can you still tell how big each hit was? Raise the wait until the chunk feels slow, then lower it to nothing.",
@@ -4022,7 +4087,7 @@ export const TERMS: Term[] = [
   {
     id: "rolling-hp",
     name: "Rolling health counter",
-    problem: "How do I get the rolling health counter from EarthBound?",
+    problem: "Give the player a chance to outrun fatal damage",
     area: "motion",
     game: "EarthBound",
     aka: [
@@ -4034,7 +4099,7 @@ export const TERMS: Term[] = [
     ],
     kw: "rolling hp counter odometer health meter delayed damage survive win before zero heal in time earthbound mother 3 JRPG turn based tension",
     short:
-      "Damage does not land at once. The counter rolls down, and if you win or heal before it reaches zero, you live.",
+      "Watch the rolling digits after a heavy hit. Winning or healing before the counter reaches zero can rescue the character.",
     body: "In EarthBound the hit-point counter does not drop when you are hit. It rolls down digit by digit, like an odometer, and you are only knocked out if it reaches zero. If you win the fight or heal first, you survive, even if the blow was bigger than your health. This is how you build it. Keep two numbers: the counter the player sees, and the damage that is owed. When a blow lands, add its damage to what is owed. Every step, move a little of it off the owed pile and subtract it from the counter, at a fixed speed in points per second. The fight is only lost when the counter reaches zero. A heal adds to the counter at once, and a win ends the fight and freezes it where it is. The loop plays three fights. In the first the hero wins with the counter still rolling. In the second a potion arrives in time. In the third nothing saves the hero. The slider sets how fast it rolls: a slow counter gives the player time to act, and a fast one is the same as instant damage. Turn rolling off and the same blows kill in the first frame. The rolling counter makes the damage into a short clock the player can race.",
     prompt:
       "Watch the three fights with rolling on, then switch it off. Which hero lives in each? Then raise the speed until the first fight is lost.",
@@ -4048,7 +4113,7 @@ export const TERMS: Term[] = [
   {
     id: "sticky-cursor",
     name: "Sticky menu cursor",
-    problem: "Why is my controller cursor so hard to stop on a button?",
+    problem: "Make small menu buttons easier to land on",
     area: "motion",
     play: "← → ↑ ↓ move the cursor",
     aka: [
@@ -4059,7 +4124,8 @@ export const TERMS: Term[] = [
       "Gamepad pointer",
     ],
     kw: "controller cursor gamepad menu stick free cursor sticky friction slow down over buttons magnetism overshoot UI destiny console inventory",
-    short: "The cursor moves more slowly while it is over a button, so it is easy to stop on one.",
+    short:
+      "Follow the cursor’s speed as it crosses a button. A local slowdown gives the player a little more time to stop.",
     body: "A mouse stops where the hand stops. A thumbstick does not: the player sees the cursor reach a button, takes a moment to react, and by then it has moved on. Destiny and other console games use a free cursor in their menus, and a common fix is to make the cursor stick to buttons. This is how you build it. The stick still sets the cursor speed, but while the cursor is inside a button's rectangle, the speed is multiplied by a number less than one. At 0.3 the cursor crawls across the button. The reaction time that used to carry the cursor 30 units past now carries it 10, and it is still on the button when the thumb lets go. Between buttons nothing changes, so crossing the screen is still quick. The cost is that passing over a button on the way somewhere else also slows the cursor, which is why the effect should be mild. The autopilot has a 0.25 second reaction. It steers at the dashed button, lets go when it sees the cursor land, and steers back if it went past. The graph shows the cursor speed over the last two seconds. With stickiness on you see it dip over each button, and misses stay near zero. Turn it off and the same thumb overshoots almost every time. You can take over with the arrow keys.",
     prompt:
       "Watch the autopilot with stickiness on, then off, and count the misses. Then take over with the arrow keys and try to stop on a button. Raise the stickiness until crossing the menu feels slow.",
@@ -4073,14 +4139,14 @@ export const TERMS: Term[] = [
   {
     id: "radial-menu",
     name: "Radial weapon wheel",
-    problem: "How do I get the weapon wheel from Grand Theft Auto V?",
+    problem: "Choose a menu item with one flick of the stick",
     area: "motion",
     game: "Grand Theft Auto V",
     play: "Hold X or Shift to open the wheel, ← → ↑ ↓ to pick",
     aka: ["Weapon wheel", "Pie menu", "Radial menu", "Quick select wheel", "Item wheel"],
     kw: "weapon wheel radial menu pie menu quick select angle atan2 stick direction sector dead zone slow motion time slow inventory gamepad GTA grand theft auto 5 red dead mass effect",
     short:
-      "Open a ring on a button, pick a slice by the angle of the stick, ignore the middle, and slow time while it is open.",
+      "Follow the highlighted wedge. The input angle selects a slice, while a quiet area in the middle prevents accidental choices.",
     body: "The weapon wheel in Grand Theft Auto V opens while you hold a button, and in single player the game slows down while it is open. This is how you build a wheel like it. The stick gives a direction, and the direction is the whole choice. Work out its angle with atan2, measured from straight up and going clockwise, then divide by the size of one slice and round. With eight slices each one is 45 degrees wide and centred on one of the eight directions, so even a keyboard can reach all of them. Distance from the middle does not matter, except for one thing: a dead zone. While the stick is near the centre, change nothing, because a thumb at rest is never exactly at zero and would otherwise flicker between slices. Past the dead zone, the slice under the angle is picked, and letting go of the button equips it. Every item is a flick of the thumb in a fixed direction, so people learn them by feel. Slowing time while the wheel is open takes the pressure off, so the player can choose without being punished. In this demo the orbs sweep round at full speed, and their streaks disappear when time slows. Turn the wheel off for a plain list. The same stick has to step through the items one at a time and wait for a repeat, so the far items take longer to reach.",
     prompt:
       "Watch the stick sweep round with the wheel on, then switch to the list and watch it reach the same items. Then hold X and try the arrow keys. Raise the dead zone until a light touch stops choosing.",
@@ -4095,7 +4161,7 @@ export const TERMS: Term[] = [
   {
     id: "offscreen-arrows",
     name: "Off-screen arrows",
-    problem: "Why can't players find what is off screen?",
+    problem: "Point to a destination beyond the screen",
     area: "camera",
     play: "← → ↑ ↓ walk",
     aka: [
@@ -4106,7 +4172,8 @@ export const TERMS: Term[] = [
       "Screen-edge arrows",
     ],
     kw: "offscreen off screen indicator arrow marker waypoint objective edge of screen clamp compass distance find target lost top-down map pointer",
-    short: "Draw a marker on the screen edge, on the line from the centre to the target, pointing at it.",
+    short:
+      "Follow the marker as its target leaves the camera. The line from the centre to the target meets the edge exactly where the arrow belongs.",
     body: "A player who walks into a big world cannot see the thing they are meant to reach, so they wander. The fix is an arrow on the edge of the screen. This is how you build it. Take the vector from the centre of the screen to the target, which is the target's position minus the camera's. If it fits inside the screen, draw the target where it is. If it does not, you want the point where that line leaves the screen. Work out how far along the line you can go before you hit the side, and before you hit the top or bottom. The smaller of those two is where the line leaves, so scale the vector by it. Pull the screen's half-size in by a margin first so the arrow sits inside the edge, not half cut off. Rotate the arrow with atan2 of the same vector, so it points at the target and not just at the nearest side. Put the distance next to it, as a number, because direction alone does not say how far to go. The dashed lines show the line from the centre to each arrow. As you walk, the arrows slide along the edge and drop away as a flag comes into view. Turn the arrows off and the same walk is just empty ground. The margin slider shows how far the arrows sit from the edge.",
     prompt:
       "Watch the five arrows as the player walks, with arrows on, then off. Which flag would you walk toward first without them? Then take over with the arrow keys and raise the margin until the arrows crowd the middle.",
@@ -4117,13 +4184,13 @@ export const TERMS: Term[] = [
   {
     id: "floor-shear",
     name: "Row-scrolled floor",
-    problem: "How do I get the 3D-looking floor from Street Fighter II?",
+    problem: "Give a flat fighting stage a floor with depth",
     area: "look",
     game: "Street Fighter II",
     aka: ["Line scroll", "Row scroll", "Scanline scroll", "Fake perspective floor", "Raster floor"],
     kw: "street fighter 2 ii floor line scroll row scroll scanline horizontal offset perspective fighting game arcade CPS-1 parallax per line fake 3D ground tiles shear",
     short:
-      "The floor is a flat picture. Each row of it slides sideways by a different amount when the camera pans, more at the bottom, and the eye sees perspective.",
+      "Watch the floorboards beneath the fighters as the camera pans. Sliding the nearest rows farther than the distant ones creates perspective.",
     body: "Arcade fighting games had no 3D, but their floors seem to run away from you. This is how you build that, and the arcade boards of the time could scroll a background layer one row at a time, which is why it was cheap. Draw the floor as a flat picture where every row has its own tile width: wide tiles at the bottom, narrow ones near the horizon, so the seams already point at one spot. Then, when the camera pans, do not move the whole picture. Move each row by the pan measured in that row's own tiles, which means a lot of pixels at the bottom and only a few at the top. The seams stay straight and keep pointing at the same spot while the floor slides, and that is all perspective is. The slow far rows and the fast near rows are the same as the way scenery slides at different speeds from a train window. The horizontal stripes are squeezed toward the horizon in the same way. Nothing here is a 3D transform: the work is one number per row. Turn the shear off to see what you had before, a flat picture where every row moves at the same speed. The pixels are chunky on purpose, as they were on the boards.",
     prompt:
       "Compare the two arrows while the camera pans: the top row and the bottom row move by different amounts. Turn the shear off and they match. Then raise the far speed until the floor is flat again.",
@@ -4133,7 +4200,7 @@ export const TERMS: Term[] = [
   {
     id: "smear-frames",
     name: "Smear frames",
-    problem: "Why does my fast attack look choppy?",
+    problem: "Make a three-pose swing look fast",
     area: "effects",
     aka: [
       "Smear frame",
@@ -4145,7 +4212,7 @@ export const TERMS: Term[] = [
     ],
     kw: "smear frame fast attack choppy swing animation 60 fps frames in-between strobing stroboscopic motion blur sword slash stretched blade anticipation hand drawn animation",
     short:
-      "A quick swing is only three poses at 60 frames a second. Draw the blade stretched along its arc in the in-between frame and the eye joins them.",
+      "Step through the strip of drawings. One exaggerated shape covers the distance the eye would otherwise miss between poses.",
     body: "A sword swing that takes a twentieth of a second is three drawings on a 60 frames a second screen. The blade is in one place, then a long way off, then somewhere else, and the eye does not join the dots: it sees a few separate blades and the swing looks choppy and weak. Animators have an old fix for this called a smear. In the frames between the poses, they do not draw the blade where it is. They draw the shape it sweeps through, a thin crescent along the arc, stretched out toward where it came from. The eye cannot read one frame that fast, so it reads the smear as motion. A good smear is faint and thin where the blade came from, and wide and bright where it is now, so it also shows the direction. Game animators use the same idea on punches, kicks and dashes. This sketch has the swing as a list of poses, one per frame, and the smear is drawn only on the fast frames: a crescent from the last pose's angle to this one's. Slow the speed down to step through the frames and see what each one is. Put it back to full speed, which is 1, and turn the smear off and on. The windup and the follow-through stay as plain poses, because they are slow enough to read.",
     prompt:
       "Set the speed to 1 and flip the smear on and off: with it off the blade seems to teleport. Then slow down until you can count the frames and see what the smear frame is.",
@@ -4158,7 +4225,7 @@ export const TERMS: Term[] = [
   {
     id: "ascii-render",
     name: "Picture as text",
-    problem: "How do I get the text-character world from Dwarf Fortress?",
+    problem: "Shade an image with letters and punctuation",
     area: "look",
     game: "Dwarf Fortress",
     aka: [
@@ -4171,7 +4238,7 @@ export const TERMS: Term[] = [
     ],
     kw: "dwarf fortress ascii text characters glyphs code page 437 roguelike terminal shader post process convert picture to text brightness ramp cell grid colour tint",
     short:
-      "Cut the screen into cells, average each one, and draw a heavier character where the picture is brighter.",
+      "Compare a bright highlight with the shadow beside it. Characters that cover more of their cell stand in for brighter pixels.",
     body: "Dwarf Fortress draws its whole world with text characters, one per tile, as the game itself. That is not a filter on a picture. This lesson goes the other way and shows how you turn any picture into glyphs, which is the shader you want when you add a text look to a game that already has graphics. Split the screen into a grid of cells, a little taller than they are wide, like the boxes of a terminal. For each cell, take a few samples of the picture inside it and average them, so the cell does not flicker when things move. The average has a brightness. Use it to pick a glyph from a short list that goes from empty to heavy: a space, a dot, two dots, a dash, two dashes, a plus, a star, a hash and an at sign. Draw that glyph in the cell and tint it with the cell's average colour. There is no font file here. Each glyph is a few round dots and straight strokes worked out from the position inside the cell, and a distance to the nearest stroke gives a soft edge. That is the cheap way to get a handful of glyphs on the graphics card. A real text mode would read a font texture instead and look the glyph up. Move the pointer over the picture to look through a window at the original. Turn the colour off for green terminal text. Make the cells bigger and fewer glyphs show up, and the picture falls apart. Smaller cells give a sharper picture and less of the text look.",
     prompt:
       "Turn the text off and on and find the sun and the balls in the glyphs. Raise the cell size until you cannot tell what you are looking at, then lower it. Switch the colour off to see what the glyph shapes alone give you.",
@@ -4185,13 +4252,13 @@ export const TERMS: Term[] = [
   {
     id: "impact-frame",
     name: "Impact frame",
-    problem: "How do I get the dramatic finish from Dragon Ball FighterZ?",
+    problem: "What happens in the two frames before a knockout?",
     area: "effects",
     game: "Dragon Ball FighterZ",
     aka: ["Impact frame", "Negative frame", "Hit flash frame", "Finishing blow", "Smash cut", "Anime impact"],
     kw: "dragon ball fighterz dramatic finish impact frame negative inverted black and white high contrast speed lines radial freeze hit stop zoom punch in anime finishing blow fighting game super hit",
     short:
-      "On the big hit, show one or two frames of flat black and white with lines bursting out, then freeze, then punch the camera in.",
+      "Step through the burst, the freeze and the zoom. A brief black-and-white drawing makes the contact pose stand apart from the rest of the action.",
     body: "Anime fights cut to a stark picture for a frame or two when a big hit lands, and fighting games that borrow the look, Dragon Ball FighterZ among them, do the same on their finishing blows. This is how you build it, and it is four beats in a row. First, the impact frame: for one or two frames, throw away the colour picture. Cut everything to black or white, so the fighters are plain dark shapes on white, and put thick lines bursting from the point of contact. With two frames, make the second the negative of the first, so the picture flips. The eye reads it as a jolt more than as an image. Second, a freeze: hold the picture still for a moment, with thin lines flying in, so the hit has time to land. Third, a zoom: punch the camera in on the contact point, shake it, and let it ease back out while the loser is thrown. Fourth, the plain fight carries on. In the shader the impact frame is one test: look at how bright each pixel of the fighters is and write black or white, and draw the lines under them. Keep the length short. The demo runs about four times slower than a game would, so you can see it: one frame here lasts a fifteenth of a second, and in a game it is one to three frames at 60 a second. Too many frames and it stops being a jolt and becomes a pause. The fighters are plain stand-ins.",
     prompt:
       "Watch the hit with the finish on and off. Then raise the impact frames to six and see where it stops feeling like a flash. Turn the finish off to see the same fight without the flash, the freeze and the zoom.",
@@ -4201,13 +4268,13 @@ export const TERMS: Term[] = [
   {
     id: "sword-trail",
     name: "Weapon trail",
-    problem: "How do I get the weapon trails from Soulcalibur?",
+    problem: "Draw a ribbon through a fast swing",
     area: "effects",
     game: "Soulcalibur",
     aka: ["Sword trail", "Blade trail", "Weapon ribbon", "Slash trail", "Motion trail", "Ribbon trail"],
     kw: "soulcalibur weapon trail sword trail ribbon blade arc slash swoosh spline catmull-rom interpolation fade quad strip history base tip fighting game melee",
     short:
-      "Remember the blade's base and tip for the last few frames and draw a fading ribbon through them, as a curve so a fast swing stays smooth.",
+      "Follow both ends of the moving edge. Joining their recent positions fills the arc, and fading the oldest samples shows the direction of travel.",
     body: "Soulcalibur draws a bright ribbon behind every swing of a weapon. This is how you build that kind of trail, and it takes three parts. First, a history. Every game frame, store two points: where the blade's base is and where its tip is. Keep only the last N pairs in a ring, and drop the oldest as a new one arrives. Second, the ribbon. Draw a four-sided piece between each stored pair and the next one, and make it fainter the older it is, so the tail fades out. The yellow dots show the stored tip positions. Third, the catch: a fast swing moves a long way in one frame, a third of a turn or more, so the stored points are far apart, and straight pieces between them make a fan of flat facets with steps in the brightness. Fix it by drawing a curve through the stored points instead. A Catmull-Rom spline passes through every point and uses the points on either side to bend the curve, so each gap is cut into a few small pieces that follow a smooth arc. You get a smooth ribbon from sparse data, and the history stays small. If the game or the replay jumps in time, rebuild the history from the animation instead of trusting what is stored. Turn the curve off to see the fan. Make the history shorter and the trail stubby, longer and it hangs behind the blade like a scarf.",
     prompt:
       "Watch the first slash with the curve on, then off, and look at the outer edge of the ribbon. Then drop the length to eight and raise it to sixty and see how the trail changes.",
@@ -4217,14 +4284,14 @@ export const TERMS: Term[] = [
   {
     id: "drift-boost",
     name: "Drift boost",
-    problem: "How do I get the drift boost from Mario Kart?",
+    problem: "Turn a long drift into a burst of speed",
     area: "motion",
     game: "Mario Kart",
     play: "← → steer, hold Space with a direction to drift, let go for the boost",
     aka: ["Mini-turbo", "Drift charge", "Powerslide boost", "Drift sparks", "Kart drift"],
     kw: "drift boost mini turbo mario kart sparks blue orange purple charge stages release kart racer top down powerslide meter",
     short:
-      "Holding a drift through a corner fills a meter in stages. The sparks change colour at each stage, and letting go pays out a burst of speed.",
+      "Watch the sparks change colour through the bend. The charge stage reached before release determines the boost on the way out.",
     body: "Mario Kart is known for a drift that pays off. This is how you build the same idea. A drift is a state the kart enters when the drift button is held with a steering direction. While it lasts, the kart turns at its own rate, and steering into the bend tightens it while steering out of it widens it. Every step of the drift adds to a charge number. Pick a few thresholds on that number and call them stages. Each time the charge crosses one, the sparks from the rear wheels change colour, so the player can see how long to hold without looking at a meter. When the button is released, look up the stage reached. Stage zero gives nothing, and each higher stage sets a longer burst timer. While the timer runs, the target speed is raised and the kart eases up to it, then eases back down. The reward grows with the risk, because a longer drift needs a longer corner or a wider line. The autopilot holds the button only through the bends and lets go on the straights, so you can see short bends give the first stage and long ones give the last. Turn the boost off and the same drift still sparks but pays nothing, and the corners feel flat. The exact colours, times and speeds differ between Mario Kart games, so treat the numbers here as a starting point.",
     prompt:
       "Watch the sparks through the long right-hand curve. When does the colour change, and how long is the burst after letting go? Then turn the boost off and drive the same lap. What is the drift for now?",
@@ -4234,14 +4301,14 @@ export const TERMS: Term[] = [
   {
     id: "arcade-drift",
     name: "Arcade powerslide",
-    problem: "How do I get the powerslide from Ridge Racer?",
+    problem: "Let a car point one way and slide another",
     area: "motion",
     game: "Ridge Racer",
     play: "← → steer, hold Space to drift",
     aka: ["Powerslide", "Arcade drift", "Drift model", "Slip angle", "Facing and velocity"],
     kw: "powerslide drift ridge racer arcade racing facing velocity heading travel direction slip angle car steering top down figure eight",
     short:
-      "Keep the way the car points and the way it moves as two separate angles. Drifting lets the nose swing far out while the path stays a smooth arc.",
+      "Compare the two arrows through a corner. Separating heading from travel direction lets the nose rotate while momentum carries the car sideways.",
     body: "Ridge Racer is the game most people name for the arcade powerslide. The game does not publish how it does it, so this is how you build the effect. A car has two angles. Facing is where the nose points. Travel is the direction the car is actually moving. In a simple game they are the same number: steer, and the car goes where it points. For a powerslide, keep both and let travel lag. In normal driving, every step moves travel a large part of the way toward facing, so the two stay together. While the drift button is held, steering no longer turns the car along the path. It sets how far the nose is allowed to swing from the path, and travel is pulled toward the nose only slowly. The car turns at a rate in proportion to that gap, so a bigger swing gives a tighter arc, and because the pull is smooth the path stays a clean curve even while the car looks like it is going sideways. Let go of the button and the pull comes back up. Travel snaps round to the nose in a fraction of a second and the car grips again. The arrows show the two angles and the number is the gap between them. Tyre marks appear whenever the gap is wide. Turn the drift model off and facing is copied into travel every step: the arrows sit on top of each other, the car turns the same bends, and nothing slides.",
     prompt:
       "Follow the yellow arrow around a cone. How far does the blue arrow get ahead of it? Watch the middle of the eight, where the car lets go of the drift. How fast do they come together? Then turn the drift model off.",
@@ -4251,13 +4318,13 @@ export const TERMS: Term[] = [
   {
     id: "tire-grip",
     name: "Tyre grip",
-    problem: "Why does my car drive like it is on ice?",
+    problem: "Make tyres grip without killing forward speed",
     area: "motion",
     play: "← → steer",
     aka: ["Car on ice", "Sideways friction", "Lateral grip", "Car handling", "Skidding car"],
     kw: "car ice sliding skid grip friction lateral sideways velocity forward steering top down racing handling tire tyre drift",
     short:
-      "Split the velocity into a forward part and a sideways part, then take most of the sideways part away every step. What you leave is the grip.",
+      "Watch the sideways arrow shrink. Splitting velocity into two components lets the tyres resist sliding while the car keeps rolling.",
     body: "A car that only turns its nose and keeps its old velocity slides forever, because nothing ever tells the velocity to follow the nose. Real tyres do that job: they push back against sideways motion. To build it, split the car's velocity into two parts using the car's own axes. The forward part is the velocity dotted with the direction of the nose. The sideways part is the velocity dotted with the direction across the car. The engine and the air drag only work on the forward part. Grip works on the sideways part: every step, multiply it by one minus the grip. Then add the two parts back together to get the new velocity. A grip of zero leaves the sideways part alone, so the car keeps sliding on ice. A grip of one removes it all, and the car runs on rails, always moving exactly where it points. In between you get the handling most games want: a car that slides a little in a hard corner and then bites. The arrows show the forward part in blue, the sideways part in pink and the velocity they add up to in white, and marks are drawn whenever the sideways part is large. The slider is the share of the sideways speed removed each step of a fixed 120 steps per second. Because the loss compounds, small numbers already feel like grip, and the useful range is low.",
     prompt:
       "Drag the grip down to the first few tenths of a percent. Where does the white arrow end up compared with the nose? Then bring it up and watch the pink arrow shrink. At what value do the marks stop appearing?",
@@ -4267,14 +4334,14 @@ export const TERMS: Term[] = [
   {
     id: "hover-suspension",
     name: "Hover suspension",
-    problem: "How do I get the hovering ships from WipEout?",
+    problem: "Keep a hovercraft level over a bumpy track",
     area: "motion",
     game: "WipEout",
     play: "← → slower or faster, Space to kick the craft up",
     aka: ["Hover craft", "Anti-gravity ship", "Raycast suspension", "Spring and damper", "Floating vehicle"],
     kw: "hover craft ship wipeout anti gravity float suspension spring damper raycast probe pitch bounce track height hovercar side view",
     short:
-      "Probes measure the distance to the track under the craft. Each one pushes up like a spring with a damper, so the ship floats, pitches over bumps and settles.",
+      "Follow the probes beneath the hull. Each spring responds to its own distance from the road and damping keeps the craft from bouncing forever.",
     body: "WipEout is known for ships that float and tilt over the track. This is how you build the effect, not a claim about its code. The craft has no wheels. Under the hull, place a few probes. Every step, each probe measures how far it is above the track, straight down. If that distance is less than a rest height, the probe pushes the craft up, and the push is a spring: proportional to how far the probe is inside the rest height. A spring alone never stops. Push on a ball with only a spring and it bounces for ever. So each probe also gets a damper. Work out how fast the distance is shrinking and push back against that speed. That removes energy a little each step, and the bounce dies away. Add the pushes together for the force on the craft, and add each push times its distance from the middle for the twist. A front probe over a bump pushes more than a rear one, so the nose lifts, and as the craft comes down the rear catches up. Nobody animates the pitch. Gravity pulls constantly, so the craft sags a little under its own weight: a stiffer spring sags less and bounces faster. A weak damper rings for a long time, and a strong one feels heavy. The yellow beams are the probes, and they show a push only while the probe is inside the rest height. Turn the damper off to watch the craft bounce for ever.",
     prompt:
       "Watch the ship drop and settle, then cross the step. Raise the stiffness: what changes about the sag and the speed of the bounce? Then turn damping off and see how long it takes to stop.",
@@ -4288,7 +4355,7 @@ export const TERMS: Term[] = [
   {
     id: "sense-of-speed",
     name: "Sense of speed",
-    problem: "How do I get the sense of speed from Burnout?",
+    problem: "Make a car feel faster at the same speed",
     area: "camera",
     game: "Burnout",
     aka: [
@@ -4300,7 +4367,7 @@ export const TERMS: Term[] = [
     ],
     kw: "sense of speed burnout racing field of view fov camera pull back speed lines streaks shake radial blur boost tunnel road shader feeling fast",
     short:
-      "A bigger speed number does not feel faster. A wider view, a camera pulled back, streaks at the edges, a little shake and blurred edges do, at the same actual speed.",
+      "Watch the edge of the road while checking the speedometer. Wider framing, streaks and peripheral blur can change the sensation of speed.",
     body: "Players do not read the speed number. They read the picture. This is how you build the feeling, in layers, and the road here scrolls at exactly the same speed in every one of them. The first layer is the field of view. A wider angle makes things at the edges sweep past faster and makes the road ahead stretch away, so the same movement looks quicker. The second is the camera: pull it back and up and let it lag further behind when boosting, and the car seems to surge ahead of it. The third is streaks at the edges of the screen, thin lines that fly outward from the middle. They draw the eye to the speed without covering the road, so they are kept to the border and brighten while boosting. The fourth is a small shake, a few pixels of random camera movement that grows with the boost, like vibration. The fifth is blur, but only in the periphery and only while boosting. The picture is drawn several times, each copy pulled a little toward the middle, and the copies are averaged, so the edges smear and the centre stays sharp enough to steer by. Burnout is well known for pushing speed this way, and many racing games use the same set of tricks. Which ones Burnout uses, and how strongly, is not claimed here. The road is not a model. Every pixel casts a ray and finds the floor, the walls or the roof of a long box, then paints stripes from where it lands. Hold the pointer on the picture to keep the boost on.",
     prompt:
       "Start with no layers and watch the road. Then add one layer at a time. Which one changes how fast it feels the most, and which one needs the boost to show? Hold the pointer on the picture and compare the last two layers.",
@@ -4310,12 +4377,13 @@ export const TERMS: Term[] = [
   {
     id: "wet-streets",
     name: "Wet streets",
-    problem: "How do I get the rain-soaked streets from Batman: Arkham Knight?",
+    problem: "Make a street look wet after dark",
     area: "effects",
     game: "Batman: Arkham Knight",
     aka: ["Wet roads", "Puddles", "Rain reflections", "Wet ground shader"],
     kw: "wet street rain puddle puddles reflection mirror ripples raindrops rings wet road asphalt shiny darker wetness fresnel night city lights",
-    short: "Wet ground is darker and shinier, and puddles are sharp mirrors with rings from the rain.",
+    short:
+      "Compare the pavement with the puddles. A darker surface, reflected lights and ripples from individual drops tell different parts of the story.",
     body: "Arkham Knight’s Gotham is full of rain-slick night streets. The game’s exact method is not public, so this is how you build the look. Four things change when a street gets wet. The ground gets darker, because water in the pores swallows light. It gets shinier, so it picks up a smeared copy of the lamps and signs above it. Puddles become mirrors. And the rain draws rings on them. The mirror is the street drawn a second time, from a camera as far under the ground as yours is above it: each ground pixel shows what that second camera sees through it. A mask says where the puddles are: blobby noise over the ground, with a cut-off that moves with the wetness, so more rain grows the puddles. Outside the puddles the road is only damp, so the mirror is smeared by sampling it several times up and down, which turns each lamp into a long streak. How much mirror you see depends on the angle (the Fresnel effect): near the horizon even rough ground reflects a lot, and straight down it hardly does. For the rings, split the ground into cells. Each cell has a drop that lands again and again. A ring grows from the landing spot and fades. The ring tilts the water, and the tilt bends the mirrored picture, so the reflection wobbles as each ring passes.",
     prompt:
       "Slide Wetness from 0 to 1 and watch where the shine appears first: far away or close up, in the puddles or on the road. Then turn the rings off and look at what the mirror in a puddle does without them.",
@@ -4325,13 +4393,13 @@ export const TERMS: Term[] = [
   {
     id: "flow-maps",
     name: "Flow maps",
-    problem: "How do I get the flowing water from Left 4 Dead 2?",
+    problem: "Make water follow a winding river",
     area: "effects",
     game: "Left 4 Dead 2",
     aka: ["Flow map", "Flowing water", "Flowmap shader", "River shader"],
     kw: "flow map flowmap flowing water river stream current direction texture normal map scroll distort phase blend cross fade pop reset Valve Vlachos siggraph portal 2",
     short:
-      "A texture of directions slides the water pattern downstream. Two copies half a cycle apart hide the snap back.",
+      "Watch the surface pattern around a bend. A map supplies the local direction and two overlapping animation cycles hide the reset.",
     body: "Valve’s talk “Water Flow in Portal 2”, from SIGGRAPH 2010, describes flowing water for the swamp levels of Left 4 Dead 2 and for Portal 2. The plain way to move water is to scroll a ripple texture one way, which cannot go round a rock or follow a bend. A flow map fixes that. It is a small texture where each texel stores a direction: red is the x part and green the y part. Here it is worked out from a formula so you can see it, with the water curving down the river and splitting around the rocks. Each pixel reads the flow map and then reads the ripple texture from a spot a little upstream. As time passes that spot moves further upstream, so the ripples seem to travel the way the map points. That cannot go on for ever: the pattern would stretch into streaks. So after a while it has to snap back to the start, and with one copy you see that snap as a pop. The fix is two copies of the pattern running half a cycle apart. Fade each one in from nothing, out to nothing, and hide each snap while the other copy is at full strength. The cross-fade lowers the contrast in the middle of the fade, which is a small price. A flow map is cheap to store, easy to paint, and works with any water pattern.",
     prompt:
       "Turn Two copies off and watch for the moment the ripples jump back. Then turn Show flow map on and follow the arrows around a rock: which way does the water go in front of it, and which way beside it?",
@@ -4341,12 +4409,13 @@ export const TERMS: Term[] = [
   {
     id: "lightning-bolt",
     name: "Lightning bolt",
-    problem: "How do I get the lightning from Diablo II?",
+    problem: "Grow a lightning bolt from a straight line",
     area: "effects",
     game: "Diablo II",
     aka: ["Procedural lightning", "Midpoint displacement", "Electric arc", "Lightning bolt effect"],
     kw: "lightning bolt midpoint displacement fractal jagged branch fork flicker glow electric arc storm thunder strike spell chain lightning procedural",
-    short: "Split a line in the middle, push the middle sideways, repeat. A few rounds give a jagged bolt.",
+    short:
+      "Follow a single segment as it splits. Repeatedly offsetting the midpoint adds smaller and smaller bends to the flash.",
     body: "Diablo II’s lightning spells are the look to aim for. How the game drew them is not documented, so this is how you build the look. The classic method is midpoint displacement. Start with a straight line from the cloud to the ground. Split it in the middle and push the middle point sideways by a random amount. Now you have two shorter lines. Split each of those and push again, by a smaller amount, because the push is a fraction of the line’s length. Repeat. Two or three rounds give a lazy bend, five or six give the jagged path of a real bolt, and the shape is always bent at every size, like the real thing. A fork is the same trick started again from one of the bolt’s points, aimed down and away, with one round fewer so it is smaller. The look comes from the glow. Each pixel finds its distance to the nearest piece of the bolt. A very short distance gets a white core, and a longer one gets a blue halo that falls off fast. Real lightning flickers, so the brightness is a small timeline: a bright flash, a weaker one, a dim one, then a fading afterglow. The bolt grows down from the cloud in a few frames. A flash also lights the clouds from inside. All the random numbers come from a seed, so a given strike is the same every time it is drawn.",
     prompt:
       "Set Rounds of splitting to 0 and then raise it one step at a time. At which round does it start to look like lightning, and what does the next round add? Then turn Forks off and look at what is left.",
@@ -4356,13 +4425,13 @@ export const TERMS: Term[] = [
   {
     id: "metaballs",
     name: "Metaballs",
-    problem: "How do I get the blobby gel from Portal 2?",
+    problem: "Make separate drops merge into one surface",
     area: "effects",
     game: "Portal 2",
     aka: ["Blobby fluid", "Metaball", "Gel blobs", "Merging drops", "Isosurface"],
     kw: "metaballs metaball blob blobby gel goo slime liquid fluid merge drops particles threshold isosurface field falloff marching squares portal 2 paint",
     short:
-      "Add up a bump of influence from every particle and draw where the total passes a threshold, so drops merge.",
+      "Watch the gap between two approaching blobs. Their influence adds up until the space between them crosses the drawing threshold.",
     body: "Valve has not published how Portal 2 renders its gel, so this is how you build the look, not a description of the game. The trick has no mesh. Every drop is a point with a bump of influence around it: 1 in the middle, fading to exactly 0 at a fixed distance. For each pixel, add up the bumps of every drop. Where the total passes a threshold, the pixel is gel. A single drop alone gives a round disc. Two drops close together add their bumps, so the total between them stays above the threshold and they bridge into one blob. As they move apart the bridge thins and snaps, which is the stretchy, sticky look. The threshold sets how fat the gel is: low and the blobs swell and join at long range, high and they shrink to beads. The simulation is plain circles. Here the drops are moved on the CPU with gravity, a ramp, a floor and a push between drops that touch, in fixed small steps so it plays the same every time. The graphics card then adds up the bumps for every pixel, at full resolution. The slope of the total is free, because you add it up in the same loop, and it gives the surface a direction for highlights. Drops also grow in and shrink out, so they never pop.",
     prompt:
       "Turn Show raw circles on: that is all the simulation knows about. Then turn it off and raise the threshold slowly. At what point does the stream break into separate drops?",
@@ -4375,13 +4444,13 @@ export const TERMS: Term[] = [
   {
     id: "sky-scattering",
     name: "Sky scattering",
-    problem: "How do I get the sunsets from Red Dead Redemption 2?",
+    problem: "Why a blue sky turns orange at sunset",
     area: "effects",
     game: "Red Dead Redemption 2",
     aka: ["Atmospheric scattering", "Procedural sky", "Sunset shader", "Rayleigh scattering", "Physical sky"],
     kw: "sky scattering atmosphere atmospheric rayleigh mie sunset sunrise sunrise blue sky red sky procedural physical time of day haze aerosol sun ray march single scattering nishita",
     short:
-      "Sunlight loses blue as it crosses air. A short loop of samples along each view ray gives a blue sky and a red sunset.",
+      "Lower the sun and watch the colour near the horizon. A longer path through air scatters more blue light out of the direct beam.",
     body: "Rockstar has given a talk on the sky and weather of Red Dead Redemption 2, but this is not their method. It is the classic single-scattering sky, the one most games start from, and it explains why the sky is blue and the sunset red. Sunlight is white. Air scatters blue light about five times more than red, so when sunlight crosses air, some blue is flung sideways: look at any part of the sky and you see that. The light that carries on has lost blue, so it is yellower. A low sun sends light through a very long stretch of air, which strips out the blue and then the green, and leaves orange and red. To draw it, each pixel walks along its view ray in 16 steps. At each step it does a short second walk toward the sun to see how much of the sunlight is left, and then adds the part that gets turned toward the eye. Air thins out with height, so the walks add up the thickness of what they cross, not the length. Haze and dust scatter every colour, and mostly forward, which makes the glow around the sun. A thin layer of ozone soaks up some red and green, and keeps the sky overhead blue when the sun is low. The sea shows the same sky in a mirror. Thin clouds are lit by the sunlight that reaches them, so they glow red before the sky does.",
     prompt:
       "Drag Time of day from noon down to the horizon: what is the first colour to leave the sky? Then turn Blue scatters most off and see what a sky of equal scattering looks like. Last, raise Haze at a low sun.",
@@ -4395,14 +4464,14 @@ export const TERMS: Term[] = [
   {
     id: "note-highway",
     name: "Note highway",
-    problem: "How do I get the note highway from Guitar Hero?",
+    problem: "Keep falling notes in sync with the song",
     area: "motion",
     game: "Guitar Hero",
     play: "← ↓ ↑ → tap each lane as its gem reaches the line",
     aka: ["Rhythm lane", "Scrolling notes", "Audio calibration", "Latency offset", "Chart"],
     kw: "guitar hero rhythm game note highway chart lane scroll speed perspective calibration offset audio lag video lag latency display timing judgement perfect good early late",
     short:
-      "Notes are times in the song. Each is drawn at its time minus now, and a press is judged by the same difference.",
+      "Compare a note’s arrival at the line with the timing readout. Both come from the difference between the song clock and the note’s timestamp.",
     body: "A rhythm chart is a list of notes, and each note is only a time and a lane. Nothing moves them. Every frame you draw each note at its time minus the song's current time: zero is the hit line, one second ahead is one second up the road. A perspective squeeze, 1 divided by (1 + k × distance), turns that distance into a position on the screen, so far notes sit high, close together and small. The scroll speed is the number of seconds of road on screen. Judging is the same subtraction. When a key goes down, find the nearest unplayed note in that lane and look at the press time minus the note time. A few hundredths of a second gives perfect, a little more gives good, a bit more is early or late, and a note nobody catches before its window closes is a miss. Screens and speakers are slow. A picture reaches the player a little after the sound, so a player who hits when the gem looks right is late by the display's delay. Games solve this with a calibration setting, an offset in milliseconds that shifts the notes on screen (or the judging) to cancel the delay. Guitar Hero has a lag calibration screen for this. In this demo the pretend screen is 120 ms behind. At offset 0 the autopilot hits what it sees and every tap is late. Raise the offset to 120 and the same taps land on the beat. The meter at the bottom shows where each tap fell and the average error, which is what you tune to zero.",
     prompt:
       "Set the offset to 0 and watch the meter drift to the late side. Then raise it until the average reads zero. Try the scroll speed too: a faster road makes the notes harder to read but does not change the timing.",
@@ -4415,14 +4484,14 @@ export const TERMS: Term[] = [
   {
     id: "final-hit-drama",
     name: "Last-shot slow motion",
-    problem: "How do I get the slow-motion last shot from Peggle?",
+    problem: "Start slow motion just before the winning bounce",
     area: "effects",
     game: "Peggle",
     play: "← → to aim, Space or X to fire",
     aka: ["Slow-motion finish", "Last shot zoom", "Final hit cam", "Win moment", "Kill cam"],
     kw: "peggle extreme fever last peg slow motion zoom final shot win moment time scale camera zoom predict ahead celebration drama hold",
     short:
-      "Run the physics ahead on a copy of the ball. If it is about to clear the last target, slow down, zoom, hold, then celebrate.",
+      "Watch the camera close in before the final contact. A quick simulation on a copy of the ball tells the game when the finish is coming.",
     body: "When the ball is about to clear the last target, Peggle slows right down, zooms in on the peg and lets you watch. This is how you build that moment. The hard part is knowing it is coming. If you wait for the ball to touch the peg and then slow down, the win is already over. So every physics step, copy the ball and run the same physics forward a fraction of a second. If the copy touches the last target, the player is about to win, so start the moment now. The path the copy took is drawn as dots so you can see what it found. The moment has four beats. Slow time: ease the time scale down to about a fifth rather than cutting it, and keep the physics step fixed, so the slow ball still bounces exactly as it would at full speed. Zoom: ease the camera toward the peg, and wrap the screen in bars. Hold: when the ball touches the peg, drop almost to a stop for a beat. Celebrate: return to full speed, zoom out, and throw rays, a ring and confetti from the peg. How early you start is the main tuning. At zero the slowdown only begins on the touch, and there is nothing to see. Too early and the player waits through a long crawl before anything happens. Look-ahead only needs to be as long as you want the slow part to last in game time. Turn the drama off to see the same shot with nothing around it.",
     prompt:
       "Watch the time readout in the corner as the ball nears the gold peg. Then set the look-ahead to zero and see what is lost. Turn the drama off and compare the same shot. Try firing yourself.",
@@ -4432,13 +4501,13 @@ export const TERMS: Term[] = [
   {
     id: "lockstep",
     name: "Deterministic lockstep",
-    problem: "How do I get a thousand units over a slow connection from Age of Empires?",
+    problem: "Keep two armies in sync by sending only commands",
     area: "motion",
     game: "Age of Empires",
     aka: ["Lockstep", "Deterministic simulation", "Command synchronisation", "RTS networking", "Out of sync"],
     kw: "lockstep deterministic simulation rts networking age of empires 1500 archers 28.8 modem bandwidth commands turns out of sync desync checksum seeded random multiplayer peer to peer",
     short:
-      "Send only the players' commands, stamped two turns ahead, and let every machine run the same simulation.",
+      "Compare the two simulations turn by turn. Identical starting states and commands applied on the same tick keep the units together.",
     body: "Age of Empires had to keep up to 1500 units in step across 28.8k modems. Sending each unit's position every turn would be four bytes times a thousand units, five times a second: about 20,000 bytes a second, when the line carried around 3,600. Bettner and Terrano's article on the game describes the answer. Send what the players did, not what happened. Every machine starts from the same world and runs the same simulation, so the same commands in the same order give the same units on every screen. Three rules keep it working. First, time is cut into turns of about 200 ms. A command given in turn n is stamped to run in turn n + 2, so it has two turns to cross the network before anyone needs it. Second, a turn starts only when every machine's packet for it has arrived. A slow line makes everyone wait, and the lag slider shows the game stalling once the delay is longer than the two turns of lead. Third, the simulation must be fully deterministic. It may not read the local clock, the frame rate or an unseeded random number, and it must make the same random calls in the same order on every machine. The article notes that very small differences multiply over time. Turn on the bug and each machine draws its own random numbers: the units drift apart, and the checksums, which real games compare every turn to catch exactly this, stop matching. The bars at the bottom compare the bytes sent in each scheme.",
     prompt:
       "Watch the gold packet cross the wire while the units wait for its turn. Raise the lag past 400 ms and see the game stall. Then turn on the bug and watch the checksums and the red units.",
@@ -4451,14 +4520,14 @@ export const TERMS: Term[] = [
   {
     id: "beat-window",
     name: "Beat window",
-    problem: "How do I get moving on the beat from Crypt of the NecroDancer?",
+    problem: "How far off the beat can a press still count?",
     area: "motion",
     game: "Crypt of the NecroDancer",
     play: "Space or X, tapped on the beat",
     aka: ["Rhythm timing", "Beat window", "Music clock", "On the beat", "Timing leniency"],
     kw: "rhythm game beat bpm metronome music clock audio time timing window early late leniency combo streak on beat off beat NecroDancer input latency",
     short:
-      "A press counts if it lands within a small window either side of the beat, judged against the music clock.",
+      "Watch the marker cross the coloured window. Judging against the music clock keeps the result consistent even when a frame arrives late.",
     body: "In Crypt of the NecroDancer you move one tile per beat, and acting off the beat costs you your streak. This is how you build it. Treat the song as a clock that only counts up. Beat number b sounds at start + b × beat length, so at 120 beats per minute every half second. When a key goes down, stamp it with the music's time, find the nearest beat, and subtract. If the difference is smaller than the window, the press counts and the character acts. If not, it stumbles. A beat that passes with no press also closes its window and breaks the streak. The part that matters is which clock you read. A frame counter is the wrong one: a game that only checks input once per frame is stamping presses with the time of the next frame, so a perfectly timed tap can look late by as much as a whole frame. Read the time from the audio playback position, and where the engine gives you the time of the key event itself, use that. The strip at the top scrolls beats toward the white line, and the green band is the window. Turn off “Judge by the music clock” to see presses stamped at a slow eight frames per second, and watch good taps turn late. Widen the window and the game gets forgiving. Narrow it and it demands a metronome.",
     prompt:
       "Let the autopilot run and watch which of its taps land inside the green band. Then raise the window until none miss, and lower it until most do. Turn off the music clock and see good taps slide late.",
@@ -4471,13 +4540,13 @@ export const TERMS: Term[] = [
   {
     id: "offline-progress",
     name: "Offline progress",
-    problem: "How do I get the earnings while away from Cookie Clicker?",
+    problem: "Pay out a night of progress in one frame",
     area: "effects",
     game: "Cookie Clicker",
     aka: ["Idle earnings", "Offline earnings", "While you were away", "Idle game catch-up", "Welcome back"],
     kw: "idle game incremental offline progress earnings while away welcome back timestamp elapsed time cap catch up simulate cookie clicker adventure capitalist save load",
     short:
-      "Do not play the missed time back. Save a timestamp, and on return pay out rate times the time away, with a cap.",
+      "Watch the totals when the game reopens. A saved timestamp and a production rate can replace hours of repeated updates.",
     body: "Idle games like Cookie Clicker tell you what your bakery made while you were away. The trick is that nothing is played back. When the game closes or saves, it stores the current time. When it opens again, it reads the time now, subtracts the stored one, and works out the reward in one step: earned = rate × min(time away, cap). The cap keeps a week in a drawer from breaking the game, and a rate below the live rate is a common way to make staying open worth something. The tempting alternative is to run the normal update loop once for every second you missed. It gives the same answer for a plain rate, and it costs one step per second: nine hours is over thirty thousand steps, and three days is a quarter of a million, all while the player waits on a frozen screen. Turn on the step-by-step option to watch it. The formula only works while the income is a plain rate. If a boost expires or an upgrade finishes halfway through the gap, split the gap at that moment and pay each piece with its own rate. Two things to guard against: a clock set backwards makes the gap negative, so clamp it at zero, and a device clock can be changed by hand, so a game that cares should check a server's time.",
     prompt:
       "Let it run once with the formula. Then raise the time away past the cap and see what is lost. Finally turn on step-by-step catch-up and watch the step count and the wait.",
@@ -4491,14 +4560,15 @@ export const TERMS: Term[] = [
   {
     id: "trajectory-preview",
     name: "Trajectory preview",
-    problem: "How do I get the aiming dots from Angry Birds?",
+    problem: "Make a dotted arc match the actual flight",
     area: "motion",
     game: "Angry Birds",
     play: "↑ ↓ aim, ← → pull back, X to let go",
     aka: ["Aiming dots", "Aim line", "Predicted path", "Shot preview", "Trajectory line"],
     kw: "trajectory preview aiming dots aim line predicted path projectile slingshot simulate ahead parabola ballistic arc launch Angry Birds",
-    short: "Run the flight code ahead on a copy of the shot and drop a dot every few steps.",
-    body: "Games with slingshots show a dotted line before you let go. This is how you build it. Take the launch speed from the pull, copy it into a throwaway ball, and call the same step function the real flight uses. After every few steps, drop a dot where the copy is. Stop when it reaches the ground or the dots run out. Because the preview and the flight run one function, the dots are right for anything you add to it: drag, wind, a stronger pull. The real flight leaves a blue ring every few steps, so you can see the pebble pass through its own dots. The other way is to write the parabola as a formula: x = x0 + vx t and y = y0 + vy t + g t² / 2. That works until the formula and the game disagree. Here the formula has a gravity typed in months ago and no drag, so the red dots show a flight that never happens. Fewer dots show less of the path. Games often show only the first few on purpose, so the player still has to judge the rest.",
+    short:
+      "Compare the preview dots with the path of the owl. Stepping a copy of the flight simulation keeps the two paths together.",
+    body: "Games with slingshots show a dotted line before you let go. This is how you build it. Take the launch speed from the pull, copy it into a throwaway ball, and call the same step function the real flight uses. After every few steps, drop a dot where the copy is. Stop when it reaches the ground or the dots run out. Because the preview and the flight run one function, the dots are right for anything you add to it: drag, wind, a stronger pull. The real flight leaves a blue ring every few steps, so you can see the owl pass through its own dots. The other way is to write the parabola as a formula: x = x0 + vx t and y = y0 + vy t + g t² / 2. That works until the formula and the game disagree. Here the formula has a gravity typed in months ago and no drag, so the red dots show a flight that never happens. Fewer dots show less of the path. Games often show only the first few on purpose, so the player still has to judge the rest.",
     prompt:
       "Pull back and let go with the preview on, and watch the blue rings land on the white dots. Then turn on the formula and shoot again. Where does the pebble leave the red dots? Lower the dot count and see how far ahead you can still judge.",
     controls: [
@@ -4511,14 +4581,14 @@ export const TERMS: Term[] = [
   {
     id: "slide-hop",
     name: "Slide hop",
-    problem: "How do I get the slide from Titanfall 2?",
+    problem: "Carry a slide’s speed into the next jump",
     area: "platformer",
     game: "Titanfall 2",
     play: "→ to run, ↓ to slide, Space to jump",
     aka: ["Slide jump", "Slide boost", "Slidehop", "Momentum slide", "Crouch slide"],
     kw: "slide hop slidehop slide jump momentum speed friction crouch boost chain bunny hop movement shooter parkour Titanfall 2",
     short:
-      "Crouching at speed gives a small boost and almost no friction, and jumping out of the slide keeps the speed.",
+      "Follow the speed graph through contact with the floor. Jumping out of a low-friction slide preserves momentum that a normal landing would lose.",
     body: "Titanfall 2 is known for a slide that keeps you fast, and players chain slides and jumps to go faster than running. This is how you build it. Running has a speed limit. Anything above it is taken away by foot friction, quickly. A slide is a state with the friction turned almost off. Press crouch while moving fast enough and you enter it, and the first time you do, add a small push to the speed. Then start a cooldown, so holding the button cannot give the push again and again. A jump out of the slide changes nothing about the speed: in the air only a little drag acts on it. Land with crouch still held and the next slide begins at once, before foot friction gets a step to work. Each loop of slide, jump, land gives one push when the cooldown has run out, and loses only a little to the low friction and the drag. The graph shows it: green is at or below the running limit, gold is above it, and the dashed line is the limit. The grey runner is a plain runner with no tricks, so the number at the top left is how far ahead you are. Turn the slide off and the same inputs leave you at the running limit. Raise the push and the climb gets steeper, but drag still sets a ceiling.",
     prompt:
       "Watch the speed graph go gold after the first slide. Does it ever drop in the air? Turn the slide off and run the same inputs. Then set the push to zero: is chaining slides and jumps still worth it?",
@@ -4528,14 +4598,14 @@ export const TERMS: Term[] = [
   {
     id: "climb-stamina",
     name: "Stamina climbing",
-    problem: "How do I get climb-anything from Breath of the Wild?",
+    problem: "Can you reach the ledge before stamina runs out?",
     area: "platformer",
     game: "The Legend of Zelda: Breath of the Wild",
     play: "← → to walk, ↑ to climb, Space to leap",
     aka: ["Climb anything", "Stamina wheel", "Stamina bar", "Free climbing", "Wall climbing"],
     kw: "climb anything stamina wheel stamina bar free climbing wall climb cliff ledge rest drain exhaust slip leap Breath of the Wild Zelda Link",
     short:
-      "Every wall can be climbed, and a stamina wheel is the only limit: it drains as you climb and fills on flat ground.",
+      "Watch the wheel between ledges. Climbing costs stamina and each place to rest changes how far the next climb can go.",
     body: "Breath of the Wild lets you climb almost any surface. The reason it is not a cheat code is the stamina wheel. This is how you build the same limit. Climbing is one state that works on every wall, with no special handholds to mark. While you move up the wall, stamina drains at a steady rate. A leap costs a chunk all at once, so it is a trade: some height now for a bigger bite out of the wheel. On flat ground the wheel refills. If it empties on the wall, you let go and fall to the flat part below, and the wheel must fill all the way before you can climb again. The tired flag is what keeps a player from leaving at zero and tapping upward. The level matters as much as the wheel. Here the ledges are the checkpoints: each one is a place to stop and refill. The autopilot runs dry on the first wall because it will not rest, then learns and rests to a full wheel before each climb. The size of the wheel decides how far apart the ledges can be. If the biggest gap is more than a full wheel can climb, the player cannot reach the top at all. Turn the limit off and any wall is free.",
     prompt:
       "Watch the wheel as the climber leaps and then climbs the second wall. Where does it run out? Make the wheel smaller and watch the first wall. At what size can the autopilot no longer reach the first ledge? Then turn the limit off.",
@@ -4545,13 +4615,14 @@ export const TERMS: Term[] = [
   {
     id: "rail-grind",
     name: "Rail grinding",
-    problem: "How do I get the rail grinding from Jet Set Radio?",
+    problem: "Catch a rail and follow it through a bend",
     area: "motion",
     game: "Jet Set Radio",
     play: "→ to skate, Space to jump or jump off a rail",
     aka: ["Grinding", "Rail snap", "Path following", "Spline movement", "Grind rail"],
     kw: "rail grind grinding snap nearest point path following spline curve distance speed slope skate Jet Set Radio Tony Hawk",
-    short: "A rail is a path. Land near it, snap to the closest point, and move along it by distance.",
+    short:
+      "Watch where the skater snaps onto the rail. Tracking distance along the curve keeps the ride smooth as the direction changes.",
     body: "Grinding games are known for letting you land a little off the rail and still grab it. This is how you build that. A rail is a list of points, and the position on it is one number: the distance travelled from the start. While you are in the air, each step looks for the nearest point on every rail. If you are falling and that point is closer than the snap distance, you grab it. Your new position on the rail is the distance of that nearest point. Your speed along the rail is the part of the flight speed that points the same way as the rail, which is the dot product of the two. Then every step is the same: add the speed times the time to the distance, and put the skater at that point on the path. Because the position is a distance, curves and corners cost nothing extra. Slopes are one line: add gravity times the rail’s downward direction to the speed. A descent speeds you up and a climb slows you down, so the rail feels like part of the level’s momentum. Leaving the rail, by jumping or running off the end, turns the distance speed back into a flight speed in the rail’s direction. A short pause after leaving stops you from grabbing the same rail again at once. The dashed ring is the snap distance, and the gold cross is the point the rail would grab. Turn snapping off and you must hit the rail exactly, which most skaters will not.",
     prompt:
       "Watch the first jump: the skater lands beside the start of the rail, not on it. Lower the snap distance until it misses. Then follow the speed number down the first descent and back up the kick at the end.",
@@ -4561,13 +4632,14 @@ export const TERMS: Term[] = [
   {
     id: "hill-diving",
     name: "Hill diving",
-    problem: "How do I get the one-button hills from Tiny Wings?",
+    problem: "Turn a downhill dive into a longer flight",
     area: "platformer",
     game: "Tiny Wings",
     play: "Hold Space (or ↓) to dive, let go to fly",
     aka: ["One-button game", "Dive and glide", "Hill sliding", "Gravity button", "Endless hills"],
     kw: "hill dive glide one button one touch gravity slope speed momentum sliding endless runner launch uphill downhill timing Tiny Wings",
-    short: "Hold to make gravity stronger. Dive down the slopes to gain speed, let go on the way up to fly.",
+    short:
+      "Press on the descent and release on the climb. Extra gravity builds speed on the downhill side and the next slope turns it into lift.",
     body: "Tiny Wings is played with one touch: hold to dive, let go to fly. This is how you build that control. The hills are a height curve, and the creature is a point with a velocity under gravity. The button does one thing: while it is held, gravity is stronger. On the ground the creature keeps its speed but turns to follow the slope, which is the part of the velocity along the ground. Going downhill, the stronger gravity adds more speed. Going uphill, it takes more away. So you hold while the ground falls away and let go while it rises. The strong gravity gave you extra energy on the way down, and the normal gravity charges you less on the way up, so every hill pays out some speed. If the speed is high enough at the crest, the ground curves away below the creature and it flies on its own, with no jump code at all. The glow shows when the button is held, and the faint creature never holds it, so the number beside ahead is how far in front you are. The autopilot can time it well or badly. Badly means holding on the climb, which costs the speed back and leaves the creature crawling over the next crest. A floor on the ground speed keeps it from stopping in a valley. The dive strength is how many times stronger gravity gets while held.",
     prompt:
       "Watch the glow: where on the hill does it start and stop? Then turn the good timing off and watch the same hills with the opposite timing. Set the dive strength to 1. What does the button do now?",
@@ -4577,7 +4649,7 @@ export const TERMS: Term[] = [
   {
     id: "offscreen-mercy",
     name: "Off-screen mercy",
-    problem: "Why do fights feel unfair when enemies are behind me?",
+    problem: "Give the player a break from off-screen enemies",
     area: "top-down",
     play: "← → ↑ ↓ to move and dodge",
     aka: [
@@ -4589,7 +4661,7 @@ export const TERMS: Term[] = [
     ],
     kw: "off screen enemies attack behind camera unfair cheap shots visible attack rate aggro cooldown frustum visibility character action beat em up brawler camera rectangle hit from behind",
     short:
-      "Enemies the camera cannot see attack far less often than enemies it can, so the hits you take are hits you could have seen.",
+      "Watch the opponents cross the camera boundary. Reducing attacks from outside the view makes the source of each hit easier to understand.",
     body: "In a fight with many enemies, the attacks that feel cheap are the ones from something you cannot see. Many action games guard against this. The details differ by game, and developers rarely say how they do it, so this is how you build it. Each frame, check whether an enemy is inside the camera rectangle. If it is, it charges its next attack at the normal rate. If it is outside, it charges at a small fraction of that rate, or not at all. It still moves, so it keeps closing in and soon walks into view. When it does, it fires as normal. The player gets a fight made of attacks they can read. In the demo, six spitters circle the player and fire a shot every so often. The bar under each spitter is its charge: gold at full speed, green while it waits out of sight. Shots are coloured by where they were fired from, and the counters at the bottom keep score. Turn mercy off and the red counter climbs, because the spitters outside the rectangle now shoot as often as the ones inside.",
     prompt:
       "Watch the charge bars of the spitters that cross the edge of the rectangle. Then turn mercy off and see which counter moves. Take the controls and try to stand where you cannot be hit.",
@@ -4602,7 +4674,7 @@ export const TERMS: Term[] = [
   {
     id: "hidden-difficulty",
     name: "Hidden difficulty",
-    problem: "How do I get the invisible difficulty from Resident Evil 4?",
+    problem: "Change the difficulty without opening a menu",
     area: "motion",
     game: "Resident Evil 4",
     aka: [
@@ -4614,7 +4686,7 @@ export const TERMS: Term[] = [
     ],
     kw: "hidden difficulty dynamic difficulty adjustment rank adaptive resident evil 4 re4 mikami grade level hit damage enemy aggression silent rubber banding skill",
     short:
-      "A secret number goes up when the player does well and down when they get hurt or die, and it tunes the enemies without ever being shown.",
+      "Compare the hidden rank with the player’s recent performance. A run of success raises the pressure and repeated setbacks ease it.",
     body: "Resident Evil 4 is widely documented as keeping a hidden rank, a number from 1 to 10 that the player never sees. It rises while the player plays well and falls when they take damage or die. The enemies read it: at a higher rank they are more aggressive and hit harder, and at a lower one they ease off. This is how you build it. Keep one number. After each encounter, nudge it by the result: a little up for a clean win, down for a hit taken, down a lot for a death. Clamp it to its range. Then let the number change a handful of enemy settings: how soon they attack, how fast they move, how much damage they do. Because the player never sees it, there is no menu to feel bad about and no way to pick the easy option. The cost is that the player cannot tell what is going on when it fails, and a good player is quietly given a harder game than they asked for. In the demo, a simulated player has a good stretch, a bad stretch and a good stretch again. The gold line is the rank, the dots are the results, and the dotted line is the player’s form, which the game never sees. Turn adjusting off to hold the rank at 5.",
     prompt:
       "Follow the gold line through the bad stretch. How many encounters does it take to come down, and what does that do to the deaths? Turn adjusting off and play the same twenty encounters again.",
@@ -4624,13 +4696,13 @@ export const TERMS: Term[] = [
   {
     id: "first-shot-misses",
     name: "Warning shot",
-    problem: "How do I get the warning shot from BioShock?",
+    problem: "Give an unseen enemy a warning beat",
     area: "top-down",
     game: "BioShock",
     aka: ["First shot misses", "Warning shot", "Fair ambush", "Free first shot", "Missing on purpose"],
     kw: "first shot miss warning shot ambush unseen enemy fair deaths from nowhere accuracy first bullet BioShock Ken Levine hidden mercy enemy aim off screen",
     short:
-      "The first shot from an enemy the player has not seen is aimed to miss, so the player learns about it without paying for it.",
+      "Watch the first streak enter the player’s view. A scripted near miss signals a new threat before the game starts counting hits.",
     body: "Players have long said that in BioShock the first shot from an enemy that is shooting at you always misses, and Ken Levine is reported to have confirmed it as a way to ease players into the game. This is how you build it. Every enemy remembers one thing: whether the player has seen it yet. When the enemy fires for the first time, check that flag and the player’s field of view. If the player cannot see it, aim the shot to pass a short way beside them. The bullet still crackles past and the player still turns round, but no health is lost. After that first shot the enemy is no longer a surprise and it shoots at full accuracy. If the player already saw the enemy coming, nothing changes: the shot is aimed normally, because the player had a fair chance. The cost is tiny, and it removes the worst kind of death, the one with nothing to learn from. In the demo the shooter stands outside the blue field of view. Every other ambush starts with the player at 30 health, so one hit kills. Turn the warning off and count the deaths from nowhere.",
     prompt:
       "Watch the shot that comes from the front, then the ones from behind. Which of them does the warning change? Turn it off and see the counter at the top right.",
@@ -4640,14 +4712,14 @@ export const TERMS: Term[] = [
   {
     id: "pickup-magnet",
     name: "Pickup magnet",
-    problem: "How do I get the gem magnet from Vampire Survivors?",
+    problem: "Pull nearby pickups into the player’s path",
     area: "top-down",
     game: "Vampire Survivors",
     play: "← → ↑ ↓ to move",
     aka: ["Item magnet", "Gem magnet", "Loot vacuum", "Pickup radius", "Auto-collect", "Loot attraction"],
     kw: "pickup magnet gem experience orb loot attract vacuum radius collect auto pickup accelerate fly to player Vampire Survivors survivors like bullet heaven",
     short:
-      "Pickups inside a radius around the player are pulled in and speed up as they come, so nobody has to step on them exactly.",
+      "Follow a gem as it crosses the circle. An accelerating pull finishes the collection without requiring a precise step onto every item.",
     body: "Vampire Survivors fills the screen with gems and lets the player ignore most of the walking. This is how you build that. Give the player a magnet radius. Each step, check every pickup that is not yet hooked: if it is inside the radius, hook it. A hooked pickup stays hooked even if the player moves away, and each step it moves toward the player a little faster than the step before, starting slowly and ending quicker than the player can run. Because it keeps accelerating, it always arrives. Touching distance can stay tiny, since the magnet does the work of the pickup box. The radius is a design dial. It is a small circle at the start, which makes collecting a skill, and it grows with upgrades until a pass through the field sweeps up everything. Turn the magnet off to see the plain version: a gem only counts when the player is almost on top of it, so the same path leaves most of them behind to fade.",
     prompt:
       "Watch one gem as the ring reaches it. How does its speed change between the hook and the pickup? Then shrink the radius to zero and compare the two counters.",
@@ -4657,13 +4729,13 @@ export const TERMS: Term[] = [
   {
     id: "smart-loot",
     name: "Smart loot",
-    problem: "How do I get the supply crates from Half-Life 2?",
+    problem: "Make a supply crate respond to what’s missing",
     area: "motion",
     game: "Half-Life 2",
     aka: ["Dynamic resupply", "Smart drops", "Needs-based loot", "Adaptive loot", "Supply crates"],
     kw: "smart loot dynamic resupply supply crate item_dynamic_resupply drops health ammo needs weighted random Half-Life 2 Valve pickups what you need",
     short:
-      "A crate does not roll a table. It looks at what the player is short of and gives that, so the supply is always the right supply.",
+      "Compare the inventory bars with the next drop. Weighting the choice towards a shortage reduces the number of wasted pickups.",
     body: "In Half-Life 2 the supply crates seem to know what you need. Valve’s map tools document an entity for this, item_dynamic_resupply, which picks its contents from the player’s health and ammo when it is opened. This is how you build the idea. Give every resource a target level, such as 60 percent. When the crate breaks, work out how far each resource is below its target, as a share of the target. A resource at or above its target has a need of zero. Then roll in proportion to the needs: if health is badly low and ammo is a little low, the crate will mostly give health and sometimes ammo. If nothing is short, it gives scrap or nothing. It is still random, so the player cannot predict it and cannot farm it, but it is random inside what makes sense. Plain loot rolls a table that ignores the player. It hands health to someone at full health and ammo to someone who is already carrying plenty. Over a whole fight that is a lot of drops that do nothing. In the demo the same player takes the same damage in both modes. Each drop is marked as needed, wasted or scrap.",
     prompt:
       "Watch what the crate gives when health is low and ammo is full. Then turn smart loot off and count the red crosses. Raise the target and see how the crate starts to give more.",
@@ -4673,7 +4745,7 @@ export const TERMS: Term[] = [
   {
     id: "seeded-galaxy",
     name: "Seeded galaxy",
-    problem: "How do I get the galaxy that fits in a few bytes from Elite?",
+    problem: "Fit an entire galaxy into a single seed",
     area: "tiles",
     game: "Elite",
     aka: [
@@ -4685,7 +4757,7 @@ export const TERMS: Term[] = [
     ],
     kw: "elite 1984 procedural galaxy universe generation seed random number generator deterministic star names planets economy hash stateless no save data infinite world no mans sky procedural",
     short:
-      "Store one number. Every star, name and economy is worked out from the seed and the star’s index, so nothing is saved.",
+      "Change the seed and return to it. A star’s index and the seed reproduce its position, name and economy on demand.",
     body: "Elite shipped in 1984 with eight galaxies of 256 star systems each, on machines with a few tens of kilobytes. It never stored them. A galaxy is a few bytes of seed, and the game runs a small formula on the seed to get the first system, then a twist of the same numbers to get the next. Position, name, government and tech level all come out of those numbers. This is how you build the same trick. A random number generator is only a formula: give it the same start and it gives the same numbers in the same order. So start it from the seed and the star’s index, and take numbers in a fixed order. The first two are the position, the next picks an economy, the next picks syllables for the name from a table. Ask for star 137 of seed 1984 a thousand times and you get the same star a thousand times. Nothing is kept between frames: the demo asks for every star again each frame. The seed also decides the galaxy’s own shape, how many arms it has and how tightly they wind. Change one number and everything changes. Elite chained its systems one after another, so to reach system 200 it had to step through the first 199. Mixing the seed and the index together, as here, lets you ask for any star directly, which is what you want once the galaxy is too big to walk through. The one rule to keep is that the order of draws never changes. Add a new draw in the middle and every star after it changes, and so does every save game that remembers a star.",
     prompt:
       "Drag the seed and watch the whole galaxy change at once. Let the camera fly in, and read the names on the stars. Then set the seed back to 1984 and find the same star again.",
@@ -4700,7 +4772,7 @@ export const TERMS: Term[] = [
   {
     id: "bsp-dungeon",
     name: "Rooms and corridors by splitting",
-    problem: "How do I get the rooms and corridors from Rogue?",
+    problem: "Build a connected dungeon by dividing a rectangle",
     area: "tiles",
     game: "Rogue",
     aka: [
@@ -4712,7 +4784,7 @@ export const TERMS: Term[] = [
     ],
     kw: "rogue roguelike dungeon generation bsp binary space partitioning split rectangle rooms corridors leaf tree procedural map generator connect rooms tiles recursive subdivision",
     short:
-      "Cut the map in two, then cut each half again. Put one room in every piece and join the two halves of each cut with a corridor.",
+      "Watch each cut create space for a room. Joining the two sides of each split connects the whole layout as the branches come together.",
     body: "Rogue, from 1980, laid each level out on a three by three grid of rooms, some of them missing, and joined neighbours with corridors. Most roguelike tutorials today use a different method that gives more variety: binary space partitioning. This is how you build it. Start with the whole map as one rectangle. Cut it in two, across its long side, at a random spot near the middle. Cut each half the same way, and keep going until you reach a depth limit or the pieces get too small to hold a room. The pieces form a tree: each cut has two children. The pieces at the ends of the tree are the leaves, and every leaf gets one room, a random rectangle placed inside it with a tile of margin. Because the margin keeps rooms inside their own piece, rooms never overlap and nothing needs checking. Then walk the cuts. Each cut joins the two halves it made: pick a room on each side and dig an L shaped corridor between their centres. The corridors from deep cuts join nearby rooms, and the corridors from the first cuts join far apart regions, so the whole map ends up connected without any search. The depth limit sets the grain. Depth one gives two big rooms. Depth five gives a crowd of small ones. Turn the cuts on to see the tree as lines: every corridor crosses exactly one of them.",
     prompt:
       "Raise the depth one step at a time and count the rooms. Then turn the cuts off and see whether the finished map still looks planned. Turn the corridors off to see the rooms on their own.",
@@ -4727,7 +4799,7 @@ export const TERMS: Term[] = [
   {
     id: "poisson-disk",
     name: "Evenly spaced random points",
-    problem: "Why do my randomly placed trees clump?",
+    problem: "Scatter trees without clumps or neat rows",
     area: "tiles",
     aka: [
       "Poisson disk sampling",
@@ -4738,7 +4810,7 @@ export const TERMS: Term[] = [
     ],
     kw: "poisson disk sampling blue noise bridson trees clump clumping gaps random placement scatter objects foliage forest rocks minimum distance spacing uniform random clusters procedural vegetation grid active list",
     short:
-      "Pure random points clump and leave holes. Only accept a new point if it is a set distance from every other.",
+      "Watch the exclusion circle around a new point. Rejecting candidates too close to a neighbour keeps the spacing even while preserving variation.",
     body: "Drop trees at random positions and some land almost on top of each other while other patches stay bare. That is not a bug in the random numbers: real randomness has no memory, so every point ignores the others. The fix is a rule: no two points closer than a distance r. Bridson’s method builds such a set quickly. Plant one point. Keep a list of active points, the ones that might still have room around them. Pick one at random and try up to thirty spots in a ring between r and 2r away from it. Take the first spot that is at least r from every other point, and make it active too. If none of the thirty fits, retire the point. When the list is empty, the area is full. The slow part would be checking a new spot against every tree. A grid answers that instead. Make the cells r divided by the square root of two across, so a cell can hold at most one point. To check a spot, look at the five by five block of cells around it and nothing else, however many trees there are. The result still looks random, because the order and angles are, but it has no clumps and no holes. People call it blue noise. The same trick spaces rocks, grass tufts, enemy spawns and shop doors. Turn the rule off and the trees are placed the plain way, the same number of them, and the closest pair shows how near two trees can get.",
     prompt:
       "Watch the spaced forest grow outwards from the first tree. Switch to pure random and compare the clumps and the bare patches. Then make the spacing small and turn on the grid to see what the checks look at.",
@@ -4753,13 +4825,13 @@ export const TERMS: Term[] = [
   {
     id: "floor-layout",
     name: "Floor layout by walking outwards",
-    problem: "How do I get the floor maps from The Binding of Isaac?",
+    problem: "Grow a dungeon outwards from the starting room",
     area: "tiles",
     game: "The Binding of Isaac",
     aka: ["Floor generation", "Room grid", "Dead end rooms", "Roguelike floor map", "Boss room placement"],
     kw: "binding of isaac floor generation room layout grid dead end boss room treasure room shop room special rooms roguelike map procedural level breadth first queue neighbours chance skip loops flood",
     short:
-      "Start in the middle of a grid and let each room add its neighbours at random. The dead ends are where the boss, treasure and shop go.",
+      "Follow the branches on the map. Adding neighbouring rooms one at a time creates connected routes and dead ends for special encounters.",
     body: "Fan write-ups of The Binding of Isaac’s floors describe a simple method, and this is how you build it. The floor is a grid of cells, and the first room goes in the middle. Keep a queue of rooms. Take the oldest one and look at its four neighbours. Add a neighbour as a new room unless it is already a room, unless it would touch a second room (that would close a loop), or unless the floor already has enough rooms. Also skip half of the neighbours by chance. That last rule is what gives the floor its shape: without it every floor grows into the same tidy cross, and with it the layout wanders, with long arms and short stubs. If the walk ends before the floor has the room count it was asked for, throw it away and walk again. A room with exactly one door is a dead end, and dead ends are the right place for the rooms the player must go out of their way to find. Take the dead end farthest from the start for the boss, so the fight is at the end of the longest trip, then give the treasure room and the shop to two of the others. Because only the dead ends are used, nobody passes through a special room on the way to somewhere else. A floor is then just a handful of numbers per cell, and a new one costs almost nothing. The slider sets the room count and the order of the rooms shows the walk.",
     prompt:
       "Watch the white box: it is the room whose neighbours are being tried. Turn off the random skips and see how regular the floor becomes. Then raise the room count and see where the boss ends up.",
@@ -4774,7 +4846,7 @@ export const TERMS: Term[] = [
   {
     id: "marching-squares",
     name: "Marching squares",
-    problem: "Why does my diggable terrain look blocky?",
+    problem: "Draw a smooth cave edge from four corner values",
     area: "tiles",
     aka: [
       "Marching cubes in 2D",
@@ -4785,7 +4857,7 @@ export const TERMS: Term[] = [
     ],
     kw: "marching squares marching cubes smooth terrain diggable blocky voxel density grid isoline contour interpolation cave digging deformable 2d terrain lookup table 16 cases metaballs outline lorensen cline",
     short:
-      "Keep a grid of density numbers and draw the line where they cross one half. Four corners give one of 16 shapes, and the numbers slide each edge.",
+      "Watch where the contour crosses a cell. The corners select the kind of boundary and interpolation places the crossings between them.",
     body: "If every cell of a grid is either rock or air, the terrain is made of blocks, and no amount of art changes that. Marching squares keeps a number in each grid point instead: 0 is air, 1 is rock, and the surface is wherever the numbers cross one half. To draw it, visit each square of four neighbouring points and look at which corners are rock. That is four yes or no answers, so 16 combinations: nothing, one corner, two neighbouring corners, a diagonal pair, three corners, all four. Each combination has one shape, a corner cut off, a half, or a bent band. The shape’s outline touches the square’s edges, and the first version puts each touch point in the middle of the edge. That already turns blocks into slopes, but only at a few angles, and a smooth dig still looks faceted. The second step is to slide each touch point along its edge by the numbers. If one corner holds 0.2 and the next holds 0.9, the surface is closer to the first, so the point sits at (0.5 minus 0.2) divided by (0.9 minus 0.2) of the way along. Now a gentle number change moves the edge a little, so the terrain follows the digging smoothly. Digging itself is nothing special: subtract from the numbers near the drill. This is the 2D version of marching cubes, the method for smooth 3D terrain in many voxel games. The corner pattern in the corner of the demo shows the square under the drill.",
     prompt:
       "Dig into the hillside with the pointer and look at the edge in each of the three modes. Then turn on the numbers and watch them change as the drill passes. The close-up shows which of the 16 shapes the square under the drill uses.",
@@ -4799,29 +4871,29 @@ export const TERMS: Term[] = [
   {
     id: "water-flow",
     name: "Flowing water on a heightfield",
-    problem: "How do I get the flowing water from From Dust?",
+    problem: "How water finds its way downhill",
     area: "motion",
     game: "From Dust",
     aka: ["Water simulation", "Heightfield water", "Pooling water", "Spilling water", "Dynamic rivers"],
     kw: "from dust water flow heightfield grid pool spill downhill river lake dam terrain erosion lava sand simulation cellular automaton level surface ground height pipe model god game",
     short:
-      "Every cell holds a ground height and a water depth, and passes water to any neighbour whose surface is lower.",
+      "Follow the leading edge of the flood. Comparing ground height plus water depth lets a basin fill before it spills over.",
     body: "From Dust lets you pick up water, lava and sand and drop them anywhere on an island, and the water then runs wherever the land sends it. This is how you build that kind of flowing water. The world is a grid. Every cell stores two numbers: how high the ground is and how deep the water on it is. The surface is the two added together. On each step, every cell compares its surface with its four neighbours. For each neighbour that is lower, it passes over a share of the difference, and it never gives away more than it holds. That one rule does everything. Water runs down a slope because the cell below is lower. It collects in a hollow and rises until the surface is level, because then there is nothing lower to go to. It spills over the lowest lip of the hollow and carries on downhill. Raise the ground in the way and the water finds the next lowest way round, because the dam changes the surface the cells compare. The share is a quarter of the difference or less, and the changes are all collected and applied at the end of the pass, so the water settles instead of sloshing back and forth. The picture is the same grid read as a landscape. Turn the flow off to freeze the water and see that the ground is still shaped the same: the flow is only the rule.",
     prompt:
       "Watch the hollow at the top fill and spill. When the pale hand builds a ridge across the spill, see where the water goes instead. Then hold the pointer over the land to build a dam of your own, and turn the flow off and on again.",
     controls: [toggle("flow", "Water flows"), range("spring", "Spring", 0, 3, 0.1, 1)],
-    related: ["tile-water", "falling-sand", "destructible-terrain", "ocean-waves"],
+    related: ["terrain-breath", "tile-water", "falling-sand", "destructible-terrain", "ocean-waves"],
   },
   {
     id: "tile-water",
     name: "Tile water",
-    problem: "How do I get the water from Terraria?",
+    problem: "Let water settle inside a tile world",
     area: "tiles",
     game: "Terraria",
     aka: ["Liquid simulation", "Tile liquids", "Cellular water", "Water in a tile map", "Fluid cells"],
     kw: "terraria water liquid tile cell amount fall spread level flow lake drain pool cave dig sandbox cellular automaton partial tile equalise settle passes minecraft",
     short:
-      "Each tile holds an amount of water. It falls first, then spreads sideways to even out, a few passes a frame.",
+      "Open a gap and watch the levels equalise. Each update moves water down first and shares what remains with neighbouring cells.",
     body: "Terraria draws water as tiles that are partly full, and it flows when you dig. This is how you build that kind of water. Every tile stores one number, how much water it holds, from empty to full. Each pass goes over the world from the bottom up, and each tile does two things in order. First it falls: it pours as much as will fit into the tile below. Then, only if it is resting on solid ground or a full tile, it spreads: it looks at the tile on each side and, if that one holds less, hands over a third of the difference. Falling comes first so that water drops into a hole before it thinks about going sideways. Spreading only when resting stops a falling column from smearing out in mid air. One pass moves water by only one tile, so a lake that has just been opened takes a while to level. Run several passes every frame and it settles within a few frames. Draw a tile that holds less than a full tile as a short block, sitting on the floor of the tile, and a tile with water above it as full, and the surface looks like the real thing even though it is all blocks. Turn spreading off to see why it is needed: the water falls into the cave and stands in tall columns.",
     prompt:
       "Wait for the pick to break through the floor and watch the lake level drop as the cave fills. Turn on the amounts to see each tile’s number. Then turn the passes down to one and up to eight, and turn spreading off.",
@@ -4835,14 +4907,14 @@ export const TERMS: Term[] = [
   {
     id: "cloth-cape",
     name: "Cloth cape",
-    problem: "How do I get the cape from Batman: Arkham Asylum?",
+    problem: "Pin a cape to a moving character’s shoulders",
     area: "effects",
     game: "Batman: Arkham Asylum",
     play: "← → to run, Space to jump",
     aka: ["Cloth simulation", "Verlet cloth", "Cape physics", "Flag", "Cloak"],
     kw: "batman arkham asylum cape cloth simulation verlet points constraints links pinned shoulders wind iterations stiff stretchy flag cloak mesh position based dynamics",
     short:
-      "A grid of points joined by fixed-length links, pinned at the shoulders and corrected several times a frame.",
+      "Watch the hem lag behind a turn. A grid of linked points hangs from two moving shoulders and repeatedly corrects stretched edges.",
     body: "In Batman: Arkham Asylum the cape ripples behind the hero as he runs, glides and stands. This is how you build that kind of cape. The cape is a grid of points. Each point remembers where it is now and where it was one step ago, and moves on by itself: its last move carries on, gravity pulls it down, and wind pushes it sideways. That is Verlet integration, and it needs no velocity variable. Then every pair of neighbouring points is joined by a link with a fixed length. For each link, measure how far apart the two points are and move both of them toward or away from each other by half the error. Pin the top row to the shoulders by putting those points back where the shoulders are, after every correction. When one link is fixed it drags its neighbours out of place, so one pass is not enough. Repeat the whole set of links several times in the same frame. Each round gets every link closer to its length. Few rounds and the cloth stretches like rubber. Many rounds and it is stiff like canvas, at a cost that grows with every round. Diagonal links stop the grid folding flat. Run the figure and the pinned row drags the cloth behind it. Stop and the cape swings forward from its own momentum. Switch on the mesh to see the points and links.",
     prompt:
       "Watch the cape when the figure stops short, and when it hops. Drop the rounds to 1 and see the cloth stretch. Raise them and see it stiffen. Turn the wind off, then show the mesh.",
@@ -4856,13 +4928,13 @@ export const TERMS: Term[] = [
   {
     id: "truss-bridge",
     name: "Truss bridge stress",
-    problem: "How do I get the bridges from Poly Bridge?",
+    problem: "Find the beam that gives way under a truck",
     area: "collision",
     game: "Poly Bridge",
     aka: ["Bridge builder", "Structural stress", "Spring beams", "Truss", "Breaking joints"],
     kw: "poly bridge bridge builder truss beams joints springs stress tension compression strain break snap load vehicle structure physics simulation mass spring colour heat",
     short:
-      "Each beam is a spring between two joints. Its stress is how far it is stretched or squeezed, and past a limit it snaps.",
+      "Watch the colours move with the load. Stretch and compression change from beam to beam as the truck crosses each joint.",
     body: "Poly Bridge lets you join beams into a bridge and then drives a vehicle over it to see what breaks. This is how you build that kind of bridge. The structure is a set of joints, which are points with a mass, and beams, which are springs between two joints. Each beam remembers its own length. If its joints are further apart than that, it pulls them together. If they are closer, it pushes them apart. The force is the stiffness times the stretch, where the stretch is a fraction of the beam’s length. That fraction is the beam’s stress, and it is the only number the picture needs: colour a stretched beam red, a squeezed beam blue and a relaxed one plain, and the bridge shows where it is working. Pin the joints at the cliffs so they cannot move. Gravity pulls on every joint, and the vehicle adds a downward push on the two road joints under its wheels, more on the nearer one. The weight spreads through the beams until the springs push back. A beam whose stress passes its limit is removed. The other beams then carry what it carried, so one failure often brings a chain of others, and the whole span folds. The springs are stiff, so the simulation takes many tiny steps per frame. Triangles are what make a truss strong: a rectangle of beams can lean sideways, a triangle cannot. Turn the extra bracing off and see where the stress goes.",
     prompt:
       "Watch the colours change as the truck reaches the middle of the span. Turn the bracing off and see which beams turn red and snap first. Then raise the load until the braced bridge fails too.",
@@ -4876,7 +4948,7 @@ export const TERMS: Term[] = [
   {
     id: "structural-collapse",
     name: "Collapsing structures",
-    problem: "How do I get the collapsing buildings from Teardown?",
+    problem: "Which blocks should fall when a support breaks?",
     area: "collision",
     game: "Teardown",
     aka: [
@@ -4888,7 +4960,7 @@ export const TERMS: Term[] = [
     ],
     kw: "teardown collapsing building destruction voxel flood fill connectivity connected ground floating chunk piece separate body falls debris structural integrity support blocks island detect disconnected",
     short:
-      "After blocks are destroyed, flood fill from the ground. Anything not reached becomes its own body and falls.",
+      "Follow the highlighted connections after a section disappears. A search from the ground separates supported blocks from pieces free to fall.",
     body: "Teardown lets you knock a building apart, and whatever you cut loose falls on its own. This is how you build that kind of destruction. The building is a grid of blocks. When something destroys some of them, the question is what is still holding the rest up. Start from every block that touches the ground and spread outward through touching blocks, up, down, left and right, marking each one you reach. That is a flood fill, and it marks everything that is still connected to the ground. Any solid block left unmarked has lost its support. Pick one, flood fill from it to find the other blocks of its piece, and take them all out of the grid. Each piece becomes a body that falls with gravity as one rigid thing, so a whole tower top drops in one go. When a piece lands, its blocks are written back into the grid, and a hard landing breaks some of them. Put them back and run the check again, because a landed piece may itself be cut in two. The check only has to run when something has just been destroyed, so it costs almost nothing. Turn it off to see the problem it solves: the walkway and the tower top stay floating in mid air, because nothing ever asked whether they were still connected. Turn on the tint to see the ground-connected blocks light up.",
     prompt:
       "Wait for the shells to cut the walkway at both ends and watch the middle piece fall. Then watch the right tower: both walls are shot away and the whole top comes down. Turn the check off and run it again. Hover over the picture to fire at that height.",
@@ -4898,13 +4970,13 @@ export const TERMS: Term[] = [
   {
     id: "hex-grid",
     name: "Cube coordinates for hex grids",
-    problem: "How do I get the hex map from Civilization?",
+    problem: "Draw a straight path across a hex grid",
     area: "tiles",
     game: "Civilization V",
     aka: ["Hex grid", "Hexagonal map", "Cube coordinates", "Axial coordinates", "Offset coordinates"],
     kw: "hex hexagon hexagonal grid map civilization cube axial offset coordinates neighbours neighbors distance line range ring strategy tactics tile odd-r even-q",
     short:
-      "Give every hex three numbers that add up to zero, and neighbours, distance and straight lines turn into simple sums.",
+      "Watch the three coordinates change along the line. Keeping their sum at zero simplifies neighbours, distance and rounding to the nearest hex.",
     body: "Civilization V swapped square tiles for hexes. Every tile has six neighbours, all the same distance away, so there is no fast diagonal. Hexes do not sit in neat rows and columns, though, so the first question is what numbers to give each one. The obvious answer is offset coordinates: a column and a row, with every other row pushed half a cell sideways. It works until you ask a question. The six neighbours are different on even and odd rows, so you need two lists. Distance needs a conversion first. A line drawn by blending the two ends comes out uneven. Cube coordinates fix this. Give every hex three numbers, q, r and s, that always add up to zero. You only need to store q and r, because s is minus the other two. Now the six neighbours are the same six steps from every hex. The distance between two hexes is half the sum of the three differences. A straight line is the two ends blended in equal steps, with each step rounded back to a hex: round all three numbers, then fix the one that moved the most so the sum is zero again. The same rounding turns a pointer position into the hex under it. Turn cube coordinates off to try the same formulas on column and row. The ring comes out lopsided, the line wanders, and on odd rows two of the six neighbours are not neighbours at all. Offset coordinates are fine for keeping a map in an array. Convert to cube when you need to ask a question. This is how you build a hex map; it is not Civilization's own code.",
     prompt:
       "Point at the map and read q, r and s: they always add up to zero. Raise the reach and watch the rings. Then turn cube coordinates off and look at the ring, the line and the red neighbours.",
@@ -4919,13 +4991,13 @@ export const TERMS: Term[] = [
   {
     id: "conveyor-belts",
     name: "Gaps on a belt",
-    problem: "How do I get the conveyor belts from Factorio?",
+    problem: "Move a belt full of items by tracking the gaps",
     area: "top-down",
     game: "Factorio",
     aka: ["Conveyor belt", "Transport belt", "Item belt", "Belt optimisation", "Belt gaps"],
     kw: "conveyor belt belts factorio factory automation items lane gap spacing splitter merge side load backing up compress optimise optimize performance transport line",
     short:
-      "Do not move every item on a belt each tick. Store the gap between neighbours, and a moving lane only has to update one number.",
+      "Compare the moving items with the update count. A tightly packed run can advance by changing the space at its ends.",
     body: "A factory game can have a hundred thousand items on belts. Give each item a position and move it every tick, and the belts cost more than anything else. Most of the time a lane just slides: every item moves the same distance, so the gaps between them do not change. So store the gap between each item and the one in front instead, plus the gap from the front item to the end of the lane. Now a free lane needs one number changed per tick: the front item closes on the end of the lane, and everything behind it travels along without being touched. Items only need attention when something happens. When the front item reaches the end and cannot move on, it stops. The next item closes up behind it, then the next, and the lane backs up from the front. The items already packed against the stopped one are never read again until the jam clears. Merges and splitters work between lanes: take the first item of one lane, and add it to the start of another only if the gap there is wide enough. The splitter alternates, and skips an output that is full. Watch the counter at the right. With every item moving, it is the number of items on the belts. With gaps it stays near the number of lanes, however many items there are. Factorio’s developers described a scheme like this in their Friday Facts blog, post 176, so this is how you build the idea rather than a copy of their code. Drawing still needs every position, so you add the gaps up only for the items on screen.",
     prompt:
       "Watch the counter while the belts move freely, then while the second user stops and the lanes back up. Turn gap tracking off and compare how many items are touched each tick.",
@@ -4935,13 +5007,13 @@ export const TERMS: Term[] = [
   {
     id: "sim-needs",
     name: "Needs and advertising objects",
-    problem: "How do I get the self-running people from The Sims?",
+    problem: "How a hungry character chooses where to go",
     area: "motion",
     game: "The Sims",
     aka: ["Utility AI", "Need-based AI", "Smart objects", "Motives", "Life sim AI"],
     kw: "the sims sim needs motives hunger energy bladder hygiene fun utility ai smart objects advertise score best choice autonomy life simulation npc behaviour behavior decay free will",
     short:
-      "Needs run down over time, objects advertise what they fill, and each person walks to whichever object scores best.",
+      "Compare the need bars with the rooms in the house. Each object advertises what it can satisfy and the character scores the options.",
     body: "The people in The Sims look after themselves without a script. The trick is to give the choice to the world instead of to the person. Each person has a few needs, each a number that runs down over time: hunger, energy, bladder, hygiene, fun. Each object in the house advertises what it can do for those needs: the fridge fills hunger a little, the bed fills energy a lot, the sofa fills a little fun and a little energy. When a person is free, they score every object they could use. For each need, take how low it is, square it so that a nearly empty need shouts over a half-full one, and multiply by what the object advertises. Add those up and take off a small penalty for the walk. They go to the best one, and while they use it the advert is paid out into their needs. That one rule gives behaviour that looks planned. A starving person walks past the sofa to the fridge, a bursting one goes to the toilet, and a person with nothing wrong sits in the middle of the hall until something runs down. Adding a new object, say a hot tub, needs no change to the people. It only advertises its numbers. The distance penalty stops someone crossing the house for a small gain. The sums are the same for every object, so the score numbers on the stage are all you need to explain any choice. Turn the best score off and the same people pick any free object. They stay busy, but they keep visiting things they do not need, and the bars run empty far more often. The bars at the bottom of the hall show each person’s emptiest need. The Sims’ designers have described needs and advertising objects like this; the exact numbers and curves here are made up for the demo.",
     prompt:
       "Watch the score numbers when someone becomes free, and see which object wins and why. Then turn the best score off and compare the bars over their heads and the emptiest need at the bottom.",
@@ -4951,13 +5023,13 @@ export const TERMS: Term[] = [
   {
     id: "mazing",
     name: "Towers as maze walls",
-    problem: "How do I get the tower mazes from Desktop Tower Defense?",
+    problem: "Build a maze without blocking the last route",
     area: "top-down",
     game: "Desktop Tower Defense",
     aka: ["Mazing", "Tower defense maze", "Block check", "Path blocking", "Dynamic obstacles"],
     kw: "desktop tower defense mazing maze tower defence defense td block path blocking refuse placement pathfinding recompute breadth first search creeps obstacles walls grid",
     short:
-      "Every tower is an obstacle. Search again after each placement, and refuse a tower if the entrance could no longer reach the exit.",
+      "Watch the highlighted path after each tower placement. A trial search rejects a move that would leave a traveller with no way out.",
     body: "In Desktop Tower Defense the enemies do not follow a fixed road. They walk the shortest way across the open field, and your towers are the walls. Place a tower and the route changes. That is the whole game: build the towers so that the shortest route is as long as you can make it, and every step of it is under fire. Two rules make it work. First, every placement searches again. Run a breadth first search outwards from the exit, numbering each open cell with its distance, and have every creep step to the neighbouring cell with the smaller number. The next tower changes the numbers and the creeps follow the new route without being told. Second, a player must never be able to wall the creeps in. Before a tower is accepted, run the same search with that cell blocked. If the entrance can no longer reach the exit, or a creep already on the field is cut off, refuse the tower. Without that check a single tower in the right doorway seals the maze and the creeps stand still, and the game has no way to go on. The builder here snakes five walls across the field, each with one doorway at the top or the bottom, so the shortest route zigzags and grows to well over a hundred cells. Twice it tries to close a doorway. The cost is one search per placement, so even a few hundred cells is nothing. Point at a cell to see the verdict for a tower there. This is how you build the idea; the original’s code is not public.",
     prompt:
       "Watch the path number as each wall goes up, and see what happens when the builder tries to close a doorway. Then turn the tower check off and watch the next attempt.",
@@ -4972,13 +5044,13 @@ export const TERMS: Term[] = [
   {
     id: "pheromone-trails",
     name: "Pheromone trails",
-    problem: "How do I get the ant trails from SimAnt?",
+    problem: "How ants discover a shortcut without a map",
     area: "motion",
     game: "SimAnt",
     aka: ["Ant colony", "Scent trails", "Stigmergy", "Ant colony optimisation", "Pheromone map"],
     kw: "simant ants ant colony pheromone scent trail evaporation evaporate swarm emergent shortest path foraging food nest stigmergy ant colony optimization optimisation aco",
     short:
-      "Ants wander, lay scent on the way home with food, and follow stronger scent. The scent evaporates, so short routes win out.",
+      "Follow the trails between the nest and the food. Frequent trips reinforce a short route while unused scent gradually fades.",
     body: "SimAnt gave you a colony that runs itself. Real ants have no map and nobody gives them orders. They find food by wandering, and they talk to each other through the ground. This is how you build that. Keep a grid of numbers for scent. Every ant is a position and a heading. An ant with no food wanders, turning a little at random, but it smells a few steps ahead to the left, front and right and turns toward whichever side smells stronger. While it walks it remembers each new cell it enters. When it finds food it turns round and walks home back through those cells, laying scent in each one. It lays more for a short trip than for a long one, and more near the food than near the nest, so the trail is strongest at the food end and a searching ant can tell which way is toward it. Every step, every cell loses a small share of its scent. That one line is what makes the colony clever. A trail nobody walks fades away. A trail that ants keep walking is topped up. The wall here has two doors, one on the short way and one on the long way. At first the ants use both. But an ant on the short way gets home sooner and lays more for the trip, so that trail is topped up more often, more ants follow it, and in time the long door goes quiet. Evaporation is the setting that matters. With none, every old wandering trail stays and the ants follow stale scent forever. With too much, trails vanish before anyone can follow them. SimAnt’s ants follow scent trails, but how its trails fade is not documented, so this is how you build the idea rather than a copy of its code. The same model, used to solve real route problems, is called ant colony optimisation.",
     prompt:
       "Watch the short-route bar over the first half minute. Then set evaporation to the lowest and the highest and see how the trails and the bar change.",
@@ -4989,13 +5061,13 @@ export const TERMS: Term[] = [
   {
     id: "voxel-smoke",
     name: "Smoke that fills the room",
-    problem: "How do I get the smoke grenades from Counter-Strike 2?",
+    problem: "Make smoke fill a room and spill through a doorway",
     area: "effects",
     game: "Counter-Strike 2",
     aka: ["Volumetric smoke", "Voxel smoke", "Responsive smoke", "Flood fill smoke", "Ray-marched smoke"],
     kw: "counter-strike 2 cs2 smoke grenade volumetric voxel grid flood fill responsive smokes ray march raymarching density noise walls doorway bullets hole carve clear sightline he grenade valve source 2 fog",
     short:
-      "Give the smoke a fixed number of grid cells and fill the ones nearest by walking distance. It stops at walls and pours through doors. A shader ray-marches the cells, and bullets punch holes that close again.",
+      "Watch the front reach the wall. A limited volume spreads through connected empty cells, following the room’s shape around corners.",
     body: "Older smoke grenades were a ball of flat sprites. The ball poked through thin walls, and it looked different from every angle. Counter-Strike 2 replaced it with smoke that fills the space it lands in, flows round corners, and opens for a moment when bullets or a grenade go through it. Valve has not published the code, so this is how you build that behaviour. Cut the level into a grid of cells. The grenade may fill a fixed number of them. Measure the walking distance from the grenade to every open cell, where a wall can never be walked through, and fill the nearest cells until the budget runs out. That one rule gives all the behaviour. A wall stops the smoke. A doorway lets it through. A small room fills up and the rest is pushed out of the door, so the same grenade reaches further in a tight corridor than in the open. Every player has the same cells, so everyone sees the same smoke. Drawing is a separate job. For each pixel, step along the line of sight through the grid and add up the smoke in the way. The graphics card blends neighbouring cells, which rounds off the square edges, and 3D noise eats into the thin parts so the edge billows. One extra sample toward the sun at each step tells you whether that bit of smoke is lit or shaded. A bullet is a line. Near that line the smoke is thinned, and the thinning fades out over about two seconds, so a burst opens a tunnel you can see through until it closes. The real game uses a 3D grid. The demo keeps one layer of cells so the fill is easy to see from above.",
     prompt:
       "Watch where the smoke goes after the room is full. Turn off Fill round walls and look at the back wall. Then show the cells and slide the volume down: how far does a small smoke get?",
@@ -5006,6 +5078,141 @@ export const TERMS: Term[] = [
       range("volume", "Smoke volume (cells)", 40, 300, 10, 210),
     ],
     related: ["volumetric-clouds", "block-light", "flow-field", "toon-smoke", "depth-fog", "recoil-pattern"],
+  },
+  {
+    id: "terrain-breath",
+    name: "Scoop-and-pour terrain",
+    problem: "Scoop up a hillside and pour it into the sea",
+    area: "motion",
+    game: "From Dust",
+    play: "Click to scoop or pour, Space to scoop, X to pour",
+    aka: [
+      "Terrain sculpting",
+      "Layered heightfield",
+      "Multi-material terrain",
+      "Lava cooling",
+      "Angle of repose",
+    ],
+    kw: "from dust breath scoop pour sand lava water basalt rock cooling dam bridge erosion slump talus angle of repose heightfield multi layer terrain god game manipulation volcano",
+    short:
+      "Watch the material settle after release. Sand slumps, water flows and the height of each layer changes the shape of the island.",
+    body: "From Dust makes an island feel alive because you never paint magic terrain out of nowhere—you scoop real earth, water or lava into a floating orb and pour it somewhere else, and each material obeys its own rules. This is how you build that kind of living landscape. Keep four numbers in every grid cell instead of one: bedrock, loose sand, water depth and lava depth. The height a ray hits is all four stacked together. Each step runs three simple rules over the grid. First, loose sand checks its neighbours: whenever a slope is steeper than a fixed angle of repose, sand slides downhill until it settles into natural dunes and ramps. Bedrock never slumps. Second, water and lava both flow to lower neighbours, with water running fast and lava creeping slowly like thick syrup. Third, wherever lava touches water or the sea, a share of the lava vanishes, a cloud of steam rises, and that same volume is added permanently to the rock layer underneath. That single swap lets you pour molten lava straight across a river to forge a solid black basalt bridge or dam that sand could never hold back. Meanwhile, moisture spreading out from freshwater turns bare golden sand into green vegetation. The Breath orb itself is just a small state machine: holding over the island removes mass from the top layer under the pointer into a finite charge, and pouring puts that exact element back down wherever you move next.",
+    prompt:
+      "Watch the Breath scoop sand to build a ramp, then scoop volcano lava and pour it onto the river to quench a solid basalt dam, then water the dry eastern plateau. Turn off Lava cools to rock and Sand slumps to see what each rule contributes, or click and hold on the island to sculpt it yourself.",
+    hint: "Click and hold over sand, lava or water to scoop it into the Breath orb, move somewhere else, then click and hold again to pour it out.",
+    controls: [
+      toggle("cool", "Lava cools to rock"),
+      toggle("slump", "Sand slumps"),
+      range("brush", "Breath size", 2, 7, 1, 4),
+    ],
+    related: ["water-flow", "falling-sand", "destructible-terrain", "tile-water"],
+  },
+  {
+    id: "god-hand",
+    name: "God hand grab and throw",
+    problem: "Make a giant hand feel heavy",
+    area: "motion",
+    game: "Black & White",
+    play: "Click or Space to grab & flick objects",
+    aka: ["Physics grab", "Mouse throw", "Flick velocity", "God game hand", "Spring pickup"],
+    kw: "black and white lionhead god hand pick up grab drop throw flick velocity ring buffer spring carry mass weight shadow altitude parabolic arc boulder tree sheep villager sandbox",
+    short:
+      "Compare the lag of a light object with a heavy one. A spring handles the grip and recent hand movement determines the release.",
+    body: "Black & White had no menus on the ground—just a floating hand that reached straight into the world to pluck up trees, boulders, sheep and villagers and fling them across the island. Getting a hand like that to feel weighty and reliable takes three small tricks working together. First, cast a shadow directly underneath both the hand and every lifted object so the player can read altitude over an angled landscape at a glance; dipping the hand smoothly toward the ground on pickup sells the contact. Second, never glue a grabbed object rigidly to the cursor. Pull it toward the hand with a damped spring divided by its mass. A sheep snaps up lightly, a pine tree sways behind the wrist, and a mossy granite boulder lags visibly underneath before swinging into place. Third, throwing breaks completely if you read only the single frame when the mouse button releases—a player's finger pauses for a split second as they let go, dropping the velocity to zero so every throw plops straight down at their feet. Keep a rolling ring buffer of the hand's last six positions and timestamps instead, and launch the object with a weighted average of that recent motion. Suddenly every flick sends a boulder arcing cleanly into the bay with a real splash.",
+    prompt:
+      "Watch the hand pluck up a boulder, a pine tree and a villager and flick them across the bay. Turn off Flick velocity buffer to see throws lose their whip, turn off Spring carry to feel weight disappear, or hover and click-drag to grab and fling anything on the island yourself.",
+    hint: "Hover over a boulder, tree, sheep or villager, hold click (or Space) to lift it, whip the pointer and release to throw.",
+    controls: [
+      toggle("spring", "Spring carry"),
+      toggle("history", "Flick velocity buffer"),
+      toggle("guide", "Show throw arc"),
+    ],
+    related: ["creature-training", "gravity-gun", "trajectory-preview", "physics-sword"],
+  },
+  {
+    id: "creature-training",
+    name: "Operant creature training",
+    problem: "Teach a creature which actions earn a reward",
+    area: "motion",
+    game: "Black & White",
+    play: "Click/Space to pet, X to slap, move mouse to leash",
+    aka: [
+      "Creature AI",
+      "Reinforcement learning",
+      "Eligibility trace",
+      "Operant conditioning",
+      "Pet and slap AI",
+      "Good and evil alignment",
+    ],
+    kw: "black and white lionhead creature ai tiger pet slap leash operant conditioning reinforcement learning eligibility trace credit assignment weights alignment good evil god game indirect control",
+    short:
+      "Try the same feedback immediately and after a delay. A fading memory of the last action changes how strongly the creature learns from it.",
+    body: "In Black & White you never steer your giant Creature with WASD. You guide it toward places with a glowing leash, wait for it to decide what to do on its own, and then pet it when you approve or slap it when you do not. That indirect control works because of one idea from reinforcement learning called an eligibility trace. Give the Creature a short list of habits—here: helping the village with wood, snacking on a sheep, or hurling a boulder—each with a numeric weight. When the Creature is free to act, it picks among them using those weights, with a little randomness left in so it still experiments. Whenever it finishes an action, it stores which habit it just performed and sets a memory trace to 1.0, which then fades smoothly toward zero over the next few seconds. If you pet the Creature right away while the trace is still bright, that habit's weight climbs sharply; if you wait too long, the trace has faded and the feedback barely sticks, because the Creature has already forgotten what it was praised for. Slapping does the exact opposite, driving the weight down. Over just a few cycles the Creature's choices lock into a real personality—and its average moral score shifts its alignment, glowing golden-white as a gentle village helper or growing horns and crimson fire as an island menace.",
+    prompt:
+      "Watch the Creature act, check the draining Action Memory bar, and see how a quick pet or slap shifts its habit weights and alignment. Flip Train evil instead to watch the same rules raise a dark horned menace, turn off Pet & slap feedback to leave it untrained, or move the mouse to guide it with the leash and click (or press Space / X) to train it yourself.",
+    hint: "Move the pointer to guide the Creature with the leash; click or press Space right after an action to pet, or press X to slap.",
+    controls: [
+      toggle("train", "Pet & slap feedback"),
+      toggle("evil", "Train evil instead", false),
+      range("rate", "Learning speed", 0.2, 2.0, 0.2, 1.0),
+    ],
+    related: ["god-hand", "sim-needs", "goap-planning", "alien-leash"],
+  },
+  {
+    id: "retro-isometric",
+    name: "Pre-rendered trimetric isometric art",
+    problem: "Build a walkable RPG town from pre-rendered art",
+    area: "look",
+    game: "Fallout",
+    play: "Click on the ground or bunker to walk the Vault Dweller",
+    aka: [
+      "Pre-rendered isometric",
+      "Trimetric projection",
+      "90s CRPG art",
+      "Isometric hex grid",
+      "Cutaway roof",
+    ],
+    kw: "fallout 1 fallout 2 interplay classic isometric trimetric pre-rendered 3d sprites 256 color palette bayer dithering hex grid movement roof wall cutaway occlusion wasteland crpg",
+    short:
+      "Follow the traveller behind the barricade and into the bunker. A fixed camera aligns the artwork, walking grid and removable walls.",
+    body: "Classic late-1990s RPGs like Fallout looked astonishingly detailed on 2D hardware because nobody hand-pixeled every rusty car and concrete bunker from scratch. Artists built full 3D models, locked an orthographic trimetric camera—tilted slightly off-axis so walls read dramatically instead of forming a symmetrical diamond—lit them with harsh desert sunlight, and rendered every wall segment, floor tile, prop and six-direction walk cycle down to flat 2D sprites. Three rules tie the whole look together. First, snap every sprite and background tile to a crisp pixel grid with zero anti-aliasing along character silhouettes, and quantise the colours into a tight 256-colour wasteland palette using ordered dithering so characters and architecture belong to the same gritty print. Second, invert the trimetric camera matrix to lay a hexagonal movement grid right across the ground plane so every screen click maps cleanly onto a floor hex. Third, render building roofs and south-facing walls as separate cutaway layers: when the Vault Dweller steps behind a wall or walks through a doorway, peel those foreground tiles away to reveal the interior room while depth-sorting keeps the character cleanly tucked behind rusted cars and barricades outside.",
+    prompt:
+      "Watch the Vault Dweller walk behind the road barricade, cross the trimetric hexes and step through the bunker doorway to peel open the corrugated roof. Turn off 256-color & crisp pixels to compare the smooth high-res 3D source render, turn off Roof & wall cutaway to see the character vanish behind the front wall, or click anywhere on the ground to walk there yourself.",
+    hint: "Click anywhere on the wasteland road or inside the bunker to walk the Vault Dweller across the trimetric hex grid.",
+    controls: [
+      toggle("retro", "256-color & crisp pixels"),
+      toggle("cutaway", "Roof & wall cutaway"),
+      toggle("grid", "Trimetric hex grid"),
+    ],
+    related: ["painted-isometric", "isometric-sort", "roof-cutaway", "pixelated-3d"],
+  },
+  {
+    id: "painted-isometric",
+    name: "Lit oil-painted isometric art",
+    problem: "Move a flashlight across an oil painting",
+    area: "light",
+    game: "Disco Elysium",
+    play: "Move the pointer to swing the 3D flashlight across the painting",
+    aka: [
+      "Painted isometric",
+      "2D normal-mapped environment",
+      "Pre-rendered oil painting",
+      "Deferred 2D lighting",
+      "G-buffer backdrop",
+    ],
+    kw: "disco elysium zaum martinaise painted isometric oil painting impasto normal map depth buffer height map dynamic lighting raymarched shadows puddles wet cobblestones deferred 2d",
+    short:
+      "Sweep the beam over the courtyard. Hidden surface directions and depth let the painted walls catch light, cast shadows and hide a moving figure.",
+    body: "Disco Elysium looks like an animated oil painting, yet streetlamps flicker across damp brick walls, a moving flashlight throws real shadows across the cobblestones, and the detective walks cleanly behind stone balustrades and lampposts. That magic comes from pairing a hand-painted 2D image with hidden 3D data baked from the exact same camera. Start by blocking out the whole street in 3D from a locked orthographic isometric camera and render out two secret maps alongside the reference frame: a world-space normal map recording which direction every wall, step, curb and lamppost faces, and a depth-and-height buffer recording how far every pixel sits from the camera and how tall it rises above the street. An artist then paints the entire scene in thick impasto brushwork with soft, even overcast light—never baking harsh directional shadows into the paint. At run time, the graphics card reconstructs every pixel's exact 3D position from the depth and height maps, bends the light across the painted walls using the normal map plus subtle brushstroke micro-relief, marches short shadow rays through the height map for every moving lamp or flashlight, adds wet specular reflections on rain puddles, and depth-tests the walking character against the painted foreground walls.",
+    prompt:
+      "Move the pointer across the Martinaise courtyard to swing the 3D flashlight and watch brick corners, wet puddles and cast shadows respond in real time. Turn off Normal map lighting to watch the oil painting collapse into a flat wash, turn off 3D depth shadows to lose cast shadows and balustrade occlusion, and toggle Show G-buffers to inspect all four layers side by side.",
+    hint: "Move the pointer anywhere over the courtyard to shine the dynamic 3D flashlight across the oil painting.",
+    controls: [
+      toggle("normals", "Normal map lighting"),
+      toggle("shadows", "3D depth shadows"),
+      toggle("buffers", "Show G-buffers", false),
+    ],
+    related: ["retro-isometric", "lit-pixel-art", "isometric-sort", "wet-streets"],
   },
 ];
 

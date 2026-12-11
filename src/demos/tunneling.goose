@@ -60,9 +60,9 @@ export "tunneling" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
         if flights[i].struck == 2 && since >= 0 && since < 4 { hurt = true; }
     }
 
-    artwork("studio");
+    draw_image("bg/furnace.webp");
     actor(132 + (if hurt { 2 } else { 0 }), FLOOR, if hurt { LAND } else { BRACE }, 3,
-          if hurt { "white" } else { "rose" }, "plain", true);
+          if hurt { "white" } else { "rose" }, "pilot", true);
     rect(WALL, 24, THICK, FLOOR - 24, "#e8d6ae");
     rect(WALL + THICK - 1, 24, 1, FLOOR - 24, "#a8885c");
     rect(WALL - 1, 22, THICK + 2, 2, "#7a5a3c");

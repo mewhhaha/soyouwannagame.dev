@@ -13,8 +13,8 @@ struct Move { start: i64, startup: i64, active: i64, recovery: i64 }
 struct Fighter { x: f64, dir: f64, move: Move, reach: f64, sleeve: const u8[:], hand: const u8[:] }
 struct Box { x: f64, y: f64, w: f64, h: f64 }
 
-let A = Fighter { 54, 1, Move { 10, 7, 4, 18 }, 27, "#2a1d24", "#e9b77a" };   // a long poke
-let B = Fighter { 108, -1, Move { 22, 5, 3, 9 }, 16, "#3a0f2e", "#ffe3ee" };   // a quick jab
+let A = Fighter { 54, 1, Move { 10, 7, 4, 18 }, 27, "#85462e", "#ffcb28" };   // a long poke
+let B = Fighter { 108, -1, Move { 22, 5, 3, 9 }, 16, "#b21d36", "#ffc698" };   // a quick jab
 
 // 0 before the move, 1 startup, 2 active, 3 recovery, 4 after.
 fn phase(m: Move, f: i64) -> i64 {
@@ -82,12 +82,12 @@ fn fighter(p: Fighter, f: i64, struck: i64, pal: const u8[:], costume: const u8[
     let ph = phase(p.move, f);
     let pose = if hurt { LAND } else if ph == 1 { BRACE } else if ph == 2 || ph == 3 { REACH } else { STAND };
     let flash = hurt && f - struck < 3;
-    actor(me.x, FEET, pose, SIZE, if flash { "white" } else { pal }, costume, p.dir < 0);
+    actor(me.x, FEET, if pose == REACH { BRACE } else { pose }, SIZE, if flash { "white" } else { pal }, costume, p.dir < 0);
     if length > 0 {
         let sleeve = span(shoulder(me), length, p.dir, ARM_Y - 1.5, 3);
         rect(sleeve.x, sleeve.y, sleeve.w, sleeve.h, if flash { WHITE } else { p.sleeve });
         let hand = span(shoulder(me) + (length - 3) * p.dir, 5, p.dir, ARM_Y - 2.5, 5);
-        rect(hand.x, hand.y, hand.w, hand.h, if flash { WHITE } else { p.hand });
+        ell(hand.x + 2.5, ARM_Y, 3.2, 3.2, if flash { WHITE } else { p.hand });
     }
 }
 
@@ -121,11 +121,11 @@ export "hitbox" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     let a_struck = first_hit(B, A);
     let b_struck = first_hit(A, B);
 
-    artwork("hall", 0, 0, W, 112);
-    ground(FEET - 4);
+    draw_image("bg/courtyard.webp");
+    rect(0, 0, W, H, "rgba(6,9,26,0.2)");
     rect(0, 0, W, H, "rgba(14,15,38,0.25)");
-    fighter(A, f, a_struck, "base", "runner");
-    fighter(B, f, b_struck, "rose", "plain");
+    fighter(A, f, a_struck, "base", "boxer");
+    fighter(B, f, b_struck, "base", "challenger");
     if toggle("boxes") {
         boxes(A, f, a_struck);
         boxes(B, f, b_struck);

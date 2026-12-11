@@ -57,7 +57,8 @@ export "lerp" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
         }
     }
 
-    artwork("draft");
+    draw_image("bg/cosmos.webp");
+    rect(0, 0, W, H, "rgba(6,9,26,0.35)");
     let gx, gy = goal(time, px, py, hover);
     ring(gx, gy, 8, MAG, 2, 1.5);
     cross(gx, gy, MAG, 1);
@@ -73,6 +74,11 @@ export "lerp" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
         opacity(1);
     }
     // The 20 fps follower is a ring and the 144 fps one a dot, so both show when they overlap.
+    round_rect(42, 87, 76, 11, 3, "rgba(6,10,26,0.82)");
+    ring(50, 92.5, 2.1, PINK);
+    label("20 FPS", 55, 90, PINK, 5);
+    ell(85, 92.5, 1.7, 1.7, SKY);
+    label("144 FPS", 90, 90, SKY, 5);
     let slow = w.followers[0];
     ring(slow.x, slow.y, 5.4, INK);
     ring(slow.x, slow.y, 4.5, PINK);

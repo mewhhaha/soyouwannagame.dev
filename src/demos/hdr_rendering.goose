@@ -5,273 +5,535 @@ import math;
 import vec;
 import gfx;
 
-// Two light buffers side by side. Left, the scene's light is stored the way an 8-bit picture
-// stores it: nothing above 1.0 survives. Right, it is stored the way a float (HDR) buffer does,
-// with the real values. Both are exposed, given bloom and tone mapped the same way.
-// The graphics card draws it all in one fragment shader, so the light is worked out and
-// stored (or clamped) right there instead of in a separate render target.
+// Photorealistic 960x600 sunlit art gallery interior comparing an 8-bit LDR buffer (left)
+// against a floating-point HDR buffer (right) with real multi-pass optical Gaussian bloom,
+// live exposure adaptation, and ACES filmic tone mapping.
 
-let HDR = embed_shader("frag", """
+let GALLERY_FS = embed_shader("frag", """
     #version 450
     layout(location = 0) in vec2 uv;
     layout(location = 0) out vec4 color;
+
     layout(set = 3, binding = 0) uniform Numbers {
-        vec4 look;   // time, exposure, bloom threshold, divider x
+        vec4 u_look;   // time, exposure, bloom threshold, divider x (0..160)
+        vec4 u_pass;   // pass_mode (1 = bright extraction pass, 0 = final composite), 0, 0, 0
     };
+    layout(set = 2, binding = 0) uniform sampler2D u_bloom;
 
-    // Set from the numbers above at the start of main().
-    float time;
-    float exposure;
-    float threshold;
-    float divider;
+    float sq(float x) { return x * x; }
 
-    // The buffer's rules, set before the scene is painted. Light above store_max is lost (an 8-bit
-    // buffer holds 0 to 1). The bloom pass keeps only light above keep_above, and no more than keep_max.
-    // There is no float render target here, so the rules are applied to the light as it is worked out.
-    float store_max;
-    float keep_above;
-    float keep_max;
-
-    // A random number from 0 to 1 for a grid cell.
     float hash(vec2 p) {
         p = fract(p * vec2(0.1031, 0.1030));
         p += dot(p, p.yx + 33.33);
         return fract((p.x + p.y) * p.x);
     }
 
-    // How much of a span aa wide, centred on x, lies between a and b: 1 inside, 0 outside, and a
-    // soft edge in between. On screen aa is one pixel, so nothing is jagged; bloom uses a wide span.
-    float span(float x, float a, float b, float aa) {
-        float h = 0.5 * aa;
-        return (clamp(x + h, a, b) - clamp(x - h, a, b)) / aa;
+    float noise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        vec2 u = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
+                   mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
     }
 
-    // 1 inside the box, 0 outside, soft at the edges.
-    float box(vec2 p, vec2 lo, vec2 hi, float aa) {
-        return span(p.x, lo.x, hi.x, aa) * span(p.y, lo.y, hi.y, aa);
+    float fbm(vec2 p) {
+        float v = 0.0;
+        float a = 0.5;
+        for (int i = 0; i < 4; i++) {
+            v += a * noise(p);
+            p = p * 2.03 + vec2(11.7, 5.3);
+            a *= 0.5;
+        }
+        return v;
     }
 
-    // The same for an ellipse with centre c and radii r. The radii shrink a little as the edge gets
-    // softer, so a blurry blob keeps the same total light as a sharp one.
-    float blob(vec2 p, vec2 c, vec2 r, float aa) {
-        vec2 s = sqrt(max(r * r - aa * aa / 12.0, 1.0));
-        float d = (1.0 - length((p - c) / s)) * min(s.x, s.y);
-        return clamp(d / aa + 0.5, 0.0, 1.0);
+    float sd_round_box(vec2 p, vec2 b, float r) {
+        vec2 q = abs(p) - b + r;
+        return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
     }
 
-    // A strip of width 2 * half around a line.
-    float strip(float d, float half_width, float aa) {
-        return span(d, -half_width, half_width, aa);
+    float sd_box(vec2 p, vec2 b) {
+        vec2 q = abs(p) - b;
+        return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
     }
 
-    // Fine detail (grain, seams) fades to its average once a pixel is wider than the detail.
-    float detail(float aa) {
-        return clamp(2.0 - aa, 0.0, 1.0);
+    float sd_ellipse(vec2 p, vec2 r) {
+        return (length(p / r) - 1.0) * min(r.x, r.y);
     }
 
-    // A colour of scene light as the buffer holds it: limited by its rules, then exposed.
-    // Every colour goes through here before it is mixed, so a soft edge averages what was kept.
-    vec3 paint(vec3 c) {
-        return clamp(min(c, vec3(store_max)) * exposure - keep_above, 0.0, keep_max);
+    float cov(float d, float aa) {
+        return 1.0 - smoothstep(-aa, aa, d);
     }
 
-    // How much of the lantern's light reaches a spot on the wall or floor.
-    float room_light(vec2 p) {
-        vec2 d = p - vec2(80.0, 32.0);
-        return 0.80 + 0.27 * exp(-dot(d, d) / 900.0);
-    }
-
-    // The view through a window, in linear light. The sky is about as bright as white paint
-    // and the sun hundreds of times brighter. wx is the window's left edge.
-    vec3 outside(float wx, vec2 p, float aa) {
-        float h = (p.y - 10.0) / 50.0;
-        vec3 col = paint(vec3(mix(0.55, 1.3, h), mix(1.0, 1.7, h), mix(1.9, 2.0, h)));
-        // Green hills in stripes.
-        float hill = clamp((p.y - (48.0 + 2.5 * sin(p.x * 0.25))) / aa + 0.5, 0.0, 1.0);
-        float m = 0.6 + 0.3 * mix(0.5, hash(vec2(floor(p.x / 3.0), 1.7)), detail(aa));
-        col = mix(col, paint(vec3(0.7, 1.5, 0.6) * m), hill);
-        // The sun drifts a little.
-        vec2 sun = vec2(wx + 30.0 + 2.0 * sin(time * 0.3), 24.0);
-        return mix(col, paint(vec3(400.0, 380.0, 320.0)), blob(p, sun, vec2(6.0), aa));
-    }
-
-    // The sun's patch on the floor below a window: ten times brighter than the paint.
-    // 1 inside the slanted patch, 0 outside, soft at the edges like everything else.
+    // Slanted sunlit window light patch falling across the oak floorboards (with mullion shadows)
     float sun_patch(float wx, vec2 p, float aa) {
-        float k = p.y - 70.0;
-        float sides = clamp((p.x - (wx - 2.0 - k)) / aa + 0.5, 0.0, 1.0) * clamp(((wx + 44.0 - k) - p.x) / aa + 0.5, 0.0, 1.0);
-        float ends = span(p.y, 70.0, 96.0, aa);
-        // The window's frame casts thin dark bars across it.
-        float bars = max(strip(p.x - (wx + 22.0 - k), 1.5, aa), strip(p.y - 83.0, 1.0, aa));
-        return sides * ends * mix(1.0, 0.15, bars);
+        float k = (p.y - 68.0) * 0.92;
+        float left_e  = wx - 3.0 - k;
+        float right_e = wx + 37.0 - k;
+        float x_in = smoothstep(left_e - 1.4, left_e + 1.4, p.x) *
+                     (1.0 - smoothstep(right_e - 1.4, right_e + 1.4, p.x));
+        float y_in = smoothstep(68.2, 70.0, p.y) * (1.0 - smoothstep(94.5, 97.5, p.y));
+        // Mullion shadow bars across the patch
+        float vbar = 1.0 - smoothstep(0.6, 1.8, abs(p.x - (wx + 17.0 - k)));
+        float hbar1 = 1.0 - smoothstep(0.5, 1.6, abs(p.y - 78.5));
+        float hbar2 = 1.0 - smoothstep(0.5, 1.6, abs(p.y - 87.5));
+        float bars = max(vbar, max(hbar1, hbar2));
+        return x_in * y_in * mix(1.0, 0.16, bars);
     }
 
-    // Scene radiance in linear units: 1.0 is a white wall, and nothing stops it going higher.
-    vec3 radiance(vec2 p, float aa) {
-        float flick = 1.0 + 0.06 * sin(time * 5.0) + 0.04 * sin(time * 8.3 + 1.0);
-        float lit = room_light(p);
-        // White painted wall, just under 1.0, with a little plaster grain.
-        float grain = 0.97 + 0.05 * mix(0.5, hash(floor(p * 2.0)), detail(aa));
-        vec3 col = paint(vec3(0.92, 0.90, 0.85) * lit * grain);
-        if (p.y > 64.0 - aa) {
-            // Skirting board, then wooden planks much darker than the wall.
-            col = mix(col, paint(vec3(0.78, 0.76, 0.72) * lit), clamp((p.y - 65.0) / aa + 0.5, 0.0, 1.0));
-            float row = floor(p.y / 5.0);
-            float into = p.y - row * 5.0;
-            float plank = hash(vec2(row * 4.3, floor((p.x + 7.0 * row) / 22.0) * 2.1));
-            float seam = mix(0.92, mix(0.6, 1.0, span(into, 1.0, 5.0, aa)), detail(aa));
-            float wood_tone = (0.20 + 0.08 * plank) * seam * (0.55 + 0.6 * lit);
-            float s = max(sun_patch(10.0, p, aa), sun_patch(112.0, p, aa));
-            vec3 planks = mix(paint(wood_tone * vec3(1.55, 0.95, 0.55)), paint(vec3(3.5, 3.2, 2.6)), s);
-            col = mix(col, planks, clamp((p.y - 68.0) / aa + 0.5, 0.0, 1.0));
-        }
-        // Two paintings: mid-tones, much darker than the wall.
-        if (p.y > 12.0 - aa && p.y < 38.0 + aa && p.x > 56.0 - aa && p.x < 108.0 + aa) {
-            for (int k = 0; k < 2; k++) {
-                float x0 = 58.0 + 30.0 * float(k);
-                col = mix(col, paint(vec3(0.14, 0.09, 0.05)), box(p, vec2(x0, 14.0), vec2(x0 + 18.0, 36.0), aa));
-                float ridge = 0.55 + 0.12 * sin((p.x - x0) / 18.0 * 7.0 + float(k) * 2.0);
-                float hill = clamp(((p.y - 16.0) / 18.0 - ridge) * 18.0 / aa + 0.5, 0.0, 1.0);
-                vec3 pic = mix(paint(vec3(0.16, 0.30, 0.48) * lit), paint(vec3(0.10, 0.34, 0.16) * lit), hill);
-                col = mix(col, pic, box(p, vec2(x0 + 2.0, 16.0), vec2(x0 + 16.0, 34.0), aa));
-            }
-        }
-        // The table, and what sits on it.
-        if (p.x > 50.0 - aa && p.x < 110.0 + aa && p.y > 40.0 - aa && p.y < 92.0 + aa) {
-            vec3 wood = vec3(0.42, 0.25, 0.12) * lit;
-            float legs = max(box(p, vec2(56.0, 62.0), vec2(59.0, 90.0), aa), box(p, vec2(101.0, 62.0), vec2(104.0, 90.0), aa));
-            col = mix(col, paint(wood * 0.7), legs);
-            col = mix(col, paint(wood), box(p, vec2(52.0, 58.0), vec2(108.0, 62.0), aa));
-            col = mix(col, paint(vec3(0.55, 0.07, 0.06) * lit), blob(p, vec2(66.0, 51.0), vec2(4.5, 5.0), aa));
-            // A white mug: lit like the wall, so it also sits near 1.0.
-            col = mix(col, paint(vec3(0.90, 0.90, 0.88) * lit), box(p, vec2(86.0, 52.0), vec2(93.0, 58.0), aa));
-            col = mix(col, paint(vec3(0.08, 0.20, 0.55) * lit), box(p, vec2(74.0, 56.0), vec2(83.0, 58.0), aa));
-            // A small potted plant at the end of the table.
-            col = mix(col, paint(vec3(0.55, 0.24, 0.14) * lit), box(p, vec2(98.0, 53.0), vec2(106.0, 58.0), aa));
-            float leaf = blob(p, vec2(102.0, 49.0), vec2(6.0, 5.0), aa) * clamp((53.0 - p.y) / aa + 0.5, 0.0, 1.0);
-            col = mix(col, paint(vec3(0.06, 0.30 + 0.12 * mix(0.5, hash(floor(p)), detail(aa)), 0.07) * lit), leaf);
-        }
-        // Two windows, so both halves of the split see the same view.
-        for (int k = 0; k < 2; k++) {
-            float wx = 10.0 + 102.0 * float(k);
-            float frame = box(p, vec2(wx - 2.0, 8.0), vec2(wx + 46.0, 62.0), aa);
-            if (frame > 0.0) {
-                vec3 dark = paint(vec3(0.10, 0.07, 0.05));
-                // Bars across the glass, in the frame's colour.
-                float bars = max(strip(p.x - (wx + 22.0), 1.0, aa), strip(p.y - 35.0, 1.0, aa));
-                vec3 glass = mix(outside(wx, p, aa), dark, bars);
-                col = mix(col, mix(dark, glass, box(p, vec2(wx, 10.0), vec2(wx + 44.0, 60.0), aa)), frame);
-            }
-        }
-        // The lantern: a cord, a dark frame, and a flame far brighter than anything painted.
-        if (abs(p.x - 80.0) < 8.0 + aa && p.y < 40.0 + aa) {
-            col = mix(col, paint(vec3(0.05)), strip(p.x - 80.0, 0.6, aa) * clamp((22.0 - p.y) / aa + 0.5, 0.0, 1.0));
-            col = mix(col, paint(vec3(0.03)), box(p, vec2(74.0, 22.0), vec2(86.0, 38.0), aa));
-            col = mix(col, paint(vec3(9.0, 6.0, 2.6) * flick), box(p, vec2(76.0, 24.0), vec2(84.0, 36.0), aa));
-        }
+    // Blazing exterior sunlit landscape view through a mullioned gallery window (true linear HDR radiance!)
+    vec3 outside_view(float wx, vec2 p, float now, float aa) {
+        // High-radiance sunlit sky gradient: zenith azure -> glowing golden horizon
+        float h = clamp((p.y - 9.0) / 48.0, 0.0, 1.0);
+        vec3 sky_top = vec3(0.75, 1.35, 2.55);
+        vec3 sky_mid = vec3(1.45, 1.95, 2.75);
+        vec3 sky_hor = vec3(2.55, 2.35, 1.95);
+        vec3 col = h < 0.55 ? mix(sky_top, sky_mid, h / 0.55)
+                            : mix(sky_mid, sky_hor, (h - 0.55) / 0.45);
+
+        // Soft luminous sunlit cumulus clouds
+        float cl_n = fbm(vec2((p.x - wx) * 0.11 + now * 0.08, p.y * 0.22));
+        float cl = smoothstep(0.52, 0.78, cl_n) * (1.0 - smoothstep(26.0, 44.0, p.y));
+        col = mix(col, vec3(3.2, 3.1, 2.95), cl * 0.75);
+
+        // Blinding radiant sun (350+ linear radiance units!) with warm atmospheric solar corona
+        vec2 sun_pos = vec2(wx + 24.5 + 2.2 * sin(now * 0.35), 21.5);
+        float sd = length(p - sun_pos);
+        col += vec3(8.0, 6.2, 3.4) * exp(-sd * 0.22);
+        col += vec3(38.0, 30.0, 18.0) * exp(-sd * 0.65);
+        float sun_disc = 1.0 - smoothstep(4.2 - aa, 4.2 + aa, sd);
+        col = mix(col, vec3(360.0, 330.0, 260.0), sun_disc);
+
+        // Distant misty sunlit blue ridge
+        float rx = p.x - wx;
+        float ridge_far = 41.5 + 3.2 * sin(rx * 0.14 + 0.8) + 1.6 * sin(rx * 0.31);
+        float far_m = smoothstep(ridge_far - aa, ridge_far + aa, p.y);
+        col = mix(col, vec3(0.62, 0.92, 1.32), far_m);
+
+        // Rolling sunlit Tuscan cypress hills in warm afternoon sunlight
+        float ridge_near = 46.5 + 2.6 * sin(rx * 0.18 + 2.4) + 1.1 * cos(rx * 0.45);
+        float near_m = smoothstep(ridge_near - aa, ridge_near + aa, p.y);
+        float field_n = fbm(vec2(rx * 0.25, p.y * 0.4));
+        vec3 hill_col = mix(vec3(0.45, 0.96, 0.38), vec3(0.95, 1.28, 0.44), field_n);
+        // Distant sunlit cypress tree silhouettes along the crest
+        float cyp = smoothstep(0.70, 0.88, sin(rx * 1.15) * 0.5 + 0.5) *
+                    (1.0 - smoothstep(ridge_near - 2.6, ridge_near + 0.5, p.y)) *
+                    smoothstep(ridge_near - 4.2, ridge_near - 2.4, p.y);
+        col = mix(col, vec3(0.24, 0.52, 0.24), cyp * 0.75);
+        col = mix(col, hill_col, near_m);
         return col;
     }
 
-    // Bloom: keep only the light above the threshold, then blur it. Each tap is the average of a
-    // 12 by 12 patch of the bright pass, and the taps are weighted like two 3-wide box blurs.
-    vec3 bloom(vec2 p) {
-        vec3 sum = vec3(0.0);
-        float total = 0.0;
-        for (int j = -2; j <= 2; j++) {
-            for (int i = -2; i <= 2; i++) {
-                float w = float((3 - abs(i)) * (3 - abs(j)));
-                vec2 q = clamp(p + 6.0 * vec2(float(i), float(j)), vec2(0.0), vec2(160.0, 100.0));
-                // The divider is soft here too, or the taps would step across it.
-                float left = clamp((divider - q.x) / 12.0 + 0.5, 0.0, 1.0);
-                keep_max = 10.0;
-                if (left < 1.0) {
-                    // Float buffer: the real light, and the threshold as set.
-                    store_max = 1.0e6;
-                    keep_above = threshold;
-                    sum += w * (1.0 - left) * radiance(q, 12.0);
-                }
-                if (left > 0.0) {
-                    // 8-bit buffer: nothing above 1.0 to glow, so the threshold has to be set lower.
-                    store_max = 1.0;
-                    keep_above = min(threshold, 0.6);
-                    sum += w * left * radiance(q, 12.0);
-                }
-                total += w;
-            }
+    // Framed museum landscape painting (painted canvas, mid-tone reflectance < 0.7)
+    vec3 painting_canvas(vec2 q, int which, float lit) {
+        // q in [0..1] x [0..1]
+        vec3 sky_a = which == 0 ? vec3(0.24, 0.42, 0.66) : vec3(0.48, 0.28, 0.42);
+        vec3 sky_b = which == 0 ? vec3(0.76, 0.58, 0.36) : vec3(0.84, 0.52, 0.26);
+        vec3 col = mix(sky_a, sky_b, pow(max(q.y, 0.0001), 0.9));
+        // Painted sun/moon orb
+        vec2 orb = which == 0 ? vec2(0.72, 0.28) : vec2(0.32, 0.32);
+        col += vec3(0.55, 0.42, 0.20) * exp(-length(q - orb) * 6.5);
+        // Distant mountain silhouette
+        float mtn = 0.54 - 0.16 * exp(-sq((q.x - (which == 0 ? 0.38 : 0.62)) * 3.8))
+                         - 0.09 * sin(q.x * 9.0 + float(which) * 2.0);
+        if (q.y > mtn) {
+            col = mix(vec3(0.14, 0.20, 0.30), vec3(0.26, 0.28, 0.38), smoothstep(mtn, mtn + 0.12, q.y));
         }
-        return sum / total;
+        // Reflective foreground lake & dark pine bank
+        float lake = 0.68 + 0.03 * sin(q.x * 11.0);
+        if (q.y > lake) {
+            vec3 water = mix(sky_b * 0.65, vec3(0.12, 0.22, 0.34), (q.y - lake) / 0.32);
+            water += vec3(0.28, 0.22, 0.12) * exp(-abs(q.x - orb.x) * 8.0) * (0.6 + 0.4 * sin(q.y * 90.0));
+            col = water;
+        }
+        float bank = 0.80 + 0.06 * sin(q.x * 6.5 + float(which) * 3.0);
+        if (q.y > bank) {
+            col = mix(vec3(0.08, 0.18, 0.10), vec3(0.16, 0.28, 0.14), noise(q * 24.0));
+        }
+        // Subtle canvas linen weave
+        float weave = 0.96 + 0.04 * sin(q.x * 120.0) * sin(q.y * 150.0);
+        return col * lit * weave * 0.68;
     }
 
-    // The ACES fit used in many engines. One curve, applied once, at the very end.
-    vec3 tone(vec3 x) {
+    // Complete gallery scene radiance in true linear physical light units (white plaster ~ 0.92,
+    // sunlit floor patches ~ 4.8, pendant lamp filament ~ 13.0, exterior sun ~ 360.0).
+    vec3 scene_radiance(vec2 p, float now, float aa) {
+        float flick = 1.0 + 0.04 * sin(now * 5.2) + 0.025 * sin(now * 8.9 + 1.2);
+
+        // Room illumination: cool daylight from both windows + warm golden falloff from pendant lamp
+        vec2 lamp_pos = vec2(80.0, 31.5);
+        float d_lamp = length(p - lamp_pos);
+        float lamp_glow = exp(-d_lamp * d_lamp / 950.0) * flick;
+        float win_bounce = exp(-sq((p.x - 29.0) / 36.0)) + exp(-sq((p.x - 131.0) / 36.0));
+        vec3 wall_light = vec3(0.68, 0.72, 0.78) * (0.72 + 0.24 * win_bounce)
+                        + vec3(0.42, 0.28, 0.14) * lamp_glow * 1.15;
+
+        // 1. Warm Venetian Plaster Gallery Back Wall (albedo ~ 0.94 so illuminated wall sits right near 0.90-0.96)
+        float plaster = 0.96 + 0.055 * fbm(p * 0.45);
+        // Subtle corner & ceiling cornice ambient occlusion
+        float corner_ao = 0.84 + 0.16 * smoothstep(0.0, 14.0, min(p.x, 160.0 - p.x));
+        float ceil_ao = 0.82 + 0.18 * smoothstep(3.5, 13.0, p.y);
+        vec3 col = vec3(0.95, 0.92, 0.87) * wall_light * plaster * corner_ao * ceil_ao;
+
+        // Upper gallery crown molding & subtle plaster reveal shadow
+        if (p.y < 5.5) {
+            float mold = 1.0 - smoothstep(3.8 - aa, 3.8 + aa, p.y);
+            float groove = exp(-sq((p.y - 4.1) / 0.45));
+            col = mix(col, vec3(0.86, 0.84, 0.80) * wall_light, mold);
+            col *= 1.0 - 0.22 * groove;
+        }
+
+        // Architectural skirting baseboard (y: 63.5..68.0)
+        if (p.y > 63.0 && p.y < 69.0) {
+            float base_m = smoothstep(63.6 - aa, 63.6 + aa, p.y);
+            float trim_hi = exp(-sq((p.y - 64.2) / 0.45));
+            float floor_ao = exp(-sq((p.y - 67.8) / 0.85));
+            vec3 skirt = vec3(0.84, 0.82, 0.78) * wall_light * (0.90 + 0.18 * trim_hi) * (1.0 - 0.30 * floor_ao);
+            col = mix(col, skirt, base_m);
+        }
+
+        // 2. Perspective Warm Oak Plank Floorboards + Blazing Sunlit Window Patches
+        if (p.y > 67.4) {
+            float floor_m = smoothstep(67.8 - aa, 67.8 + aa, p.y);
+            float persp = 1.0 / max(p.y - 60.5, 0.5);
+            float fx = (p.x - 80.0) * persp * 11.5;
+            float fz = persp * 34.0;
+            float plank_row = floor(fz * 1.4);
+            float plank_col = floor((fx + plank_row * 3.7) * 0.26);
+            float p_id = hash(vec2(plank_col * 7.3, plank_row * 3.1));
+
+            // Fine oak wood grain fibers running along planks
+            float grain = fbm(vec2(fx * 0.45 + p_id * 15.0, fz * 5.2 + sin(fx * 0.2) * 1.5));
+            float seam_z = smoothstep(0.45, 0.495, abs(fract(fz * 1.4) - 0.5));
+            float seam_x = smoothstep(0.475, 0.498, abs(fract((fx + plank_row * 3.7) * 0.26) - 0.5));
+            float seam = max(seam_z, seam_x * 0.85);
+
+            vec3 oak_a = vec3(0.36, 0.21, 0.11);
+            vec3 oak_b = vec3(0.54, 0.34, 0.18);
+            vec3 oak = mix(oak_a, oak_b, clamp(p_id * 0.55 + grain * 0.55, 0.0, 1.0));
+            oak *= 1.0 - 0.42 * seam;
+
+            // Floor ambient light + glossy reflection sheen below windows & lamp
+            float floor_ao = 0.65 + 0.35 * smoothstep(67.8, 74.0, p.y);
+            vec3 floor_col = oak * (vec3(0.52, 0.48, 0.44) + vec3(0.45, 0.34, 0.20) * lamp_glow * 1.4) * floor_ao;
+
+            // Subtle specular wood varnish glint beneath the two sunlit windows
+            float refl_l = exp(-sq((p.x - 28.0) / 18.0)) * smoothstep(68.0, 86.0, p.y);
+            float refl_r = exp(-sq((p.x - 132.0) / 18.0)) * smoothstep(68.0, 86.0, p.y);
+            floor_col += vec3(0.35, 0.38, 0.42) * max(refl_l, refl_r) * (0.28 + 0.15 * grain);
+
+            // Blazing slanted sunlit patches on oak floorboards (~4.8 linear radiance!)
+            float sp = max(sun_patch(10.0, p, aa), sun_patch(114.0, p, aa));
+            vec3 sunlit_oak = oak * vec3(9.2, 8.0, 5.8) + vec3(1.1, 0.95, 0.70);
+            floor_col = mix(floor_col, sunlit_oak, sp);
+
+            // Soft grounded shadow beneath the gallery console table
+            float tbl_sh = 1.0 - smoothstep(-2.0, 6.0, sd_round_box(p - vec2(80.0, 81.5), vec2(25.0, 6.5), 3.0));
+            floor_col *= 1.0 - 0.50 * tbl_sh;
+
+            col = mix(col, floor_col, floor_m);
+        }
+
+        // 3. Two Ornate Framed Landscape Artworks on the Plaster Wall
+        for (int k = 0; k < 2; k++) {
+            float x0 = k == 0 ? 55.5 : 88.5;
+            vec2 fc = vec2(x0 + 8.0, 26.5);
+            vec2 fh = vec2(8.0, 11.2);
+            // Soft cast drop shadow on plaster wall
+            float sh = 1.0 - smoothstep(-0.5, 2.2, sd_box(p - (fc + vec2(1.1, 1.4)), fh));
+            col *= 1.0 - 0.30 * sh * smoothstep(-aa, aa, sd_box(p - fc, fh));
+
+            float d_fr = sd_box(p - fc, fh);
+            if (d_fr < aa + 0.5) {
+                float fm = cov(d_fr, aa);
+                // Carved walnut frame with gilded inner gold fillet
+                vec3 wal = vec3(0.16, 0.10, 0.06) * (0.85 + 0.3 * sin((p.x + p.y) * 1.4));
+                vec3 frame_col = wal * wall_light;
+                float d_gold = sd_box(p - fc, fh - vec2(1.15));
+                frame_col = mix(frame_col, vec3(0.68, 0.52, 0.22) * wall_light, cov(d_gold, aa));
+                // Museum cream matting
+                float d_mat = sd_box(p - fc, fh - vec2(1.55));
+                frame_col = mix(frame_col, vec3(0.88, 0.85, 0.79) * wall_light, cov(d_mat, aa));
+                // Painted landscape artwork inside matting
+                float d_art = sd_box(p - fc, fh - vec2(2.75));
+                if (d_art < aa) {
+                    vec2 aq = clamp((p - (fc - (fh - vec2(2.75)))) / ((fh - vec2(2.75)) * 2.0), 0.0, 1.0);
+                    float p_lit = 0.85 + 0.35 * lamp_glow;
+                    frame_col = mix(frame_col, painting_canvas(aq, k, p_lit), cov(d_art, aa));
+                }
+                col = mix(col, frame_col, fm);
+            }
+        }
+
+        // 4. Mid-Century Oak Gallery Console Table & Curated Still Life
+        if (p.x > 50.0 && p.x < 110.0 && p.y > 36.0 && p.y < 90.0) {
+            float t_lit = 0.72 + 0.55 * lamp_glow;
+            vec3 wal_wood = vec3(0.34, 0.19, 0.10) * t_lit * (0.92 + 0.14 * noise(p * vec2(0.3, 2.2)));
+
+            // Tapered wooden console legs with soft inner shadow
+            float d_leg_l = sd_box(p - vec2(57.2, 74.0), vec2(1.4, 13.0));
+            float d_leg_r = sd_box(p - vec2(102.8, 74.0), vec2(1.4, 13.0));
+            float d_apron = sd_box(p - vec2(80.0, 62.6), vec2(22.5, 1.4));
+            col = mix(col, wal_wood * 0.62, cov(min(min(d_leg_l, d_leg_r), d_apron), aa));
+
+            // Beveled tabletop catching overhead lamp specular highlight
+            float d_top = sd_round_box(p - vec2(80.0, 60.0), vec2(26.5, 1.8), 0.5);
+            vec3 top_col = wal_wood * (1.15 + 0.35 * exp(-sq((p.x - 80.0) / 14.0)));
+            top_col += vec3(0.22, 0.16, 0.10) * (1.0 - smoothstep(58.2, 59.3, p.y)) * lamp_glow;
+            col = mix(col, top_col, cov(d_top, aa));
+
+            // Sculpted Glazed Ceramic Vase (left of center, x=64) with realistic 3D cylindrical specular sheen
+            vec2 vp = p - vec2(63.5, 52.8);
+            float vase_w = 3.8 * (0.72 + 0.45 * exp(-sq((vp.y - 0.8) / 3.4)) - 0.28 * smoothstep(-5.5, -2.2, -vp.y));
+            float d_vase = max(abs(vp.x) - vase_w, abs(vp.y) - 5.4);
+            float d_neck = sd_round_box(p - vec2(63.5, 46.8), vec2(1.9, 1.2), 0.4);
+            float d_v = min(d_vase, d_neck);
+            if (d_v < aa) {
+                float nx = clamp(vp.x / max(vase_w, 0.5), -1.0, 1.0);
+                float nz = sqrt(max(1.0 - nx * nx, 0.01));
+                float diff = max(dot(vec3(nx, -0.25, nz), normalize(vec3(-0.5, -0.5, 0.7))), 0.18);
+                float spec = pow(max(dot(vec3(nx, -0.2, nz), normalize(vec3(-0.35, -0.4, 0.85))), 0.0001), 28.0);
+                vec3 ceramic = vec3(0.66, 0.16, 0.13) * diff * t_lit + vec3(0.95, 0.85, 0.76) * spec * 0.9;
+                col = mix(col, ceramic, cov(d_v, aa));
+            }
+
+            // Stacked Art Books (x=74)
+            float d_bk1 = sd_round_box(p - vec2(74.5, 57.3), vec2(5.2, 0.9), 0.2);
+            float d_bk2 = sd_round_box(p - vec2(74.8, 55.6), vec2(4.4, 0.8), 0.2);
+            col = mix(col, vec3(0.11, 0.22, 0.42) * t_lit, cov(d_bk1, aa));
+            col = mix(col, vec3(0.76, 0.68, 0.50) * t_lit, cov(d_bk2, aa));
+
+            // Crisp White Gallery Porcelain Mug (x=85.5, reflectance ~ 0.92 just like the white wall!)
+            float d_mug = sd_round_box(p - vec2(85.5, 55.4), vec2(2.6, 2.8), 0.45);
+            if (d_mug < aa) {
+                float mx = clamp((p.x - 85.5) / 2.6, -1.0, 1.0);
+                float shade_m = 0.76 + 0.28 * sqrt(max(1.0 - mx * mx, 0.01));
+                col = mix(col, vec3(0.94, 0.93, 0.90) * shade_m * t_lit, cov(d_mug, aa));
+            }
+
+            // Lush Potted Botanical Plant (right side of console, x=98)
+            // Terracotta planter pot with 3D cylindrical rim
+            float pot_w = mix(2.7, 3.8, clamp((58.2 - p.y) / 6.0, 0.0, 1.0));
+            float d_pot = max(abs(p.x - 98.0) - pot_w, abs(p.y - 55.2) - 3.0);
+            float d_rim = sd_round_box(p - vec2(98.0, 52.3), vec2(4.1, 0.75), 0.3);
+            if (min(d_pot, d_rim) < aa) {
+                float px_n = clamp((p.x - 98.0) / 4.0, -1.0, 1.0);
+                float p_sh = 0.58 + 0.48 * sqrt(max(1.0 - px_n * px_n, 0.01)) - 0.14 * px_n;
+                col = mix(col, vec3(0.58, 0.28, 0.16) * p_sh * t_lit, cov(min(d_pot, d_rim), aa));
+            }
+            // Layered sculpted fiddle-leaf foliage arches
+            for (int lf = 0; lf < 7; lf++) {
+                float a = -1.15 + float(lf) * 0.38;
+                float reach = (lf % 2 == 0) ? 5.6 : 4.4;
+                vec2 lc = vec2(98.0 + sin(a) * reach * 0.95, 51.0 - cos(a) * reach * 1.1);
+                vec2 lp = p - lc;
+                float cs = cos(-a * 0.65);
+                float sn = sin(-a * 0.65);
+                vec2 rl = vec2(lp.x * cs - lp.y * sn, lp.x * sn + lp.y * cs);
+                float d_leaf = sd_ellipse(rl, vec2(1.85, 3.4));
+                if (d_leaf < aa && p.y < 52.0) {
+                    float vein = exp(-abs(rl.x) * 3.5);
+                    vec3 lcol = mix(vec3(0.06, 0.22, 0.08), vec3(0.16, 0.44, 0.14), float(lf) / 6.0 * 0.65 + 0.35 * (1.0 - smoothstep(-3.0, 3.0, rl.y)));
+                    lcol += vec3(0.12, 0.20, 0.06) * vein;
+                    col = mix(col, lcol * t_lit, cov(d_leaf, aa));
+                }
+            }
+        }
+
+        // 5. Two Tall Sunlit Mullioned Gallery Windows (left & right so both LDR & HDR show identical architecture!)
+        for (int k = 0; k < 2; k++) {
+            float wx = k == 0 ? 10.0 : 114.0;
+            vec2 wc = vec2(wx + 18.0, 34.0);
+            vec2 wh = vec2(18.0, 26.0);
+            float d_outer = sd_box(p - wc, wh + vec2(2.4, 2.6));
+            if (d_outer < aa + 1.5) {
+                // Soft interior wall shadow around window casing
+                float casing_sh = 1.0 - smoothstep(0.0, 2.0, d_outer);
+                col *= 1.0 - 0.18 * casing_sh * smoothstep(-aa, aa, d_outer);
+
+                float d_glass = sd_box(p - wc, wh);
+                vec3 frame_wood = vec3(0.14, 0.11, 0.09) * wall_light;
+                // Sunlit beveled window sill along bottom catching blazing sky bounce light
+                float sill_m = cov(sd_box(p - vec2(wc.x, 60.8), vec2(21.4, 1.35)), aa);
+                vec3 sill_col = vec3(1.15, 1.08, 0.96);
+
+                if (d_glass < aa) {
+                    vec3 view = outside_view(wx, p, now, aa);
+                    // Slim crisp espresso window mullions (2x3 classic gallery grid)
+                    float mv = cov(abs(p.x - (wx + 18.0)) - 0.65, aa);
+                    float mh1 = cov(abs(p.y - 25.3) - 0.60, aa);
+                    float mh2 = cov(abs(p.y - 42.6) - 0.60, aa);
+                    float mull = max(mv, max(mh1, mh2));
+                    vec3 pane = mix(view, frame_wood * 0.75, mull);
+                    col = mix(col, pane, cov(d_glass, aa));
+                } else if (d_outer < aa) {
+                    col = mix(col, frame_wood, cov(d_outer, aa));
+                }
+                col = mix(col, sill_col, sill_m);
+            }
+        }
+
+        // 6. Warm Hanging Brass & Blown-Glass Pendant Lamp (centered at x=80)
+        if (abs(p.x - 80.0) < 10.0 && p.y < 42.0) {
+            // Braided black pendant cord
+            float d_cord = max(abs(p.x - 80.0) - 0.35, p.y - 22.0);
+            col = mix(col, vec3(0.04, 0.04, 0.05), cov(d_cord, aa));
+            // Ceiling brass canopy
+            float d_can = sd_round_box(p - vec2(80.0, 1.2), vec2(3.6, 1.2), 0.5);
+            col = mix(col, vec3(0.58, 0.45, 0.22), cov(d_can, aa));
+            // Brushed brass socket collar
+            float d_sock = sd_round_box(p - vec2(80.0, 23.0), vec2(2.2, 1.6), 0.5);
+            float sx_n = clamp((p.x - 80.0) / 2.2, -1.0, 1.0);
+            vec3 brass = vec3(0.72, 0.56, 0.26) * (0.65 + 0.55 * sqrt(max(1.0 - sx_n * sx_n, 0.01)));
+            col = mix(col, brass, cov(d_sock, aa));
+
+            // Blown glass bell globe + blazing warm incandescent amber filament core (~14 linear radiance!)
+            float d_globe = sd_ellipse(p - vec2(80.0, 31.2), vec2(5.6, 6.8));
+            if (d_globe < aa) {
+                float gr = length((p - vec2(80.0, 31.2)) / vec2(5.6, 6.8));
+                float core = exp(-gr * gr * 3.4);
+                float fil = exp(-length((p - vec2(80.0, 31.0)) * vec2(1.4, 0.85)) * 1.1);
+                vec3 glass_col = mix(vec3(2.4, 1.35, 0.48), vec3(15.5, 10.2, 3.8), core) * flick;
+                glass_col += vec3(24.0, 19.0, 9.5) * fil * flick;
+                // Delicate dark glass edge contour
+                float rim_g = smoothstep(0.84, 0.99, gr);
+                glass_col = mix(glass_col, vec3(0.85, 0.52, 0.22), rim_g * 0.55);
+                col = mix(col, glass_col, cov(d_globe, aa));
+            }
+        }
+
+        return col;
+    }
+
+    // ACES Filmic Tone Mapping Curve
+    vec3 aces_tone(vec3 x) {
         x = max(x, 0.0);
         return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
     }
 
-    // Linear light to the stored value a monitor expects (0 to 1).
-    vec3 encode(vec3 x) {
+    // Linear to sRGB display encoding
+    vec3 encode_srgb(vec3 x) {
         vec3 v = clamp(x, 0.0, 1.0);
-        return mix(12.92 * v, 1.055 * pow(v, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, v));
+        return mix(12.92 * v, 1.055 * pow(max(v, vec3(0.00001)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, v));
     }
 
     void main() {
-        time = look.x;
-        exposure = look.y;
-        threshold = look.z;
-        divider = look.w;
-        // Stage units, 160 by 100, and one screen pixel in those units.
+        float now = u_look.x;
+        float exposure = u_look.y;
+        float threshold = u_look.z;
+        float divider = u_look.w;
+
         vec2 p = uv * vec2(160.0, 100.0);
-        float aa = max(fwidth(p.x), 0.05);
-        // The picture. Left of the divider an 8-bit buffer clamps the light to 1.0, right of it a float
-        // buffer keeps all of it.
-        store_max = p.x < divider ? 1.0 : 1.0e6;
-        keep_above = 0.0;
-        keep_max = 1.0e6;
-        vec3 light = radiance(p, aa);
-        // Add the glow back, tone map once, encode.
-        vec3 col = encode(tone(light + bloom(p) * 1.1));
-        // The divider.
-        col = mix(col, vec3(1.0), strip(p.x - divider, 0.6, aa));
-        color = vec4(col, 1.0);
+        float aa = u_pass.x > 0.5 ? 0.55 : max(fwidth(p.x), 0.16);
+        vec3 rad = scene_radiance(p, now, aa);
+
+        bool is_ldr = p.x < divider;
+
+        // Pass 1: Extract bright-pass light above threshold for optical Gaussian bloom
+        if (u_pass.x > 0.5) {
+            // Smooth transition across the divider so bloom doesn't pop abruptly
+            float left_w = 1.0 - smoothstep(divider - 2.0, divider + 2.0, p.x);
+            vec3 ldr_stored = min(rad, vec3(1.0)) * exposure;
+            vec3 hdr_stored = rad * exposure;
+            vec3 ldr_bright = clamp(ldr_stored - min(threshold, 0.6), 0.0, 12.0);
+            vec3 hdr_bright = clamp(hdr_stored - threshold, 0.0, 12.0);
+            vec3 bright = mix(hdr_bright, ldr_bright, left_w);
+            color = vec4(bright / 12.0, 1.0);
+            return;
+        }
+
+        // Final Pass: Apply 8-bit LDR clamping on left, true float HDR on right
+        vec3 stored = is_ldr ? (min(rad, vec3(1.0)) * exposure) : (rad * exposure);
+        vec3 glow = texture(u_bloom, uv).rgb * 12.0;
+
+        vec3 col = encode_srgb(aces_tone(stored + glow * 0.92));
+
+        // Sleek architectural comparison divider line with subtle shadow & center grip diamond
+        float dx = abs(p.x - divider);
+        float line_sh = 1.0 - smoothstep(0.3, 1.5, dx);
+        float line_w = 1.0 - smoothstep(0.18, 0.42, dx);
+        col *= 1.0 - 0.35 * line_sh;
+        col = mix(col, vec3(0.98, 0.98, 1.0), line_w);
+
+        // Center divider handle ring
+        float hd = length(p - vec2(divider, 50.0));
+        col = mix(col, vec3(0.08, 0.09, 0.14), (1.0 - smoothstep(2.4, 2.8, hd)) * 0.85);
+        col = mix(col, vec3(0.98, 0.98, 1.0), 1.0 - smoothstep(1.9, 2.2, hd) - (1.0 - smoothstep(1.1, 1.4, hd)));
+
+        // Subtle photographic dithering
+        col += (hash(gl_FragCoord.xy + 13.0) - 0.5) / 255.0;
+        color = vec4(clamp(col, 0.0, 1.0), 1.0);
     }
     """);
 
-struct Numbers { look: float4 }
+// Separable wide Gaussian blur for silky photographic HDR bloom halation
+let BLUR_FS = embed_shader("frag", """
+    #version 450
+    layout(location = 0) in vec2 uv;
+    layout(location = 0) out vec4 color;
+    layout(set = 2, binding = 0) uniform sampler2D u_src;
+    layout(set = 3, binding = 0) uniform Numbers {
+        vec4 u_dir;   // step_x, step_y, 0, 0
+    };
+
+    const float weights[10] = float[10](0.1332, 0.1260, 0.1066, 0.0808, 0.0548,
+                                        0.0332, 0.0180, 0.0088, 0.0038, 0.0015);
+
+    void main() {
+        vec3 sum = texture(u_src, uv).rgb * weights[0];
+        for (int k = 1; k <= 9; k++) {
+            vec2 off = u_dir.xy * float(k) * 2.1;
+            sum += texture(u_src, clamp(uv + off, vec2(0.002), vec2(0.998))).rgb * weights[k];
+            sum += texture(u_src, clamp(uv - off, vec2(0.002), vec2(0.998))).rgb * weights[k];
+        }
+        color = vec4(sum, 1.0);
+    }
+    """);
+
+struct Numbers {
+    u_look: float4,
+    u_pass: float4,
+}
+struct BlurDir {
+    u_dir: float4,
+}
 
 var effect = gfx::Pipeline { 0 };
+var blur_pipe = gfx::Pipeline { 0 };
+var bright_tex = gfx::Texture { 0 };
+var blur_a = gfx::Texture { 0 };
+var blur_b = gfx::Texture { 0 };
+var linear = gfx::Sampler { 0 };
 var built = false;
 var manual = false;
 var last_exposure = 1.0;
 var last_threshold = 2.0;
 
-// Tiny 3 by 5 letters for the two labels: L, D, R, H, one row per number.
-fn letter(c: i64, row: i64) -> i64 {
-    let rows = [4, 4, 4, 4, 7, 6, 5, 5, 5, 6, 6, 5, 6, 5, 5, 5, 5, 7, 5, 5];
-    return rows[c * 5 + row];
+fn small_target() -> gfx::Texture {
+    gfx::texture2d(320, 200, gfx::RGBA8, gfx::SAMPLED | gfx::COLOR_TARGET)
 }
 
-fn label(first: i64, second: i64, third: i64, x0: f64, y0: f64) {
-    let letters = [first, second, third];
-    opacity(0.65);
-    rect(x0, y0, 15.0, 7.0, "#000000");
-    opacity(1.0);
-    for j in 3 {
-        for row in 5 {
-            for col in 3 {
-                if ((letter(letters[j], row) >> (2 - col)) & 1) == 1 {
-                    rect(x0 + 1.0 + 4.0 * (j as f64) + (col as f64), y0 + 1.0 + (row as f64), 1.0, 1.0, "#ffffff");
-                }
-            }
-        }
-    }
+fn run_pass<T>(target: gfx::Texture, pipe: gfx::Pipeline, nums: T, src: gfx::Texture) {
+    gfx::begin_pass(target, gfx::Texture { 0 }, float4 { 0.0, 0.0, 0.0, 1.0 });
+    gfx::bind(pipe);
+    gfx::uniforms(gfx::FRAGMENT, 0, nums);
+    gfx::bind_texture(gfx::FRAGMENT, 0, src, linear);
+    gfx::draw(3);
+    gfx::end_pass();
 }
 
 export "hdr-rendering" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     if !gpu_ready() { return; }
     if !built {
-        effect = screen_shader(HDR);
+        bright_tex = small_target();
+        blur_a = small_target();
+        blur_b = small_target();
+        linear = gfx::sampler(gfx::LINEAR, gfx::CLAMP);
+        effect = screen_shader(GALLERY_FS);
+        blur_pipe = screen_shader(BLUR_FS);
         built = true;
     }
+
     let slider = number_control("exposure", 1);
     let threshold = number_control("threshold", 2.0);
     // Exposure drifts up and down by itself until someone touches a slider.
@@ -279,11 +541,39 @@ export "hdr-rendering" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool
     last_exposure = slider;
     last_threshold = threshold;
     let exposure = if manual { slider } else { 0.9 + 0.6 * sin(time * 0.6 + 0.5) };
-    let split = if hover { clamp(px, 4.0, 156.0) } else { 80 + 26 * sin(time * 0.3 + 3.0) };
+    let split = if hover { clamp(px, 4.0, 156.0) } else { 80.0 + 26.0 * sin(time * 0.3 + 3.0) };
 
-    fill_screen(effect, Numbers { float4 { time as f32, exposure as f32, threshold as f32, split as f32 } });
+    let look = float4 { time as f32, exposure as f32, threshold as f32, split as f32 };
+    let across = BlurDir { float4 { 1.0 / 320.0, 0.0, 0.0, 0.0 } };
+    let down   = BlurDir { float4 { 0.0, 1.0 / 200.0, 0.0, 0.0 } };
 
-    // Labels, only where there is room beside the divider.
-    if split > 24 { label(0, 1, 2, 2.0, 2.0); }
-    if split < 134 { label(3, 1, 2, 142.0, 2.0); }
+    // 1. Bright-pass extraction + 2-iteration separable Gaussian bloom
+    run_pass(bright_tex, effect, Numbers { look, float4 { 1.0, 0.0, 0.0, 0.0 } }, blur_b);
+    run_pass(blur_a, blur_pipe, across, bright_tex);
+    run_pass(blur_b, blur_pipe, down, blur_a);
+    run_pass(blur_a, blur_pipe, across, blur_b);
+    run_pass(blur_b, blur_pipe, down, blur_a);
+
+    // 2. Full 960x600 gallery composite
+    gfx::begin_screen(float4 { 0.0, 0.0, 0.0, 1.0 });
+    gfx::bind(effect);
+    gfx::uniforms(gfx::FRAGMENT, 0, Numbers { look, float4 { 0.0, 0.0, 0.0, 0.0 } });
+    gfx::bind_texture(gfx::FRAGMENT, 0, blur_b, linear);
+    gfx::draw(3);
+    gfx::end_pass();
+    gpu_present();
+
+    // Sleek minimal comparison badges beside the divider
+    if split > 28.0 {
+        opacity(0.72);
+        round_rect(3.0, 3.0, 26.0, 7.5, 2.0, "#0b0f1a");
+        opacity(1.0);
+        label("LDR 8-BIT", 16.0, 4.9, "#f8fafc", 3.4, 1.0);
+    }
+    if split < 130.0 {
+        opacity(0.72);
+        round_rect(129.0, 3.0, 28.0, 7.5, 2.0, "#0b0f1a");
+        opacity(1.0);
+        label("HDR FLOAT", 143.0, 4.9, "#fde68a", 3.4, 1.0);
+    }
 }

@@ -201,12 +201,12 @@ export "pickup-feedback" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bo
     }
     let t = sim_time();
 
-    artwork("valley");
-    draw_solids(LEVEL[..]);
+    draw_image("bg/sunmeadow.webp");
+    draw_solids(LEVEL[..], "turf");
     for i in w.n {
         if t >= w.coins[i].back { draw_waiting(i, t); }
     }
-    draw_body(w.hero);
+    draw_body(w.hero, "courier-tail");
     for i in w.n {
         draw_pickup(i, t, pop, plus, fly);
     }

@@ -53,10 +53,24 @@ var lv = 7;            // juice level this frame
 var mult = 1.0;        // "too much" overdrive
 
 fn brick_colour(row: i64) -> const u8[:] {
-    if row == 0 { return PINK; }
-    if row == 1 { return "#ff9f43"; }
-    if row == 2 { return SUN; }
-    return MOSS;
+    if row == 0 { return "#ff4d94"; }
+    if row == 1 { return "#ff9436"; }
+    if row == 2 { return "#ffe042"; }
+    return "#36e8a0";
+}
+
+fn brick_top(row: i64) -> const u8[:] {
+    if row == 0 { return "#ff99c4"; }
+    if row == 1 { return "#ffc785"; }
+    if row == 2 { return "#fff5a3"; }
+    return "#9cffd5";
+}
+
+fn brick_dark(row: i64) -> const u8[:] {
+    if row == 0 { return "#a81959"; }
+    if row == 1 { return "#b34d0e"; }
+    if row == 2 { return "#b8890b"; }
+    return "#128c5c";
 }
 
 // A small deterministic random source, so the same moment always looks the same.
@@ -225,140 +239,283 @@ fn autopilot() -> Input {
     return Input { x: min(1.0, max(-1.0, want / 3.0)) };
 }
 
+// Glowing beveled neon Breakout brick with cute blinking eyes when juiced!
+fn draw_neon_brick(row: i64, look_x: f64, look_y: f64, blink: bool, cracked: bool, white_flash: bool) {
+    if lv == 0 {
+        rect(-BW / 2, -BH / 2, BW, BH, brick_colour(row));
+        return;
+    }
+    let hw = BW * 0.5;
+    let hh = BH * 0.5;
+    if white_flash {
+        round_rect(-hw, -hh, BW, BH, 1.1, WHITE);
+        return;
+    }
+    // Deep beveled shadow edge + vibrant neon glossy pill face
+    round_rect(-hw, -hh, BW, BH, 1.1, brick_dark(row));
+    round_rect(-hw + 0.4, -hh + 0.35, BW - 0.8, BH - 1.1, 0.9, brick_colour(row));
+    // Radiant top neon gloss bar
+    round_rect(-hw + 1.0, -hh + 0.55, BW - 2.0, 1.25, 0.5, brick_top(row));
+
+    // Cute expressive Jonasson-Purho Breakout eyes looking toward the incoming ball!
+    if lv >= 2 {
+        let ex0 = -2.2;
+        let ex1 = 2.2;
+        let ey = 0.25;
+        if cracked {
+            // Shocked X-eyes + glowing neon crack line on tumbling broken brick!
+            line_w(ex0 - 0.9, ey - 0.8, ex0 + 0.9, ey + 0.8, "#140c24", 0.6);
+            line_w(ex0 - 0.9, ey + 0.8, ex0 + 0.9, ey - 0.8, "#140c24", 0.6);
+            line_w(ex1 - 0.9, ey - 0.8, ex1 + 0.9, ey + 0.8, "#140c24", 0.6);
+            line_w(ex1 - 0.9, ey + 0.8, ex1 + 0.9, ey - 0.8, "#140c24", 0.6);
+            line_w(-1.5, -hh + 0.3, 0.4, 0.0, "#fff8d6", 0.55);
+            line_w(0.4, 0.0, 2.2, hh - 0.4, "#fff8d6", 0.55);
+        } else if blink {
+            line_w(ex0 - 1.0, ey, ex0 + 1.0, ey, "#140c24", 0.6);
+            line_w(ex1 - 1.0, ey, ex1 + 1.0, ey, "#140c24", 0.6);
+        } else {
+            ell(ex0, ey, 1.15, 1.15, WHITE);
+            ell(ex1, ey, 1.15, 1.15, WHITE);
+            ell(ex0 + look_x * 0.45, ey + look_y * 0.4, 0.58, 0.58, "#100a24");
+            ell(ex1 + look_x * 0.45, ey + look_y * 0.4, 0.58, 0.58, "#100a24");
+        }
+    }
+}
+
 fn draw_world() {
     let t = sim_time();
-    // Layer 7: the background throbs and a ring leaves the point of impact.
-    rect(0, 0, 160, 100, if lv >= 7 { "#14122e" } else { "#0a0a0a" });
+
+    // ---- Arcade board background ----
     if lv >= 7 {
-        opacity(min(1.0, w.pulse * 0.3 * mult));
-        rect(0, 0, 160, 100, "#5b3fb5");
-        opacity(w.pulse * 0.5);
-        ring(w.hx, w.hy, (1 - w.pulse) * 70, "#b9a7ff");
-        opacity(1);
-        // Walls that wobble when anything touches them, and breathe a little when nothing does.
-        let amp = (0.25 + w.wob * 2) * (if mult > 1 { 2.0 } else { 1.0 });
+        // Rich deep-indigo starlit neon arcade board
+        grad_rect(0, 0, 160, 100, "#0b0a22", "#1a1340");
+        // Subtle neon perspective arcade grid
+        for gx in 9 {
+            let x = gx * 20.0;
+            line_w(x, 0.0, x, 100.0, "rgba(110,140,255,0.08)", 0.45);
+        }
+        for gy in 6 {
+            let y = gy * 20.0;
+            line_w(0.0, y, 160.0, y, "rgba(110,140,255,0.08)", 0.45);
+        }
+        // Twinkling arcade stars
+        for s in 34 {
+            let sx = ((s * 613 + 19) % 154) + 3.0;
+            let sy = ((s * 277 + 13) % 92) + 4.0;
+            let tw = 0.35 + 0.5 * sin(t * (2.2 + (s % 4) * 0.6) + s * 1.9);
+            opacity(tw);
+            ell(sx, sy, 0.35 + (s % 2) * 0.16, 0.35 + (s % 2) * 0.16, if s % 4 == 0 { "#ff9ce0" } else { "#a8e6ff" });
+        }
+        opacity(1.0);
+
+        // Radiant impact pulse wash & dual shockwave rings from (w.hx, w.hy)!
+        if w.pulse > 0.01 {
+            additive(true);
+            opacity(min(1.0, w.pulse * 0.34 * mult));
+            radial_glow(w.hx, w.hy, 58.0 * (1.2 - 0.3 * w.pulse), "#7c4dff", "#22105200");
+            opacity(w.pulse * 0.72);
+            ring_w(w.hx, w.hy, (1.0 - w.pulse) * 68.0 + 3.0, "#c8b3ff", 1.25);
+            opacity(w.pulse * 0.42);
+            ring_w(w.hx, w.hy, (1.0 - w.pulse) * 44.0 + 2.0, "#75f0ff", 0.8);
+            additive(false);
+            opacity(1.0);
+        }
+
+        // Glowing neon-tube walls that wobble when hit & breathe gently!
+        let amp = (0.25 + w.wob * 2.0) * (if mult > 1.0 { 2.0 } else { 1.0 });
+        additive(true);
         for k in 25 {
             let y = k * 4.0;
-            let wave = sin(y * 0.12 + t * 4) * amp;
-            rect(wave - 1, y, 3, 4, SKY);
-            rect(158 - wave, y, 3, 4, SKY);
+            let wave = sin(y * 0.12 + t * 4.0) * amp;
+            rect(wave - 1.0, y, 3.2, 4.1, "rgba(76,204,255,0.48)");
+            rect(wave - 0.2, y, 1.4, 4.1, "#bdf4ff");
+            rect(157.8 - wave, y, 3.2, 4.1, "rgba(76,204,255,0.48)");
+            rect(158.8 - wave, y, 1.4, 4.1, "#bdf4ff");
         }
         for k in 40 {
             let x = k * 4.0;
-            rect(x, sin(x * 0.12 + t * 4) * amp - 1, 4, 3, SKY);
+            let wave = sin(x * 0.12 + t * 4.0) * amp;
+            rect(x, wave - 1.0, 4.1, 3.0, "rgba(76,204,255,0.48)");
+            rect(x, wave - 0.2, 4.1, 1.3, "#bdf4ff");
         }
+        additive(false);
+    } else if lv >= 1 {
+        grad_rect(0, 0, 160, 100, "#0b0c18", "#121426");
+    } else {
+        rect(0, 0, 160, 100, "#0a0a0a");
     }
 
-    // Layer 4: the whole playfield shifts by a random offset that dies away.
+    // Layer 4: punchy camera screen shake
     save();
     if lv >= 4 && w.trauma > 0 {
         let a = w.trauma * 5.0 * mult;
         translate(floor(sin(t * 137) * a + 0.5), floor(cos(t * 113) * a + 0.5));
     }
 
-    // Bricks.
+    // ---- Glowing neon bricks ----
     for i in 40 {
         if w.bricks[i].alive {
-            let bx = BX + (i % COLS) * PITCH_X;
-            var by = BY + (i / COLS) * PITCH_Y;
-            if lv >= 7 { by += sin(t * 3 + (i % COLS) * 0.7) * 0.7; }
+            let col = i % COLS;
+            let row = i / COLS;
+            let bx = BX + col * PITCH_X;
+            var by = BY + row * PITCH_Y;
+            if lv >= 7 { by += sin(t * 3.0 + col * 0.7) * 0.7; }
             let grow = if lv >= 1 { min(1.0, max(0.0, (t - w.bricks[i].born) / 0.2)) } else { 1.0 };
             if grow > 0 {
+                let cx = bx + BW * 0.5;
+                let cy = by + BH * 0.5;
+                let dx = w.x - cx;
+                let dy = w.y - cy;
+                let dist = max(hypot(dx, dy), 0.1);
+                // Blink nervously when the ball swoops close!
+                let blink = dist < 14.0 || ((floor(t * 1.4 + i * 0.37) as i64) % 13 == 0 && (t * 1.4 + i * 0.37) % 1.0 < 0.12);
+                // Soft ambient neon bloom under bricks at high juice
+                if lv >= 6 {
+                    additive(true);
+                    opacity(0.2);
+                    radial_glow(cx, cy, 7.2, brick_colour(row), "rgba(0,0,0,0.0)");
+                    additive(false);
+                    opacity(1.0);
+                }
                 save();
-                translate(bx + BW / 2, by + BH / 2);
+                translate(cx, cy);
                 scale(grow, grow);
-                rect(-BW / 2, -BH / 2, BW, BH, brick_colour(i / COLS));
+                draw_neon_brick(row, dx / dist, dy / dist, blink, false, false);
                 restore();
             }
         }
     }
-    // Layer 1: the broken bricks. Layer 6 paints them white for their first instant.
+
+    // Layer 1: tumbling broken neon bricks with cracked shocked faces; Layer 6 flashes white!
     for i in 24 {
         let c = w.chunks[i];
         if c.age < 1.0 {
             save();
             translate(c.x, c.y);
             rotate(c.rot);
-            let s = 1 - c.age * 0.5;
+            let s = 1.0 - c.age * 0.45;
             scale(s, s);
-            opacity(1 - c.age * c.age);
-            rect(-BW / 2, -BH / 2, BW, BH, if lv >= 6 && c.age < 0.07 { WHITE } else { brick_colour(c.row) });
+            opacity(1.0 - c.age * c.age);
+            draw_neon_brick(c.row, 0.0, 0.0, false, true, lv >= 6 && c.age < 0.07);
             restore();
         }
     }
-    opacity(1);
-    // Layer 3: particles.
+    opacity(1.0);
+
+    // Layer 3: sparkling neon confetti & shard particles!
     for i in 160 {
         let s = w.sparks[i];
         if s.age < s.life {
-            opacity(min(1.0, 2 * (1 - s.age / s.life)));
-            let size = if mult > 1 { 3.0 } else { 2.0 };
-            rect(floor(s.x), floor(s.y), size, size, if s.row == 4 { WHITE } else { brick_colour(s.row) });
+            let fade = min(1.0, 2.0 * (1.0 - s.age / s.life));
+            let col = if s.row == 4 { WHITE } else { brick_colour(s.row) };
+            let size = (if mult > 1.0 { 3.0 } else { 2.0 }) * (0.4 + 0.6 * fade);
+            additive(true);
+            opacity(fade);
+            if i % 3 == 0 {
+                cross(s.x, s.y, col, size * 0.9);
+            } else {
+                save();
+                translate(s.x, s.y);
+                rotate(s.age * 11.0 + i);
+                rect(-size * 0.6, -size * 0.4, size * 1.2, size * 0.8, col);
+                restore();
+            }
+            additive(false);
         }
     }
-    opacity(1);
+    opacity(1.0);
 
-    // Layer 6: a trail of fading ball copies.
+    // Layer 6: glowing neon comet ball trail!
     if lv >= 6 {
-        let n = if mult > 1 { 12 } else { 8 };
+        let n = if mult > 1.0 { 12 } else { 8 };
+        additive(true);
         for i in n {
             let f = 1.0 - (i + 1) / (n + 1.0);
-            opacity(0.5 * f);
-            ell(w.trail_x[i], w.trail_y[i], R * f, R * f, SKY);
+            let tx = w.trail_x[i];
+            let ty = w.trail_y[i];
+            opacity(0.32 * f);
+            radial_glow(tx, ty, R * (1.9 * f + 0.5), "#5ce6ff", "rgba(70,120,255,0.0)");
+            opacity(0.62 * f);
+            ell(tx, ty, R * f * 0.95, R * f * 0.95, if i < 3 { "#e0faff" } else { "#5ce6ff" });
         }
-        opacity(1);
+        additive(false);
+        opacity(1.0);
     }
 
-    // The paddle. Layer 1 eases it and leans it into the move; layer 2 bulges it on a hit.
+    // ---- Gleaming metallic paddle with thruster sheen ----
     let lean = if lv >= 1 { (w.px - w.shown) * 0.012 } else { 0.0 };
-    let sx = if lv >= 2 { 1 + 0.3 * w.psq } else { 1.0 };
-    let sy = if lv >= 2 { 1 - 0.45 * w.psq } else { 1.0 };
+    let sx = if lv >= 2 { 1.0 + 0.3 * w.psq } else { 1.0 };
+    let sy = if lv >= 2 { 1.0 - 0.45 * w.psq } else { 1.0 };
     let dip = if lv >= 2 { 1.6 * w.psq } else { 0.0 };
     if lv >= 1 {
         save();
         translate(w.shown, PY + PH / 2 + dip);
         rotate(lean);
         scale(sx, sy);
-        rect(-PW / 2, -PH / 2, PW, PH, WHITE);
+        // Subtle cyan thruster underglow beneath the paddle
+        if lv >= 6 {
+            additive(true);
+            radial_glow(0.0, 2.2, 12.5, "rgba(72,226,255,0.45)", "rgba(40,110,255,0.0)");
+            additive(false);
+        }
+        // Gleaming brushed-chrome metallic paddle hull + cyan neon bumper caps
+        round_rect(-PW / 2, -PH / 2, PW, PH, 1.9, "#324066");
+        round_rect(-PW / 2 + 0.5, -PH / 2 + 0.4, PW - 1.0, PH - 0.8, 1.5, "#cfd9f2");
+        round_rect(-PW / 2 + 1.8, -PH / 2 + 0.55, PW - 3.6, 1.35, 0.7, WHITE);
+        // Glowing cyan end bumpers
+        round_rect(-PW / 2 + 0.4, -PH / 2 + 0.4, 3.6, PH - 0.8, 1.4, "#38e8ff");
+        round_rect(PW / 2 - 4.0, -PH / 2 + 0.4, 3.6, PH - 0.8, 1.4, "#38e8ff");
         restore();
     } else {
         rect(floor(w.px - PW / 2), PY, PW, PH, WHITE);
     }
 
-    // The ball. Layer 2 stretches it along its motion and squashes it on impact.
+    // ---- Radiant comet ball ----
     if lv >= 2 {
         save();
         translate(w.x, w.y);
         rotate(atan2(w.vy, w.vx));
         let along = 1.3 - 0.75 * w.sq;
         let across = 0.85 + 0.55 * w.sq;
+        if lv >= 6 {
+            additive(true);
+            radial_glow(0.0, 0.0, R * 2.6, if w.bflash > 0.2 { brick_colour(w.bcol) } else { "#7eefff" }, "rgba(0,0,0,0.0)");
+            additive(false);
+        }
         ell(0, 0, R * along, R * across, WHITE);
         if lv >= 6 && w.bflash > 0 {
             opacity(w.bflash);
             ell(0, 0, R * along, R * across, brick_colour(w.bcol));
-            opacity(1);
+            opacity(1.0);
         }
+        ell(-0.5, -0.5, R * 0.42, R * 0.38, WHITE);
         restore();
     } else {
         rect(floor(w.x - R), floor(w.y - R), 2 * R, 2 * R, WHITE);
     }
     restore();
 
-    // Layer 6: a quick white flash over everything.
+    // Layer 6: crisp screen impact punch flash
     if lv >= 6 && w.flash > 0 {
-        opacity(w.flash);
+        opacity(w.flash * 0.75);
         rect(0, 0, 160, 100, WHITE);
-        opacity(1);
+        opacity(1.0);
     }
 }
 
-// One pip per layer, lit up to the current level; the newest one is boxed.
+// Crisp toggleable juice indicator meter pill!
 fn draw_meter() {
+    round_rect(82.0, 2.0, 75.0, 8.6, 2.2, "rgba(10,10,26,0.86)");
+    line_w(84.5, 2.4, 154.5, 2.4, if mult > 1.0 { "#ff5978" } else { "rgba(140,220,255,0.5)" }, 0.55);
+    label(if mult > 1.0 { "MAX!" } else { "JUICE" }, 85.0, 4.4, if mult > 1.0 { "#ff708c" } else { "#c4d0f2" }, 3.4);
     for i in 7 {
         let lit = i < lv;
-        let c = if i == 0 { PINK } else if i == 1 { "#ff9f43" } else if i == 2 { SUN } else if i == 3 { MOSS } else if i == 4 { MINT } else if i == 5 { SKY } else { "#b9a7ff" };
-        rect(110 + i * 7, 4, 5, 4, if lit { c } else { LINE });
-        if i == lv - 1 { box(109 + i * 7, 3, 7, 6, WHITE); }
+        let c = if i == 0 { "#ff4d94" } else if i == 1 { "#ff9436" } else if i == 2 { "#ffe042" } else if i == 3 { "#36e8a0" } else if i == 4 { MINT } else if i == 5 { "#4ce6ff" } else { "#b9a7ff" };
+        let px = 107.0 + i * 6.8;
+        round_rect(px, 4.1, 5.2, 4.4, 0.9, if lit { c } else { "#22253d" });
+        if i == lv - 1 {
+            box(px - 0.6, 3.5, 6.4, 5.6, WHITE);
+        }
     }
 }
 

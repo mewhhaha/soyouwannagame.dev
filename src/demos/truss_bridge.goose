@@ -166,7 +166,8 @@ fn step_world(t: f64) {
     tick += 1;
 }
 
-// A beam as a thin quad, so it can be coloured and drawn at any angle.
+// ---- Poly Bridge Visuals ----
+
 fn beam_quad(x0: f64, y0: f64, x1: f64, y1: f64, half: f64, color: const u8[:]) {
     let dx = x1 - x0;
     let dy = y1 - y0;
@@ -176,71 +177,211 @@ fn beam_quad(x0: f64, y0: f64, x1: f64, y1: f64, half: f64, color: const u8[:]) 
     quad(x0 + ox, y0 + oy, x1 + ox, y1 + oy, x1 - ox, y1 - oy, x0 - ox, y0 - oy, color);
 }
 
+// Vivid Poly Bridge stress ramp: emerald (safe) -> gold (loaded) -> crimson (near snap!).
+fn stress_color(u: f64) -> const u8[:] {
+    if u < 0.25 { return "#2ee67a"; }
+    if u < 0.45 { return "#82ee4a"; }
+    if u < 0.65 { return "#ffd43b"; }
+    if u < 0.82 { return "#ff7b29"; }
+    return "#ff2442";
+}
+
 fn draw_beams(colours: bool) {
-    for b in beams {
-        if alive[b] == 0 { continue; }
-        let a = ba[b];
-        let c = bb[b];
-        let road = ny[a] > DECK - 3 && ny[c] > DECK - 3 && b < 8;
-        beam_quad(nx[a], ny[a], nx[c], ny[c], if road { 1.5 } else { 0.9 }, if road { "#6b4a35" } else { "#c79a62" });
-        if colours {
-            let s = strain[b];
-            let amount = min(1.0, abs(s) / (LIMIT * 0.8));
-            opacity(amount);
-            beam_quad(nx[a], ny[a], nx[c], ny[c], if road { 1.5 } else { 0.9 }, if s > 0 { "#ff3347" } else { "#2f8bff" });
-            opacity(1);
+    // Draw truss web members first, then the wooden road deck on top so joinery looks crisp.
+    for pass in 2 {
+        for b in beams {
+            if alive[b] == 0 { continue; }
+            let is_road = b < 8;
+            if (pass == 0 && is_road) || (pass == 1 && !is_road) { continue; }
+            let a = ba[b];
+            let c = bb[b];
+            let x0 = nx[a];
+            let y0 = ny[a];
+            let x1 = nx[c];
+            let y1 = ny[c];
+
+            if is_road {
+                // Textured wooden road deck with dark steel underside & asphalt top strip.
+                beam_quad(x0, y0 + 0.5, x1, y1 + 0.5, 2.0, "#242836");
+                beam_quad(x0, y0, x1, y1, 1.55, "#8f5e38");
+                beam_quad(x0, y0 - 0.55, x1, y1 - 0.55, 0.72, "#3f4654");
+                // Crisp yellow dashed lane line on the deck.
+                line_w(x0, y0 - 0.55, x1, y1 - 0.55, "#ffd95e", 0.35, 1.6, 1.6);
+            } else {
+                // Beveled timber/steel Poly Bridge truss member.
+                beam_quad(x0, y0, x1, y1, 1.35, "#2d2118");
+                beam_quad(x0, y0, x1, y1, 0.92, "#cfa063");
+                line_w(x0, y0 - 0.25, x1, y1 - 0.25, "#f5d7a3", 0.35);
+            }
+
+            if colours {
+                let u = clamp(abs(strain[b]) / (LIMIT * 0.92), 0.0, 1.0);
+                let sc = stress_color(u);
+                // Vivid translucent stress tint over every active member.
+                opacity(0.32 + 0.68 * u);
+                beam_quad(x0, y0, x1, y1, if is_road { 1.6 } else { 1.05 }, sc);
+                if u > 0.62 {
+                    // Glowing warning bloom as member approaches breaking limit!
+                    additive(true);
+                    opacity(0.55 * (u - 0.55));
+                    beam_quad(x0, y0, x1, y1, if is_road { 2.5 } else { 1.85 }, sc);
+                    additive(false);
+                }
+                opacity(1.0);
+            }
         }
     }
+
+    // Dark bolted steel joint pins (with red-collared fixed cliff anchor shoes at joints 0 & 8).
     for i in NODES {
-        if i >= 9 || i == 0 || i == 8 || ny[i] < 150 { ell(nx[i], ny[i], 1.5, 1.5, "#1a1c33"); }
+        if i >= 9 || i == 0 || i == 8 || ny[i] < 150.0 {
+            let x = nx[i];
+            let y = ny[i];
+            if fixed[i] == 1 {
+                ell(x, y, 2.7, 2.7, "#161a26");
+                ell(x, y, 2.0, 2.0, "#e63946");
+                ell(x, y, 0.95, 0.95, "#edf2ff");
+            } else {
+                ell(x, y, 2.1, 2.1, "#141824");
+                ell(x, y, 1.45, 1.45, "#596882");
+                ell(x - 0.3, y - 0.3, 0.55, 0.55, "#d8e4f7");
+            }
+        }
     }
 }
 
 fn draw_truck() {
     let x = truck_x;
-    if x < -14 || x > 174 { return; }
+    if x < -18.0 || x > 178.0 { return; }
     var y = 0.0;
     var angle = 0.0;
-    if x > LEFT && x < LEFT + 8 * PANEL && !truck_fall {
+    if x > LEFT && x < LEFT + 8.0 * PANEL && !truck_fall {
         y = road_y(x);
         let f = clamp((x - LEFT) / PANEL, 0.0, 7.999);
         let k = floor(f) as i64;
         angle = atan2(ny[k + 1] - ny[k], nx[k + 1] - nx[k]);
     } else if truck_fall {
         y = truck_y;
-        angle = 0.5 * min(1.0, truck_vy / 80.0);
+        angle = 0.55 * min(1.0, truck_vy / 75.0);
     } else {
         y = DECK;
     }
+
     save();
-    translate(x, y - 1.5);
+    translate(x, y - 1.6);
     rotate(angle);
-    rect(-7.0, -8.0, 9.0, 6.5, "#e8744a");
-    rect(2.0, -6.0, 5.0, 4.5, "#f3b84a");
-    rect(3.2, -5.2, 2.2, 1.8, "#bfe3ff");
-    ell(-3.8, -0.8, 2.2, 2.2, "#1a1c33");
-    ell(4.0, -0.8, 2.2, 2.2, "#1a1c33");
-    ell(-3.8, -0.8, 0.8, 0.8, "#9aa0c8");
-    ell(4.0, -0.8, 0.8, 0.8, "#9aa0c8");
+
+    // Subtle wheel shadow on the road deck.
+    opacity(0.32);
+    ell(0.0, 1.2, 8.8, 1.3, "#090c14");
+    opacity(1.0);
+
+    // Dark undercarriage chassis & silver exhaust pipe.
+    rect(-8.2, -2.2, 16.2, 1.6, "#1f2433");
+    rect(1.4, -8.5, 0.9, 6.2, "#9aa8bf");
+
+    // Crisp red cargo box trailer with corrugated panels & trim.
+    round_rect(-8.8, -10.0, 10.6, 8.0, 0.9, "#1c1218");
+    round_rect(-8.4, -9.6, 9.8, 7.2, 0.6, "#d92b3a");
+    rect(-8.4, -9.6, 9.8, 1.4, "#ff5c6a");
+    rect(-8.4, -3.6, 9.8, 1.2, "#9e1925");
+    // Corrugated cargo wall ribs & crisp white racing stripe.
+    for r in 4 {
+        line_w(-6.8 + r * 2.3, -8.0, -6.8 + r * 2.3, -3.8, "#b01e2c", 0.6);
+    }
+    rect(-8.4, -5.6, 9.8, 0.9, "#f5f7ff");
+
+    // Detailed red truck cab, sloped sky-reflective windshield & chrome bumper.
+    round_rect(2.0, -8.0, 6.2, 6.0, 1.0, "#1c1218");
+    round_rect(2.3, -7.6, 5.5, 5.2, 0.7, "#eb3646");
+    rect(2.3, -7.6, 4.6, 1.1, "#ff7884");
+    // Windshield glass with diagonal glare.
+    quad(4.2, -7.1, 6.7, -7.1, 7.3, -4.8, 4.2, -4.8, "#9ee6ff");
+    line_w(4.8, -6.9, 6.2, -5.0, "#ffffff", 0.65);
+    // Chrome front grille, bumper & bright headlight.
+    rect(7.3, -4.3, 0.8, 2.0, "#dce6f5");
+    rect(7.4, -2.5, 1.2, 1.1, "#c8d4e8");
+    ell(7.9, -3.8, 0.75, 0.65, "#fff4a8");
+
+    // Spinning rubber tires with bright alloy rims.
+    let spin = x * 0.42;
+    let wx_list = [-4.8, 5.0];
+    for i in 2 {
+        let wx = wx_list[i];
+        ell(wx, -0.5, 2.4, 2.4, "#151824");
+        ell(wx, -0.5, 1.25, 1.25, "#c4d0e6");
+        ell(wx, -0.5, 0.5, 0.5, "#3a4259");
+        line_w(wx + cos(spin) * 1.0, -0.5 + sin(spin) * 1.0, wx - cos(spin) * 1.0, -0.5 - sin(spin) * 1.0, "#5c6882", 0.45);
+    }
     restore();
+
+    // River splash if the truck plunges into the gorge water!
+    if truck_fall && y > 82.0 && y < 104.0 {
+        let su = clamp((y - 82.0) / 22.0, 0.0, 1.0);
+        opacity(1.0 - su);
+        ell(x, 87.0, 5.0 + su * 14.0, 2.2 + su * 2.0, "#e2f8ff");
+        ring_w(x, 88.0, 3.0 + su * 15.0, "#ffffff", 0.9);
+        opacity(1.0);
+    }
 }
 
-fn draw_scene(colours: bool) {
-    rect(0, 0, 160, 100, "#2a3a78");
-    rect(0, 38, 160, 40, "#3a4a8e");
-    ell(128, 22, 7, 7, "#ffe9a6");
-    // The river at the bottom of the gorge.
-    rect(0, 90, 160, 10, "#2d6fcf");
-    rect(0, 90, 160, 1.2, "#8cc4ff");
-    // Cliffs on both sides.
-    rect(0, 62, LEFT, 38, "#6b4a35");
-    rect(LEFT + 8 * PANEL, 62, 160 - LEFT - 8 * PANEL, 38, "#6b4a35");
-    rect(0, 62, LEFT, 2.4, "#58bb5e");
-    rect(LEFT + 8 * PANEL, 62, 160 - LEFT - 8 * PANEL, 2.4, "#58bb5e");
-    rect(0, 72, LEFT - 2, 6, "#5d3f2c");
-    rect(LEFT + 8 * PANEL + 2, 76, 160 - LEFT - 8 * PANEL - 2, 6, "#5d3f2c");
+fn draw_abutments() {
+    let right_x = LEFT + 8.0 * PANEL;
+    // Left low-poly gorge bridge abutment & road approach aligned cleanly at y = DECK (62).
+    quad(0.0, DECK, LEFT + 0.5, DECK, LEFT - 4.0, 100.0, 0.0, 100.0, "#687382");
+    quad(0.0, DECK + 3.0, LEFT - 0.5, DECK + 3.0, LEFT - 4.0, 100.0, 0.0, 100.0, "#535d6b");
+    tri(LEFT + 0.5, DECK, LEFT - 6.0, DECK + 12.0, LEFT - 2.0, 78.0, "#8c98a8");
+    // Emerald grassy verge & wooden road barrier posts.
+    rect(0.0, DECK + 1.8, LEFT - 0.5, 3.2, "#5cb83b");
+    rect(0.0, DECK + 1.8, LEFT - 0.5, 1.1, "#8ae05a");
+    // Asphalt road approach deck.
+    rect(0.0, DECK - 1.4, LEFT + 0.5, 3.2, "#39404d");
+    line_w(0.0, DECK - 0.2, LEFT - 1.0, DECK - 0.2, "#ffd95e", 0.45, 3.0, 2.5);
+    line_w(0.0, DECK - 1.4, LEFT + 0.5, DECK - 1.4, "#808c9e", 0.5);
+
+    // Right low-poly gorge bridge abutment & road approach at x = 124, y = DECK (62).
+    quad(right_x - 0.5, DECK, 160.0, DECK, 160.0, 100.0, right_x + 4.0, 100.0, "#5c6675");
+    quad(right_x + 0.5, DECK + 3.0, 160.0, DECK + 3.0, 160.0, 100.0, right_x + 4.0, 100.0, "#495261");
+    tri(right_x - 0.5, DECK, right_x + 6.0, DECK + 12.0, right_x + 2.0, 78.0, "#7c8899");
+    rect(right_x + 0.5, DECK + 1.8, 160.0 - right_x, 3.2, "#52a834");
+    rect(right_x + 0.5, DECK + 1.8, 160.0 - right_x, 1.1, "#82d656");
+    rect(right_x - 0.5, DECK - 1.4, 160.5 - right_x, 3.2, "#39404d");
+    line_w(right_x + 1.0, DECK - 0.2, 160.0, DECK - 0.2, "#ffd95e", 0.45, 3.0, 2.5);
+    line_w(right_x - 0.5, DECK - 1.4, 160.0, DECK - 1.4, "#808c9e", 0.5);
+}
+
+fn draw_scene(colours: bool, strong: bool, time: f64) {
+    // Bright sunlit Poly Bridge daytime river gorge backdrop.
+    grad_rect(0.0, 0.0, 160.0, 100.0, "#7ec8f2", "#d8f2ff");
+    draw_image("bg/poly-bridge-gorge.webp", 0.0, 0.0, 160.0, 100.0);
+
+    // Animated glints on the turquoise river flowing through the gorge.
+    for k in 5 {
+        let sx = 62.0 + ((k * 13.0 + sin(time * 1.4 + k) * 5.0) % 36.0);
+        let sy = 84.0 + k * 2.8;
+        opacity(0.45 + 0.35 * sin(time * 3.5 + k * 1.9));
+        line_w(sx, sy, sx + 5.5, sy, "#ffffff", 0.65);
+    }
+    opacity(1.0);
+
+    draw_abutments();
     draw_beams(colours);
     draw_truck();
+
+    // Clean top-left HUD pill: Stress Legend + Load readout.
+    opacity(0.82);
+    round_rect(3.0, 3.0, 56.0, if colours { 15.5 } else { 9.5 }, 1.8, "#0f1726");
+    opacity(1.0);
+    box(3.0, 3.0, 56.0, if colours { 15.5 } else { 9.5 }, "#6c84a8");
+    label("LOAD", 6.0, 5.4, "#b8cbe6", 3.6);
+    label_number(load, 1, 24.5, 5.4, "#ffe26a", 3.8);
+    label(if strong { "BRACED" } else { "WEAK" }, 56.0, 5.4, if strong { "#5effa8" } else { "#ff707d" }, 3.6, 2);
+    if colours {
+        label("STRESS", 6.0, 12.2, "#9cb2d4", 3.1);
+        grad_rect(26.0, 12.5, 15.0, 2.8, "#2ee67a", "#ffd43b", true);
+        grad_rect(41.0, 12.5, 15.0, 2.8, "#ffd43b", "#ff2442", true);
+        box(26.0, 12.5, 30.0, 2.8, "#dce8ff");
+    }
 }
 
 export "truss-bridge" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
@@ -260,5 +401,5 @@ export "truss-bridge" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool)
     let cap = if dt == 0 { 9000 } else { 200 };
     for n in min(behind, cap) { step_world(tick * STEP); }
 
-    draw_scene(colours);
+    draw_scene(colours, strong, time);
 }

@@ -2,7 +2,138 @@
 // Captions are cut into short cues so each fits on one line of a card.
 import { path, type Trailer } from "./trailer";
 
+// Replay the same camera movement with just one setting changed.
+type Take = [value: number | boolean, tag: string, say: string];
+function compare(key: string, before: Take, after: Take): Trailer {
+  return {
+    cursor: false,
+    shots: [before, after].map(([value, tag, say]) => ({
+      d: 3.5,
+      at: 0,
+      set: { [key]: value },
+      tag,
+      say,
+    })),
+  };
+}
+
 export const TRAILERS: Record<string, Trailer> = {
+  "dash-refill": {
+    cursor: false,
+    shots: [
+      {
+        d: 3.4,
+        at: 0,
+        set: { refill: false },
+        tag: "One dash",
+        tone: "off",
+        say: "One dash leaves the far ledge out of reach.",
+      },
+      {
+        d: 3.4,
+        at: 0,
+        set: { refill: true },
+        tag: "Refill",
+        tone: "on",
+        say: "Touch the crystal to dash again in midair.",
+      },
+    ],
+  },
+  "door-sweep": {
+    cursor: false,
+    shots: [
+      {
+        d: 3,
+        at: 0,
+        set: { distance: 46 },
+        tag: "Out of reach",
+        tone: "off",
+        say: "The door swings past an empty patch of floor.",
+      },
+      {
+        d: 3,
+        at: 0,
+        set: { distance: 22 },
+        tag: "Inside the arc",
+        tone: "on",
+        say: "Step into the sweep and the door knocks you down.",
+      },
+    ],
+  },
+  boids: {
+    cursor: false,
+    shots: [
+      {
+        d: 3.2,
+        at: 0,
+        set: { separation: false, alignment: false, cohesion: true },
+        tag: "Cohesion",
+        say: "Each fish steers toward its neighbours.",
+      },
+      {
+        d: 3.2,
+        set: { alignment: true },
+        tag: "+ Alignment",
+        say: "Now they match the direction of the group.",
+      },
+      {
+        d: 3.2,
+        set: { separation: true },
+        tag: "+ Separation",
+        say: "A push at close range keeps them apart.",
+      },
+    ],
+  },
+  "silhouette-lighting": compare(
+    "fill",
+    [0.86, "Bright fill", "Fill light brings out the foreground."],
+    [0.06, "Backlight", "Drop the fill and read the pose in silhouette."],
+  ),
+  "depth-fog": compare(
+    "density",
+    [0, "Clear air", "Follow the arches into the distance."],
+    [0.32, "Dense fog", "Each arch loses more contrast than the last."],
+  ),
+  "cel-lighting": compare(
+    "bands",
+    [8, "8 bands", "Look at the curve of the shadow."],
+    [3, "3 bands", "Three shades give the sphere a hard ink edge."],
+  ),
+  "dithered-lighting": compare(
+    "pattern",
+    [false, "One threshold", "A single cutoff splits light from shadow."],
+    [true, "Bayer pattern", "Dots of ink bring the midtones back."],
+  ),
+  "fresnel-reflection": compare(
+    "reflectance",
+    [1, "Mirror", "Reflections cover the entire surface."],
+    [0.04, "Gloss", "Watch how the reflection clings to the rim."],
+  ),
+  "affine-texturing": compare(
+    "perspective",
+    [false, "Affine", "Watch the planks bend across the diagonal."],
+    [true, "Depth corrected", "Use depth to keep the texture in place."],
+  ),
+  "screen-dither": compare(
+    "levels",
+    [16, "16 levels", "Look for the gradient across the sky."],
+    [3, "3 levels", "The grid makes extra shades out of dots."],
+  ),
+  "crt-scanlines": compare(
+    "strength",
+    [0, "No gaps", "Follow the lights across the harbour."],
+    [0.8, "Scanlines", "Dark gaps separate the glowing rows."],
+  ),
+  "rgb-fringing": compare(
+    "offset",
+    [0, "Aligned", "All three channels share the same edge."],
+    [7, "7 px apart", "Red and blue peel away from green."],
+  ),
+  "mode-seven": compare(
+    "horizon",
+    [22, "High horizon", "The road fills most of the frame."],
+    [52, "Low horizon", "Shift the horizon down to reveal more sky."],
+  ),
   "z-fighting": {
     cursor: false,
     shots: [
@@ -734,9 +865,15 @@ export const TRAILERS: Record<string, Trailer> = {
         set: { gloss: 0.8 },
         tag: "Glossy ink",
         tone: "on",
-        say: "Shots stamp splats into a map the floor shader reads.",
+        say: "Each splash writes a colour into the floor map.",
       },
-      { d: 3, at: 4, set: { gloss: 0 }, tag: "Flat", tone: "off", say: "Same map, no lit rim: a decal." },
+      {
+        d: 3,
+        set: { gloss: 0 },
+        tag: "Flat",
+        tone: "off",
+        say: "Remove the shine and the same ink looks flat.",
+      },
     ],
   },
   shockwave: {
@@ -1697,7 +1834,7 @@ export const TRAILERS: Record<string, Trailer> = {
   /* ---------- camera ---------- */
   "dead-zone": {
     shots: [
-      { d: 4.4, say: ["Inside the box, the monkey moves", "and the camera holds still."] },
+      { d: 4.4, say: ["Inside the box, the runner moves", "and the camera holds still."] },
       { d: 4.4, say: ["Push against an edge,", "and the camera scrolls."] },
     ],
   },
@@ -1910,7 +2047,7 @@ export const TRAILERS: Record<string, Trailer> = {
         set: { on: true },
         tag: "With hit stop",
         tone: "on",
-        say: "Freeze for a tenth of a second…",
+        say: "Hold contact for 220 ms…",
       },
       { d: 2.4, cam: [86, 56, 1.45], say: "…and the same hit feels heavier." },
     ],
@@ -6010,6 +6147,151 @@ export const TRAILERS: Record<string, Trailer> = {
         tag: "Bullet holes",
         tone: "on",
         say: "Bullets thin the smoke along their path for a moment.",
+      },
+    ],
+  },
+  "terrain-breath": {
+    cursor: false,
+    shots: [
+      {
+        d: 3.2,
+        at: 4.8,
+        set: { cool: true, slump: true, brush: 4 },
+        tag: "Scoop & pour",
+        tone: "on",
+        say: "Scoop sand into the Breath and pour a sloped causeway.",
+      },
+      {
+        d: 3.4,
+        at: 11.4,
+        set: { cool: true, slump: true, brush: 4 },
+        tag: "Lava + water",
+        tone: "on",
+        say: "Pour volcano lava onto the river to quench a basalt dam.",
+      },
+      {
+        d: 2.8,
+        at: 17.6,
+        set: { cool: true, slump: true, brush: 4 },
+        tag: "Bloom oasis",
+        tone: "on",
+        say: "Water dry sand and greenery spreads across the island.",
+      },
+    ],
+  },
+  "god-hand": {
+    cursor: false,
+    shots: [
+      {
+        d: 3.0,
+        at: 2.2,
+        set: { spring: true, history: true, guide: true },
+        tag: "Spring carry",
+        tone: "on",
+        say: "A mass-weighted spring gives boulders real heft under the hand.",
+      },
+      {
+        d: 3.0,
+        at: 6.4,
+        set: { spring: true, history: true, guide: true },
+        tag: "Flick buffer",
+        tone: "on",
+        say: "Average the last six frames so releasing launches cleanly.",
+      },
+      {
+        d: 2.8,
+        at: 6.4,
+        set: { spring: true, history: false, guide: true },
+        tag: "No buffer",
+        tone: "off",
+        say: "Read only the final frame and throws drop flat.",
+      },
+    ],
+  },
+  "creature-training": {
+    cursor: false,
+    shots: [
+      {
+        d: 3.2,
+        at: 4.5,
+        set: { train: true, evil: false, rate: 1.0 },
+        tag: "Pet right away",
+        tone: "on",
+        say: "Praise while memory is fresh and helpful habits grow.",
+      },
+      {
+        d: 3.2,
+        at: 12.0,
+        set: { train: true, evil: false, rate: 1.2 },
+        tag: "Good alignment",
+        tone: "on",
+        say: "Repeated praise turns the Creature into a radiant helper.",
+      },
+      {
+        d: 3.2,
+        at: 11.5,
+        set: { train: true, evil: true, rate: 1.4 },
+        tag: "Train evil",
+        tone: "off",
+        say: "Reward mischief instead and horns and fire emerge.",
+      },
+    ],
+  },
+  "retro-isometric": {
+    cursor: false,
+    shots: [
+      {
+        d: 3.2,
+        at: 3.4,
+        set: { retro: true, cutaway: true, grid: true },
+        tag: "90s pre-render",
+        tone: "on",
+        say: "Crisp pixels, 256 colours and trimetric hexes over pre-rendered 3D.",
+      },
+      {
+        d: 3.4,
+        at: 9.8,
+        set: { retro: true, cutaway: true, grid: false },
+        tag: "Roof cutaway",
+        tone: "on",
+        say: "Step through the doorway and the front walls peel away.",
+      },
+      {
+        d: 2.8,
+        at: 9.8,
+        set: { retro: false, cutaway: true, grid: false },
+        tag: "Hi-res source",
+        tone: "off",
+        say: "Switch off retro quantization to see the smooth 3D source render.",
+      },
+    ],
+  },
+  "painted-isometric": {
+    cursor: false,
+    shots: [
+      {
+        d: 3.4,
+        at: 3.0,
+        set: { normals: true, shadows: true, buffers: false },
+        tag: "Lit oil paint",
+        tone: "on",
+        say: "A 3D flashlight relights flat brushstrokes with shadows and wet puddles.",
+      },
+      {
+        d: 3.2,
+        at: 6.2,
+        set: { normals: true, shadows: true, buffers: true },
+        tag: "G-buffer layers",
+        tone: "on",
+        say: "Oil albedo, normal map and depth buffer hidden behind one camera.",
+      },
+      {
+        d: 2.8,
+        at: 6.2,
+        set: { normals: false, shadows: false, buffers: false },
+        tag: "Flat 2D only",
+        tone: "off",
+        say: "Without normal and depth maps, the painting flattens and depth breaks.",
       },
     ],
   },

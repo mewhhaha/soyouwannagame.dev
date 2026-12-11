@@ -1,3 +1,12 @@
+import climberUrl from "./art/climber.webp";
+import wispUrl from "./art/wisp.webp";
+import courierTailUrl from "./art/courier-tail.webp";
+import pilotUrl from "./art/pilot.webp";
+import boxerUrl from "./art/boxer.webp";
+import challengerUrl from "./art/challenger.webp";
+import acrobatUrl from "./art/acrobat.webp";
+import rogueUrl from "./art/rogue.webp";
+import ledgesUrl from "./art/ledges.webp";
 import type { Costume } from "./engine";
 import explorerUrl from "./art/explorer.svg?url";
 import courierUrl from "./art/courier.svg?url";
@@ -34,6 +43,44 @@ async function rasterize(image: HTMLImageElement, scale = 2) {
   return cv;
 }
 
+const cast = {
+  climber: climberUrl,
+  wisp: wispUrl,
+  "courier-tail": courierTailUrl,
+  pilot: pilotUrl,
+  boxer: boxerUrl,
+  challenger: challengerUrl,
+  acrobat: acrobatUrl,
+  rogue: rogueUrl,
+} as const;
+export type Character = keyof typeof cast;
+const sheets = new Map<Character, HTMLImageElement>();
+let ledges!: HTMLImageElement;
+
+async function loadCast() {
+  await Promise.all(
+    (Object.keys(cast) as Character[]).map(async (name) => {
+      sheets.set(name, await decode(cast[name]));
+    }),
+  );
+}
+
+export type Material = "snow" | "turf" | "moss" | "steel" | "sandstone" | "rust";
+const rows: Record<Material, number> = { snow: 0, turf: 1, moss: 2, steel: 3, sandstone: 4, rust: 5 };
+
+export function cliff(c: Context, material: Material, w: number, h: number) {
+  // Repeat only the rock below the lip so tall walls have a single readable surface.
+  const row = rows[material] * 160;
+  c.imageSmoothingEnabled = true;
+  for (let x = 0; x < w; x += 120) {
+    c.drawImage(ledges, 0, row + 2, 960, 156, x, 0, 120, 19.5);
+    for (let y = 19.5; y < h; y += 12) c.drawImage(ledges, 0, row + 62, 960, 96, x, y, 120, 12);
+  }
+  c.strokeStyle = "#090e26a6";
+  c.lineWidth = 0.6;
+  c.strokeRect(0, 0, w, h);
+}
+
 let scenery!: HTMLImageElement;
 let sprites!: HTMLImageElement;
 let terrain!: HTMLImageElement;
@@ -54,7 +101,10 @@ export function loadArt(): Promise<void> {
     decode(terrainUrl),
     decode(explorerUrl).then((img) => rasterize(img)),
     decode(courierUrl).then((img) => rasterize(img, 4)),
-  ]).then(([sc, sp, te, ex, co]) => {
+    decode(ledgesUrl),
+    loadCast(),
+  ]).then(([sc, sp, te, ex, co, rock]) => {
+    ledges = rock;
     scenery = sc;
     sprites = sp;
     terrain = te;
@@ -110,6 +160,25 @@ const headwear = { runner: 0, director: 1, knight: 2 };
 const bodyBob = [0, 1.6, -0.2, -1.3];
 
 export function explorer(c: Context, frame: number, size: number, costume: Costume) {
+  if (costume !== "plain" && costume !== "runner" && costume !== "director" && costume !== "knight") {
+    const sheet = sheets.get(costume)!;
+    // The stage supplies half-frames for walking and integer IDs for action poses.
+    let pose = 0;
+    if (costume === "boxer" || costume === "challenger") {
+      if (frame === 8) pose = 1;
+      else if (frame === 10) pose = 2;
+      else if (frame === 11 || frame === 7) pose = 3;
+    } else {
+      if (frame < 4) pose = 1 + (Math.floor(frame) % 2);
+      else if (frame === 9 || frame === 10) pose = 1;
+      else if (frame >= 5 && frame <= 7) pose = 3;
+    }
+    const side = sheet.naturalHeight;
+    c.imageSmoothingEnabled = true;
+    c.imageSmoothingQuality = "high";
+    c.drawImage(sheet, pose * side, 0, side, side, 0, 0, size, size);
+    return;
+  }
   if (frame >= 4) {
     const row = costume === "plain" ? 2 : 3 + headwear[costume];
     c.drawImage(explorerSheet, (frame - 4) * 192, row * 192, 192, 192, 0, 0, size, size);
@@ -174,4 +243,112 @@ export function terrainTile(c: Context, cell: number, x: number, y: number, w: n
 
 export function studioFloor(c: Context, y: number) {
   c.drawImage(scenery, 480, 521, 480, 72, 0, y, 160, 100 - y);
+}
+
+/* ---------- high-res custom art & spritesheet cache (public/art/*) ---------- */
+type ArtEntry = {
+  source?: HTMLImageElement | HTMLCanvasElement;
+  loading: boolean;
+  waiters: Set<() => void>;
+};
+const customArt = new Map<string, ArtEntry>();
+// Only checked while a newly mounted canvas is still showing its poster.
+export function waitingForArt(redraw: () => void) {
+  for (const entry of customArt.values()) {
+    if (entry.loading && entry.waiters.has(redraw)) return true;
+  }
+  return false;
+}
+
+const stageCanvases = new Map<StageArt, HTMLCanvasElement>();
+
+export function getStageCanvas(name: StageArt): HTMLCanvasElement {
+  let cv = stageCanvases.get(name);
+  if (cv) return cv;
+  cv = document.createElement("canvas");
+  cv.width = 480;
+  cv.height = 300;
+  const c = cv.getContext("2d")!;
+  const cell = stages.indexOf(name);
+  c.drawImage(scenery, (cell % 4) * 480, Math.floor(cell / 4) * 300, 480, 300, 0, 0, 480, 300);
+  stageCanvases.set(name, cv);
+  return cv;
+}
+
+export function getArtSource(
+  name: string,
+  onReady?: () => void,
+): HTMLImageElement | HTMLCanvasElement | undefined {
+  if ((stages as readonly string[]).includes(name)) {
+    return artLoaded ? getStageCanvas(name as StageArt) : undefined;
+  }
+  let entry = customArt.get(name);
+  if (!entry) {
+    entry = { loading: true, waiters: new Set() };
+    customArt.set(name, entry);
+    const url = `${import.meta.env.BASE_URL}art/${name}`;
+    void decode(url)
+      .then((img): Promise<HTMLImageElement | HTMLCanvasElement> | HTMLImageElement =>
+        name.endsWith(".svg") ? rasterize(img, 2) : img,
+      )
+      .then((src) => {
+        entry!.source = src;
+      })
+      .catch(() => console.warn(`Could not load artwork ${name}`))
+      .finally(() => {
+        entry!.loading = false;
+        for (const cb of entry!.waiters) cb();
+        entry!.waiters.clear();
+      });
+  }
+  if (entry.source) return entry.source;
+  if (onReady && entry.loading) entry.waiters.add(onReady);
+  return undefined;
+}
+
+export function drawCustomImage(
+  c: Context,
+  name: string,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  onReady?: () => void,
+) {
+  const src = getArtSource(name, onReady);
+  if (!src) return;
+  c.save();
+  c.imageSmoothingEnabled = true;
+  c.imageSmoothingQuality = "high";
+  c.drawImage(src, x, y, w, h);
+  c.restore();
+}
+
+export function drawCustomFrame(
+  c: Context,
+  name: string,
+  col: number,
+  row: number,
+  cols: number,
+  rows: number,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  flip = false,
+  angle = 0,
+  onReady?: () => void,
+) {
+  const src = getArtSource(name, onReady);
+  if (!src) return;
+  const sw = ("naturalWidth" in src ? src.naturalWidth : src.width) / Math.max(1, cols);
+  const sh = ("naturalHeight" in src ? src.naturalHeight : src.height) / Math.max(1, rows);
+  c.save();
+  c.imageSmoothingEnabled = true;
+  c.imageSmoothingQuality = "high";
+  c.translate(x + w / 2, y + h / 2);
+  if (angle) c.rotate(angle);
+  if (flip) c.scale(-1, 1);
+  c.drawImage(src, col * sw, row * sh, sw, sh, -w / 2, -h / 2, w, h);
+  c.restore();
 }

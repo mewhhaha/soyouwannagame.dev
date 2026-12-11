@@ -104,7 +104,8 @@ export "hex-grid" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     let hc = offset_col(hq, hr);
     let tc = offset_col(tq, tr);
 
-    rect(0, 0, W, H, "#0e1521");
+    draw_image("bg/windmill.webp");
+    rect(0, 0, W, H, "rgba(6,9,26,0.74)");
 
     // The map, in three quiet shades picked by (q - r) mod 3.
     for r in -MAP..MAP + 1 {

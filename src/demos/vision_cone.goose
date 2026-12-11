@@ -16,7 +16,8 @@ let cabinets = [Cabinet { x: 23, y: 20, w: 20, h: 12 },
                 Cabinet { x: 71, y: 78, w: 16, h: 12 }];
 
 fn room() {
-    tiles();
+    draw_image("bg/planks.webp", 0, 0, 160, 100);
+    rect(0, 0, 160, 100, "rgba(11,8,29,0.25)");
     for c in cabinets { cabinet(c.x, c.y, c.w, c.h); }
 }
 

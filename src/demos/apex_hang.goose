@@ -86,15 +86,16 @@ export "apex-hang" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
         step(tick(replay(w)), enabled);
     }
 
-    artwork("coast");
-    draw_solids(LEVEL[..]);
+    draw_image("bg/belfry.webp");
+    rect(0, 0, W, H, "rgba(6,9,26,0.2)");
+    draw_solids(LEVEL[..], "snow");
     // The pillar's top edge, the height the jump has to stay above.
     line(PILLAR - 30, TOP - 19.5, PILLAR, TOP - 19.5, MAG, 2, 2);
     for i in w.count {
         let d = w.dots[i];
         rect(d.x - 0.75, d.y - 0.75, 1.5, 1.5, if d.hang { SUN } else { WHITE });
     }
-    draw_body(w.hero);
+    draw_body(w.hero, "climber");
     if mark.age < 1 {
         opacity(1 - mark.age);
         ring(mark.x, mark.y, 3 + 8 * mark.age, if mark.ok { MOSS } else { RED });

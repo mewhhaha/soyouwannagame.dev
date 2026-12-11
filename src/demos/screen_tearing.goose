@@ -66,7 +66,8 @@ fn pillar(x: f64) {
 fn scene(s: f64) {
     // The mountains repeat as the painting followed by its mirror image, so the join never shows.
     let far = (s * RUN * 0.08) % 320;
-    artwork("ridge", -far, 0, 161, 100);
+    draw_image("bg/belfry.webp");
+    rect(0, 0, W, H, "rgba(6,9,26,0.2)");
     save();
     translate(320 - far, 0);
     scale(-1, 1);
@@ -76,10 +77,10 @@ fn scene(s: f64) {
     let mid = (s * RUN * 0.45) % 56;
     for i in 5 { draw_prop("fir", i * 56 - mid - 8, FLOOR - 40, 26, 42); }
     let near = (s * RUN) % 76;
-    ledge(-near, FLOOR, 160 + 76, 100 - FLOOR);
+    ledge(-near, FLOOR, 160 + 76, 100 - FLOOR, "snow");
     let cols = (s * RUN) % 52;
     for i in 5 { pillar(i * 52 - cols + 6); }
-    actor(46, FLOOR, walk(s * 1.6), 2, "base", "runner");
+    actor(46, FLOOR, walk(s * 1.6), 2, "base", "climber");
 }
 
 // Clip what follows to the rows from top down to bottom.

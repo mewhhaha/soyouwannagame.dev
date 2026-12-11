@@ -89,10 +89,10 @@ export "jump-buffer" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) 
         step(tick(replay(w)), window);
     }
 
-    artwork("valley");
-    draw_solids(LEVEL[..]);
+    draw_image("bg/cable.webp");
+    draw_solids(LEVEL[..], "snow");
     let h = w.hero;
-    draw_body(h);
+    draw_body(h, "climber");
 
     // The stored press drains while the runner is still in the air.
     if !h.ground && w.press_age < window {

@@ -192,7 +192,8 @@ export "screen-wrap" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) 
         collide(seamless);
     }
 
-    rect(0, 0, 160, 100, "#080a1e");
+    draw_image("bg/cosmos.webp");
+    rect(0, 0, W, H, "rgba(6,9,26,0.54)");
 
     let t = sim_time();
     for i in ROCKS {

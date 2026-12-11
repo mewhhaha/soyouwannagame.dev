@@ -3,11 +3,15 @@ import {
   courierBoot,
   courierTorso,
   backdrop,
+  drawCustomImage,
+  drawCustomFrame,
+  getArtSource,
   isArtReady,
   loadArt,
   texture,
   prop,
   type StageArt,
+  type Material,
 } from "./art";
 import * as scene from "./scene";
 import * as platform from "./platform";
@@ -54,22 +58,75 @@ function player(canvas: engine.Ctx, state: DemoState, id: string) {
   // opens it. Lessons never share a context, so one cannot leave state behind for another.
   const gpuCanvas = document.createElement("canvas");
   const hostMemory: MemoryState = { memory: null, memory64: false, reserve: null };
-  const gpu = createGfxImports(createMemoryAccess(hostMemory), { canvas: gpuCanvas });
+  const gpu = createGfxImports(createMemoryAccess(hostMemory), {
+    canvas: gpuCanvas,
+    // Embedded demos share a tab. The route owns its title, even when a preview opens WebGL.
+    onTitle: () => {},
+  });
   let gpuOpened = false;
+  let gl: WebGL2RenderingContext | null = null;
+  let lastCreatedTex: WebGLTexture | null = null;
+  const gpuTextures = new Map<number, { object: WebGLTexture; w: number; h: number }>();
+  const uploadCanvas = document.createElement("canvas");
   const openGpu = gpu.imports.gs_gfx_open;
   gpu.imports.gs_gfx_open = (...args: unknown[]) => {
     // Create the context first, without multisampling. The host would ask for a multisampled
     // one, and about one fresh context in fifteen then stayed black for good (seen on NVIDIA
     // through ANGLE). The shaders smooth their own edges, so nothing is lost.
-    gpuCanvas.getContext("webgl2", { antialias: false, alpha: false, preserveDrawingBuffer: true });
+    gl = gpuCanvas.getContext("webgl2", { antialias: false, alpha: false, preserveDrawingBuffer: true });
+    if (gl) {
+      const origCreateTex = gl.createTexture.bind(gl);
+      gl.createTexture = () => {
+        const t = origCreateTex();
+        lastCreatedTex = t;
+        return t;
+      };
+    }
     return (gpuOpened = Boolean(openGpu(...args)));
   };
+  const origTex2d = gpu.imports.gs_gfx_texture2d;
+  gpu.imports.gs_gfx_texture2d = (w: number, h: number, format: number, usage: number) => {
+    lastCreatedTex = null;
+    const tid = Number(origTex2d(w, h, format, usage));
+    if (tid > 0 && lastCreatedTex) {
+      gpuTextures.set(tid, { object: lastCreatedTex, w: Number(w), h: Number(h) });
+    }
+    return tid;
+  };
+  const origReleaseTex = gpu.imports.gs_gfx_release_texture;
+  gpu.imports.gs_gfx_release_texture = (tid: number) => {
+    gpuTextures.delete(Number(tid));
+    return origReleaseTex(tid);
+  };
+  function uploadToGpuTex(tid: number, src: HTMLImageElement | HTMLCanvasElement) {
+    const entry = gpuTextures.get(Number(tid));
+    if (!gl || !entry) return false;
+    let payload: HTMLImageElement | HTMLCanvasElement = src;
+    const sw = "naturalWidth" in src ? src.naturalWidth : src.width;
+    const sh = "naturalHeight" in src ? src.naturalHeight : src.height;
+    if (sw !== entry.w || sh !== entry.h) {
+      uploadCanvas.width = entry.w;
+      uploadCanvas.height = entry.h;
+      const uctx = uploadCanvas.getContext("2d")!;
+      uctx.clearRect(0, 0, entry.w, entry.h);
+      uctx.imageSmoothingEnabled = true;
+      uctx.imageSmoothingQuality = "high";
+      uctx.drawImage(src, 0, 0, entry.w, entry.h);
+      payload = uploadCanvas;
+    }
+    gl.bindTexture(gl.TEXTURE_2D, entry.object);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, entry.w, entry.h, gl.RGBA, gl.UNSIGNED_BYTE, payload);
+    return true;
+  }
   // The runner calls this when the lesson restarts or leaves the page. Browsers allow only a
   // handful of WebGL contexts at once, so give this one back straight away.
   state.m.release = () => {
     gpu.gfx.close();
+    gpuTextures.clear();
     if (gpuOpened) gpuCanvas.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext();
     gpuOpened = false;
+    gl = null;
   };
   const strings = new Map<bigint, string>();
   // Goose's wasm32 slice ABI packs byte length above the 32-bit address.
@@ -93,6 +150,22 @@ function player(canvas: engine.Ctx, state: DemoState, id: string) {
   const env: WebAssembly.ModuleImports = {
     artwork: (name: bigint, x: number, y: number, w: number, h: number) =>
       backdrop(ctx, str(name) as StageArt, x, y, w, h),
+    art_ready: (name: bigint) => (getArtSource(str(name), state.redraw) ? 1 : 0),
+    draw_image: (name: bigint, x: number, y: number, w: number, h: number) =>
+      drawCustomImage(ctx, str(name), x, y, w, h, state.redraw),
+    draw_frame: (
+      name: bigint,
+      col: number,
+      row: number,
+      cols: number,
+      rows: number,
+      x: number,
+      y: number,
+      w: number,
+      h: number,
+      flip: number,
+      angle: number,
+    ) => drawCustomFrame(ctx, str(name), col, row, cols, rows, x, y, w, h, !!flip, angle, state.redraw),
     draw_prop: (name: bigint, x: number, y: number, w: number, h: number) =>
       prop(ctx, str(name) as Parameters<typeof prop>[1], x, y, w, h),
     read_art: (name: bigint, dest: bigint) => {
@@ -101,14 +174,53 @@ function player(canvas: engine.Ctx, state: DemoState, id: string) {
     },
     rect: (x: number, y: number, w: number, h: number, color: bigint) =>
       engine.rect(ctx, x, y, w, h, str(color)),
+    round_rect: (x: number, y: number, w: number, h: number, r: number, color: bigint) =>
+      engine.roundRect(ctx, x, y, w, h, r, str(color)),
+    grad_rect: (x: number, y: number, w: number, h: number, c0: bigint, c1: bigint, horiz: number) =>
+      engine.gradRect(ctx, x, y, w, h, str(c0), str(c1), !!horiz),
+    radial_glow: (x: number, y: number, r: number, c0: bigint, c1: bigint) =>
+      engine.radialGlow(ctx, x, y, r, str(c0), str(c1)),
     box: (x: number, y: number, w: number, h: number, color: bigint) =>
       engine.box(ctx, x, y, w, h, str(color)),
     ell: (x: number, y: number, rx: number, ry: number, color: bigint) =>
       engine.ell(ctx, x, y, rx, ry, str(color)),
     line: (x: number, y: number, ex: number, ey: number, color: bigint, dash: number, gap: number) =>
       engine.line(ctx, x, y, ex, ey, str(color), dash ? [dash, gap] : []),
+    line_w: (
+      x: number,
+      y: number,
+      ex: number,
+      ey: number,
+      color: bigint,
+      width: number,
+      dash: number,
+      gap: number,
+    ) => engine.line(ctx, x, y, ex, ey, str(color), dash ? [dash, gap] : [], width),
     ring: (x: number, y: number, radius: number, color: bigint, dash: number, gap: number) =>
       engine.ring(ctx, x, y, radius, str(color), dash ? [dash, gap] : []),
+    ring_w: (x: number, y: number, radius: number, color: bigint, width: number, dash: number, gap: number) =>
+      engine.ring(ctx, x, y, radius, str(color), dash ? [dash, gap] : [], width),
+    arc_stroke: (
+      x: number,
+      y: number,
+      radius: number,
+      a0: number,
+      a1: number,
+      color: bigint,
+      width: number,
+    ) => engine.arcStroke(ctx, x, y, radius, a0, a1, str(color), width),
+    arc_fill: (x: number, y: number, radius: number, a0: number, a1: number, color: bigint) =>
+      engine.arcFill(ctx, x, y, radius, a0, a1, str(color)),
+    tri: (ax: number, ay: number, bx: number, by: number, cx: number, cy: number, color: bigint) =>
+      engine.poly(
+        ctx,
+        [
+          [ax, ay],
+          [bx, by],
+          [cx, cy],
+        ],
+        str(color),
+      ),
     cross: (x: number, y: number, color: bigint, radius: number) =>
       engine.cross(ctx, x, y, str(color), radius),
     quad: (
@@ -179,7 +291,8 @@ function player(canvas: engine.Ctx, state: DemoState, id: string) {
       engine.checker(ctx, x, y, w, h, size),
     ground: (y: number) => engine.ground(ctx, y),
     tree: (x: number, y: number, size: number) => engine.tree(ctx, x, y, size),
-    ledge: (x: number, y: number, w: number, h: number) => platform.ledge(ctx, x, y, w, h),
+    ledge: (x: number, y: number, w: number, h: number, material: bigint) =>
+      platform.ledge(ctx, x, y, w, h, str(material) as Material),
     signal_jump: (active: number) => platform.jumpSignal(ctx, !!active),
     tiles: (w: number, h: number) => topdown.tiles(ctx, w, h),
     cabinet: (x: number, y: number, w: number, h: number) => topdown.cabinet(ctx, x, y, w, h),
@@ -278,6 +391,7 @@ function player(canvas: engine.Ctx, state: DemoState, id: string) {
     pad_jump: () => (state.pad.jump ? 1 : 0),
     pad_action: () => (state.pad.action ? 1 : 0),
     pad_live: () => (state.pad.live ? 1 : 0),
+    pointer_down: () => (state.down ? 1 : 0),
     random_unit: () => Math.random(),
     cell_count: () => scene.CELLS.length,
     cell_x: (index: number) => scene.CELLS[index]![0],
@@ -318,6 +432,16 @@ function player(canvas: engine.Ctx, state: DemoState, id: string) {
       out.set(pixels.subarray(0, Math.min(out.length, pixels.length)));
     },
     gpu_log: (text: bigint) => console.error(`[${id}] GPU: ${str(text)}`),
+    gpu_upload_art: (texId: number, name: bigint) => {
+      const src = getArtSource(str(name), state.redraw);
+      if (!src) return 0;
+      return uploadToGpuTex(texId, src) ? 1 : 0;
+    },
+    gpu_upload_buffer: (texId: number) => {
+      const layer = state.m.layer;
+      if (!layer) return;
+      uploadToGpuTex(texId, layer.cv);
+    },
     // Copy the frame the lesson just drew with the GPU onto the stage.
     gpu_present: () => {
       const smooth = ctx.imageSmoothingEnabled;

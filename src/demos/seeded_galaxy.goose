@@ -78,7 +78,8 @@ export "seeded-galaxy" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool
     let seed = number_control("seed", 1984) as i64;
     let names = toggle("names");
     let fly = toggle("fly");
-    rect(0, 0, W, H, "#06070f");
+    draw_image("bg/cosmos.webp");
+    rect(0, 0, W, H, "rgba(6,9,26,0.54)");
 
     // The camera is a plain function of time, so scrubbing the timeline just works.
     let trip = floor(time / TRIP) as i64;

@@ -133,11 +133,11 @@ export function direct(trailer: Trailer, handle: () => DemoHandle | undefined, s
 
     const k = ease.inOut(clamp((T - starts[i]) / Math.min(0.9, s.d)));
     cam = [lerp(camFrom[0], s.cam[0], k), lerp(camFrom[1], s.cam[1], k), lerp(camFrom[2], s.cam[2], k)];
-    // the stage is 100cqi × 62.5cqi; the card shows a 100cqi × 56.25cqi window onto it
+    // The stage and card both use the canvas’s native 8:5 frame.
     const z = cam[2],
       unit = z * 0.625,
       tx = z < 1 ? (100 - 100 * z) / 2 : clamp(50 - cam[0] * unit, 100 - 100 * z, 0),
-      ty = 62.5 * z < 56.25 ? (56.25 - 62.5 * z) / 2 : clamp(28.125 - cam[1] * unit, 56.25 - 62.5 * z, 0);
+      ty = z < 1 ? (62.5 - 62.5 * z) / 2 : clamp(31.25 - cam[1] * unit, 62.5 - 62.5 * z, 0);
     stage.canvas.style.transform = `translate(${tx.toFixed(3)}cqi,${ty.toFixed(3)}cqi) scale(${z.toFixed(4)})`;
     if (stage.cursor) {
       stage.cursor.style.visibility = p ? "visible" : "hidden";

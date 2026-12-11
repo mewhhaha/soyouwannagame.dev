@@ -13,7 +13,8 @@ export "door-sweep" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     let hit = angle >= target_angle && distance <= 34;
     let tx = 76 + distance * cos(target_angle);
     let ty = 39 + distance * sin(target_angle);
-    tiles();
+    draw_image("bg/disco.webp", 0, 0, 160, 100);
+    rect(0, 0, 160, 100, "rgba(11,8,29,0.25)");
     artwork("parquet", 0, 33, 76, 6);
     line(0, 39, 76, 39, "#a4896a");
     artwork("parquet", 111, 33, 49, 6);

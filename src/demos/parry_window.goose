@@ -166,11 +166,12 @@ export "parry-window" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool)
         step(tick(replay(window)), window, reward);
     }
 
-    artwork("cave");
-    opacity(0.5);
+    draw_image("bg/courtyard.webp");
+    rect(0, 0, W, H, "rgba(6,9,26,0.2)");
+    opacity(0.18);
     rect(0, 0, 160, 100, "#0b1024");
     opacity(1);
-    ledge(0, 78, 160, 22);
+
 
     let frozen = w.freeze > 0 && reward;
     let e = w.t - w.shift;
@@ -184,7 +185,7 @@ export "parry-window" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool)
     opacity(0.45);
     ell(ex, 78, 9, 2, "#000000");
     opacity(1);
-    actor(ex, 78, epose, 2, if frozen { "white" } else { "rose" }, "plain", true);
+    actor(ex, 78, epose, 2, if frozen { "white" } else { "base" }, "challenger", true);
     // The blade.
     let a = if w.recoil > 0 { 2.2 } else { blade_angle(s) };
     save();
@@ -199,13 +200,13 @@ export "parry-window" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool)
     opacity(0.45);
     ell(h.x, 78, 7, 1.5, "#000000");
     opacity(1);
-    actor(h.x, h.y, pose, 2, if frozen { "white" } else { "base" }, "knight", false);
+    actor(h.x, h.y, pose, 2, if frozen { "white" } else { "base" }, "boxer", false);
     if w.par >= 0 {
         ring(h.x + 7, h.y - 12, 6, GOLD);
     }
     if w.hurt < 0.1 {
         opacity(1 - w.hurt / 0.1);
-        actor(h.x, h.y, pose, 2, "white", "knight", false);
+        actor(h.x, h.y, pose, 2, "white", "boxer", false);
         opacity(1);
     }
     if reward {

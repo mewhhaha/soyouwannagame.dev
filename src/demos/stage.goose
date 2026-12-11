@@ -30,13 +30,24 @@ let PINK = "#ff769d";
 let GOLD = "#ffda83";
 
 extern fn artwork(name: const u8[:], x: f64 = 0, y: f64 = 0, w: f64 = 160, h: f64 = 100);
+extern fn art_ready(name: const u8[:]) -> bool;
+extern fn draw_image(name: const u8[:], x: f64 = 0, y: f64 = 0, w: f64 = 160, h: f64 = 100);
+extern fn draw_frame(name: const u8[:], col: f64, row: f64, cols: f64, rows: f64, x: f64, y: f64, w: f64, h: f64, flip: bool = false, angle: f64 = 0.0);
 extern fn draw_prop(name: const u8[:], x: f64, y: f64, w: f64, h: f64);
 extern fn read_art(name: const u8[:], dest: u8[:]);
 extern fn rect(x: f64, y: f64, w: f64, h: f64, color: const u8[:]);
+extern fn round_rect(x: f64, y: f64, w: f64, h: f64, r: f64, color: const u8[:]);
+extern fn grad_rect(x: f64, y: f64, w: f64, h: f64, c0: const u8[:], c1: const u8[:], horiz: bool = false);
+extern fn radial_glow(x: f64, y: f64, r: f64, c0: const u8[:], c1: const u8[:]);
 extern fn box(x: f64, y: f64, w: f64, h: f64, color: const u8[:]);
 extern fn ell(x: f64, y: f64, rx: f64, ry: f64, color: const u8[:]);
 extern fn line(x: f64, y: f64, ex: f64, ey: f64, color: const u8[:], dash: f64 = 0.0, gap: f64 = 0.0);
+extern fn line_w(x: f64, y: f64, ex: f64, ey: f64, color: const u8[:], width: f64, dash: f64 = 0.0, gap: f64 = 0.0);
 extern fn ring(x: f64, y: f64, radius: f64, color: const u8[:], dash: f64 = 0.0, gap: f64 = 0.0);
+extern fn ring_w(x: f64, y: f64, radius: f64, color: const u8[:], width: f64, dash: f64 = 0.0, gap: f64 = 0.0);
+extern fn arc_stroke(x: f64, y: f64, radius: f64, a0: f64, a1: f64, color: const u8[:], width: f64);
+extern fn arc_fill(x: f64, y: f64, radius: f64, a0: f64, a1: f64, color: const u8[:]);
+extern fn tri(ax: f64, ay: f64, bx: f64, by: f64, cx: f64, cy: f64, color: const u8[:]);
 extern fn cross(x: f64, y: f64, color: const u8[:], radius: f64);
 extern fn quad(ax: f64, ay: f64, bx: f64, by: f64, cx: f64, cy: f64, dx: f64, dy: f64, color: const u8[:]);
 extern fn save();
@@ -53,7 +64,7 @@ extern fn clip_sector(x: f64, y: f64, angle: f64, width: f64, radius: f64);
 extern fn checker(x: f64, y: f64, w: f64, h: f64, size: f64);
 extern fn ground(y: f64 = 78.0);
 extern fn tree(x: f64, y: f64, size: f64);
-extern fn ledge(x: f64, y: f64, w: f64, h: f64);
+extern fn ledge(x: f64, y: f64, w: f64, h: f64, material: const u8[:] = "");
 extern fn signal_jump(active: bool);
 extern fn tiles(w: f64 = 160.0, h: f64 = 100.0);
 extern fn cabinet(x: f64, y: f64, w: f64, h: f64);
@@ -87,6 +98,7 @@ extern fn pad_y() -> f64;
 extern fn pad_jump() -> bool;
 extern fn pad_action() -> bool;
 extern fn pad_live() -> bool;
+extern fn pointer_down() -> bool;
 extern fn random_unit() -> f64;
 extern fn cell_count() -> i32;
 extern fn cell_x(index: f64) -> i32;
@@ -106,8 +118,10 @@ extern fn pixel_buffer(ptr: const u8[:], w: i32, h: i32);
 // ---- drawing with the GPU ----
 // A lesson can hand the whole picture to a fragment shader: a small program the graphics
 // card runs once for every pixel, all at the same time. The card draws into a hidden canvas
-// four times the stage's size, and gpu_present copies that onto the stage.
+// six times the stage's size (960 × 600), and gpu_present copies that onto the stage.
 extern fn gpu_present();
+extern fn gpu_upload_art(tex_id: u32, name: const u8[:]) -> bool;
+extern fn gpu_upload_buffer(tex_id: u32);
 
 // One triangle big enough to cover the screen. uv runs from (0, 0) at the top left to (1, 1).
 let SCREEN_VS = embed_shader("vert", """
@@ -132,7 +146,7 @@ var gpu_tried = false;
 fn gpu_ready() -> bool {
     if !gpu_tried {
         gpu_tried = true;
-        gpu_opened = gfx::open("lesson", 640, 400);
+        gpu_opened = gfx::open("lesson", 960, 600);
         if !gpu_opened { gpu_complain(); }
     }
     return gpu_opened;

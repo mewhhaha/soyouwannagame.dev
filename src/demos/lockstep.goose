@@ -163,7 +163,8 @@ export "lockstep" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     run_to(ma, ticks, 1);
     run_to(mb, ticks, if bug { 2 } else { 1 });
 
-    rect(0, 0, 160, 100, "#080a14");
+    draw_image("bg/glade.webp");
+    rect(0, 0, W, H, "rgba(6,9,26,0.74)");
     label("player A", 2, 2, WHITE, 4.5);
     label("player B", 82, 2, WHITE, 4.5);
     panel(ma, mb, 2, 9, false);

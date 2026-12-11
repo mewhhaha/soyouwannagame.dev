@@ -305,7 +305,10 @@ fn gem(kind: i64, cx: f64, cy: f64, s: f64, alpha: f64) {
         rect(cx - 1.8 * s, cy - 4.2 * s, 3.6 * s, 8.4 * s, col);
         rect(cx - 4.2 * s, cy - 1.8 * s, 8.4 * s, 3.6 * s, col);
     }
-    opacity(0.55 * alpha);
+    opacity(0.36 * alpha);
+    tri(cx - 2.8 * s, cy + 1.7 * s, cx + 2.8 * s, cy + 1.7 * s, cx, cy + 3.6 * s, INK);
+    tri(cx, cy - 3.5 * s, cx + 2 * s, cy - 0.6 * s, cx - 2 * s, cy - 0.6 * s, WHITE);
+    opacity(0.8 * alpha);
     ell(cx - 1.1 * s, cy - 1.3 * s, 1.0 * s, 1.0 * s, WHITE);
     opacity(1.0);
 }
@@ -354,6 +357,8 @@ fn draw_panel(cascade: bool) {
 }
 
 export "match-cascade" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
+    draw_image("bg/amethyst.webp");
+    rect(0, 0, W, H, "rgba(6,9,26,0.61)");
     let cascade = toggle("cascade");
     let speed = number_control("speed", 1);
     let steps, reset = advance(time, dt, LOOP);

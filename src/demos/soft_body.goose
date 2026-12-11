@@ -175,51 +175,223 @@ fn centre() -> f64, f64 {
     return cx / N, cy / N;
 }
 
-fn draw_world() {
-    rect(0, 0, 160, 100, "#8cc8ff");
-    rect(0, 26, 160, 74, "#a5d6ff");
-    rect(0, 52, 160, 48, "#c3e4ff");
-    ell(30, 22, 12, 4, "#e8f4ff");
-    ell(40, 24, 9, 3.4, "#e8f4ff");
-    ell(122, 14, 11, 3.6, "#e8f4ff");
-    // Far hills.
-    ell(40, 100, 60, 36, "#7ec9a0");
-    ell(130, 104, 70, 40, "#6ebd96");
-    // The ground, in strips two units wide.
+// Puffy stylized LocoRoco storybook cloud.
+fn draw_cloud(cx: f64, cy: f64, sc: f64) {
+    ell(cx, cy + 1.0 * sc, 11.5 * sc, 3.5 * sc, "#d4f2ff");
+    ell(cx, cy, 11.2 * sc, 3.8 * sc, "#ffffff");
+    ell(cx - 5.2 * sc, cy + 0.4 * sc, 5.8 * sc, 3.1 * sc, "#ffffff");
+    ell(cx + 5.2 * sc, cy + 0.6 * sc, 6.2 * sc, 2.9 * sc, "#ffffff");
+    ell(cx - 1.2 * sc, cy - 2.1 * sc, 5.8 * sc, 3.6 * sc, "#ffffff");
+    ell(cx + 3.2 * sc, cy - 1.2 * sc, 4.4 * sc, 2.6 * sc, "#ffffff");
+}
+
+// Cheerful painted LocoRoco storybook flower swaying in the breeze!
+fn draw_flower(fx: f64, fy: f64, sc: f64, petal: const u8[:], sway: f64) {
+    let tx = fx + sway * 1.4 * sc;
+    let ty = fy - 5.2 * sc;
+    line_w(fx, fy + 0.8, tx, ty, "#2d8f44", 0.85 * sc);
+    // Cute tiny leaves on stem.
+    ell(fx - 1.4 * sc + sway * 0.4, fy - 2.0 * sc, 1.5 * sc, 0.7 * sc, "#6de066");
+    ell(fx + 1.4 * sc + sway * 0.4, fy - 2.4 * sc, 1.5 * sc, 0.7 * sc, "#6de066");
+    // Five plump painted petals.
+    for p in 5 {
+        let a = (p as f64) * 2.0 * PI / 5.0 + sway * 0.25;
+        ell(tx + cos(a) * 1.7 * sc, ty + sin(a) * 1.7 * sc, 1.25 * sc, 1.25 * sc, petal);
+    }
+    ell(tx, ty, 1.15 * sc, 1.15 * sc, "#ffd842");
+    ell(tx - 0.3 * sc, ty - 0.3 * sc, 0.42 * sc, 0.42 * sc, "#fff9cc");
+}
+
+// Whimsical minimalist LocoRoco storybook lollipop tree on distant hills.
+fn draw_loco_tree(x: f64, y: f64, h: f64, r: f64, col: const u8[:], hi: const u8[:], sway: f64) {
+    line_w(x, y + 1.0, x + sway, y - h, "#9c6342", 1.35);
+    ell(x + sway, y - h - r * 0.45, r, r * 0.92, col);
+    ell(x + sway - r * 0.26, y - h - r * 0.72, r * 0.46, r * 0.38, hi);
+}
+
+fn draw_world(time: f64) {
+    let sway = sin(time * 2.4) * 0.65 + sin(w.tilt) * 1.8;
+
+    // 1. Radiant warm-cyan-to-buttercream LocoRoco storybook sky!
+    grad_rect(0, 0, 160, 44, "#4dc4f5", "#9be8ff");
+    grad_rect(0, 43, 160, 57, "#9be8ff", "#effad9");
+
+    // Cheerful LocoRoco sun with warm glow and gently turning petal rays.
+    let sx = 136.0;
+    let sy = 17.0;
+    radial_glow(sx, sy, 24.0, "#fff29e88", "#fff29e00");
+    for k in 8 {
+        let a = (k as f64) * PI / 4.0 + time * 0.28;
+        ell(sx + cos(a) * 9.5, sy + sin(a) * 9.5, 2.1, 2.1, "#ffe675");
+    }
+    ell(sx, sy, 7.6, 7.6, "#ffda47");
+    ell(sx - 1.4, sy - 1.4, 4.6, 4.6, "#fff7bd");
+
+    // Puffy stylized clouds drifting calmly across the sky.
+    let c1 = (24.0 + time * 1.8) % 192.0 - 16.0;
+    let c2 = (106.0 + time * 1.2) % 192.0 - 16.0;
+    let c3 = (64.0 + time * 0.9) % 192.0 - 16.0;
+    draw_cloud(c1, 20.0, 0.95);
+    draw_cloud(c2, 13.0, 0.78);
+    opacity(0.8);
+    draw_cloud(c3, 33.0, 0.62);
+    opacity(1);
+
+    // 2. Bright rolling lime & emerald storybook background hills + lollipop trees!
+    ell(36, 98, 62, 34, "#a6eb78");
+    ell(36, 102, 58, 30, "#8ee067");
+    ell(128, 100, 68, 36, "#7fd968");
+    ell(128, 105, 64, 32, "#6ac95a");
+    draw_loco_tree(22, 68, 7.5, 4.6, "#ff7c8a", "#ffb0b8", sway * 0.7);
+    draw_loco_tree(54, 71, 6.0, 3.8, "#52cf7c", "#96f2a8", sway * 0.6);
+    draw_loco_tree(112, 69, 8.2, 5.0, "#ffd447", "#fff09c", sway * 0.75);
+    draw_loco_tree(144, 67, 6.8, 4.2, "#4ec99e", "#8ef2cc", sway * 0.65);
+
+    // 3. Cheerful painted flowers rooted along the playable hill contour (behind Kulche).
+    draw_flower(14.0, ground_at(14.0), 0.95, "#ff7a96", sway);
+    draw_flower(54.0, ground_at(54.0), 0.85, "#ffffff", -sway * 0.8);
+    draw_flower(88.0, ground_at(88.0), 1.05, "#ff876b", sway * 0.9);
+    draw_flower(116.0, ground_at(116.0), 0.90, "#75dcff", -sway * 0.7);
+    draw_flower(148.0, ground_at(148.0), 0.88, "#fff2f8", sway * 0.85);
+
+    // 4. Playable foreground rolling hills (exact match to `hills[i]` collision heightfield!).
     for i in 80 {
-        let x = i * 2.0;
+        let x = (i as f64) * 2.0;
         let a = hills[i * 2];
         let b = hills[i * 2 + 2];
-        quad(x, a, x + 2.1, b, x + 2.1, 100, x, 100, "#8a5a44");
-        quad(x, a, x + 2.1, b, x + 2.1, b + 3.5, x, a + 3.5, "#4cb86a");
-        quad(x, a, x + 2.1, b, x + 2.1, b + 1.2, x, a + 1.2, "#7be08a");
+        // Bold warm terracotta storybook earth with playful lighter rhythm bands.
+        let stripe = (i / 3) % 2 == 0;
+        quad(x, a + 4.0, x + 2.2, b + 4.0, x + 2.2, 100, x, 100, if stripe { "#cf7740" } else { "#be6835" });
+        // Lush emerald grass turf & radiant sunlit lime top ribbon!
+        quad(x, a, x + 2.2, b, x + 2.2, b + 5.0, x, a + 5.0, "#3ec259");
+        quad(x, a, x + 2.2, b, x + 2.2, b + 2.1, x, a + 2.1, "#98f564");
+        // Crisp storybook vector contour stroke right along the hill surface.
+        line_w(x, a, x + 2.0, b, "#297d3b", 0.65);
+    }
+
+    // Subtle top-center tilt indicator when tipping the world left or right.
+    if abs(w.tilt) > 0.03 {
+        let dir = if w.tilt > 0 { 1.0 } else { -1.0 };
+        let mag = clamp(abs(w.tilt) / 0.5, 0.0, 1.0);
+        opacity(0.65 * mag);
+        round_rect(68, 4, 24, 6.2, 3.0, "#1c4b6e");
+        opacity(0.95 * mag);
+        line_w(80.0 - dir * 5.0, 7.1, 80.0 + dir * 5.0, 7.1, "#ffe466", 1.0);
+        tri(80.0 + dir * 7.5, 7.1, 80.0 + dir * 3.5, 5.2, 80.0 + dir * 3.5, 9.0, "#ffe466");
+        opacity(1);
     }
 }
 
-fn draw_blob(wire: bool, pressure: f64) {
+fn draw_blob(wire: bool, pressure: f64, time: f64) {
     let cx, cy = centre();
-    // The body: a fan of triangles from the middle to each edge, with an outline on top.
+
+    // Find topmost & bottommost ring vertices + bounding extents for organic squash-and-stretch details!
+    var top_idx: i64 = 0;
+    var min_y = w.y[0];
+    var max_y = w.y[0];
+    var min_x = w.x[0];
+    var max_x = w.x[0];
+    var avg_vx = 0.0;
+    for i in N {
+        if w.y[i] < min_y { min_y = w.y[i]; top_idx = i; }
+        if w.y[i] > max_y { max_y = w.y[i]; }
+        if w.x[i] < min_x { min_x = w.x[i]; }
+        if w.x[i] > max_x { max_x = w.x[i]; }
+        avg_vx += w.vx[i];
+    }
+    avg_vx = avg_vx / (N as f64);
+    let rx = max(5.0, (max_x - min_x) * 0.5);
+    let ry = max(4.0, (max_y - min_y) * 0.5);
+
+    // Soft ground contact shadow directly below Kulche!
+    let gy = ground_at(cx);
+    let height_above = max(0.0, gy - max_y);
+    let sh_alpha = clamp(0.32 * (1.0 - height_above / 42.0), 0.0, 0.32);
+    if sh_alpha > 0.01 {
+        opacity(sh_alpha);
+        ell(cx, gy + 0.3, rx * (0.85 - height_above * 0.008), 1.9, "#1c4a26");
+        opacity(1);
+    }
+
+    // Musical bobbing hair tuft perched right on top of the topmost soft-body node!
+    let tx = w.x[top_idx];
+    let ty = w.y[top_idx];
+    let wag = sin(time * 9.0) * 1.1 - clamp(avg_vx * 0.03, -2.2, 2.2);
+    line_w(tx, ty + 0.5, tx - 1.4 + wag * 0.6, ty - 4.2, "#4a2a14", 1.2);
+    line_w(tx, ty + 0.5, tx + 1.8 + wag, ty - 3.6, "#4a2a14", 1.1);
+    ell(tx - 1.5 + wag * 0.6, ty - 4.4, 0.9, 0.9, "#4a2a14");
+    ell(tx + 1.9 + wag, ty - 3.8, 0.85, 0.85, "#4a2a14");
+
+    // Golden LocoRoco body: seamless triangle fan from centroid with subtle bottom shading!
     for i in N {
         let j = (i + 1) % N;
-        quad(cx, cy, w.x[i], w.y[i], w.x[j], w.y[j], cx, cy, "#ffd447");
-        line(w.x[i], w.y[i], cx, cy, "#ffd447");
+        tri(cx, cy, w.x[i], w.y[i], w.x[j], w.y[j], "#ffd736");
+        // Subtle warm golden-amber rim on the bottom half for plush 3D storybook softness.
+        if (w.y[i] + w.y[j]) * 0.5 > cy + ry * 0.25 {
+            let ix0 = cx + (w.x[i] - cx) * 0.72;
+            let iy0 = cy + (w.y[i] - cy) * 0.72;
+            let ix1 = cx + (w.x[j] - cx) * 0.72;
+            let iy1 = cy + (w.y[j] - cy) * 0.72;
+            quad(ix0, iy0, w.x[i], w.y[i], w.x[j], w.y[j], ix1, iy1, "#f2b622");
+        }
+        line_w(cx, cy, w.x[i], w.y[i], "#ffd736", 0.5);
     }
+
+    // Crisp dark-caramel vector outline smoothly wrapping all 24 soft-body spring nodes.
     for i in N {
         let j = (i + 1) % N;
-        line(w.x[i], w.y[i], w.x[j], w.y[j], "#d98a1c");
+        line_w(w.x[i], w.y[i], w.x[j], w.y[j], "#c97414", 1.35);
     }
-    // Eyes and cheeks sit on the middle of the body, so they squash along with it.
-    let look = sin(w.tilt) * 2.4;
-    ell(cx - 3.3 + look, cy - 1.8, 2.3, 2.6, WHITE);
-    ell(cx + 3.3 + look, cy - 1.8, 2.3, 2.6, WHITE);
-    ell(cx - 3.0 + look * 1.5, cy - 1.5, 1.1, 1.4, INK);
-    ell(cx + 3.6 + look * 1.5, cy - 1.5, 1.1, 1.4, INK);
-    ell(cx - 6, cy + 2, 1.5, 1, "#ff9a8a");
-    ell(cx + 6, cy + 2, 1.5, 1, "#ff9a8a");
-    // A shine on the upper left.
-    ell(cx - 5.5, cy - 7, 3, 1.6, "#fff3b0");
+
+    // Soft glossy upper-left specular shine scaling gently with blob deformation!
+    let shine_sc = clamp(min(rx, ry) / R, 0.45, 1.15);
+    save();
+    translate(cx - rx * 0.36, cy - ry * 0.44);
+    rotate(-0.48);
+    ell(0.0, 0.0, 3.2 * shine_sc, 1.35 * shine_sc, "#fff7bf");
+    ell(-0.6 * shine_sc, -0.25 * shine_sc, 1.5 * shine_sc, 0.6 * shine_sc, "#ffffff");
+    restore();
+
+    // Expressive LocoRoco face (scales cleanly inside the squishing blob!).
+    let fsc = clamp(min(rx, ry) / R, 0.52, 1.12);
+    let look = sin(w.tilt) * 2.5 * fsc;
+    let ex_off = 3.4 * fsc;
+    let ey = cy - 1.4 * fsc;
+    let wink = (time % 3.4) > 3.16;
+    let joyful = !w.touching;
+
+    // Left eye (glossy dark oval with twin white catchlights, or happy arc in mid-air).
+    if joyful {
+        arc_stroke(cx - ex_off + look, ey + 0.5 * fsc, 1.75 * fsc, PI * 1.1, PI * 1.9, "#291810", 1.15 * fsc);
+    } else {
+        ell(cx - ex_off + look, ey, 1.85 * fsc, 2.25 * fsc, "#241410");
+        ell(cx - ex_off + look - 0.5 * fsc, ey - 0.7 * fsc, 0.65 * fsc, 0.72 * fsc, "#ffffff");
+        ell(cx - ex_off + look + 0.45 * fsc, ey + 0.6 * fsc, 0.32 * fsc, 0.32 * fsc, "#ffffff");
+    }
+
+    // Right eye (playful periodic wink!).
+    if joyful || wink {
+        arc_stroke(cx + ex_off + look, ey + 0.5 * fsc, 1.75 * fsc, PI * 1.1, PI * 1.9, "#291810", 1.15 * fsc);
+    } else {
+        ell(cx + ex_off + look, ey, 1.85 * fsc, 2.25 * fsc, "#241410");
+        ell(cx + ex_off + look - 0.5 * fsc, ey - 0.7 * fsc, 0.65 * fsc, 0.72 * fsc, "#ffffff");
+        ell(cx + ex_off + look + 0.45 * fsc, ey + 0.6 * fsc, 0.32 * fsc, 0.32 * fsc, "#ffffff");
+    }
+
+    // Plump rosy coral-pink LocoRoco cheeks!
+    ell(cx - 5.9 * fsc + look * 0.7, cy + 1.5 * fsc, 1.65 * fsc, 1.05 * fsc, "#ff7b82");
+    ell(cx + 5.9 * fsc + look * 0.7, cy + 1.5 * fsc, 1.65 * fsc, 1.05 * fsc, "#ff7b82");
+
+    // Happy singing LocoRoco mouth (delighted open "O" song when hopping, warm smile on ground!).
+    if joyful {
+        ell(cx + look * 0.9, cy + 2.4 * fsc, 1.95 * fsc, 2.25 * fsc, "#3b1714");
+        ell(cx + look * 0.9, cy + 3.2 * fsc, 1.25 * fsc, 0.95 * fsc, "#ff5e6c");
+    } else {
+        arc_stroke(cx + look * 0.9, cy + 1.0 * fsc, 2.5 * fsc, 0.25, PI - 0.25, "#3b1714", 1.0 * fsc);
+    }
+
     if wire {
-        // The springs, and an arrow on every edge for the pressure pushing it out.
+        // Crisp springs + magenta outward pressure vectors + ringed vertices.
         let a = max(area(), PI * R * R * 0.25);
         let p = pressure * 340.0 * PI * R * R * 0.995 / a;
         for i in N {
@@ -229,10 +401,13 @@ fn draw_blob(wire: bool, pressure: f64) {
             let mx = (w.x[i] + w.x[j]) * 0.5;
             let my = (w.y[i] + w.y[j]) * 0.5;
             let s = p * 0.0035;
-            line(mx, my, mx + ey * s, my - ex * s, "#ff2bd6");
-            line(w.x[i], w.y[i], w.x[j], w.y[j], INK);
+            line_w(mx, my, mx + ey * s, my - ex * s, "#ff2bd6", 0.75);
+            line_w(w.x[i], w.y[i], w.x[j], w.y[j], "#181430", 0.85);
         }
-        for i in N { ell(w.x[i], w.y[i], 0.9, 0.9, INK); }
+        for i in N {
+            ell(w.x[i], w.y[i], 1.15, 1.15, "#ffffff");
+            ell(w.x[i], w.y[i], 0.7, 0.7, "#181430");
+        }
     }
 }
 
@@ -245,6 +420,6 @@ export "soft-body" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     for i in steps {
         step(tick(replay()), pressure, stiff);
     }
-    draw_world();
-    draw_blob(wire, pressure);
+    draw_world(time);
+    draw_blob(wire, pressure, time);
 }

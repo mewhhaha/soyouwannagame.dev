@@ -1,8 +1,8 @@
-import { studioFloor, explorer, prop, terrainTile } from "./art";
-// Pixel-demo engine: a 160 × 100 logical stage and the drawing helpers every demo uses.
+import { type Character, studioFloor, explorer, prop, terrainTile } from "./art";
+// Demo engine: a 160 × 100 logical stage rendered at HD backing resolution (960 × 600).
 export const W = 160;
 export const H = 100;
-export const SCALE = 4;
+export const SCALE = 6;
 export const GY = 78;
 
 export type Ctx = CanvasRenderingContext2D;
@@ -54,7 +54,7 @@ export function ctxOf(cv: Img): Ctx {
 }
 
 /* ---------- the monkey ---------- */
-export type Costume = "plain" | "runner" | "director" | "knight";
+export type Costume = Character | "plain" | "runner" | "director" | "knight";
 type Swatch = { k: string; y: string; w: string; p: string };
 export const PALS = {
   base: { k: "#392431", y: "#a55e37", w: "#ffe2a2", p: "#168983" },
@@ -72,7 +72,7 @@ export function monkey(frame = 0, pal: Pal = "base", costume: Costume = "plain",
   const key = [frame, pal, costume, lowRes].join("/");
   const hit = baked.get(key);
   if (hit) return hit;
-  const size = lowRes ? 16 : 144;
+  const size = lowRes ? 16 : 192;
   const cv = canvasOf(size, size);
   const c = ctxOf(cv);
   explorer(c, frame, size, costume);
@@ -101,12 +101,12 @@ export function monkey(frame = 0, pal: Pal = "base", costume: Costume = "plain",
 /* ---------- drawing helpers ---------- */
 export function rect(c: Ctx, x: number, y: number, w: number, h: number, col: string) {
   c.fillStyle = col;
-  c.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+  c.fillRect(x, y, w, h);
 }
 export function box(c: Ctx, x: number, y: number, w: number, h: number, col: string) {
   c.strokeStyle = col;
   c.lineWidth = 1;
-  c.strokeRect(Math.round(x) + 0.5, Math.round(y) + 0.5, Math.round(w) - 1, Math.round(h) - 1);
+  c.strokeRect(x + 0.5, y + 0.5, Math.max(0, w - 1), Math.max(0, h - 1));
 }
 export function line(
   c: Ctx,
@@ -116,30 +116,90 @@ export function line(
   y2: number,
   col: string,
   dash: number[] = [],
+  width = 1,
 ) {
   c.strokeStyle = col;
-  c.lineWidth = 1;
+  c.lineWidth = width;
+  c.lineCap = "round";
   c.setLineDash(dash);
   c.beginPath();
   c.moveTo(x1, y1);
   c.lineTo(x2, y2);
   c.stroke();
   c.setLineDash([]);
+  c.lineCap = "butt";
 }
 export function ell(c: Ctx, cx: number, cy: number, rx: number, ry: number, col: string) {
   c.fillStyle = col;
   c.beginPath();
-  c.ellipse(cx, cy, Math.max(0.1, rx), Math.max(0.1, ry), 0, 0, 7);
+  c.ellipse(cx, cy, Math.max(0.1, rx), Math.max(0.1, ry), 0, 0, Math.PI * 2);
   c.fill();
 }
-export function ring(c: Ctx, cx: number, cy: number, r: number, col: string, dash: number[] = []) {
+export function ring(c: Ctx, cx: number, cy: number, r: number, col: string, dash: number[] = [], width = 1) {
   c.strokeStyle = col;
-  c.lineWidth = 1;
+  c.lineWidth = width;
   c.setLineDash(dash);
   c.beginPath();
-  c.arc(cx, cy, Math.max(0.1, r), 0, 7);
+  c.arc(cx, cy, Math.max(0.1, r), 0, Math.PI * 2);
   c.stroke();
   c.setLineDash([]);
+}
+export function arcStroke(
+  c: Ctx,
+  cx: number,
+  cy: number,
+  r: number,
+  a0: number,
+  a1: number,
+  col: string,
+  width = 1,
+) {
+  c.strokeStyle = col;
+  c.lineWidth = width;
+  c.lineCap = "butt";
+  c.beginPath();
+  c.arc(cx, cy, Math.max(0.1, r), a0, a1);
+  c.stroke();
+}
+export function arcFill(c: Ctx, cx: number, cy: number, r: number, a0: number, a1: number, col: string) {
+  c.fillStyle = col;
+  c.beginPath();
+  c.moveTo(cx, cy);
+  c.arc(cx, cy, Math.max(0.1, r), a0, a1);
+  c.closePath();
+  c.fill();
+}
+export function roundRect(c: Ctx, x: number, y: number, w: number, h: number, r: number, col: string) {
+  c.fillStyle = col;
+  c.beginPath();
+  c.roundRect(x, y, w, h, Math.max(0, r));
+  c.fill();
+}
+export function gradRect(
+  c: Ctx,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  c0: string,
+  c1: string,
+  horiz = false,
+) {
+  const g = horiz ? c.createLinearGradient(x, y, x + w, y) : c.createLinearGradient(x, y, x, y + h);
+  g.addColorStop(0, c0);
+  g.addColorStop(1, c1);
+  c.fillStyle = g;
+  c.fillRect(x, y, w, h);
+}
+export function radialGlow(c: Ctx, x: number, y: number, r: number, colIn: string, colOut: string) {
+  const rad = Math.max(0.1, r);
+  const g = c.createRadialGradient(x, y, 0, x, y, rad);
+  g.addColorStop(0, colIn);
+  g.addColorStop(1, colOut);
+  c.fillStyle = g;
+  c.beginPath();
+  c.arc(x, y, rad, 0, Math.PI * 2);
+  c.fill();
 }
 export type Pt = readonly [number, number];
 export function poly(c: Ctx, pts: readonly Pt[], col: string) {

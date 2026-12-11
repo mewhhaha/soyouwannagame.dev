@@ -160,24 +160,91 @@ fn step(ctrl: Pad, reach: f64) {
     }
 }
 
+fn draw_rails(cam: f64) {
+    let ink = "#120d1f";
+    for id in 2 {
+        let active_rail = w.mode == 2 && w.id == id;
+        let rail_col = if active_rail { "#ffe838" } else if id == 0 { "#22e6ff" } else { "#ffd829" };
+        let glow_col = if active_rail { "#ffd829" } else if id == 0 { "#22e6ff" } else { "#ffae24" };
+
+        // Angled cel-shaded steel support struts & diagonal braces down to the deck.
+        let n = count(id);
+        for i in n {
+            if i % 2 == 0 || i == n - 1 {
+                let p = point(id, i);
+                let sx = p.x - cam;
+                if sx > -24.0 && sx < 184.0 {
+                    // Main vertical post with thick black comic ink outline.
+                    line_w(sx, p.y + 1.0, sx, GROUND, ink, 3.6);
+                    line_w(sx, p.y + 1.0, sx, GROUND, "#3e4b73", 1.8);
+                    // Angled side brace strut.
+                    let brace_dx = if i == 0 { 6.5 } else { -6.5 };
+                    let brace_y = min(GROUND - 3.0, p.y + 10.0);
+                    line_w(sx, brace_y, sx + brace_dx, GROUND, ink, 2.4);
+                    line_w(sx, brace_y, sx + brace_dx, GROUND, "#586896", 1.0);
+                    // Acid-yellow JSR collar ring at strut base.
+                    round_rect(sx - 2.4, GROUND - 2.6, 4.8, 2.4, 0.7, "#ffe43b");
+                    box(sx - 2.4, GROUND - 2.6, 4.8, 2.4, ink);
+                }
+            }
+        }
+
+        // Neon glow halo along each grind rail segment.
+        additive(true);
+        opacity(if active_rail { 0.42 } else { 0.24 });
+        for i in n - 1 {
+            let a = point(id, i);
+            let b = point(id, i + 1);
+            line_w(a.x - cam, a.y, b.x - cam, b.y, glow_col, 5.2);
+        }
+        additive(false);
+        opacity(1.0);
+
+        // Bold cel-shaded inked rail tubing + blazing neon core + bright highlight!
+        for i in n - 1 {
+            let a = point(id, i);
+            let b = point(id, i + 1);
+            line_w(a.x - cam, a.y, b.x - cam, b.y, ink, 3.8);
+            line_w(a.x - cam, a.y, b.x - cam, b.y, rail_col, 2.2);
+            line_w(a.x - cam, a.y - 0.65, b.x - cam, b.y - 0.65, "#fffad1", 0.8);
+        }
+
+        // Bold cel-shaded endcaps at start & end of rail.
+        let first = point(id, 0);
+        let last = point(id, n - 1);
+        ell(first.x - cam, first.y, 2.6, 2.6, ink);
+        ell(first.x - cam, first.y, 1.6, 1.6, "#ff3b8b");
+        ell(last.x - cam, last.y, 2.6, 2.6, ink);
+        ell(last.x - cam, last.y, 1.6, 1.6, "#ffe838");
+    }
+}
+
 fn draw_skater(sx: f64, sy: f64, ang: f64, lean: f64) {
-    // The board lies along the rail; the body stands on it.
-    let ca = cos(ang);
-    let sa = sin(ang);
-    let n_x = sa;
-    let n_y = -ca;
-    quad(sx - ca * 7 - n_x * 0.6, sy - sa * 7 - n_y * 0.6 - 1.4, sx + ca * 7 - n_x * 0.6, sy + sa * 7 - n_y * 0.6 - 1.4,
-         sx + ca * 7 + n_x * 1.2, sy + sa * 7 + n_y * 1.2 - 1.4, sx - ca * 7 + n_x * 1.2, sy - sa * 7 + n_y * 1.2 - 1.4, "#ffe08a");
-    let bx = sx + n_x * 8 + lean;
-    let by = sy + n_y * 8;
-    ell(bx, by, 4.4, 5.2, "#ff6b8b");
-    ell(bx + 1, by - 6.4, 3.4, 3.4, "#ffe3c9");
-    ell(bx + 2, by - 6.8, 0.8, 0.8, INK);
-    quad(bx - 3, by - 8.6, bx + 3.4, by - 9.4, bx + 3.4, by - 7.6, bx - 3, by - 7.2, "#3b2a8c");
-    line(bx - 1, by + 3, sx - 3, sy - 1.8, INK);
-    line(bx + 1, by + 3, sx + 3, sy - 1.8, INK);
-    line(bx - 3, by - 1, bx - 7, by + 2 + lean, "#ff6b8b");
-    line(bx + 3, by - 1, bx + 7, by + 2 - lean, "#ff6b8b");
+    let sz = 25.0;
+    // Ground shadow when skating on the street deck.
+    if w.mode == 0 {
+        opacity(0.48);
+        ell(sx, GROUND + 0.8, 8.5, 2.0, "#0b0714");
+        opacity(1.0);
+    }
+
+    // Blazing golden skate-rail contact glow right under the inline skates when grinding!
+    if w.mode == 2 {
+        additive(true);
+        opacity(0.75);
+        radial_glow(sx, sy - 0.5, 7.5, "#ffe85c", "#ff590000");
+        additive(false);
+        opacity(1.0);
+    }
+
+    // Carve smoothly along the rail with our cel-shaded JSR inline skater sprite (natural aspect 1.2549)!
+    let bob = if w.mode == 0 && w.vx > 4.0 { abs(sin(sim_time() * 14.0)) * 0.9 } else { 0.0 };
+    let sw = sz * 1.2549;
+    save();
+    translate(sx, sy - bob);
+    rotate(ang);
+    draw_frame("sprites/skater-jsr.webp", 0.0, 0.0, 1.0, 1.0, -sw * 0.5 + lean * 1.2, -sz + 1.2, sw, sz, false, 0.0);
+    restore();
 }
 
 export "rail-grind" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
@@ -190,64 +257,66 @@ export "rail-grind" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     for i in steps { step(tick(replay(w)), reach); }
 
     let cam = clamp(w.x - CAM, 0.0, WORLD - 160.0);
-    // Sky and far buildings (parallax), then the street.
-    rect(0, 0, 160, 100, "#2b2060");
-    rect(0, 30, 160, 30, "#4a2f86");
-    rect(0, 56, 160, 40, "#8a4a9a");
-    for k in 9 {
-        let bx = k * 32.0 - ((cam * 0.3) % 32.0) - 8;
-        let bh = 14.0 + ((k + (cam * 0.3 / 32.0) as i64) * 7 % 5) * 6.0;
-        rect(bx, GROUND - bh - 10, 22, bh + 12, "#3a2670");
-        rect(bx + 4, GROUND - bh - 4, 3, 3, "#ffd479");
-        rect(bx + 12, GROUND - bh + 4, 3, 3, "#ffd479");
-    }
-    rect(0, GROUND, 160, 10, "#241a4f");
-    rect(0, GROUND, 160, 1.6, "#6c58c9");
-    for k in 12 {
-        let gx = ((k * 20.0 - cam) % 240.0 + 240.0) % 240.0 - 20;
-        rect(gx, GROUND + 5, 8, 1.2, "#4a3b92");
+
+    // Vibrant cel-shaded Tokyo sunset skyline!
+    grad_rect(0.0, 0.0, 160.0, 100.0, "#a83878", "#ff9e3b");
+    draw_image("bg/jsr-tokyo.webp", 0.0, 0.0, 160.0, 100.0);
+
+    // Subtle dark gradient near the bottom overpass so the neon rails & sparks explode off the screen!
+    opacity(0.32);
+    grad_rect(0.0, 48.0, 160.0, 52.0, "#120c2400", "#120b24");
+    opacity(1.0);
+
+    // Bold cel-shaded Tokyo urban street deck at y = GROUND.
+    grad_rect(0.0, GROUND, 160.0, 10.0, "#241d42", "#120e24");
+    line_w(0.0, GROUND, 160.0, GROUND, "#100b1c", 1.8);
+    // Funky scrolling JSR acid-yellow & hot-pink curb blocks.
+    for k in 14 {
+        let gx = ((k * 18.0 - cam) % 252.0 + 252.0) % 252.0 - 20.0;
+        rect(gx, GROUND + 1.2, 8.5, 2.0, if k % 2 == 0 { "#ffe638" } else { "#ff3b8b" });
+        rect(gx + 4.0, GROUND + 6.0, 10.0, 1.2, "#4b3d82");
     }
 
-    // The rails, on posts.
-    for id in 2 {
-        for i in count(id) - 1 {
-            let a = point(id, i);
-            let b = point(id, i + 1);
-            if i % 2 == 0 {
-                rect(a.x - cam - 0.7, a.y, 1.4, GROUND - a.y, "#5b4aa8");
-            }
-            line(a.x - cam, a.y, b.x - cam, b.y, "#6a5ac8");
-            line(a.x - cam, a.y - 1, b.x - cam, b.y - 1, "#dfe3ff");
-        }
-        let last = point(id, count(id) - 1);
-        rect(last.x - cam - 0.7, last.y, 1.4, GROUND - last.y, "#5b4aa8");
-        ell(last.x - cam, last.y - 0.5, 1.6, 1.6, "#dfe3ff");
-        let first = point(id, 0);
-        ell(first.x - cam, first.y - 0.5, 1.6, 1.6, "#dfe3ff");
-    }
+    draw_rails(cam);
 
-    // The reach: a ring round the feet, and the rail point it would grab.
+    // The snap reach: glowing dashed cyan ring around the skates + gold lock target on the rail!
     let sx = w.x - cam;
     if w.mode == 1 && snapping {
-        ring(sx, w.y, reach, "#ffffff", 2, 2);
+        ring_w(sx, w.y, reach, "#120d1f", 2.0, 2.6, 2.0);
+        ring_w(sx, w.y, reach, "#7ef8ff", 1.0, 2.6, 2.0);
         for id in 2 {
             let d, s = rail_near(id, w.x, w.y);
             if d <= reach {
                 let qx, qy, ux, uy = rail_at(id, s);
-                cross(qx - cam, qy, GOLD, 2.6);
+                additive(true);
+                opacity(0.8);
+                radial_glow(qx - cam, qy, 6.0, "#ffe84d", "#00000000");
+                additive(false);
+                opacity(1.0);
+                cross(qx - cam, qy, "#ffe84d", 3.2);
+                ring_w(qx - cam, qy, 3.6, "#ff3b8b", 0.9);
             }
         }
     }
 
+    // Showers of bright golden cel-shaded rail grind sparks!
+    additive(true);
     for i in 20 {
         let k = w.sparks[i];
         let age = sim_time() - k.born;
         if age >= 0 && age < 0.35 {
-            opacity(1 - age / 0.35);
-            rect(k.x - cam + k.vx * age, k.y + k.vy * age + 90 * age * age, 1.4, 1.4, GOLD);
+            let fade = 1.0 - age / 0.35;
+            let px_s = k.x - cam + k.vx * age;
+            let py_s = k.y + k.vy * age + 90.0 * age * age;
+            let prev_x = k.x - cam + k.vx * max(0.0, age - 0.03);
+            let prev_y = k.y + k.vy * max(0.0, age - 0.03) + 90.0 * max(0.0, age - 0.03) * max(0.0, age - 0.03);
+            opacity(fade * 0.95);
+            line_w(prev_x, prev_y, px_s, py_s, if i % 2 == 0 { "#ffe64d" } else { "#ff8824" }, 1.5 * fade + 0.5);
+            ell(px_s, py_s, 1.0 * fade + 0.3, 1.0 * fade + 0.3, "#ffffff");
         }
     }
-    opacity(1);
+    additive(false);
+    opacity(1.0);
 
     var ang = 0.0;
     var lean = 0.0;
@@ -256,15 +325,33 @@ export "rail-grind" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
         ang = atan2(uy, ux);
         lean = 1.0;
     } else if w.mode == 1 {
-        ang = clamp(w.vy / 260.0, -0.6, 0.6);
+        ang = clamp(w.vy / 260.0, -0.55, 0.55);
         lean = 0.0;
     }
     draw_skater(sx, w.y, ang, lean);
 
+    // Funky cel-shaded JSR Speed & Status HUD pills!
     let shown = if w.mode == 2 { w.v } else if w.mode == 0 { w.vx } else { hypot(w.vx, w.vy) };
-    label("speed", 22, 4, WHITE, 4.0);
-    label_number(shown, 0, 46, 4, if shown > RUN + 4 { GOLD } else { WHITE }, 4.0);
-    let status = if w.mode == 2 { "grinding" } else if w.mode == 1 { "air" } else { "ground" };
-    label(status, 156, 4, if w.mode == 2 { GOLD } else { WHITE }, 4.0, 2.0);
+    let fast = shown > RUN + 4;
+
+    // Left Speedometer Pill (clear of jump cue).
+    opacity(0.88);
+    round_rect(21.0, 4.5, 55.0, 10.2, 2.2, "#141024");
+    opacity(1.0);
+    rect(21.0, 4.5, 2.6, 10.2, if fast { "#ffe638" } else { "#98f538" });
+    box(21.0, 4.5, 55.0, 10.2, if fast { "#ffe638" } else { "#2be0ff" });
+    label("SPEED", 26.0, 7.2, "#98f538", 4.0);
+    label_number(shown, 0, 72.5, 6.4, if fast { "#ffe84d" } else { WHITE }, 5.4, 2.0);
+
+    // Right Grind/Air/Ground Status Pill.
+    let status = if w.mode == 2 { "GRINDING" } else if w.mode == 1 { "AIR" } else { "GROUND" };
+    let st_col = if w.mode == 2 { "#ffe84d" } else if w.mode == 1 { "#2be8ff" } else { "#ffffff" };
+    let st_bor = if w.mode == 2 { "#ff3b8b" } else if w.mode == 1 { "#2be8ff" } else { "#7682a8" };
+    opacity(0.88);
+    round_rect(112.0, 2.5, 45.0, 10.2, 2.2, "#141024");
+    opacity(1.0);
+    box(112.0, 2.5, 45.0, 10.2, st_bor);
+    label(status, 134.5, 5.0, st_col, 4.4, 1.0);
+
     signal_jump(clock.prev.jump);
 }

@@ -209,7 +209,8 @@ export "paddle-angle" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool)
         step(tick(Input {}), aim, spread);
     }
 
-    rect(0, 0, 160, 100, "#0b0d22");
+    draw_image("bg/cosmos.webp");
+    rect(0, 0, W, H, "rgba(6,9,26,0.54)");
     rect(0, 0, 160, 1, "#2a3070");
     rect(0, 0, 1, 94, "#2a3070");
     rect(159, 0, 1, 94, "#2a3070");

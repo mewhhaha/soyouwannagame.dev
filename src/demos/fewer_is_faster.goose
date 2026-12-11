@@ -176,7 +176,8 @@ export "fewer-is-faster" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bo
         if lowest() + 8 >= FLOOR { reset_rack(left, constant); rack.frame = want; }
     }
 
-    rect(0, 0, 160, 100, "#06071a");
+    draw_image("bg/cosmos.webp");
+    rect(0, 0, W, H, "rgba(6,9,26,0.54)");
     rect(0, 88, 160, 1, "#2a3070");
 
     // A little cannon on a fixed sweep, for company.

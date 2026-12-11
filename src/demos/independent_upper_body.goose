@@ -15,7 +15,8 @@ export "independent-upper-body" fn draw(time: f64, dt: f64, px: f64, py: f64, ho
     let stance = if split { -PI / 2 } else { -acos(clamp(cos(phase) * 5, -1.0, 1.0)) };
     let aim = if split { atan2(ty - 65, tx - x) } else { stance };
     let facing = steer_courier(body, time, x, 65, 0, stance, aim, 1.6, !split);
-    tiles();
+    draw_image("bg/disco.webp", 0, 0, 160, 100);
+    rect(0, 0, 160, 100, "rgba(11,8,29,0.25)");
     line(36, 78, 124, 78, MINT, 2, 4);
     for tick in 9 {
         let mark = 44 + 9 * tick;

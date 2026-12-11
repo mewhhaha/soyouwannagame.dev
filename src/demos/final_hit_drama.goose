@@ -190,96 +190,244 @@ fn hash(i: f64) -> f64 {
     return v - floor(v);
 }
 
-fn draw_world(drama: bool) {
-    let t = w.game_t;
-    rect(0, 0, 160, 100, "#0b1220");
-    rect(0, 0, 3, 100, "#1c2a48");
-    rect(157, 0, 3, 100, "#1c2a48");
-    // Cannon.
+let FEVER_COLS = ["#ff3b6b", "#ff9624", "#ffe44d", "#3de896", "#38c8ff", "#b56bff"];
+let PILE = ["#ff5c8a", "#4cc9f0", "#ffd166", "#b388ff", "#3ed598"];
+
+// Glossy 3D-shaded Peggle peg (sapphire blue or blazing final orange).
+fn draw_peg(x: f64, y: f64, is_target: bool, lit_age: f64, ever_hit: bool, pulse: f64, near: f64, cleared: bool) {
+    if is_target {
+        if !cleared {
+            // Dramatic blazing orange peg with glowing golden aura rays & pulsing slow-mo rings!
+            additive(true);
+            radial_glow(x, y, PEG * 3.6 + 2.5 * pulse + 3.0 * near, "#ff881499", "#ff881400");
+            if near > 0.5 {
+                // Spinning golden Extreme Fever buildup aura rays around the final orange peg!
+                let spin = sim_time() * 2.2;
+                for r in 8 {
+                    let a = spin + (r as f64) * PI / 4.0;
+                    opacity(0.45 + 0.35 * pulse);
+                    tri(x, y, x + cos(a - 0.08) * 14.0, y + sin(a - 0.08) * 14.0,
+                        x + cos(a + 0.08) * 14.0, y + sin(a + 0.08) * 14.0, "#ffe46e");
+                }
+                opacity(0.85 * (1.0 - pulse * 0.5));
+                ring_w(x, y, PEG + 2.5 + 4.0 * pulse, "#ffd447", 0.75);
+                ring_w(x, y, PEG + 5.5 + 5.5 * (1.0 - pulse), "#ff7b24", 0.5);
+            }
+            additive(false);
+            opacity(1);
+            // Dark bronze rim + fiery tangerine body + golden center + crisp specular shine!
+            ell(x, y, PEG + 0.32, PEG + 0.32, "#6e1900");
+            ell(x, y, PEG, PEG, "#ff5c00");
+            ell(x - 0.25, y - 0.25, PEG * 0.76, PEG * 0.76, "#ff9e24");
+            ell(x - 0.45, y - 0.45, PEG * 0.44, PEG * 0.44, "#ffe985");
+            ell(x - 0.72, y - 0.72, PEG * 0.26, PEG * 0.22, "#ffffff");
+        } else {
+            // Cleared glowing ember ghost ring.
+            opacity(0.45);
+            ell(x, y, PEG, PEG, "#4a2a42");
+            ring_w(x, y, PEG, "#ffba52", 0.45);
+            opacity(1);
+        }
+        return;
+    }
+
+    // Sapphire blue Peggle pegs!
+    let fresh_hit = lit_age >= 0.0 && lit_age < 0.35;
+    if ever_hit {
+        additive(true);
+        radial_glow(x, y, if fresh_hit { PEG * 3.4 } else { PEG * 2.3 },
+                    if fresh_hit { "#9cf4ffbb" } else { "#4aa8ff66" }, "#00000000");
+        additive(false);
+    }
+    if fresh_hit {
+        let u = lit_age / 0.35;
+        opacity(1.0 - u);
+        ring_w(x, y, PEG + 4.5 * u, "#b8f6ff", 0.75);
+        opacity(1);
+    }
+
+    // Glossy 3D sphere shading: dark sapphire rim, vibrant cobalt core, bright bottom bounce, white shine.
+    let rim_col = if ever_hit { "#1a5c9e" } else { "#121f54" };
+    let body_col = if fresh_hit { "#aef6ff" } else if ever_hit { "#38b8ff" } else if (x as i64) % 3 == 0 { "#2557d6" } else { "#346eff" };
+    let mid_col = if fresh_hit { "#ffffff" } else if ever_hit { "#8ae8ff" } else { "#5e98ff" };
+
+    ell(x, y + 0.4, PEG * 0.96, PEG * 0.88, "#070b2166");
+    ell(x, y, PEG + 0.28, PEG + 0.28, rim_col);
+    ell(x, y, PEG, PEG, body_col);
+    ell(x - 0.22, y - 0.22, PEG * 0.72, PEG * 0.72, mid_col);
+    // Crisp bright glossy specular highlight dot!
+    ell(x - 0.68, y - 0.68, PEG * 0.32, PEG * 0.24, "#ffffff");
+}
+
+// Ornate Peggle gilded brass & silver turret cannon at (80, 4).
+fn draw_cannon(aim: f64, aiming: bool) {
+    // Dotted Peggle trajectory sightline while aiming.
+    if aiming {
+        var b = launch(aim);
+        for s in 14 {
+            let t = (s as f64) * 0.032;
+            let px = b.x + b.vx * t;
+            let py = b.y + b.vy * t + 0.5 * GRAVITY * t * t;
+            opacity(0.65 * (1.0 - (s as f64) / 14.0));
+            ell(px, py, 0.65, 0.65, "#fff4b8");
+        }
+        opacity(1);
+    }
+
     save();
     translate(80, 4);
-    rotate(-w.aim);
-    rect(-2.5, 0, 5, 8, "#8d93b8");
+    rotate(-aim);
+    // Barrel shadow + metallic barrel + gilded brass nozzle collar!
+    round_rect(-2.7, 0.0, 5.4, 8.2, 1.0, "#243054");
+    grad_rect(-2.2, 0.5, 4.4, 7.2, "#788cb8", "#d6e4ff", true);
+    rect(-2.9, 6.2, 5.8, 1.9, "#d99d30");
+    rect(-2.4, 6.4, 2.2, 1.5, "#ffe58f");
     restore();
-    ell(80, 3, 5, 4, "#6d7299");
 
+    // Ornate circular turret mount dome.
+    ell(80, 3.0, 6.2, 5.0, "#5e3e1c");
+    ell(80, 2.8, 5.4, 4.2, "#d99d30");
+    ell(78.8, 1.8, 3.0, 2.1, "#ffe694");
+    ell(80, 3.2, 2.4, 1.9, "#2d4c8a");
+    ell(79.4, 2.7, 0.9, 0.7, "#9ce2ff");
+}
+
+// Glossy chrome-silver Peggle pinball with sparkling additive comet trail.
+fn draw_pinball(bx: f64, by: f64, draw_trail: bool) {
+    if draw_trail {
+        additive(true);
+        for k in 10 {
+            let b = w.trail[(w.head + k) % 10];
+            let frac = (k as f64) / 10.0;
+            opacity(0.35 * frac * frac);
+            radial_glow(b.x, b.y, BALL * (1.2 + 1.2 * frac), "#7de8ff", "#00000000");
+            opacity(0.65 * frac);
+            ell(b.x, b.y, BALL * (0.28 + 0.48 * frac), BALL * (0.28 + 0.48 * frac),
+                if k % 2 == 0 { "#ffffff" } else { "#99eeff" });
+        }
+        additive(false);
+        opacity(1);
+    }
+    // Silver chrome pinball shading.
+    ell(bx, by, BALL + 0.28, BALL + 0.28, "#293954");
+    ell(bx, by, BALL, BALL, "#9db8db");
+    ell(bx - 0.25, by - 0.25, BALL * 0.74, BALL * 0.74, "#e6f4ff");
+    ell(bx - 0.58, by - 0.58, BALL * 0.34, BALL * 0.28, "#ffffff");
+}
+
+fn draw_world(drama: bool) {
+    let t = w.game_t;
+    // Whimsical Peggle twilight carnival painted backdrop!
+    draw_image("bg/peggle-board.webp", 0, 0, 160, 100);
+    // Subtle dark carnival playfield vignette so glowing pegs & pinball gleam with crisp clarity.
+    opacity(0.28);
+    rect(3, 0, 154, 100, "#0b1129");
+    opacity(1);
+
+    // Decorative gilded mahogany & brass carnival side bumper rails.
+    grad_rect(0, 0, 3.0, 100, "#4a2436", "#8c4a46", true);
+    grad_rect(157, 0, 3.0, 100, "#8c4a46", "#4a2436", true);
+    line_w(2.8, 0, 2.8, 100, "#f5cf78", 0.55);
+    line_w(157.2, 0, 157.2, 100, "#f5cf78", 0.55);
+    for b in 9 {
+        let by = 8.0 + (b as f64) * 10.5;
+        let tw = 0.5 + 0.5 * sin(sim_time() * 4.0 + (b as f64) * 1.1);
+        opacity(0.55 + 0.45 * tw);
+        ell(1.4, by, 0.75, 0.75, "#ffe994");
+        ell(158.6, by, 0.75, 0.75, "#ffe994");
+    }
+    opacity(1);
+
+    // EXTREME FEVER spinning rainbow celebration rays radiating behind the pegs in phase 4!
+    if w.phase == 4 {
+        let tau = w.phase_t;
+        let fade = clamp(1.0 - (tau - 2.4) / 0.8, 0.0, 1.0);
+        let px = peg_x[TARGET];
+        let py = peg_y[TARGET];
+        additive(true);
+        radial_glow(px, py, 55.0 * fade, "#ffe57588", "#00000000");
+        for i in 12 {
+            let a = (i as f64) * PI / 6.0 + tau * 0.75;
+            let half_a = 0.12;
+            opacity(0.36 * fade);
+            tri(px, py, px + cos(a - half_a) * 115.0, py + sin(a - half_a) * 115.0,
+                px + cos(a + half_a) * 115.0, py + sin(a + half_a) * 115.0, FEVER_COLS[i % 6]);
+        }
+        additive(false);
+        opacity(1);
+    }
+
+    draw_cannon(w.aim, w.phase == 0);
+
+    // Draw all 51 glossy 3D pegs!
+    let pulse = 0.5 + 0.5 * sin(sim_time() * 6.5);
+    let near = if w.phase == 2 || w.phase == 3 { 1.0 } else { 0.0 };
     for i in COUNT {
         let x = peg_x[i];
         let y = peg_y[i];
-        let since = t - w.lit[i];
-        if i == TARGET {
-            let pulse = 0.5 + 0.5 * sin(sim_time() * 6);
-            let near = if w.phase == 2 || w.phase == 3 { 1.0 } else { 0.0 };
-            opacity(0.18 + 0.12 * pulse);
-            ell(x, y, PEG + 1.6 + 1.2 * pulse, PEG + 1.6 + 1.2 * pulse, SUN);
-            opacity(0.5 * near * (1 - pulse));
-            ring(x, y, PEG + 3 + 3 * pulse, SUN);
-            opacity(1);
-            if w.phase < 4 {
-                ell(x, y, PEG, PEG, SUN);
-                ell(x - 0.6, y - 0.6, PEG * 0.45, PEG * 0.45, WHITE);
-            } else {
-                ell(x, y, PEG, PEG, "#3a3350");
-            }
-        } else {
-            let base = if (i * 7) % 5 == 0 { "#3d4a6e" } else { "#4a5bd6" };
-            ell(x, y, PEG, PEG, if since < 0.25 { WHITE } else { base });
-            if since >= 0.25 { ell(x - 0.6, y - 0.6, PEG * 0.4, PEG * 0.4, "#8d9bff"); }
-        }
+        let ever_hit = w.lit[i] > -1.0;
+        let since = if ever_hit { t - w.lit[i] } else { 99.0 };
+        draw_peg(x, y, i == TARGET, since, ever_hit, pulse, near, w.phase >= 4);
     }
 
-    // The path the copy took when it found the win, shown while the moment builds.
+    // The look-ahead predicted winning path rendered as glowing golden stardust pearls!
     if w.phase == 2 || w.phase == 3 {
+        additive(true);
         for k in w.path_n {
-            opacity(0.5);
-            ell(w.path_x[k], w.path_y[k], 0.7, 0.7, WHITE);
+            let alpha = 0.35 + 0.45 * (1.0 - (k as f64) / max(w.path_n as f64, 1.0));
+            opacity(alpha);
+            ell(w.path_x[k], w.path_y[k], 0.95, 0.95, "#ffe47a");
+            ell(w.path_x[k], w.path_y[k], 0.45, 0.45, "#ffffff");
         }
+        additive(false);
         opacity(1);
     }
 
+    // Silver pinball & sparkling comet trail!
     if w.phase >= 1 && w.ball.y < 108 {
-        for k in 10 {
-            let b = w.trail[(w.head + k) % 10];
-            opacity(0.05 * k);
-            ell(b.x, b.y, BALL * (0.4 + 0.06 * k), BALL * (0.4 + 0.06 * k), "#9fd8ff");
-        }
-        opacity(1);
         let bx = w.before.x + (w.ball.x - w.before.x) * w.acc;
         let by = w.before.y + (w.ball.y - w.before.y) * w.acc;
-        ell(bx, by, BALL, BALL, "#e8f6ff");
-        ell(bx - 0.5, by - 0.5, BALL * 0.45, BALL * 0.45, WHITE);
+        draw_pinball(bx, by, true);
     } else if w.phase == 0 {
         let b = launch(w.aim);
-        ell(b.x, b.y, BALL, BALL, "#e8f6ff");
+        draw_pinball(b.x, b.y, false);
     }
 
-    // Celebration around the peg.
+    // Extreme Fever foreground shockwave rings & glittering carnival confetti!
     if w.phase == 4 {
         let tau = w.phase_t;
         let fade = clamp(1 - (tau - 2.4) / 0.8, 0.0, 1.0);
         let px = peg_x[TARGET];
         let py = peg_y[TARGET];
-        for i in 12 {
-            let a = i * PI / 6 + tau * 0.6;
-            opacity(0.45 * fade);
-            line(px, py, px + cos(a) * 90, py + sin(a) * 90, "#ffe9a0");
-        }
-        opacity(clamp(1 - tau / 0.9, 0.0, 1.0));
-        ring(px, py, 3 + 60 * tau, WHITE);
+        additive(true);
+        let rf = clamp(1.0 - tau / 0.95, 0.0, 1.0);
+        opacity(rf * 0.9);
+        ring_w(px, py, 3.0 + 62.0 * tau, "#ffffff", 1.3);
+        opacity(rf * 0.75);
+        ring_w(px, py, 1.5 + 48.0 * tau, "#ffd447", 1.0);
+        opacity(rf * 0.6);
+        ring_w(px, py, 1.0 + 36.0 * tau, "#ff5cb8", 0.9);
+        additive(false);
         opacity(1);
-        for i in 40 {
-            let a = hash(i) * 2 * PI;
-            let v = 14 + 36 * hash(i + 99.0);
+
+        for i in 48 {
+            let fi = i as f64;
+            let a = hash(fi) * 2.0 * PI;
+            let v = 14.0 + 40.0 * hash(fi + 99.0);
             let x = px + cos(a) * v * tau;
-            let y = py + sin(a) * v * tau + 28 * tau * tau;
+            let y = py + sin(a) * v * tau + 26.0 * tau * tau;
+            let sz = 0.8 + 0.9 * hash(fi + 27.0);
             opacity(fade);
-            rect(x - 0.8, y - 0.8, 1.6, 1.6, PILE[i % 5]);
+            if i % 3 == 0 {
+                // Sparkling diamond star!
+                quad(x, y - sz * 1.4, x + sz, y, x, y + sz * 1.4, x - sz, y, "#fff6b0");
+            } else {
+                round_rect(x - sz, y - sz * 0.65, sz * 2.0, sz * 1.3, 0.3, FEVER_COLS[i % 6]);
+            }
         }
         opacity(1);
     }
 }
-
-let PILE = ["#ff6b8b", "#4cc9f0", "#ffd166", "#b388ff", "#3ed598"];
 
 export "final-hit-drama" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     let drama = toggle("drama");
@@ -302,19 +450,50 @@ export "final-hit-drama" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bo
     draw_world(drama);
     restore();
 
-    // Cinema bars while the moment builds.
-    let bars = 7 * clamp((z - 1) / (ZOOM - 1), 0.0, 1.0);
-    rect(0, 0, 160, bars, "#000000");
-    rect(0, 100 - bars, 160, bars, "#000000");
-    if w.phase == 4 && w.phase_t < 0.3 {
-        opacity(0.6 - w.phase_t * 2.0);
-        rect(0, 0, 160, 100, WHITE);
+    // Dramatic warm golden slow-mo border glow during zoom-in anticipation (phases 2 & 3)!
+    let zoom_u = clamp((z - 1.0) / (ZOOM - 1.0), 0.0, 1.0);
+    if zoom_u > 0.05 && (w.phase == 2 || w.phase == 3) {
+        let rp = 0.5 + 0.5 * sin(sim_time() * 14.0);
+        additive(true);
+        opacity(0.28 * zoom_u);
+        grad_rect(0, 0, 160, 18, "#ff9924", "#ff992400");
+        grad_rect(0, 82, 160, 18, "#ff992400", "#ff9924");
+        additive(false);
+        opacity(0.65 * zoom_u);
+        ring_w(80, 50, 36.0 + 4.0 * rp, "#ffe17d", 0.75);
         opacity(1);
     }
-    if w.phase == 4 && w.phase_t > 0.3 {
-        let pop = 1 + 0.4 * exp(-(w.phase_t - 0.3) * 6);
-        label("last target cleared", 80, 8, SUN, 6.0 * pop, 1.0);
+
+    // Cinema bars while the moment builds.
+    let bars = 7.5 * zoom_u;
+    rect(0, 0, 160, bars, "#070512");
+    rect(0, 100 - bars, 160, bars, "#070512");
+    if bars > 1.0 {
+        line_w(0, bars, 160, bars, "#ffd44766", 0.5);
+        line_w(0, 100 - bars, 160, 100 - bars, "#ffd44766", 0.5);
     }
-    label("time x", 4, 92, "#8d93b8", 4.0);
-    label_number(w.scale, 2, 26, 92, if w.scale < 0.9 { SUN } else { WHITE }, 4.0);
+
+    // Blazing white impact flash right when the ball clears the final orange peg!
+    if w.phase == 4 && w.phase_t < 0.3 {
+        opacity(0.65 - w.phase_t * 2.1);
+        rect(0, 0, 160, 100, "#fffdf0");
+        opacity(1);
+    }
+    // Joyous Extreme Fever victory banner!
+    if w.phase == 4 && w.phase_t > 0.25 {
+        let pop = 1.0 + 0.35 * exp(-(w.phase_t - 0.25) * 6.5);
+        opacity(0.72);
+        round_rect(34, 5.5, 92, 11.5, 3.0, "#1c0e36");
+        opacity(1);
+        box(34, 5.5, 92, 11.5, "#ffd447aa");
+        label("last target cleared", 80, 8.2, "#ffe675", 5.6 * pop, 1.0);
+    }
+
+    // Sleek translucent slow-motion telemetry badge at bottom-left.
+    opacity(0.74);
+    round_rect(3.5, 89.5, 42.0, 8.5, 2.0, "#0d1129");
+    opacity(1);
+    box(3.5, 89.5, 42.0, 8.5, if w.scale < 0.9 { "#ffd44788" } else { "#ffffff33" });
+    label("time x", 6.0, 91.6, "#9fb0e0", 4.0);
+    label_number(w.scale, 2, 27.5, 91.6, if w.scale < 0.9 { SUN } else { WHITE }, 4.0);
 }

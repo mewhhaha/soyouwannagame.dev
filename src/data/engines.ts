@@ -2373,4 +2373,69 @@ export const ENGINES: Record<string, EngineDocs> = {
       ["Physics.OverlapBox", us("Physics.OverlapBox")],
     ],
   },
+  "terrain-breath": {
+    note: "Store four float arrays on the same grid—rock, sand, water and lava—and pack them into RGBA channels of a texture uploaded each frame. Each fixed step, relax sand slopes steeper than a talus threshold, pass water and lava to lower neighbours, and convert overlapping lava and water cells straight into permanent rock height plus steam. A terrain or full-screen heightfield shader draws the four layers.",
+    godot: [
+      ["Image.set_pixel", gc("image", "method-set-pixel")],
+      ["ImageTexture.update", gc("imagetexture", "method-update")],
+      ["RenderingDevice", gc("renderingdevice")],
+    ],
+    unity: [
+      ["ComputeShader", us("ComputeShader")],
+      ["TerrainData.SetHeights", us("TerrainData.SetHeights")],
+      ["Texture2D.SetPixelData", us("Texture2D.SetPixelData")],
+    ],
+  },
+  "god-hand": {
+    note: "Raycast from the cursor onto the terrain to place the hand and its ground shadow. On grab, pull the rigidbody toward the hand with a damped spring force (k * (target - pos) - d * vel) so heavy props sag naturally. Keep a fixed-size ring buffer of the last 5–8 pointer world positions and timestamps; on release, set the body's launch velocity to a weighted average across the buffer instead of the final frame alone.",
+    godot: [
+      ["RigidBody3D", gc("rigidbody3d")],
+      ["PhysicsDirectSpaceState3D.intersect_ray", gc("physicsdirectspacestate3d", "method-intersect-ray")],
+      ["Generic6DOFJoint3D", gc("generic6dofjoint3d")],
+    ],
+    unity: [
+      ["Rigidbody.AddForce", us("Rigidbody.AddForce")],
+      ["SpringJoint", us("SpringJoint")],
+      ["Physics.Raycast", us("Physics.Raycast")],
+    ],
+  },
+  "creature-training": {
+    note: "Store a weight float per action and a decaying eligibility trace (last_action, trace = exp(-decay * dt)). Pick actions via softmax over the weights so habits stay organic rather than robotic. When the player pets or slaps, add or subtract learning_rate * trace to the traced action's weight, and map the net moral weight to blendshapes, material tint, or animation sets.",
+    godot: [
+      ["NavigationAgent3D", gc("navigationagent3d")],
+      ["AnimationTree", gc("animationtree")],
+      ["Curve", gc("curve")],
+    ],
+    unity: [
+      ["NavMeshAgent", us("AI.NavMeshAgent")],
+      ["Animator.SetFloat", us("Animator.SetFloat")],
+      ["SkinnedMeshRenderer.SetBlendShapeWeight", us("SkinnedMeshRenderer.SetBlendShapeWeight")],
+    ],
+  },
+  "retro-isometric": {
+    note: "Lock an orthographic camera at an asymmetric trimetric angle in Blender and render buildings twice—with roofs/front walls intact and hidden—alongside a linear depth pass. Quantise the final viewport to a crisp integer pixel grid with nearest-neighbour sampling and Bayer ordered dithering, and use the camera's inverse ground matrix to lay down a hex grid and map clicks to world coordinates.",
+    godot: [
+      ["Camera3D.PROJECTION_ORTHOGONAL", gc("camera3d", "enum-projectiontype")],
+      ["SubViewport", gc("subviewport")],
+      ["CanvasItem.texture_filter", gc("canvasitem", "property-texture-filter")],
+    ],
+    unity: [
+      ["Camera.orthographic", us("Camera-orthographic")],
+      ["FilterMode.Point", us("FilterMode.Point")],
+      ["PixelPerfectCamera", us("U2D.PixelPerfectCamera")],
+    ],
+  },
+  "painted-isometric": {
+    note: "Block out the level in 3D with a locked orthographic camera and bake lossless world-space normal, depth, height and wetness textures before painting the colour albedo over the exact same camera frame. In a screen or deferred sprite shader, invert the orthographic projection using each pixel's stored height to recover 3D world position, shade against moving point lights with the normal map, raymarch the height map for cast shadows, and depth-test characters against the baked depth buffer.",
+    godot: [
+      ["CanvasTexture", gc("canvastexture")],
+      ["PointLight2D", gc("pointlight2d")],
+      ["ShaderMaterial", gc("shadermaterial")],
+    ],
+    unity: [
+      ["Light2D", us("Rendering.Universal.Light2D")],
+      ["SpriteRenderer", us("SpriteRenderer")],
+      ["CommandBuffer", us("Rendering.CommandBuffer")],
+    ],
+  },
 };

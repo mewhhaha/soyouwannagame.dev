@@ -94,13 +94,13 @@ export "fall-gravity" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool)
         step(tick(replay(w)), fall, cut);
     }
 
-    artwork("ridge");
-    draw_solids(LEVEL[..]);
+    draw_image("bg/sunmeadow.webp");
+    draw_solids(LEVEL[..], "turf");
     if w.from_x > -99 { draw_plain_arc(); }
     for i in w.count {
         let d = w.dots[i];
         rect(d.x - 0.75, d.y - 0.75, 1.5, 1.5, if d.heavy { SUN } else { WHITE });
     }
-    draw_body(w.hero);
+    draw_body(w.hero, "courier-tail");
     signal_jump(clock.prev.jump);
 }

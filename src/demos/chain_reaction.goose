@@ -173,7 +173,12 @@ fn next_step(multiply: bool) {
 fn blob(kind: i64, cx: f64, cy: f64, s: f64) {
     if kind == 0 || s <= 0.01 { return; }
     ell(cx, cy, RB * s, RB * s, BLOB[kind - 1]);
-    opacity(0.45);
+    for eye in 2 {
+        let ex = cx + (eye * 2 - 1) * 1.25 * s;
+        ell(ex, cy, 1.22 * s, 1.75 * s, WHITE);
+        ell(ex + 0.25 * s, cy + 0.25 * s, 0.68 * s, 1.14 * s, INK);
+    }
+    opacity(0.65);
     ell(cx - 1.2 * s, cy - 1.4 * s, 1.4 * s, 1.2 * s, WHITE);
     opacity(1.0);
 }
@@ -271,6 +276,8 @@ export "chain-reaction" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: boo
         g.t += STEP * speed;
         if g.t >= LENGTH[g.step] { next_step(multiply); }
     }
+    draw_image("bg/sunmeadow.webp");
+    rect(0, 0, W, H, "rgba(6,9,26,0.72)");
     draw_board(multiply);
     draw_panel(multiply);
 }

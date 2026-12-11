@@ -92,7 +92,7 @@ export "aim-assist" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
         shots[k % 8] = fire(k, atan2(ay - GUN_Y, ax - GUN_X), cone);
     }
 
-    artwork("slate");
+    draw_image("bg/reactor.webp");
     save();
     clip_sector(GUN_X, GUN_Y, aim, 2 * cone, RANGE);
     opacity(0.22);

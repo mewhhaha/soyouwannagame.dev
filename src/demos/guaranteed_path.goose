@@ -271,7 +271,8 @@ export "guaranteed-path" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bo
         built_guarantee = guarantee;
         build(round, guarantee);
     }
-    rect(0, 0, W, H, "#120d17");
+    draw_image("bg/burrow.webp");
+    rect(0, 0, W, H, "rgba(6,9,26,0.74)");
 
     // Rooms appear as they are filled in: the path first, one room at a time, then the rest.
     let path_end = 0.3 + 0.15 * path_len;

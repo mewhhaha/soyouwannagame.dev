@@ -184,8 +184,9 @@ export "percent-knockback" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: 
         step(tick(replay()), scaled, base);
     }
 
-    artwork("valley");
-    ledge(14, 70, 132, 14);
+    draw_image("bg/monolith.webp");
+    rect(0, 0, W, H, "rgba(6,9,26,0.2)");
+    ledge(14, 70, 132, 14, "steel");
     let h = w.a;
     let total = w.p + base;
 
@@ -240,13 +241,13 @@ export "percent-knockback" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: 
         let cx = w.bx;
         let cy = w.by - 12;
         let whiten = w.flash < 0.12;
-        sprite(bpose, cx, cy, 2, 2, if whiten { "white" } else { "rose" }, "plain", w.spin, 6, 6, false);
+        sprite(bpose, cx, cy, 2, 2, if whiten { "white" } else { "base" }, "pilot", w.spin, 6, 6, false);
     }
     opacity(0.35);
     ell(h.x, TOP, 7, 1.5, "#000000");
     opacity(1);
     let hpose = if w.swing < 0.2 { REACH } else if !h.ground { air_pose(-h.vy) } else if abs(h.vx) > 4 { walk(w.t * abs(h.vx) / 50.0) } else { STAND };
-    actor(h.x, h.y, hpose, 2, "base", "knight", h.facing < 0);
+    actor(h.x, h.y, hpose, 2, "base", "courier-tail", h.facing < 0);
     slash(h, w.swing);
 
     // Knockout: a burst at the edge of the screen where it left.

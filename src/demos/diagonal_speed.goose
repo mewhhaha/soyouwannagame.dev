@@ -126,7 +126,8 @@ export "diagonal-speed" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: boo
         step(tick(Input { x: 1, y: 1 }), normalize);
     }
 
-    tiles();
+    draw_image("bg/test-cell.webp", 0, 0, 160, 100);
+    rect(0, 0, 160, 100, "rgba(11,8,29,0.25)");
     // The finish line: every point on it is the same distance from the start.
     save();
     clip_sector(SX, SY, PI / 4, PI / 2, FINISH + 4);

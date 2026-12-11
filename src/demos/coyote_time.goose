@@ -68,10 +68,10 @@ export "coyote-time" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) 
         step(tick(replay(w)), grace);
     }
 
-    artwork("valley");
-    draw_solids(LEVEL[..]);
+    draw_image("bg/summit.webp");
+    draw_solids(LEVEL[..], "snow");
     line(64.5, 72, 64.5, 100, MAG, 2, 2);
-    draw_body(w.hero);
+    draw_body(w.hero, "climber");
 
     // The grace meter drains while a late jump would still be accepted.
     if !w.jumped && w.airborne > 0 && w.airborne < grace {

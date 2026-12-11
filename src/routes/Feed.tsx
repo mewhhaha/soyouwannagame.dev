@@ -1,11 +1,28 @@
 import { getRouteApi, Link } from "@tanstack/solid-router";
 import { For, Show } from "solid-js";
 import { FeedCard } from "../components/FeedCard";
-import { AREAS, areaById, TERMS } from "../data/terms";
+import { AREAS, areaById, byId, TERMS } from "../data/terms";
 import { usePrefs } from "../lib/prefs";
 import { usePageHead } from "../lib/site";
 
 const route = getRouteApi("/");
+
+// Open the unfiltered feed with a cross-section of the subjects taught here.
+const highlights = [
+  "coyote-time",
+  "hit-stop",
+  "day-night-tint",
+  "z-fighting",
+  "grass-sway",
+  "mode-seven",
+  "typewriter-text",
+  "ink-paint",
+  "painted-isometric",
+  "boids",
+  "rollback-netcode",
+  "battle-transition",
+];
+const feed = [...highlights.map((id) => byId[id]!), ...TERMS.filter((t) => !highlights.includes(t.id))];
 
 /** Every lesson as a grid of live previews, filtered by area. */
 export function Feed() {
@@ -18,7 +35,7 @@ export function Feed() {
       ? saved().flatMap((id) => TERMS.filter((t) => t.id === id))
       : area()
         ? TERMS.filter((t) => t.area === area())
-        : TERMS;
+        : feed;
 
   usePageHead(() => {
     if (showSaved()) return { title: "Saved" };
@@ -28,7 +45,6 @@ export function Feed() {
       return { title: info?.name ?? "" };
     }
     return {
-      ogDescription: "Why does my game feel wrong? Live, playable answers from the games that solved it.",
       canonical: "/",
     };
   });

@@ -130,7 +130,8 @@ export "spatial-hash" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool)
         step(sim_time(), i == steps - 1);
     }
 
-    rect(0, 0, 160, 100, "#0d1022");
+    draw_image("bg/cosmos.webp");
+    rect(0, 0, W, H, "rgba(6,9,26,0.74)");
     if grid {
         for k in COLS + 1 { line(k * CELL, 0, k * CELL, 100, "rgba(120,130,200,0.08)"); }
         for k in ROWS + 1 { line(0, k * CELL, 160, k * CELL, "rgba(120,130,200,0.08)"); }

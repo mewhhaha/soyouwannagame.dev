@@ -112,13 +112,8 @@ fn step(ctrl: Pad, tiny: bool) {
 }
 
 fn ship(x: f64, y: f64, hurt: bool) {
-    let body = if hurt { RED } else { STONE };
-    quad(x - 7, y + 4, x - 2, y - 3, x + 2, y - 3, x + 7, y + 4, if hurt { RED } else { STONE2 });
-    rect(x - 7, y + 3, 2, 3, SKY);
-    rect(x + 5, y + 3, 2, 3, SKY);
-    quad(x, y - 7, x + 2.5, y + 2, x, y + 5, x - 2.5, y + 2, body);
-    ell(x, y - 1.5, 1, 2, SKY);
-    rect(x - 1, y + 5, 2, 1 + (sim_time() * 30) % 2, SUN);
+    if hurt { radial_glow(x, y, 11, RED, "#f000"); }
+    draw_frame("sprites/fleet.webp", 2, 0, 4, 1, x - 8, y - 8, 16, 16);
 }
 
 export "bullet-hell-hitbox" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
@@ -131,7 +126,8 @@ export "bullet-hell-hitbox" fn draw(time: f64, dt: f64, px: f64, py: f64, hover:
     }
     let t = pattern_time();
 
-    rect(0, 0, W, H, "#0b0a1c");
+    draw_image("bg/shrine.webp");
+    rect(0, 0, W, H, "rgba(6,9,26,0.54)");
     for i in 36 {
         let fast = i % 3 == 0;
         let sy = (i * 37 + t * (if fast { 24 } else { 9 })) % 100;
@@ -140,7 +136,7 @@ export "bullet-hell-hitbox" fn draw(time: f64, dt: f64, px: f64, py: f64, hover:
     opacity(0.5 + 0.2 * sin(t * 6));
     ring(BOSS_X, BOSS_Y, 9, MAG);
     opacity(1);
-    draw_prop("crystal", BOSS_X - 7, BOSS_Y - 9, 14, 18);
+    draw_frame("sprites/party.webp", 3, 0, 6, 1, BOSS_X - 10, BOSS_Y - 10, 20, 20);
 
     let blink = w.safe > 0 && (w.safe * 12) as i64 % 2 == 0;
     opacity(if blink { 0.3 } else { 1.0 });

@@ -33,6 +33,11 @@ var mark_x: f64[512] = [0.0; 512];
 var mark_y: f64[512] = [0.0; 512];
 var mark_born: f64[512] = [-1.0; 512];
 
+// Passive visual tire smoke on heavy lateral slip
+struct Puff { x: f64 = 0, y: f64 = 0, life: f64 = 0, r: f64 = 1.2 }
+var puffs: Puff[32] = [Puff {}; 32];
+var next_puff = 0;
+
 // A point u along the racing line, going clockwise round the track.
 fn lane_x(u: f64) -> f64 {
     let s = u % LENGTH;
@@ -52,6 +57,8 @@ fn lane_y(u: f64) -> f64 {
 fn start_over() {
     car = Car {};
     for i in 512 { mark_born[i] = -1.0; }
+    for i in 32 { puffs[i] = Puff {}; }
+    next_puff = 0;
 }
 
 // The autopilot steers at a point on the racing line a little ahead of the car.
@@ -109,12 +116,24 @@ fn step(ctrl: Pad, grip: f64) {
     if car.mark % 3 == 0 {
         let on = abs(sideways) > 5.0;
         for w in 4 {
-            let along = if w < 2 { 2.8 } else { -2.8 };
-            let across = if w % 2 == 0 { -2.0 } else { 2.0 };
+            let along = if w < 2 { 3.0 } else { -3.0 };
+            let across = if w % 2 == 0 { -2.2 } else { 2.2 };
             let i = w * 128 + (car.mark / 3) % 128;
-            mark_x[i] = car.x + fx * along - fy * across;
-            mark_y[i] = car.y + fy * along + fx * across;
+            let wx = car.x + fx * along - fy * across;
+            let wy = car.y + fy * along + fx * across;
+            mark_x[i] = wx;
+            mark_y[i] = wy;
             mark_born[i] = if on { sim_time() } else { -1.0 };
+            if on && w >= 2 && abs(sideways) > 8.5 && car.mark % 6 == 0 {
+                puffs[next_puff] = Puff { wx, wy, 0.45, 1.2 };
+                next_puff = (next_puff + 1) % 32;
+            }
+        }
+    }
+    for i in 32 {
+        if puffs[i].life > 0 {
+            puffs[i].life -= STEP;
+            puffs[i].r += 4.2 * STEP;
         }
     }
 }
@@ -127,26 +146,102 @@ fn arrow(x: f64, y: f64, dx: f64, dy: f64, colour: const u8[:]) {
     let shown = min(len, 32.0);
     let ex = x + c * shown;
     let ey = y + s * shown;
-    quad(x - s * 0.5, y + c * 0.5, x + s * 0.5, y - c * 0.5, ex + s * 0.5, ey - c * 0.5, ex - s * 0.5, ey + c * 0.5, colour);
-    quad(ex - s * 1.8, ey + c * 1.8, ex + c * 3.2, ey + s * 3.2, ex + s * 1.8, ey - c * 1.8, ex - s * 1.8, ey + c * 1.8, colour);
+    line_w(x, y, ex, ey, "rgba(10,12,20,0.68)", 2.2);
+    line_w(x, y, ex, ey, colour, 1.2);
+    tri(
+        ex - s * 2.0, ey + c * 2.0,
+        ex + c * 3.4, ey + s * 3.4,
+        ex + s * 2.0, ey - c * 2.0,
+        colour
+    );
 }
 
 fn draw_track() {
-    rect(0, 0, 160, 100, "#2b5a48");
-    // The road is the whole stadium shape, the infield is a smaller one on top.
-    rect(LEFT, MID - OUTER, RIGHT - LEFT, 2 * OUTER, "#454a66");
-    ell(LEFT, MID, OUTER, OUTER, "#454a66");
-    ell(RIGHT, MID, OUTER, OUTER, "#454a66");
-    rect(LEFT, MID - INNER, RIGHT - LEFT, 2 * INNER, "#2b5a48");
-    ell(LEFT, MID, INNER, INNER, "#2b5a48");
-    ell(RIGHT, MID, INNER, INNER, "#2b5a48");
-    // Dashes along the racing line.
-    for i in 46 {
-        rect(lane_x(i * LENGTH / 46) - 0.5, lane_y(i * LENGTH / 46) - 0.5, 1.0, 1.0, "#6a7090");
+    // Sleek sunlit motorsport circuit meadow with diagonal mowing stripes
+    rect(0, 0, 160, 100, "#3b8f41");
+    for s in 14 {
+        let x0 = -36.0 + (s as f64) * 18.0;
+        quad(x0, 0, x0 + 9.0, 0, x0 - 21.0, 100, x0 - 30.0, 100, "#459e4b");
     }
-    // The finish line.
-    for i in 4 {
-        rect(LEFT - 1, MID - OUTER + 0.5 + i * 3.0, 2, 3, if i % 2 == 0 { "#e8e6ee" } else { "#15161f" });
+
+    // Gravel runoff traps hugging the outside of both 180-degree hairpins
+    ell(LEFT, MID, OUTER + 5.2, OUTER + 5.2, "#c8bc9d");
+    ell(RIGHT, MID, OUTER + 5.2, OUTER + 5.2, "#c8bc9d");
+    rect(LEFT, MID - OUTER - 2.6, RIGHT - LEFT, (OUTER + 2.6) * 2.0, "#3b8f41");
+
+    // Outer red-and-white striped curbs around the stadium perimeter
+    for side in 2 {
+        let cx = if side == 0 { LEFT } else { RIGHT };
+        let a_start = if side == 0 { PI * 0.5 } else { -PI * 0.5 };
+        for k in 18 {
+            let a0 = a_start + (k as f64) * PI / 18.0;
+            let a1 = a_start + ((k + 1) as f64) * PI / 18.0;
+            arc_stroke(cx, MID, OUTER + 0.9, a0, a1, if k % 2 == 0 { "#f4f6fa" } else { "#e63946" }, 2.1);
+        }
+    }
+    for k in 12 {
+        let x0 = LEFT + (k as f64) * (RIGHT - LEFT) / 12.0;
+        let col = if k % 2 == 0 { "#f4f6fa" } else { "#e63946" };
+        rect(x0, MID - OUTER - 1.9, (RIGHT - LEFT) / 12.0 + 0.3, 2.1, col);
+        rect(x0, MID + OUTER - 0.2, (RIGHT - LEFT) / 12.0 + 0.3, 2.1, col);
+    }
+
+    // Main racing asphalt surface with subtle sunlit mid-lane groove
+    rect(LEFT, MID - OUTER, RIGHT - LEFT, 2 * OUTER, "#313644");
+    ell(LEFT, MID, OUTER, OUTER, "#313644");
+    ell(RIGHT, MID, OUTER, OUTER, "#313644");
+
+    rect(LEFT, MID - (OUTER - 3.5), RIGHT - LEFT, 2 * (OUTER - 3.5), "#3b4152");
+    ell(LEFT, MID, OUTER - 3.5, OUTER - 3.5, "#3b4152");
+    ell(RIGHT, MID, OUTER - 3.5, OUTER - 3.5, "#3b4152");
+
+    rect(LEFT, MID - (INNER + 3.5), RIGHT - LEFT, 2 * (INNER + 3.5), "#313644");
+    ell(LEFT, MID, INNER + 3.5, INNER + 3.5, "#313644");
+    ell(RIGHT, MID, INNER + 3.5, INNER + 3.5, "#313644");
+
+    // Crisp white track limit boundary lines
+    arc_stroke(LEFT, MID, OUTER - 0.6, PI * 0.5, PI * 1.5, "rgba(255,255,255,0.58)", 0.55);
+    arc_stroke(RIGHT, MID, OUTER - 0.6, -PI * 0.5, PI * 0.5, "rgba(255,255,255,0.58)", 0.55);
+    line_w(LEFT, MID - OUTER + 0.6, RIGHT, MID - OUTER + 0.6, "rgba(255,255,255,0.58)", 0.55);
+    line_w(LEFT, MID + OUTER - 0.6, RIGHT, MID + OUTER - 0.6, "rgba(255,255,255,0.58)", 0.55);
+
+    // Textured sunlit motorsport infield grass & red-white inner curbs
+    rect(LEFT, MID - INNER, RIGHT - LEFT, 2 * INNER, "#3b8f41");
+    ell(LEFT, MID, INNER, INNER, "#3b8f41");
+    ell(RIGHT, MID, INNER, INNER, "#3b8f41");
+    // Inner mowing band & motorsport infield turf accent
+    round_rect(LEFT - 8.0, MID - 8.5, RIGHT - LEFT + 16.0, 17.0, 8.5, "#46a04b");
+    round_rect(LEFT + 8.0, MID - 4.5, RIGHT - LEFT - 16.0, 9.0, 3.0, "#2f7436");
+    label("CIRCUIT", (LEFT + RIGHT) * 0.5, MID - 1.8, "rgba(255,255,255,0.55)", 3.5, 1);
+
+    for side in 2 {
+        let cx = if side == 0 { LEFT } else { RIGHT };
+        let a_start = if side == 0 { PI * 0.5 } else { -PI * 0.5 };
+        for k in 10 {
+            let a0 = a_start + (k as f64) * PI / 10.0;
+            let a1 = a_start + ((k + 1) as f64) * PI / 10.0;
+            arc_stroke(cx, MID, INNER - 0.7, a0, a1, if k % 2 == 0 { "#f4f6fa" } else { "#e63946" }, 1.9);
+        }
+    }
+    for k in 10 {
+        let x0 = LEFT + (k as f64) * (RIGHT - LEFT) / 10.0;
+        let col = if k % 2 == 0 { "#f4f6fa" } else { "#e63946" };
+        rect(x0, MID - INNER - 0.2, (RIGHT - LEFT) / 10.0 + 0.3, 1.9, col);
+        rect(x0, MID + INNER - 1.7, (RIGHT - LEFT) / 10.0 + 0.3, 1.9, col);
+    }
+
+    // Subtle dashed racing line along LANE = 26
+    for i in 46 {
+        let u0 = (i as f64) * LENGTH / 46.0;
+        let u1 = u0 + 2.4;
+        line_w(lane_x(u0), lane_y(u0), lane_x(u1), lane_y(u1), "rgba(255,244,210,0.42)", 0.65);
+    }
+
+    // Checkered Start/Finish strip on the top straight
+    for r in 7 {
+        for c in 2 {
+            rect(LEFT - 1.8 + 1.8 * (c as f64), MID - OUTER + 0.8 + (r as f64) * 3.0, 1.8, 3.0, if (r + c) % 2 == 0 { "#f4f6fa" } else { "#141621" });
+        }
     }
 }
 
@@ -158,33 +253,62 @@ fn draw_marks() {
             let age = sim_time() - mark_born[a];
             if mark_born[a] >= 0 && mark_born[b] >= mark_born[a] && age < 5.0 {
                 opacity(0.8 * (1.0 - age / 5.0));
-                let dx = mark_x[b] - mark_x[a];
-                let dy = mark_y[b] - mark_y[a];
-                let len = max(hypot(dx, dy), 0.001);
-                let nx = -dy / len * 0.45;
-                let ny = dx / len * 0.45;
-                quad(mark_x[a] - nx, mark_y[a] - ny, mark_x[a] + nx, mark_y[a] + ny, mark_x[b] + nx, mark_y[b] + ny, mark_x[b] - nx, mark_y[b] - ny, "#12131c");
+                line_w(mark_x[a], mark_y[a], mark_x[b], mark_y[b], "#0f111a", 1.0);
             }
         }
     }
-    opacity(1);
+    for i in 32 {
+        if puffs[i].life > 0 {
+            opacity((puffs[i].life / 0.45) * 0.34);
+            ell(puffs[i].x, puffs[i].y, puffs[i].r, puffs[i].r, "#edf2ff");
+        }
+    }
+    opacity(1.0);
 }
 
 fn draw_car() {
-    save();
-    translate(car.x, car.y);
-    rotate(car.heading);
-    scale(1.2, 1.2);
-    rect(-4.2, -2.6, 8.8, 6.0, "#00000055");
-    rect(-3.6, -3.1, 2.4, 1.5, "#15161f");
-    rect(-3.6, 1.6, 2.4, 1.5, "#15161f");
-    rect(1.8, -3.1, 2.4, 1.5, "#15161f");
-    rect(1.8, 1.6, 2.4, 1.5, "#15161f");
-    rect(-4.0, -2.3, 8.6, 4.6, "#ffd447");
-    rect(2.6, -1.4, 2.2, 2.8, "#e0a92a");
-    rect(-1.6, -1.5, 3.4, 3.0, "#1c1e33");
-    rect(-4.2, -2.3, 1.0, 4.6, "#15161f");
-    restore();
+    let cw = 18.6;
+    let ch = cw / 2.1099;
+    draw_frame("sprites/sportscar.webp", 0, 0, 1, 1, car.x - cw * 0.5, car.y - ch * 0.5, cw, ch, false, car.heading);
+}
+
+fn draw_friction_circle() {
+    // Live Motorsport Friction-Circle Telemetry widget in the top-right corner
+    let bx = 132.0;
+    let by = 2.5;
+    let cx = bx + 12.8;
+    let cy = by + 15.8;
+    let rad = 8.4;
+
+    round_rect(bx, by, 25.5, 26.8, 3.2, "rgba(11,14,26,0.86)");
+    label("TRACTION", cx, by + 2.0, "#9aa6c4", 3.2, 1);
+
+    let slip_ratio = clamp(abs(car.sideways) / 14.0, 0.0, 1.4);
+    let sliding = abs(car.sideways) > 5.0;
+    // Outer traction limit circle & subtle inner ring
+    ell(cx, cy, rad, rad, "rgba(255,255,255,0.05)");
+    ring_w(cx, cy, rad, if sliding { "#ff5d78" } else { "#4ef0a8" }, 0.9);
+    ring_w(cx, cy, rad * 0.5, "rgba(255,255,255,0.16)", 0.45);
+    line_w(cx - rad, cy, cx + rad, cy, "rgba(255,255,255,0.18)", 0.45);
+    line_w(cx, cy - rad, cx, cy + rad, "rgba(255,255,255,0.18)", 0.45);
+
+    // Plot normalized lateral (X) & forward (Y) load inside the friction circle
+    let gx = clamp(car.sideways / 16.0, -1.0, 1.0);
+    let gy = clamp(-car.forward / 85.0, -1.0, 1.0);
+    let mag = hypot(gx, gy);
+    let sx = if mag > 1.0 { gx / mag } else { gx };
+    let sy = if mag > 1.0 { gy / mag } else { gy };
+    let px = cx + sx * (rad - 0.8);
+    let py = cy + sy * (rad - 0.8);
+
+    line_w(cx, cy, px, py, if sliding { "#ff6e9c" } else { "#5ad1ff" }, 1.1);
+    if sliding {
+        additive(true);
+        radial_glow(px, py, 3.6 + slip_ratio, "rgba(255,95,130,0.85)", "rgba(255,95,130,0.0)");
+        additive(false);
+    }
+    ell(px, py, 1.6, 1.6, if sliding { "#ff6e9c" } else { "#5ad1ff" });
+    ell(px, py, 0.7, 0.7, "#ffffff");
 }
 
 export "tire-grip" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
@@ -207,13 +331,20 @@ export "tire-grip" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
         arrow(car.x, car.y, -fy * car.sideways * 1.3, fx * car.sideways * 1.3, "#ff769d");
         arrow(car.x, car.y, car.vx * 0.45, car.vy * 0.45, "#f3f4ff");
     }
-    label("% grip", 156, 90.5, "#8d93b8", 4.5, 2);
-    label_number(grip * 100, 1, 134, 90.5, "#ffd447", 4.5, 2);
+
+    draw_friction_circle();
+
+    // Sleek dark translucent bottom telemetry pills
+    round_rect(112.0, 87.5, 45.5, 10.0, 3.0, "rgba(11,14,26,0.86)");
+    label_number(grip * 100, 1, 132.0, 90.2, "#ffd447", 4.3, 2);
+    label("% grip", 154.5, 90.4, "#a6b0cf", 4.0, 2);
+
     if vectors {
-        rect(4, 83, 3, 3, "#5ad1ff");
-        label("forward", 9, 82.5, "#5ad1ff", 4.5);
-        rect(4, 91, 3, 3, "#ff769d");
-        label("sideways", 9, 90.5, "#ff769d", 4.5);
+        round_rect(3.0, 80.5, 48.0, 17.0, 3.0, "rgba(11,14,26,0.86)");
+        round_rect(6.0, 83.2, 3.2, 3.2, 0.8, "#5ad1ff");
+        label("forward", 11.2, 82.9, "#5ad1ff", 4.0);
+        round_rect(6.0, 90.5, 3.2, 3.2, 0.8, "#ff769d");
+        label("sideways", 11.2, 90.2, "#ff769d", 4.0);
     }
     signal_jump(clock.prev.jump);
 }

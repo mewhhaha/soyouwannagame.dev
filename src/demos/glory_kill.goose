@@ -303,36 +303,205 @@ fn step(ctrl: Pad) {
 
 fn draw_enemy(e: Enemy) {
     let dazed = e.state == 2;
-    let pulse = 0.5 + 0.5 * sin(sim_time() * 14);
+    let pulse = 0.5 + 0.5 * sin(sim_time() * 15.0);
+    let in_reach = hypot(e.x - w.x, e.y - w.y) < REACH * 1.45;
+
+    // Iconic DOOM 2016 stagger highlight: blazing orange when within Glory Kill lunge reach,
+    // pulsing electric cyan-orange when staggered further away!
     if dazed {
-        // The cue: an orange glow that pulses while the enemy can be finished.
+        let hot = in_reach || pulse > 0.55;
+        let aura = if hot { "#ff7a14" } else { "#24dcff" };
+        let rim = if hot { "#ffbe45" } else { "#7af2ff" };
         additive(true);
-        opacity(0.25 + 0.25 * pulse);
-        ell(e.x, e.y, 11, 11, "#ff8a1f");
-        opacity(0.5);
-        ell(e.x, e.y, 8, 8, "#ffb347");
-        opacity(1);
+        opacity(0.32 + 0.30 * pulse);
+        radial_glow(e.x, e.y, 13.5 + 2.0 * pulse, aura, "#00000000");
+        opacity(0.82);
+        ring_w(e.x, e.y, 8.6 + 1.4 * pulse, rim, 1.15, if in_reach { 0.0 } else { 2.5 }, 1.5);
         additive(false);
-        ring(e.x, e.y, 9 + 1.5 * pulse, "#ffb347");
+        opacity(1.0);
     }
-    ell(e.x, e.y + 3, 6, 2.5, "#00000070");
-    let body = if e.flash > 0 { WHITE } else if dazed { "#ffb347" } else { "#d94a63" };
-    ell(e.x, e.y, 5.5, 5.5, body);
-    ell(e.x - 1.5, e.y - 1, 1, 1, INK);
-    ell(e.x + 1.5, e.y - 1, 1, 1, INK);
-    // Small hp bar.
-    rect(e.x - 5, e.y - 9, 10, 1.5, "#00000090");
-    rect(e.x - 5, e.y - 9, 10 * max(0.0, e.hp) / ENEMY_HP, 1.5, if dazed { "#ffb347" } else { RED });
+
+    // Ground contact shadow.
+    opacity(0.55);
+    ell(e.x, e.y + 4.8, 6.2, 2.2, "#060304");
+    opacity(1.0);
+
+    // Horned Hell Imp / Demon body.
+    let body_dark = if e.flash > 0 { WHITE } else if dazed { (if in_reach { "#b84312" } else { "#1a526e" }) } else { "#6b1b1f" };
+    let body_mid = if e.flash > 0 { WHITE } else if dazed { (if in_reach { "#ff8826" } else { "#36c8f5" }) } else { "#b52f2c" };
+    let horn_col = if e.flash > 0 { WHITE } else if dazed { "#ffe6a8" } else { "#d9c29c" };
+
+    // Swept demon horns.
+    tri(e.x - 3.6, e.y - 3.0, e.x - 1.4, e.y - 4.4, e.x - 6.6, e.y - 7.8, "#170b0b");
+    tri(e.x - 3.4, e.y - 3.2, e.x - 1.8, e.y - 4.3, e.x - 6.1, e.y - 7.2, horn_col);
+    tri(e.x + 3.6, e.y - 3.0, e.x + 1.4, e.y - 4.4, e.x + 6.6, e.y - 7.8, "#170b0b");
+    tri(e.x + 3.4, e.y - 3.2, e.x + 1.8, e.y - 4.3, e.x + 6.1, e.y - 7.2, horn_col);
+
+    // Armored demonic shoulders & head.
+    ell(e.x, e.y + 0.5, 6.0, 5.4, "#1a0a0c");
+    ell(e.x, e.y + 0.4, 5.2, 4.7, body_dark);
+    ell(e.x, e.y - 0.6, 4.3, 3.8, body_mid);
+    // Glowing demonic eyes & jagged maw.
+    let eye_col = if dazed { "#fff5b8" } else { "#ffdf40" };
+    tri(e.x - 3.0, e.y - 1.8, e.x - 0.8, e.y - 0.8, e.x - 2.6, e.y - 0.3, eye_col);
+    tri(e.x + 3.0, e.y - 1.8, e.x + 0.8, e.y - 0.8, e.x + 2.6, e.y - 0.3, eye_col);
+    rect(e.x - 2.0, e.y + 1.4, 4.0, 1.3, "#1a0808");
+    rect(e.x - 1.2, e.y + 1.5, 0.8, 0.8, "#f0e2c8");
+    rect(e.x + 0.4, e.y + 1.5, 0.8, 0.8, "#f0e2c8");
+
+    // Crisp mini demon HP bar.
+    round_rect(e.x - 5.8, e.y - 10.6, 11.6, 2.3, 0.7, "#0b0708");
+    rect(e.x - 5.2, e.y - 10.1, 10.4 * max(0.0, e.hp) / ENEMY_HP, 1.3, if dazed { (if in_reach { "#ff9429" } else { "#3de6ff" }) } else { "#eb363e" });
 }
 
 fn draw_orb(o: Orb) {
+    // Glowing faceted DOOM green health shard!
     additive(true);
-    opacity(0.4);
-    ell(o.x, o.y, 4, 4, MOSS);
-    opacity(1);
+    opacity(0.55);
+    radial_glow(o.x, o.y, 5.2, "#3eff94", "#00000000");
     additive(false);
-    rect(o.x - 1, o.y - 2.5, 2, 5, "#b8ffd8");
-    rect(o.x - 2.5, o.y - 1, 5, 2, "#b8ffd8");
+    opacity(1.0);
+    quad(o.x, o.y - 3.0, o.x + 2.3, o.y, o.x, o.y + 3.0, o.x - 2.3, o.y, "#137a46");
+    quad(o.x, o.y - 2.4, o.x + 1.7, o.y, o.x, o.y + 2.4, o.x - 1.7, o.y, "#48ff9b");
+    quad(o.x, o.y - 2.0, o.x + 0.9, o.y - 0.3, o.x, o.y + 0.8, o.x - 0.9, o.y - 0.3, "#dcffea");
+}
+
+fn draw_arena() {
+    // Fiery Martian Hell industrial arena backdrop.
+    grad_rect(0.0, 0.0, 160.0, 100.0, "#1c0907", "#0b0506");
+    draw_image("bg/doom-arena.webp", 0.0, 0.0, 160.0, 100.0);
+
+    // Translucent dark industrial steel combat deck overlay so top-down gameplay pops crisply.
+    opacity(0.54);
+    round_rect(LEFT, TOP, RIGHT - LEFT, BOTTOM - TOP, 2.5, "#0d080a");
+    opacity(0.18);
+    for i in 8 {
+        let gx = LEFT + (i + 1) * 16.4;
+        line_w(gx, TOP + 1.0, gx, BOTTOM - 1.0, "#ff9952", 0.45);
+    }
+    for i in 5 {
+        let gy = TOP + (i + 1) * 13.5;
+        line_w(LEFT + 1.0, gy, RIGHT - 1.0, gy, "#ff9952", 0.45);
+    }
+    opacity(1.0);
+    // Steel arena frame with fiery Hell-forge corner accents.
+    box(LEFT, TOP, RIGHT - LEFT, BOTTOM - TOP, "#59484a");
+    line_w(LEFT, TOP, LEFT + 8.0, TOP, "#ff7a29", 1.2);
+    line_w(RIGHT - 8.0, TOP, RIGHT, TOP, "#ff7a29", 1.2);
+    line_w(LEFT, BOTTOM, LEFT + 8.0, BOTTOM, "#ff7a29", 1.2);
+    line_w(RIGHT - 8.0, BOTTOM, RIGHT, BOTTOM, "#ff7a29", 1.2);
+}
+
+fn draw_slayer() {
+    let flip = cos(w.aim) < 0;
+    let sh = 21.0;
+    let sw = sh * 0.7396;
+
+    // Blazing glory-kill lunge dash trail & afterimage!
+    if w.lunge > 0 {
+        additive(true);
+        opacity(0.75);
+        line_w(w.lx, w.ly, w.x, w.y, "#ff7e24", 4.5);
+        opacity(0.95);
+        line_w(w.lx, w.ly, w.x, w.y, "#fff0b8", 1.6);
+        radial_glow(w.x, w.y, 12.0, "#ff8b26", "#00000000");
+        additive(false);
+        opacity(0.35);
+        draw_frame("sprites/cosmonaut.webp", 0.0, 0.0, 1.0, 1.0, (w.lx + w.x) * 0.5 - sw * 0.5, (w.ly + w.y) * 0.5 - sh * 0.55, sw, sh, flip, 0.0);
+        opacity(1.0);
+    }
+
+    // Contact shadow.
+    opacity(0.58);
+    ell(w.x, w.y + 6.0, 6.8, 2.2, "#050304");
+    opacity(1.0);
+
+    // Muzzle flash burst when firing the Super Shotgun.
+    if w.cd > 0.115 && w.lunge <= 0 {
+        let mx = w.x + cos(w.aim) * 8.5;
+        let my = w.y + sin(w.aim) * 8.5;
+        additive(true);
+        opacity(0.88);
+        radial_glow(mx, my, 7.5, "#ffe478", "#ff590000");
+        ell(mx, my, 2.4, 2.4, "#ffffff");
+        additive(false);
+        opacity(1.0);
+    }
+
+    // Render DOOM Slayer sprite with aggressive lunge lean.
+    let tilt = if w.lunge > 0 { (if flip { -0.26 } else { 0.26 }) } else { 0.0 };
+    draw_frame("sprites/cosmonaut.webp", 0.0, 0.0, 1.0, 1.0, w.x - sw * 0.5, w.y - sh * 0.56, sw, sh, flip, tilt);
+
+    // Healing emerald burst / damage crimson warning ring.
+    if w.heal > 0 {
+        let u = w.heal / 0.25;
+        additive(true);
+        opacity(0.75 * u);
+        ring_w(w.x, w.y, 8.5 + (1.0 - u) * 5.0, "#48ff9b", 1.5);
+        radial_glow(w.x, w.y, 11.0, "#38ff8c66", "#00000000");
+        additive(false);
+        opacity(1.0);
+    }
+    if w.hurt > 0 {
+        let u = w.hurt / 0.2;
+        additive(true);
+        opacity(0.7 * u);
+        ring_w(w.x, w.y, 9.0, "#ff2e3b", 1.8);
+        additive(false);
+        opacity(1.0);
+    }
+}
+
+fn draw_hud() {
+    // Sleek DOOM 2016 top-left health HUD bar inside dark armored frame (clear of play cue).
+    opacity(0.86);
+    round_rect(21.0, 4.5, 49.0, 9.8, 2.0, "#0b0e12");
+    opacity(1.0);
+    box(21.0, 4.5, 49.0, 9.8, "#3e5363");
+    // Health cross badge.
+    rect(24.2, 6.9, 1.6, 5.0, if w.hp < 30 { "#ff3b47" } else { "#48f08c" });
+    rect(22.5, 8.6, 5.0, 1.6, if w.hp < 30 { "#ff3b47" } else { "#48f08c" });
+    // Segmented glowing HP bar.
+    let bx = 30.5;
+    let bw = 36.5;
+    rect(bx, 6.7, bw, 5.4, "#182026");
+    let fill_w = bw * clamp(w.hp / MAX_HP, 0.0, 1.0);
+    if w.hp < 30 {
+        grad_rect(bx, 6.7, fill_w, 5.4, "#ff4d57", "#b81a24");
+    } else {
+        grad_rect(bx, 6.7, fill_w, 5.4, "#4af292", "#1c9c56");
+    }
+    rect(bx, 6.7, fill_w, 1.3, "#d4ffdf");
+    for s in 4 {
+        line_w(bx + (s + 1) * (bw / 5.0), 6.7, bx + (s + 1) * (bw / 5.0), 12.1, "#0b0e12", 0.7);
+    }
+
+    // Center-top tactical AI state badge (dark pill backed for crisp readability).
+    if !playing() {
+        let m = mood(w);
+        if m == 2 {
+            opacity(0.86);
+            round_rect(73.0, 4.5, 44.0, 9.2, 2.0, "#1c0f08");
+            opacity(1.0);
+            box(73.0, 4.5, 44.0, 9.2, "#ff8b26");
+            label("PUSHING IN", 95.0, 6.9, "#ffb84d", 4.3, 1.0);
+        }
+        if m == 3 {
+            opacity(0.86);
+            round_rect(73.0, 4.5, 44.0, 9.2, 2.0, "#1c090c");
+            opacity(1.0);
+            box(73.0, 4.5, 44.0, 9.2, "#ff3b4a");
+            label("RETREATING", 95.0, 6.9, "#ff6b76", 4.3, 1.0);
+        }
+    }
+
+    // Top-right KILLS badge.
+    opacity(0.86);
+    round_rect(123.0, 2.0, 34.0, 9.8, 2.0, "#0b0e12");
+    opacity(1.0);
+    box(123.0, 2.0, 34.0, 9.8, "#5e4638");
+    label("KILLS", 126.0, 4.7, "#c9966b", 3.8);
+    label_number(w.kills, 0, 154.0, 4.1, WHITE, 5.2, 2.0);
 }
 
 export "glory-kill" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
@@ -343,52 +512,50 @@ export "glory-kill" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
         step(tick(replay(w)));
     }
 
-    rect(0, 0, 160, 100, "#0c0e1a");
-    rect(LEFT, TOP, RIGHT - LEFT, BOTTOM - TOP, "#1a1e34");
-    for i in 8 {
-        line(LEFT + (i + 1) * 16.4, TOP, LEFT + (i + 1) * 16.4, BOTTOM, "#20254a");
-    }
-    for i in 5 {
-        line(LEFT, TOP + (i + 1) * 13.5, RIGHT, TOP + (i + 1) * 13.5, "#20254a");
-    }
-    box(LEFT, TOP, RIGHT - LEFT, BOTTOM - TOP, "#4a5080");
+    draw_arena();
 
+    // Glowing health shards.
     for i in 32 {
         if w.orbs[i].on { draw_orb(w.orbs[i]); }
     }
+    // Horned Hell demons.
     for j in 8 {
         if w.foes[j].state > 0 { draw_enemy(w.foes[j]); }
     }
+
+    // Fiery glory-kill explosion ring & radial spark eruption!
     if w.ring.age < 0.35 {
-        opacity(1 - w.ring.age / 0.35);
-        ring(w.ring.x, w.ring.y, 4 + w.ring.age * 50, WHITE);
-        opacity(1);
+        let u = w.ring.age / 0.35;
+        let fade = 1.0 - u;
+        additive(true);
+        opacity(fade * 0.7);
+        radial_glow(w.ring.x, w.ring.y, 8.0 + u * 16.0, "#ff7a1f", "#00000000");
+        opacity(fade * 0.95);
+        ring_w(w.ring.x, w.ring.y, 4.0 + w.ring.age * 50.0, "#ffb84d", 1.8 * fade + 0.4);
+        for s in 10 {
+            let ang = s * 0.6283 + 0.3;
+            let r0 = 3.0 + u * 12.0;
+            let r1 = 7.0 + u * 21.0;
+            line_w(w.ring.x + cos(ang) * r0, w.ring.y + sin(ang) * r0,
+                   w.ring.x + cos(ang) * r1, w.ring.y + sin(ang) * r1,
+                   if s % 2 == 0 { "#ffe47a" } else { "#ff5b24" }, 1.0 * fade + 0.3);
+        }
+        additive(false);
+        opacity(1.0);
     }
 
+    // Fiery shotgun slugs / plasma tracers.
+    additive(true);
     for i in 16 {
         let b = w.shots[i];
-        if b.on { line(b.x, b.y, b.x - b.vx * 0.03, b.y - b.vy * 0.03, "#ffe9a8"); }
+        if b.on {
+            line_w(b.x, b.y, b.x - b.vx * 0.036, b.y - b.vy * 0.036, "#ff8b26", 2.0);
+            line_w(b.x, b.y, b.x - b.vx * 0.025, b.y - b.vy * 0.025, "#fff4c2", 0.9);
+        }
     }
+    additive(false);
 
-    // The player, a blob with a nub pointing where it aims.
-    if w.lunge > 0 {
-        line(w.lx, w.ly, w.x, w.y, WHITE);
-    }
-    ell(w.x, w.y + 3, 6, 2.5, "#00000070");
-    let hurt = w.hurt > 0;
-    ell(w.x, w.y, 5, 5, if hurt { RED } else { SKY });
-    ell(w.x + cos(w.aim) * 5, w.y + sin(w.aim) * 5, 2, 2, WHITE);
-    if w.heal > 0 { ring(w.x, w.y, 7, MOSS); }
-
-    // Health and kills.
-    rect(3, 3, 52, 7, "#000000b0");
-    rect(4, 4, 50 * w.hp / MAX_HP, 5, if w.hp < 30 { RED } else { MOSS });
-    if !playing() {
-        let m = mood(w);
-        if m == 2 { label("PUSHING IN", 58, 5, "#ffb347", 4.5); }
-        if m == 3 { label("RETREATING", 58, 5, RED, 4.5); }
-    }
-    label("KILLS", 154, 2, "#8d93b8", 4, 2);
-    label_number(w.kills, 0, 154, 7, WHITE, 5, 2);
+    draw_slayer();
+    draw_hud();
     signal_jump(clock.prev.jump);
 }

@@ -1,6 +1,6 @@
 # So you wanna gamedev
 
-Answers to the complaints you hit while making a game: why does my jump feel floaty, why do my shadows have stripes, why don’t my hits land. Every lesson opens with the problem in your words, then shows the trick, effect or fix that answers it, often from a specific game, with a live pixel demo, the code that draws it, and links to the matching Godot and Unity docs.
+Play with the timing of a jump, compare two lighting models or slow down a hit to see why it lands. Each lesson pairs an interactive demo with a captioned breakdown, the code that runs it and links to the relevant Godot and Unity docs. Game references identify the inspiration for each example.
 
 https://soyouwannagame.dev/
 
@@ -24,7 +24,7 @@ The Vite build compiles the lessons with `goosew v2026.4-7`. Linux x64 builds ca
 
 Playable lessons set `play` in `terms.ts`; their demos read the keyboard through `kit.goose` and fall back to a deterministic replay when nobody is playing.
 
-Covers are captured from the live demos: with `pnpm run dev` running, `node scripts/covers.mjs http://localhost:5173 [id ...]` writes `public/covers/<id>.webp`.
+With `pnpm run dev` running, use `node scripts/covers.mjs http://localhost:5173 --gallery [id ...]` to capture the live demos into `public/covers/<id>.webp`. The gallery uses the scene times in `scripts/cover-times.json`, with 2.5 seconds as the default. Omit `--gallery` to capture a watch page with custom timing or keyboard input.
 
 Built with Solid 2, TanStack Router and Vite.
 

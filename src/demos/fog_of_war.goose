@@ -25,7 +25,16 @@ export "fog-of-war" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     let b = route[leg + 1];
     let x = mix_value(a[0], b[0], progress - leg);
     let y = mix_value(a[1], b[1], progress - leg);
-    tiles();
+    draw_image("bg/hull.webp", 0, 0, 160, 100);
+    // A scouting route through cargo bays. Only the terrain survives in memory.
+    for i in 5 {
+        let start = route[i];
+        let end = route[i + 1];
+        line(start[0], start[1], end[0], end[1], "#af8743", 1.8, 1.2);
+        radial_glow(start[0], start[1], 19, "#19bfff55", "#19bfff00");
+        ring_w(start[0], start[1], 4.5, "#63d9ff", 0.6);
+    }
+    radial_glow(x, y, 29, "#41ffd585", "#41ffd500");
     cabinet(64, 47, 28, 14);
     cabinet(18, 17, 14, 14);
     let memory = toggle("memory");
@@ -46,10 +55,13 @@ export "fog-of-war" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
                     }
                 }
             }
-            rect(col * 8, row * 8, 8, 8, if explored { "rgba(17,22,42,0.58)" } else { "#10131f" });
+            rect(col * 8, row * 8, 8, 8, if explored { "rgba(11,16,42,0.44)" } else { "#10131f" });
         }
     }
     let face = atan2(b[1] - a[1], b[0] - a[0]);
     steer_courier(scout, time, x, y, face, face, face);
+    ring_w(x, y, 9.2, MINT, 0.75);
     draw_steering_courier(scout);
+    round_rect(4, 3, 49, 9, 2, "#071325e0");
+    label(if memory { "MAPPING ON" } else { "SIGHT ONLY" }, 7, 5, MINT, 4.6);
 }

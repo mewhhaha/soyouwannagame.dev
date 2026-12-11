@@ -106,11 +106,13 @@ fn step(ctrl: Pad, ping: f64, predict: bool) {
 }
 
 fn blob(x: f64, y: f64, body: const u8[:]) {
+    radial_glow(x, y, 13, "#24ffcb77", "#24ffcb00");
     ell(x, y + 5.6, 5, 1.3, "#07080f");
-    ell(x, y, 5, 4.8, INK);
-    ell(x, y, 4.1, 3.9, body);
-    rect(x - 2.6, y - 1.3, 1.8, 2.4, INK);
-    rect(x + 0.8, y - 1.3, 1.8, 2.4, INK);
+    round_rect(x - 5, y - 5, 10, 10, 3, INK);
+    round_rect(x - 4.3, y - 4.4, 8.6, 8.2, 2.7, body);
+    round_rect(x - 3.4, y - 2.6, 6.8, 4.2, 1.7, "#182541");
+    rect(x - 2.1, y - 1.8, 1.2, 2.2, WHITE);
+    rect(x + 0.9, y - 1.8, 1.2, 2.2, WHITE);
 }
 
 export "client-prediction" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
@@ -122,13 +124,15 @@ export "client-prediction" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: 
         step(tick(replay()), ping, predict);
     }
 
-    rect(0, 0, 160, 100, "#101322");
-    rect(6, 6, 148, 72, "#161a2e");
-    box(6, 6, 148, 72, "#2a3050");
+    draw_image("bg/hull.webp");
+    rect(0, 0, W, H, "rgba(6,9,26,0.36)");
+    rect(6, 6, 148, 72, "rgba(18,23,42,0.24)");
+    box(6, 6, 148, 72, "#4b6187");
 
     // The ball, which only the server knows about.
     let bx, by = ball(w.n - 1);
     ell(bx, by + 8, 8, 2, "#0a0b14");
+    radial_glow(bx, by, 16, "#ff4b7377", "#ff4b7300");
     ell(bx, by, 8, 8, "#4a1620");
     ell(bx, by, 6.6, 6.6, RED);
     ell(bx - 2, by - 2.4, 2, 1.6, "#ffb3ba");
@@ -141,10 +145,14 @@ export "client-prediction" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: 
     blob(w.x, w.y, MINT);
 
     // The wire: your inputs go right, the server's states come back left.
-    rect(10, 83, 8, 12, MINT);
-    rect(142, 83, 8, 12, WHITE);
-    line(22, 86, 138, 86, "#2a3050");
-    line(22, 92, 138, 92, "#2a3050");
+    rect(0, 79, W, 21, "#071022f0");
+    label("INPUT", 2, 84, MINT, 5);
+    label("STATE", 158, 89, SKY, 5, 2);
+    label("YOU", 8, 0.8, MINT, 4.5);
+    label("SERVER", 80, 0.8, WHITE, 4.5, 1);
+    label("REPLY", 152, 0.8, SKY, 4.5, 2);
+    line(22, 86, 138, 86, "#4b6187");
+    line(22, 92, 138, 92, "#4b6187");
     if w.d > 0 {
         for k in w.d {
             if k % 3 != 0 { continue; }

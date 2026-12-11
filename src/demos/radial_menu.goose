@@ -139,7 +139,8 @@ export "radial-menu" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) 
 
     // The world: red orbs circling a post. Their streaks vanish when time slows.
     let dim = if w.open && slow { 0.55 } else { 1.0 };
-    rect(0, 0, 160, 100, "#10121f");
+    draw_image("bg/noir-alley.webp");
+    rect(0, 0, W, H, "rgba(6,9,26,0.74)");
     rect(0, 0, 160, 100, "#1a2540");
     ring(CX, CY, 20, "#233156");
     ring(CX, CY, 44, "#233156");

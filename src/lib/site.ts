@@ -4,7 +4,7 @@ export const SITE = "So you wanna gamedev";
 export const ORIGIN = "https://soyouwannagame.dev";
 export const REPO = "https://github.com/mewhhaha/soyouwannagame.dev";
 export const DEFAULT_DESCRIPTION =
-  "Why does my jump feel floaty? Why do my shadows have stripes? Why don’t my hits land? Live, playable answers from the games that solved it, with the code behind every demo and links to Godot and Unity.";
+  "Explore how games make jumps forgiving, hits feel heavy and worlds come alive. Play each example, change the settings and see the code behind it.";
 export const blob = (path: string) => `${REPO}/blob/main/${path}`;
 
 export const reducedMotion = () =>
@@ -24,7 +24,7 @@ export interface PageHeadOptions {
 export function usePageHead(meta: () => PageHeadOptions) {
   useHead(() => {
     const m = meta();
-    const title = m.title ? `${m.title} | ${SITE}` : `${SITE}: why does my game feel wrong?`;
+    const title = m.title ? `${m.title} | ${SITE}` : `${SITE} · Interactive game development lessons`;
     const description = m.description ?? DEFAULT_DESCRIPTION;
     const tags: HeadTag[] = [
       { tag: "title", props: { children: title } },

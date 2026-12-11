@@ -32,7 +32,7 @@ struct World {
     hero: Body = Body { x: 66, y: 78, w: 10, h: 22 },
     foe: Enemy = Enemy {},
     hits: i64 = 0,         // hits in this combo
-    cd: f64 = 0,           // the knight's attack cooldown
+    cd: f64 = 0,           // the hunter's attack cooldown
     swing: f64 = 9,        // seconds since the last swing started
     gap: f64 = 0,          // time to the next path dot
     dots: Dot[160] = [Dot {}; 160],
@@ -50,7 +50,7 @@ fn reach(h: Body, e: Enemy) -> bool {
     return near && e.y > h.y - 28 && e.y - 22 < h.y + 6;
 }
 
-// The knight chases the enemy, launches it from the floor, jumps after it and keeps hitting it.
+// The hunter chases the demon, launches it from the floor, jumps after it and keeps juggling it.
 fn replay() -> Input {
     let h = w.hero;
     let e = w.foe;
@@ -102,7 +102,7 @@ fn step(ctrl: Pad, pop: bool, scaling: f64) {
             e.flash = 0;
             w.spark_x = e.x - 5 * h.facing;
             w.spark_y = e.y - 12;
-            // The knight hangs in the air a moment too, to keep up.
+            // The hunter hangs in the air a moment too, to keep up.
             if !h.ground { h.vy = min(h.vy, -30.0); }
         }
     }
@@ -130,21 +130,116 @@ fn step(ctrl: Pad, pop: bool, scaling: f64) {
     e.x = clamp(e.x, 20.0, 148.0);
 }
 
-fn slash(h: Body, age: f64) {
-    guard age >= 0 && age < 0.13 else { return; }
-    let f = h.facing;
-    let sweep = age / 0.13;
-    for i in 6 {
-        let u0 = i / 6.0;
-        let u1 = (i + 1) / 6.0;
-        let a0 = -1.3 + 2.4 * mix_value(max(0.0, sweep * 1.6 - 0.6), min(1.0, sweep * 1.6), u0);
-        let a1 = -1.3 + 2.4 * mix_value(max(0.0, sweep * 1.6 - 0.6), min(1.0, sweep * 1.6), u1);
-        let cx = h.x + 3 * f;
-        let cy = h.y - 14;
-        quad(cx + cos(a0) * 24 * f, cy + sin(a0) * 18, cx + cos(a1) * 24 * f, cy + sin(a1) * 18,
-             cx + cos(a1) * 17 * f, cy + sin(a1) * 13, cx + cos(a0) * 17 * f, cy + sin(a0) * 13,
-             if u0 < 0.5 { SKY } else { WHITE });
+// Glowing horned gothic demon juggled aloft!
+fn draw_demon(e: Enemy, time: f64) {
+    let tilt = clamp(e.vy * 0.004, -0.45, 0.52);
+    draw_frame("sprites/party.webp", 5, 0, 6, 1, e.x - 16, e.y - 32, 32, 32, true, tilt);
+    if e.flash < 0.09 {
+        additive(true);
+        radial_glow(e.x, e.y - 11, 16, "#fff0d9", "#ff244000");
+        additive(false);
     }
+}
+
+fn draw_hunter(h: Body, swing: f64, time: f64) {
+    let leap = !h.ground || swing < 0.2;
+    let stride = if !leap && abs(h.vx) > 4 { abs(sin(time * 14)) * 2 } else { 0.0 };
+    draw_frame("sprites/hunter.webp", if leap { 1 } else { 0 }, 0, 2, 1,
+               h.x - 16, h.y - 32 - stride, 32, 32, h.facing < 0);
+}
+
+// Dramatic sweeping crimson & cyan DMC crescent blade slash!
+fn slash(h: Body, age: f64, hits: i64) {
+    guard age >= 0 && age < 0.14 else { return; }
+    let f = h.facing;
+    let sweep = age / 0.14;
+    let up = hits % 2 == 1;
+    let cx = h.x + 3.0 * f;
+    let cy = h.y - 14.0;
+    let fade = clamp(1.0 - max(0.0, sweep - 0.55) / 0.45, 0.0, 1.0);
+
+    additive(true);
+    for i in 7 {
+        let u0 = i / 7.0;
+        let u1 = (i + 1) / 7.0;
+        let head = min(1.0, sweep * 1.65);
+        let tail = max(0.0, sweep * 1.65 - 0.65);
+        let t0 = mix_value(tail, head, u0);
+        let t1 = mix_value(tail, head, u1);
+        let a0 = if up { 1.25 - 2.55 * t0 } else { -1.35 + 2.55 * t0 };
+        let a1 = if up { 1.25 - 2.55 * t1 } else { -1.35 + 2.55 * t1 };
+
+        let outer_rx = 26.5;
+        let outer_ry = 20.0;
+        let mid_rx = 21.0;
+        let mid_ry = 15.8;
+        let inner_rx = 16.2;
+        let inner_ry = 12.2;
+
+        // Outer crimson Devil Trigger crescent flare
+        opacity(fade * 0.78 * (0.35 + 0.65 * u1));
+        quad(cx + cos(a0) * outer_rx * f, cy + sin(a0) * outer_ry,
+             cx + cos(a1) * outer_rx * f, cy + sin(a1) * outer_ry,
+             cx + cos(a1) * inner_rx * f, cy + sin(a1) * inner_ry,
+             cx + cos(a0) * inner_rx * f, cy + sin(a0) * inner_ry,
+             if u0 < 0.45 { "#ff244c" } else { "#ff5978" });
+
+        // Electric cyan razor edge along the leading crescent arc
+        opacity(fade * 0.92 * u1);
+        quad(cx + cos(a0) * outer_rx * f, cy + sin(a0) * outer_ry,
+             cx + cos(a1) * outer_rx * f, cy + sin(a1) * outer_ry,
+             cx + cos(a1) * mid_rx * f, cy + sin(a1) * mid_ry,
+             cx + cos(a0) * mid_rx * f, cy + sin(a0) * mid_ry,
+             if u0 < 0.5 { "#4ce6ff" } else { WHITE });
+    }
+    additive(false);
+    opacity(1.0);
+}
+
+// Bold glowing Devil May Cry Style Rank badge (D / C / B / A / S / SS / SSS) + gravity gauge!
+fn draw_style_hud(hits: i64, flash: f64, scaling: f64) {
+    let rank_txt = if hits >= 7 { "SSS" } else if hits == 6 { "SS" } else if hits == 5 { "S" } else if hits == 4 { "A" } else if hits == 3 { "B" } else if hits == 2 { "C" } else if hits == 1 { "D" } else { "-" };
+    let rank_sub = if hits >= 7 { "SMOKIN' STYLE!" } else if hits == 6 { "SICK SKILLS!" } else if hits == 5 { "SAVAGE!" } else if hits == 4 { "APOCALYPTIC" } else if hits == 3 { "BADASS" } else if hits == 2 { "CRAZY" } else if hits == 1 { "DISMAL" } else { "LAUNCH FOE" };
+    let rank_col = if hits >= 7 { "#ffe64d" } else if hits == 6 { "#ff47d1" } else if hits == 5 { "#ff3654" } else if hits == 4 { "#ff8836" } else if hits == 3 { "#ffd047" } else if hits == 2 { "#47e6a1" } else if hits == 1 { "#6fb5ff" } else { "#7e86a8" };
+
+    // Sleek dark glass DMC Style panel in top-right corner
+    round_rect(103.0, 2.5, 54.0, 29.5, 2.6, "rgba(10,8,20,0.86)");
+    line_w(105.5, 2.9, 154.5, 2.9, rank_col, 0.75);
+
+    // Popping glow behind Style Rank letter when a hit lands!
+    let pop = if hits > 0 && flash < 0.16 { 1.0 + 0.32 * (1.0 - flash / 0.16) } else { 1.0 };
+    if hits > 0 {
+        additive(true);
+        radial_glow(117.5, 11.5, 10.5 * pop, rank_col, "rgba(0,0,0,0.0)");
+        additive(false);
+    }
+
+    // Crisp outlined glowing DMC Style Rank letters
+    let rsize = (if hits >= 7 { 8.4 } else if hits == 6 { 9.6 } else { 11.2 }) * pop;
+    let rx = 117.5;
+    let ry = 10.8 - rsize * 0.45;
+    label(rank_txt, rx + 0.6, ry + 0.6, "#080610", rsize, 1.0);
+    label(rank_txt, rx, ry, rank_col, rsize, 1.0);
+
+    // Subtitle & numeric hit readout
+    label(rank_sub, 154.5, 5.2, rank_col, 3.0, 2.0);
+    label("HITS", 131.5, 10.5, "#9ea6c8", 3.3);
+    label_number(hits as f64, 0, 154.5, 9.8, WHITE, 4.8, 2.0);
+
+    // Hit pips row
+    for i in 10 {
+        let lit = i < hits;
+        round_rect(106.5 + i * 4.8, 19.2, 3.8, 3.8, 0.7, if lit { rank_col } else { "#1f233a" });
+    }
+
+    // Gravity growth bar under the hit counter
+    let gmax = G0 * 5.0;
+    let gfrac = min(1.0, gravity(scaling) / gmax);
+    label("GRAVITY", 106.5, 25.0, "#9ea6c8", 2.9);
+    round_rect(128.5, 25.5, 25.5, 3.2, 0.9, "#1c2036");
+    grad_rect(128.5, 25.7, 25.5 * gfrac, 2.8,
+              if gravity(scaling) > G0 * 3.0 { "#ff4d7a" } else { "#5ce8b8" },
+              if gravity(scaling) > G0 * 3.0 { "#ff9447" } else { "#42c2ff" }, true);
 }
 
 export "air-juggle" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
@@ -156,61 +251,70 @@ export "air-juggle" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
         step(tick(replay()), pop, scaling);
     }
 
-    artwork("cave");
-    opacity(0.5);
-    rect(0, 0, 160, 100, "#0b1024");
-    opacity(1);
-    ledge(0, 78, 160, 22);
+    // ---- Gothic Cathedral Arena backdrop ----
+    draw_image("bg/souls-arena.webp", 0, 0, 160, 100);
+    // Subtle dark vignette for razor-sharp foreground readability
+    grad_rect(0, 0, 160, 26, "rgba(6,8,18,0.45)", "rgba(6,8,18,0.0)");
+    grad_rect(0, 77, 160, 23, "rgba(10,12,24,0.35)", "rgba(6,7,14,0.72)");
+    // Crisp cathedral stone floor rim at y = 78
+    line_w(0, 78.2, 160, 78.2, "rgba(175,205,235,0.32)", 0.85);
+
+    // Floating gothic cathedral ember motes rising in the light shafts
+    additive(true);
+    for m in 10 {
+        let mx = ((m * 37 + 14) % 150) + sin(time * 1.4 + m * 2.1) * 4.0;
+        let my = 80.0 - ((time * (6.0 + (m % 3) * 2.5) + m * 11.0) % 78.0);
+        opacity(0.45);
+        ell(mx, my, 0.65, 0.65, if m % 2 == 0 { "#ff9647" } else { "#ffd278" });
+    }
+    additive(false);
+    opacity(1.0);
 
     let h = w.hero;
     let e = w.foe;
 
-    // The path so far: each dot is tinted by how many hits had landed when it was left.
+    // The enemy's trajectory arc dots, coloured by combo hit count!
     for k in 160 {
         if k < w.count {
             let d = w.dots[k];
             let u = d.hit / 10.0;
-            rect(d.x - 0.6, d.y - 0.6, 1.4, 1.4, if u < 0.35 { MINT } else if u < 0.7 { GOLD } else { PINK });
+            let col = if u < 0.35 { "#52f0c0" } else if u < 0.7 { "#ffd447" } else { "#ff4d88" };
+            ell(d.x, d.y, 1.05, 1.05, col);
         }
     }
 
-    // The shadow shrinks as the enemy rises, so height reads at a glance.
+    // Ground shadows shrink smoothly as the demon is juggled higher
     let lift = clamp((FLOOR - e.y) / 60.0, 0.0, 1.0);
-    opacity(0.45 * (1 - 0.6 * lift));
-    ell(e.x, 78, 9 - 4 * lift, 2 - lift, "#000000");
-    opacity(0.45);
-    ell(h.x, 78, 7, 1.5, "#000000");
-    opacity(1);
+    opacity(0.55 * (1.0 - 0.6 * lift));
+    ell(e.x, 78.8, 9.5 - 4.0 * lift, 2.2 - lift, "#04050a");
+    opacity(0.52);
+    ell(h.x, 78.8, 8.2, 1.9, "#04050a");
+    opacity(1.0);
 
-    let epose = if e.down > 0 { LAND } else if e.y < FLOOR { DESCEND } else { STAND };
-    actor(e.x, e.y, epose, 2, "rose", "plain", true);
-    if e.flash < 0.08 {
-        opacity(1 - e.flash / 0.08);
-        actor(e.x, e.y, epose, 2, "white", "plain", true);
-        opacity(1);
-    }
+    draw_demon(e, w.t);
+    draw_hunter(h, w.swing, w.t);
+    slash(h, w.swing, w.hits);
 
-    let hpose = if w.swing < 0.18 { REACH } else if !h.ground { air_pose(-h.vy) } else if abs(h.vx) > 4 { walk(w.t * abs(h.vx) / 50.0) } else { STAND };
-    actor(h.x, h.y, hpose, 2, "base", "knight", h.facing < 0);
-    slash(h, w.swing);
-
-    // A flash at each contact.
+    // Dramatic DMC hit-spark starburst & shockwave at point of blade impact!
     let sage = e.flash;
-    if sage < 0.2 {
+    if sage < 0.22 {
+        let su = sage / 0.22;
         additive(true);
-        opacity(0.7 * (1 - sage / 0.2));
-        glow(w.spark_x, w.spark_y, 10, 255, 215, 130);
+        opacity(0.9 * (1.0 - su));
+        radial_glow(w.spark_x, w.spark_y, 11.5 + 4.0 * su, "rgba(255,242,190,0.95)", "rgba(255,54,100,0.0)");
+        ring_w(w.spark_x, w.spark_y, 2.5 + 11.5 * su, "#7eeaff", 1.0);
+        for k in 6 {
+            let ang = k * 1.0472 + (w.hits as f64) * 0.7;
+            let len = (5.0 + (k % 2) * 3.5) * (1.15 - 0.4 * su);
+            line_w(w.spark_x + cos(ang) * 1.5, w.spark_y + sin(ang) * 1.5,
+                   w.spark_x + cos(ang) * (1.5 + len), w.spark_y + sin(ang) * (1.5 + len),
+                   if k % 2 == 0 { WHITE } else { "#ff5978" }, 0.95);
+        }
+        cross(w.spark_x, w.spark_y, WHITE, 3.5 * (1.0 - su) + 1.5);
         additive(false);
-        opacity(1);
+        opacity(1.0);
     }
 
-    // Hits so far, one pip each, and the gravity they have built up.
-    for i in 12 {
-        let c = if i < w.hits { GOLD } else { "#1b2036" };
-        rect(112 + i * 4 - 0, 6, 3, 5, c);
-    }
-    let gmax = G0 * 5;
-    rect(112, 14, 47, 2, "#1b2036");
-    rect(112, 14, 47 * min(1.0, gravity(scaling) / gmax), 2, if gravity(scaling) > G0 * 3 { PINK } else { MINT });
+    draw_style_hud(w.hits, e.flash, scaling);
     signal_jump(clock.prev.jump);
 }

@@ -78,7 +78,8 @@ export "offscreen-arrows" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: b
     }
 
     // The ground: a checker and some bushes, so walking shows.
-    rect(0, 0, 160, 100, "#1b2e2a");
+    draw_image("bg/glade.webp");
+    rect(0, 0, W, H, "rgba(6,9,26,0.54)");
     let cx0 = floor((w.x - 80) / 20.0) as i64;
     let cy0 = floor((w.y - 50) / 20.0) as i64;
     for j in 7 {

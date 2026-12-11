@@ -65,14 +65,18 @@ export "delta-time" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     if w.tick < 0 || target < w.tick || fixed != w.fixed { w = World { tick: 0, fixed: fixed, .. }; }
     while w.tick <= target { run_tick(fixed); }
 
-    artwork("draft");
-    ledge(0, FLOOR, 160, 16);
+    draw_image("bg/furnace.webp");
+    rect(0, 0, W, H, "rgba(7,8,22,0.55)");
+    ledge(0, FLOOR, 160, 16, "rust");
     let true_apex = JUMP * JUMP / (2 * GRAVITY);  // the exact peak of the arc
     line(0, FLOOR - true_apex, 160, FLOOR - true_apex, MAG, 3, 2);
     let pals = ["rose", "base", "sky"];
     let inks = [PINK, SUN, SKY];
     for r, k in w.runners {
         let lane = 30 + 50 * k;
+        round_rect(lane - 17, 87, 34, 10, 2, "#0b0f21");
+        label_number(RATES[k], 0, lane - 1, 89.5, inks[k], 5, 2);
+        label("FPS", lane + 1, 89.5, WHITE, 5);
         // One dot per frame this runner drew: the gaps between dots are its frame steps.
         for d in r.dots { rect(lane + r.trail[d][0] - 0.5, FLOOR - r.trail[d][1] - 0.5, 1, 1, inks[k]); }
         // Once the runner is past its peak, mark it, and show in red the height it never reached.
@@ -84,6 +88,6 @@ export "delta-time" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
         let s = r.shown;
         let pose = if s.h > 0 { air_pose(s.vy) } else { STAND };
         let left = if s.h > 0 { s.vx < 0 } else { s.x > 0 };
-        actor(lane + s.x, FLOOR - s.h, pose, 2, pals[k], "runner", left);
+        actor(lane + s.x, FLOOR - s.h, pose, 2, pals[k], "pilot", left);
     }
 }

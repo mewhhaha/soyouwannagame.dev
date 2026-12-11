@@ -221,7 +221,8 @@ export "polarity" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     }
     let t = sim_time();
 
-    rect(0, 0, 160, 100, "#070920");
+    draw_image("bg/dreadnought.webp");
+    rect(0, 0, W, H, "rgba(6,9,26,0.54)");
     // Slow stars, drifting down.
     for i in 30 {
         let sx = (i * 53 + 11) % 160;
@@ -234,8 +235,8 @@ export "polarity" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
         let x = emitter_x(e);
         let y = emitter_y();
         let hit = t - w.flash[e] < 0.2;
-        quad(x - 6, y - 2, x, y - 5, x + 6, y - 2, x, y + 4, if hit { WHITE } else { "#3a4080" });
-        ell(x, y - 1, 1.6, 1.6, if hit { RED } else { "#8d93b8" });
+        draw_frame("sprites/fleet.webp", 3, 0, 4, 1, x - 9, y - 9, 18, 18, false, PI);
+        if hit { radial_glow(x, y, 9, WHITE, "#fff0"); }
     }
 
     for k in 10 {
@@ -266,10 +267,9 @@ export "polarity" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     // The ship: an arrowhead in its current colour, with the small solid core that can be hit.
     let blink = w.invul > 0 && ((t * 12) as i64) % 2 == 0;
     if !blink {
+        radial_glow(w.x, w.y, 10, COLOUR[w.pol], "#0000");
+        draw_frame("sprites/fleet.webp", if w.pol == 0 { 1 } else { 0 }, 0, 4, 1, w.x - 7, w.y - 7, 14, 14);
         ring(w.x, w.y, BODY, COLOUR[w.pol], 1.2, 1.6);
-        quad(w.x, w.y - 4.5, w.x - 3.2, w.y + 3, w.x, w.y + 1.6, w.x + 3.2, w.y + 3, COLOUR[w.pol]);
-        hairline(w.x, w.y - 4.5, w.x - 3.2, w.y + 3, WHITE);
-        hairline(w.x, w.y - 4.5, w.x + 3.2, w.y + 3, WHITE);
         ell(w.x, w.y, 0.9, 0.9, WHITE);
     }
     let since = t - w.died;

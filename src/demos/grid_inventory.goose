@@ -230,7 +230,7 @@ export "grid-inventory" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: boo
     var free_cells = 0;
     for i in 48 { if occ[i] == 0 { free_cells += 1; } }
 
-    artwork("slate");
+    draw_image("bg/hull.webp");
     opacity(0.7);
     rect(0, 0, 160, 100, "#0a0b16");
     opacity(1);

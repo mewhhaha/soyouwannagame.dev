@@ -30,11 +30,13 @@ fn shown(t: f64, rate: f64, interp: bool) -> f64, f64 {
 fn along(t: f64, s: f64) -> f64 { return NOW - (t - s) * (NOW - LEFT) / SPAN; }
 
 fn blob(x: f64, y: f64, body: const u8[:]) {
-    ell(x, y + 6.4, 5.6, 1.4, "#0a0b14");
-    ell(x, y, 5.6, 5.4, INK);
-    ell(x, y, 4.7, 4.5, body);
-    rect(x - 3, y - 1.5, 2, 2.6, INK);
-    rect(x + 1, y - 1.5, 2, 2.6, INK);
+    radial_glow(x, y, 13, "#24ffcb77", "#24ffcb00");
+    ell(x, y + 5.6, 5, 1.3, "#07080f");
+    round_rect(x - 5, y - 5, 10, 10, 3, INK);
+    round_rect(x - 4.3, y - 4.4, 8.6, 8.2, 2.7, body);
+    round_rect(x - 3.4, y - 2.6, 6.8, 4.2, 1.7, "#182541");
+    rect(x - 2.1, y - 1.8, 1.2, 2.2, WHITE);
+    rect(x + 0.9, y - 1.8, 1.2, 2.2, WHITE);
 }
 
 export "snapshot-interpolation" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
@@ -42,9 +44,10 @@ export "snapshot-interpolation" fn draw(time: f64, dt: f64, px: f64, py: f64, ho
     let interp = toggle("interp");
     let t = time + 1.0;
 
-    rect(0, 0, 160, 100, "#101322");
-    rect(6, 8, 148, 62, "#161a2e");
-    box(6, 8, 148, 62, "#2a3050");
+    draw_image("bg/reactor.webp");
+    rect(0, 0, W, H, "rgba(6,9,26,0.36)");
+    rect(6, 8, 148, 62, "rgba(18,23,42,0.24)");
+    box(6, 8, 148, 62, "#4b6187");
 
     // Short trail of where the client has drawn the player, one dot per frame at 60 fps.
     // Jumps show up as gaps, smooth movement as an even line.
@@ -68,14 +71,20 @@ export "snapshot-interpolation" fn draw(time: f64, dt: f64, px: f64, py: f64, ho
 
     // The real player, which the client never sees.
     let rx, ry = truth(t);
-    ring(rx, ry, 8, "#8a90b8", 2, 1.5);
+    ring(rx, ry, 8, "#c8d1ff", 2, 1.5);
 
     // What the client draws.
     let sx, sy = shown(t, rate, interp);
     blob(sx, sy, MINT);
 
     // Timeline: snapshots leave the server, take a moment to arrive, and the client draws at the mint mark.
-    line(LEFT - 4, 86, NOW + 2, 86, "#2a3050");
+    rect(0, 71, W, 29, "#071022ee");
+    label("SNAPSHOTS", 9, 73, SUN, 4.7);
+    label("DISPLAY", 80, 73, MINT, 4.7, 1);
+    label("NOW", NOW, 73, WHITE, 4.7, 1);
+    label(if interp { "INTERPOLATED" } else { "LATEST ONLY" }, 7, 1.5, MINT, 5);
+    label("SERVER", 153, 1.5, "#c8d1ff", 5, 2);
+    line(LEFT - 4, 86, NOW + 2, 86, "#4b6187");
     let first = ceil((t - SPAN) * rate);
     let count = (floor(t * rate) - first) as i64 + 1;
     for k in count {

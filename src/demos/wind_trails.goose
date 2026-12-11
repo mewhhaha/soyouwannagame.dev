@@ -105,7 +105,7 @@ export "wind-trails" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) 
     let curl = number_control("curl", 9);
     let leaning = toggle("lean");
 
-    artwork("valley");
+    draw_image("bg/islands.webp");
     let sway = if leaning { 0.02 + 0.07 * gust(110, time) } else { 0.0 };
     lean_fir(100, 22, 40, 58, sway);
     lean_fir(134, 34, 30, 44, sway * 1.2);

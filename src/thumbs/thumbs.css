@@ -1,13 +1,4 @@
-/* Thumbnails: a drawn poster while still, a captioned trailer while playing. */
-@font-face {
-  font-family: "Anton";
-  font-style: normal;
-  font-weight: 400;
-  /* a poster with the wrong lettering is worse than a beat without any */
-  font-display: block;
-  src: url("@fontsource/anton/files/anton-latin-400-normal.woff2") format("woff2");
-}
-
+/* The cover and captioned preview share the same 8:5 stage. */
 .tn {
   --tn-ink: #0e0f26;
   position: absolute;
@@ -27,21 +18,11 @@
   block-size: 100%;
 }
 
-.tn-author {
-  position: absolute;
-  inset-inline-start: 3%;
-  inset-block-end: 5%;
-  border: 2px solid #fff;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 1px 4px #17212d80;
-}
-.tn-author img {
-  width: clamp(20px, 9cqi, 42px);
-  height: auto;
-}
-
 /* ---------- the preview: the real demo, steered by a script ---------- */
+.tn .tn-preview:has(.tn-stage[data-loading]),
+.tn .tn-preview:has(.tn-stage:not([width])) {
+  visibility: hidden;
+}
 .tn-preview {
   position: absolute;
   inset: 0;
@@ -62,7 +43,6 @@
   inline-size: 100cqi;
   block-size: 62.5cqi;
   transform-origin: 0 0;
-  image-rendering: pixelated;
   pointer-events: none;
 }
 .tn-cursor {
@@ -77,30 +57,34 @@
 }
 .tn-tag {
   position: absolute;
-  inset-block-start: 3.5cqi;
-  inset-inline-start: 3.5cqi;
-  padding: 0.22em 0.55em 0.2em;
-  border: 0.12em solid var(--tn-ink);
-  border-radius: 0.3em;
-  box-shadow: 0.14em 0.18em 0 var(--tn-ink);
-  background: #fff;
-  color: var(--tn-ink);
-  font-family: "Anton", Impact, "Haettenschweiler", "Arial Narrow Bold", sans-serif;
-  font-size: max(11px, 5.4cqi);
-  line-height: 1;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
+  inset-block-start: 3cqi;
+  inset-inline-start: 3cqi;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.48em;
+  padding: 0.38em 0.7em;
+  border: 1px solid rgb(255 255 255 / 0.24);
+  border-radius: 2em;
+  background: rgb(10 13 25 / 0.9);
+  color: #fff;
+  font: 650 clamp(11px, 3.8cqi, 18px) / 1.15 var(--sans);
   white-space: nowrap;
 }
 .tn-tag.right {
-  inset-inline: auto 3.5cqi;
+  inset-inline: auto 3cqi;
 }
-.tn-tag.off {
-  background: #ff2e4f;
-  color: #fff;
+.tn-tag::before {
+  content: "";
+  inline-size: 0.6em;
+  block-size: 0.6em;
+  border-radius: 50%;
+  background: #9dcaff;
 }
-.tn-tag.on {
-  background: #3ed598;
+.tn-tag.off::before {
+  background: #ff6a7f;
+}
+.tn-tag.on::before {
+  background: #62ecc3;
 }
 .tn-cc {
   position: absolute;
@@ -108,17 +92,14 @@
   inset-block-end: 3.2cqi;
   text-align: center;
   text-wrap: balance;
+  color: #fff;
+  font: 500 clamp(12px, 4.2cqi, 20px) / 1.35 var(--sans);
 }
 .tn-cc span {
-  padding: 0.12em 0.4em;
-  background: rgb(8 8 8 / 0.78);
-  color: #fff;
-  font-family: var(--sans, "Roboto Variable", Roboto, Arial, sans-serif);
-  font-size: clamp(11px, 4.2cqi, 22px);
-  font-weight: 400;
-  line-height: 1.35;
-  box-decoration-break: clone;
-  -webkit-box-decoration-break: clone;
+  display: inline-block;
+  padding: 0.3em 0.65em;
+  border-radius: 0.4em;
+  background: rgb(8 10 20 / 0.88);
 }
 .tn-cc.top {
   inset-block: 3.2cqi auto;
@@ -135,11 +116,14 @@
 .tn-small .tn-tag {
   inset-block-start: 2.5cqi;
   inset-inline-start: 2.5cqi;
-  font-size: max(10px, 6.5cqi);
+  font-size: max(10px, 5cqi);
 }
 .tn-small .tn-tag.right {
   inset-inline: auto 2.5cqi;
 }
 .tn-small .tn-cc {
   inset-inline: 1.5cqi;
+}
+canvas[data-loading] {
+  visibility: hidden;
 }

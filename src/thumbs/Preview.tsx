@@ -3,10 +3,9 @@ import { createEffect, createMemo, createSignal, Show } from "solid-js";
 import { demoOf, type AreaId, type Term } from "../data/terms";
 import type { DemoHandle } from "../engine/runner";
 import { getDemoRuntime, loadDemoRuntime, type DemoRuntime } from "../lib/demoClient";
-import { direct, type Tone, type Trailer } from "./trailer";
+import { direct, type Tone } from "./trailer";
 import { TRAILERS } from "./trailers";
 
-const IDLE: Trailer = { shots: [{ d: 8 }] };
 /** A dark wash of each area's colour, so a preview keeps a little of its poster's mood. */
 const BACKDROP: Record<AreaId, string> = {
   effects: "#2a0f3d",
@@ -22,21 +21,31 @@ const BACKDROP: Record<AreaId, string> = {
 };
 
 /** The hover preview: the word's real demo, steered by its trailer script. */
-export function Preview(props: { term: Term; captions: boolean }) {
+export function Preview(props: { term: Term; captions: boolean; paused?: boolean }) {
   const [tag, setTag] = createSignal("", { ownedWrite: true });
   const [tone, setTone] = createSignal<Tone>("plain", { ownedWrite: true });
   const [line, setLine] = createSignal("", { ownedWrite: true });
+  let active: DemoHandle | undefined;
+  let paused = false;
+  createEffect(
+    () => props.paused,
+    (value) => {
+      paused = !!value;
+      active?.setPlaying(!paused);
+    },
+  );
   let canvas: HTMLCanvasElement | undefined;
   let cursor: HTMLElement | undefined;
   let bar: HTMLElement | undefined;
 
-  const trailer = createMemo(() => TRAILERS[props.term.id] ?? IDLE);
+  const trailer = createMemo(() => TRAILERS[props.term.id]);
 
   createEffect(
     () => [props.term, trailer()] as const,
     ([term, trailer]) => {
       if (isServer || !canvas) return;
       const el = canvas;
+      const observer = new IntersectionObserver(([entry]) => handle?.setVisible(entry.isIntersecting));
       let handle: DemoHandle | undefined;
       let cancelled = false;
       const start = (rt: DemoRuntime) => {
@@ -56,14 +65,18 @@ export function Preview(props: { term: Term; captions: boolean }) {
           onTick: tick,
           backdrop: BACKDROP[term.area],
         });
+        active = handle;
+        handle.setPlaying(!paused);
         tick(0);
-        handle.setVisible(true);
+        observer.observe(el);
       };
       const rt = getDemoRuntime();
       if (rt) start(rt);
       else void loadDemoRuntime().then(start);
       return () => {
         cancelled = true;
+        observer.disconnect();
+        active = undefined;
         handle?.destroy();
       };
     },
@@ -81,14 +94,16 @@ export function Preview(props: { term: Term; captions: boolean }) {
           stroke-linejoin="round"
         />
       </svg>
-      <Show when={tag()}>
-        <span class={["tn-tag", tone(), trailer().tag]}>{tag()}</span>
-      </Show>
-      <Show when={props.captions && line()}>
-        <span class={["tn-cc", trailer().captions]}>
-          <span>{line()}</span>
-        </span>
-      </Show>
+      <span class="tn-notes">
+        <Show when={tag()}>
+          <span class={["tn-tag", tone(), trailer().tag]}>{tag()}</span>
+        </Show>
+        <Show when={props.captions && line()}>
+          <span class={["tn-cc", trailer().captions]}>
+            <span>{line()}</span>
+          </span>
+        </Show>
+      </span>
       <span class="tn-bar" ref={(el) => (bar = el)} />
     </span>
   );

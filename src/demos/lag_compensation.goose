@@ -35,10 +35,11 @@ export "lag-compensation" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: b
     let sent = start + FIRE;             // when the shot leaves your gun
     let arrives = sent + half_trip;      // when the server gets it
 
-    rect(0, 0, 160, 100, "#101322");
-    rect(6, 6, 148, 88, "#161a2e");
-    box(6, 6, 148, 88, "#2a3050");
-    line(LANE, 10, LANE, 90, "#2a3050", 2, 2);
+    draw_image("bg/planks.webp");
+    rect(0, 0, W, H, "rgba(6,9,26,0.74)");
+    rect(6, 6, 148, 88, "rgba(18,23,42,0.36)");
+    box(6, 6, 148, 88, "#4b6187");
+    line(LANE, 10, LANE, 90, "#4b6187", 2, 2);
 
     // Your screen shows the target as it was one half-trip ago.
     let seen = lane_y(time - half_trip);

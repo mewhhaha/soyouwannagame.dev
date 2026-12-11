@@ -122,7 +122,8 @@ export "lead-the-target" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bo
         step(tick(replay(w)), lead);
     }
 
-    rect(0, 0, 160, 100, "#0d1022");
+    draw_image("bg/cosmos.webp");
+    rect(0, 0, W, H, "rgba(6,9,26,0.54)");
     rect(0, 0, 16, 100, "#171b38");
     line(94, 0, 94, 100, "rgba(120,130,200,0.15)", 2, 2);
 

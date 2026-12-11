@@ -262,7 +262,8 @@ export "mazing" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     let target = floor(t * 60.0) as i64;
     while ticks < target { sim_tick(check, gap); }
 
-    rect(0, 0, W, H, "#0e1521");
+    draw_image("bg/reactor.webp");
+    rect(0, 0, W, H, "rgba(6,9,26,0.74)");
     rect(0, TOP, W, H - TOP, "#141d2c");
     for y in GH { for x in GW { if (x + y) % 2 == 0 { rect(x * CS, TOP + y * CS, CS, CS, "#17212f"); } } }
     // The way in and the way out.

@@ -143,7 +143,8 @@ export "floor-layout" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool)
         build(round, target, skip);
     }
     let t = time - round * ROUND;
-    rect(0, 0, W, H, "#0e0d18");
+    draw_image("bg/planks.webp");
+    rect(0, 0, W, H, "rgba(6,9,26,0.74)");
 
     // The grid the rooms can use.
     for y in GH {

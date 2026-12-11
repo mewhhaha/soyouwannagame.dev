@@ -5,6 +5,7 @@ import { CodeView } from "../components/CodeView";
 import { Comments } from "../components/Comments";
 import { EngineLinks } from "../components/EngineLinks";
 import { CloseIcon, CodeIcon, ShareIcon } from "../components/Icons";
+import { Preview } from "../thumbs/Preview";
 import { Player } from "../components/Player";
 import { isInteractive, VideoCard } from "../components/VideoCard";
 import { playlistById, playlistsFor } from "../data/playlists";
@@ -37,8 +38,8 @@ export function Watch() {
     const t = term();
     if (!t) return {};
     return {
-      title: `${t.problem} ${t.name}`,
-      description: `${t.name}. ${t.short}`,
+      title: `${t.problem} · ${t.name}`,
+      description: t.short,
       ogTitle: t.problem,
       ogDescription: t.short,
       ogImage: `${ORIGIN}/covers/${t.id}.webp`,
@@ -72,6 +73,8 @@ function WatchPage(props: {
   codeHtml?: string;
 }) {
   const { theater } = usePrefs();
+  const [guided, setGuided] = createSignal(false);
+  const [paused, setPaused] = createSignal(false);
   const [showSprite, setShowSprite] = createSignal(false);
   const [expanded, setExpanded] = createSignal(false);
   const [codeOpen, setCodeOpen] = createSignal(() => props.openCode);
@@ -153,11 +156,20 @@ function WatchPage(props: {
         <Show
           when={!showSprite() && props.term.film}
           fallback={
-            <Player
-              term={props.term}
-              next={activeList() ? playlistNext() : all()[0]}
-              playlist={activeList()?.id}
-            />
+            <Show
+              when={guided()}
+              fallback={
+                <Player
+                  term={props.term}
+                  next={activeList() ? playlistNext() : all()[0]}
+                  playlist={activeList()?.id}
+                />
+              }
+            >
+              <div class="player breakdown">
+                <Preview term={props.term} captions paused={paused()} />
+              </div>
+            </Show>
           }
         >
           {(film) => (
@@ -179,6 +191,34 @@ function WatchPage(props: {
               />
             </video>
           )}
+        </Show>
+        <Show when={!props.term.film}>
+          <div class="lesson-modes" role="group" aria-label="Lesson view">
+            <button
+              type="button"
+              class="chip"
+              aria-pressed={guided() ? "false" : "true"}
+              onClick={() => setGuided(false)}
+            >
+              Interactive demo
+            </button>
+            <button
+              type="button"
+              class="chip"
+              aria-pressed={guided() ? "true" : "false"}
+              onClick={() => {
+                setPaused(false);
+                setGuided(true);
+              }}
+            >
+              Watch breakdown
+            </button>
+            <Show when={guided()}>
+              <button type="button" class="chip" onClick={() => setPaused(!paused())}>
+                {paused() ? "Resume" : "Pause"}
+              </button>
+            </Show>
+          </div>
         </Show>
         <Show when={props.term.film}>
           {(film) => (
@@ -209,7 +249,7 @@ function WatchPage(props: {
         <p class="watch-answer">
           <span>{props.term.area === "bugs" ? "The fix" : "The trick"}</span>
           <strong>{props.term.name}</strong>
-          <Show when={props.term.game}>{(game) => <span class="watch-game">as seen in {game()}</span>}</Show>
+          <Show when={props.term.game}>{(game) => <span class="watch-game">inspired by {game()}</span>}</Show>
         </p>
 
         <div class="watch-owner">

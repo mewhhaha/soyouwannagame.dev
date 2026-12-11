@@ -135,8 +135,8 @@ export "rocket-jump" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) 
         step(tick(pilot()), radius, selfpush, hurts);
     }
 
-    artwork("valley");
-    draw_solids(LEVEL[..]);
+    draw_image("bg/furnace.webp");
+    draw_solids(LEVEL[..], "rust");
     if w.gem {
         let bob = sin(w.t * 4) * 1.2;
         quad(140, 28 + bob, 143, 31 + bob, 140, 34 + bob, 137, 31 + bob, GOLD);
@@ -172,7 +172,7 @@ export "rocket-jump" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) 
 
     let h = w.hero;
     let pose = if !h.ground { air_pose(-h.vy) } else if abs(h.vx) > 4 { walk(w.t * abs(h.vx) / 50.0) } else { STAND };
-    actor(h.x, h.y, pose, 2, if w.health > 0 { "base" } else { "white" }, "runner", w.face < 0);
+    actor(h.x, h.y, pose, 2, if w.health > 0 { "base" } else { "white" }, "pilot", w.face < 0);
 
     // Health.
     rect(100, 5, 54, 5, "#1b1b22");

@@ -197,78 +197,160 @@ fn trick_name(n: i64) -> const u8[:] {
 }
 
 fn draw_world() {
-    rect(0, 0, 160, 100, "#141833");
-    // Far skyline and near rail posts scroll at different speeds, so the skater seems to roll.
-    for i in 12 {
-        let x = (i * 22 - (w.dist * 0.15) % 264.0 + 264.0) % 264.0 - 20;
-        rect(x, 40 - (i % 3) * 8, 14, 40, "#1c2142");
-        rect(x, 40 - (i % 3) * 8, 14, 2, "#2a3060");
-    }
-    rect(0, GROUND, 160, 30, "#2a2f4c");
-    rect(0, GROUND, 160, 2, "#4a5080");
+    // Sunny California concrete skatepark backdrop.
+    grad_rect(0.0, 0.0, 160.0, 100.0, "#5fa4e8", "#ded5c5");
+    draw_image("bg/skatepark.webp", 0.0, 0.0, 160.0, 100.0);
+
+    // Scrolling concrete skatepark ledge with gleaming metallic grind coping rail at y = GROUND!
+    grad_rect(0.0, GROUND, 160.0, 20.0, "#c7bfb0", "#8a8275");
+    // Scrolling concrete expansion seams & shadow streaks to sell rolling speed.
     for i in 10 {
-        let x = (i * 20 - w.dist % 200.0 + 200.0) % 200.0 - 20;
-        rect(x, GROUND + 8, 8, 1, "#3a4066");
-        rect(x + 10, GROUND + 16, 8, 1, "#3a4066");
+        let sx = (i * 22.0 - w.dist % 220.0 + 220.0) % 220.0 - 20.0;
+        line_w(sx, GROUND + 3.2, sx - 6.0, 100.0, "#756e63", 0.65);
+        rect(sx + 5.0, GROUND + 10.0, 8.0, 1.1, "#9e9688");
+    }
+    // Metallic brushed-steel grind coping rail along the ledge edge.
+    rect(0.0, GROUND - 0.6, 160.0, 3.4, "#5d6570");
+    grad_rect(0.0, GROUND - 0.4, 160.0, 2.2, "#eef4fa", "#8894a6");
+    rect(0.0, GROUND - 0.2, 160.0, 0.7, "#ffffff");
+    line_w(0.0, GROUND + 2.9, 160.0, GROUND + 2.9, "#363b42", 0.9);
+    // Bolted steel coping rail stanchions scrolling underneath.
+    for i in 6 {
+        let px = (i * 34.0 - w.dist % 204.0 + 204.0) % 204.0 - 20.0;
+        rect(px, GROUND + 2.8, 3.2, 3.6, "#49505c");
+        rect(px + 0.5, GROUND + 3.2, 1.0, 2.6, "#8a95a6");
     }
 }
 
 fn draw_skater() {
-    var by = w.y;
-    var lean = 0.0;
-    if w.manual { lean = -0.4 + w.bal * 0.25; }
-    if w.bail > 0 { by = GROUND; }
-    save();
-    translate(SKX, by);
-    scale(0.85, 0.85);
+    let height = max(0.0, GROUND - w.y);
+    let sh = clamp(1.0 - height / 65.0, 0.3, 1.0);
+    // Contact shadow on the sunny concrete ledge.
+    opacity(0.42 * sh);
+    ell(SKX, GROUND + 1.8, 12.0 * sh, 2.4 * sh, "#26221c");
+    opacity(1.0);
+
+    let sw = 33.0;
+    let sh_img = 34.0;
+
     if w.bail > 0 {
-        // Tumbling off: the board shoots away and the skater lies down.
+        // Dramatic bail: skateboard shoots off down the ledge while skater tumbles!
         let u = 0.9 - w.bail;
-        rect(10 + u * 50, -3, 16, 2, "#ff7a3d");
-        rect(-9, -4, 18, 4, "#d94a63");
-        ell(-12, -4, 3, 3, GOLD);
-        restore();
+        let bx = SKX + 10.0 + u * 54.0;
+        // Scuff dust puffs.
+        opacity(clamp(w.bail, 0.0, 0.7));
+        ell(SKX - 4.0 - u * 10.0, GROUND - 1.5, 4.5 + u * 4.0, 2.4 + u * 1.5, "#e6dfd1");
+        ell(SKX + 5.0 - u * 6.0, GROUND - 2.0, 3.5 + u * 3.0, 2.0 + u * 1.5, "#d4cbb8");
+        opacity(1.0);
+        // Runaway red-deck skateboard.
+        round_rect(bx - 7.5, GROUND - 3.6, 15.0, 2.2, 1.0, "#e63946");
+        ell(bx - 4.5, GROUND - 1.0, 1.4, 1.4, "#ffd43b");
+        ell(bx + 4.5, GROUND - 1.0, 1.4, 1.4, "#ffd43b");
+        // Sprawled skater rotated sideways on the ledge.
+        draw_frame("sprites/skater-thps.webp", 0.0, 0.0, 1.0, 1.0, SKX - sw * 0.5, GROUND - 21.0, sw, sh_img, false, 1.38);
         return;
     }
-    // A manual tips the board back onto its rear wheels, so turn about the rear wheel.
-    translate(-6, 0);
-    rotate(lean);
-    translate(6, 0);
-    // Board: a trick squashes it like a spin, and a bright shine cue shows it flipping.
-    var thick = 2.0;
-    var length = 18.0;
+
+    // Golden rail/manual sparks spraying off the metallic coping while holding a manual!
+    if w.manual {
+        additive(true);
+        opacity(0.65);
+        radial_glow(SKX - 6.0, GROUND - 0.5, 6.5, "#ffe46b", "#ff7a0000");
+        for k in 8 {
+            let phase = (w.man_t * 3.8 + k * 0.137) % 1.0;
+            let spx = SKX - 6.0 - phase * (12.0 + (k % 3) * 7.0);
+            let spy = GROUND - 1.0 - (14.0 + (k % 4) * 5.0) * phase + 32.0 * phase * phase;
+            if spy < GROUND + 2.0 {
+                opacity((1.0 - phase) * 0.95);
+                line_w(spx, spy, spx + 2.6, spy + 1.0, if k % 2 == 0 { "#fff4a8" } else { "#ff9f24" }, 1.0);
+            }
+        }
+        additive(false);
+        opacity(1.0);
+    }
+
+    // Smooth leaning manual angle or dynamic midair trick flip shimmer!
+    var lean = 0.0;
+    if w.manual {
+        lean = -0.32 + w.bal * 0.24;
+    } else if w.air {
+        lean = clamp(w.vy * 0.0012, -0.22, 0.22);
+    }
+
+    // Visual trick spin aura & flashing board gleam during an active air trick!
     if w.trick > 0 {
         let u = w.trick_t / TRICK_TIME;
-        if w.trick == 3 {
-            length = 18.0 * abs(cos(u * 6.2832));
-        } else {
-            thick = 2.0 + 3.0 * abs(sin(u * 6.2832));
-        }
+        let spin_ang = u * 2.0 * PI;
+        additive(true);
+        opacity(0.45);
+        radial_glow(SKX, w.y - 6.0, 14.0, "#75f0ff", "#00000000");
+        opacity(0.85);
+        arc_stroke(SKX, w.y - 5.5, 11.5, spin_ang, spin_ang + 2.4, "#ffe45e", 1.5);
+        arc_stroke(SKX, w.y - 5.5, 11.5, spin_ang + PI, spin_ang + PI + 2.0, "#5cf2ff", 1.2);
+        additive(false);
+        opacity(1.0);
+        // Subtle hop tuck during the trick flip.
+        draw_frame("sprites/skater-thps.webp", 0.0, 0.0, 1.0, 1.0, SKX - sw * 0.5, w.y - 34.5 - sin(u * PI) * 2.5, sw, sh_img, false, lean + sin(u * 2.0 * PI) * 0.18);
+        return;
     }
-    rect(-length / 2, -5 - thick / 2, length, thick, "#ff7a3d");
-    ell(-6, -2.5, 1.6, 1.6, WHITE);
-    ell(6, -2.5, 1.6, 1.6, WHITE);
-    // Skater: legs, torso and head.
-    rect(-5, -17, 3, 12, "#3a4a9a");
-    rect(2, -17, 3, 12, "#3a4a9a");
-    rect(-5, -29, 10, 13, SKY);
-    ell(0, -34, 4.5, 4.5, GOLD);
-    rect(-6 - (if w.air || w.manual { 4.0 } else { 0.0 }), -26, 4, 2, SKY);
-    rect(5, -26, 4 + (if w.air || w.manual { 3.0 } else { 0.0 }), 2, SKY);
+
+    // Normal skating or manual pivot around rear wheels.
+    save();
+    translate(SKX - 5.5, w.y);
+    rotate(lean);
+    translate(-(SKX - 5.5), -w.y);
+    draw_frame("sprites/skater-thps.webp", 0.0, 0.0, 1.0, 1.0, SKX - sw * 0.5, w.y - 33.2, sw, sh_img, false, 0.0);
     restore();
 }
 
+// Iconic sleek THPS curved yellow-red manual balance meter arcing cleanly above the skater!
 fn draw_meter() {
-    let x = SKX - 34.0;
-    let y = 22.0;
-    let width = 68.0;
-    rect(x - 1, y - 1, width + 2, 9, "#000000b0");
-    rect(x, y, width, 7, "#6b2a38");
-    rect(x + width * 0.2, y, width * 0.6, 7, "#2a7a5a");
-    rect(x + width * 0.4, y, width * 0.2, 7, MOSS);
-    let nx = x + width * (0.5 + w.bal * 0.5);
-    rect(nx - 1, y - 3, 2, 13, WHITE);
-    label("BALANCE", x + width / 2, 32, "#8d93b8", 4, 1);
+    let cx = SKX;
+    let cy = 46.0;
+    let r = 21.0;
+    let half_span = PI * 0.34;
+    let mid = -PI * 0.5;
+    let a0 = mid - half_span;
+    let a1 = mid + half_span;
+
+    // Dark curved meter shell.
+    opacity(0.86);
+    arc_stroke(cx, cy, r, a0 - 0.05, a1 + 0.05, "#0d111a", 6.2);
+    opacity(1.0);
+
+    // Outer crimson danger ends, warm orange flanks, and golden-yellow sweet center!
+    arc_stroke(cx, cy, r, a0, a1, "#e63240", 3.8);
+    arc_stroke(cx, cy, r, mid - half_span * 0.65, mid + half_span * 0.65, "#ff9d24", 3.8);
+    arc_stroke(cx, cy, r, mid - half_span * 0.30, mid + half_span * 0.30, "#ffe43b", 3.8);
+    // Crisp center tick.
+    line_w(cx, cy - r - 2.2, cx, cy - r + 2.2, "#0d111a", 1.0);
+
+    // Sweeping balance needle indicator.
+    let danger = abs(w.bal) > 0.72;
+    let na = mid + clamp(w.bal, -1.0, 1.0) * half_span;
+    let nx = cx + cos(na) * r;
+    let ny = cy + sin(na) * r;
+    let ox = cx + cos(na) * (r + 4.4);
+    let oy = cy + sin(na) * (r + 4.4);
+    let ix = cx + cos(na) * (r - 4.0);
+    let iy = cy + sin(na) * (r - 4.0);
+
+    if danger {
+        additive(true);
+        opacity(0.75);
+        radial_glow(nx, ny, 6.5, "#ff3b47", "#00000000");
+        additive(false);
+        opacity(1.0);
+    }
+    line_w(ix, iy, ox, oy, "#0d111a", 3.0);
+    line_w(ix, iy, ox, oy, if danger { "#ff5964" } else { "#ffffff" }, 1.6);
+    ell(nx, ny, 2.0, 2.0, if danger { "#ff3b47" } else { "#ffe85c" });
+
+    // Clean pill-backed BALANCE label.
+    opacity(0.84);
+    round_rect(cx - 16.0, cy - r + 4.6, 32.0, 6.6, 1.8, "#0d111a");
+    opacity(1.0);
+    label("BALANCE", cx, cy - r + 6.1, if danger { "#ff707a" } else { "#ffe46b" }, 3.6, 1.0);
 }
 
 export "combo-balance" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
@@ -282,22 +364,63 @@ export "combo-balance" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool
     draw_world();
     draw_skater();
 
-    // The pot, the multiplier and the running total.
+    // Bold THPS live combo counter pill (top-left).
     let live = w.pot > 0 || w.manual;
-    label_number(w.pot, 0, 52, 4, if live { SUN } else { "#5a5f80" }, 7, 2);
-    label("X", 56, 5.5, "#8d93b8", 5);
-    label_number(w.mult, 0, 63, 4, if live { WHITE } else { "#5a5f80" }, 7);
-    label("SCORE", 154, 2, "#8d93b8", 4, 2);
-    label_number(w.score, 0, 154, 7, WHITE, 6, 2);
+    opacity(0.86);
+    round_rect(18.0, 3.0, 66.0, 11.8, 2.4, "#0d111a");
+    opacity(1.0);
+    box(18.0, 3.0, 66.0, 11.8, if live { "#ffd63b" } else { "#465066" });
+    if live {
+        rect(18.0, 3.0, 2.4, 11.8, "#ff9924");
+    }
+    label_number(w.pot, 0, 56.0, 5.2, if live { "#ffe047" } else { "#6c7691" }, 7.0, 2.0);
+    label("X", 59.5, 6.4, if live { "#ff8829" } else { "#6c7691" }, 5.0);
+    label_number(w.mult, 0, 66.5, 5.2, if live { WHITE } else { "#6c7691" }, 7.0);
+
+    // Top-right SCORE pill.
+    opacity(0.86);
+    round_rect(114.0, 2.5, 43.0, 13.0, 2.4, "#0d111a");
+    opacity(1.0);
+    box(114.0, 2.5, 43.0, 13.0, "#5a667d");
+    label("SCORE", 154.0, 3.8, "#b0bcd4", 3.6, 2.0);
+    label_number(w.score, 0, 154.0, 8.2, WHITE, 5.8, 2.0);
 
     if w.manual { draw_meter(); }
-    if w.tag_t > 0 && w.tag > 0 { label(trick_name(w.tag), SKX + 20, max(30.0, w.y - 28) - (0.7 - w.tag_t) * 6, MINT, 5); }
+
+    // Crisp pill-backed trick name callout.
+    if w.tag_t > 0 && w.tag > 0 {
+        let ty = max(26.0, w.y - 34.0) - (0.7 - w.tag_t) * 7.0;
+        let tx = clamp(SKX + 18.0, 26.0, 128.0);
+        let a = clamp(w.tag_t * 2.5, 0.0, 1.0);
+        opacity(a * 0.86);
+        round_rect(tx - 2.0, ty - 1.2, 34.0, 7.6, 1.8, "#0d111a");
+        opacity(a);
+        rect(tx - 2.0, ty - 1.2, 2.0, 7.6, "#3ef0d0");
+        label(trick_name(w.tag), tx + 1.5, ty + 0.4, "#7dfae6", 4.6);
+        opacity(1.0);
+    }
+
+    // Banked combo payout popup.
     if w.popup_t > 0 {
         let digits = if w.popup >= 10000 { 5.0 } else if w.popup >= 1000 { 4.0 } else { 3.0 };
-        let py = 16 + (1.2 - w.popup_t) * 6;
-        label("+", 154 - digits * 3.8 - 2, py, MOSS, 6, 2);
-        label_number(w.popup, 0, 154, py, MOSS, 6, 2);
+        let py = 18.0 + (1.2 - w.popup_t) * 6.0;
+        let a = clamp(w.popup_t * 1.8, 0.0, 1.0);
+        opacity(a * 0.86);
+        round_rect(154.0 - digits * 4.2 - 9.0, py - 1.2, digits * 4.2 + 12.0, 8.4, 2.0, "#0b1a14");
+        opacity(a);
+        label("+", 154.0 - digits * 3.8 - 2.0, py, "#52ff9a", 5.8, 2.0);
+        label_number(w.popup, 0, 154.0, py, "#52ff9a", 5.8, 2.0);
+        opacity(1.0);
     }
-    if w.bail > 0 { label("BAIL", SKX, 44, RED, 7, 1); }
+
+    // Bold BAIL banner!
+    if w.bail > 0 {
+        opacity(0.9);
+        round_rect(SKX - 18.0, 38.0, 36.0, 11.5, 2.4, "#24090e");
+        opacity(1.0);
+        box(SKX - 18.0, 38.0, 36.0, 11.5, "#ff3b47");
+        label("BAIL!", SKX, 40.4, "#ff5964", 6.8, 1.0);
+    }
+
     signal_jump(clock.prev.jump);
 }

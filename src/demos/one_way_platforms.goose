@@ -97,14 +97,15 @@ export "one-way-platforms" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: 
         step(tick(replay(w)), oneway, check);
     }
 
-    artwork("cave");
-    draw_solids(GROUND[..]);
+    draw_image("bg/belfry.webp");
+    rect(0, 0, W, H, "rgba(6,9,26,0.2)");
+    draw_solids(GROUND[..], "sandstone");
     for p in [LOW, HIGH] {
-        ledge(p.x, p.y, p.w, p.h);
+        ledge(p.x, p.y, p.w, p.h, "sandstone");
         // The top edge is what the rule tests the feet against.
         if oneway { line(p.x, p.y + 0.5, p.x + p.w, p.y + 0.5, MOSS, 2, 2); }
     }
-    draw_body(w.hero);
+    draw_body(w.hero, "rogue");
 
     if w.mark_age < 0.8 {
         opacity(1 - w.mark_age / 0.8);

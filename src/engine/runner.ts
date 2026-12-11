@@ -1,3 +1,4 @@
+import { waitingForArt } from "./art";
 import { C, H, SCALE, W, clamp, ctxOf, rect, type Ctx } from "./engine";
 
 export type Value = number | boolean;
@@ -13,6 +14,7 @@ export type DemoState = {
   px: number;
   py: number;
   hover: boolean;
+  down: boolean;
   /** values from the demo's controls */
   v: Record<string, Value>;
   /** keyboard input on playable demos; `live` while someone has pressed a game key recently */
@@ -160,6 +162,7 @@ export function mount(canvas: HTMLCanvasElement, demo: Demo, opts: MountOptions 
     px: W / 2,
     py: H / 2,
     hover: false,
+    down: false,
     v: { ...opts.values },
     m: {},
     pad: { x: 0, y: 0, jump: false, action: false, live: false },
@@ -171,6 +174,8 @@ export function mount(canvas: HTMLCanvasElement, demo: Demo, opts: MountOptions 
   let failed = false;
   let speed = 1;
   let ticking = false;
+  let ready = false;
+  canvas.dataset.loading = "";
 
   const inst: Instance = {
     draw(dt) {
@@ -200,6 +205,10 @@ export function mount(canvas: HTMLCanvasElement, demo: Demo, opts: MountOptions 
         ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
         rect(ctx, 0, 0, W, 2, C.red);
       }
+      if (!ready && !waitingForArt(state.redraw)) {
+        ready = true;
+        delete canvas.dataset.loading;
+      }
       opts.onFrame?.(state.t);
     },
   };
@@ -216,9 +225,21 @@ export function mount(canvas: HTMLCanvasElement, demo: Demo, opts: MountOptions 
     state.hover = true;
     if (!playing) inst.draw(0);
   };
-  const leave = () => (state.hover = false);
+  const down = (e: PointerEvent) => {
+    state.down = true;
+    point(e);
+  };
+  const up = () => {
+    state.down = false;
+  };
+  const leave = () => {
+    state.hover = false;
+    state.down = false;
+  };
   canvas.addEventListener("pointermove", point);
-  canvas.addEventListener("pointerdown", point);
+  canvas.addEventListener("pointerdown", down);
+  canvas.addEventListener("pointerup", up);
+  canvas.addEventListener("pointercancel", up);
   canvas.addEventListener("pointerleave", leave);
   inst.draw(0);
 
@@ -265,7 +286,9 @@ export function mount(canvas: HTMLCanvasElement, demo: Demo, opts: MountOptions 
       sync();
       keys?.destroy();
       canvas.removeEventListener("pointermove", point);
-      canvas.removeEventListener("pointerdown", point);
+      canvas.removeEventListener("pointerdown", down);
+      canvas.removeEventListener("pointerup", up);
+      canvas.removeEventListener("pointercancel", up);
       canvas.removeEventListener("pointerleave", leave);
     },
   };

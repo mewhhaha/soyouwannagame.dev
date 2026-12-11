@@ -99,12 +99,13 @@ export "corner-correction" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: 
         step(tick(replay(w)), enabled, reach);
     }
 
-    artwork("cave");
-    draw_solids(LEVEL[..]);
+    draw_image("bg/amethyst.webp");
+    rect(0, 0, W, H, "rgba(6,9,26,0.2)");
+    draw_solids(LEVEL[..], "snow");
     // The hole's edges, dropped to the floor so you can see how far off the runner stands.
     line(HOLE + 0.5, UPPER + 8, HOLE + 0.5, FLOOR, MAG, 1, 2);
     line(HOLE + 11.5, UPPER + 8, HOLE + 11.5, FLOOR, MAG, 1, 2);
-    draw_body(w.hero);
+    draw_body(w.hero, "climber");
 
     if w.mark_age < 0.7 {
         opacity(1 - w.mark_age / 0.7);

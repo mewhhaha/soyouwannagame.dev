@@ -152,7 +152,8 @@ export "gravity-flip" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool)
     }
 
     // The room.
-    rect(0, 0, 160, 100, "#10122a");
+    draw_image("bg/cosmos.webp");
+    rect(0, 0, W, H, "rgba(6,9,26,0.54)");
     for i in 16 {
         rect(i * TILE + 9.5, TOP + 10, 0.5, 70, "#171a38");
     }

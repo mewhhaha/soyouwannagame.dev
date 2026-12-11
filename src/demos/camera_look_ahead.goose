@@ -16,7 +16,8 @@ export "camera-look-ahead" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: 
     let facing = steer_courier(body, time, 160, 52, 0, 0, target);
     save();
     translate(-80 - look_offset(aim, number_control("lead", 30)), 0);
-    tiles(320, 100);
+    draw_image("bg/disco.webp", 0, 0, 320, 100);
+    rect(0, 0, 320, 100, "rgba(11,8,29,0.25)");
     for x in [47, 107, 198, 257] {
         cabinet(x, 22, 18, 13);
     }

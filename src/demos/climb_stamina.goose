@@ -120,49 +120,209 @@ fn step(ctrl: Pad, limit: bool, size: f64) {
     }
 }
 
-// An arc of the wheel: a fraction of a full turn starting at the top, drawn in short lines.
-fn arc(cx: f64, cy: f64, r: f64, frac: f64, col: const u8[:]) {
-    let n = 28;
-    for i in n {
-        let a0 = (i as f64) / n;
-        if a0 < frac {
-            let a1 = min(frac, (i + 1.0) / n);
-            let t0 = -PI / 2 + a0 * 2 * PI;
-            let t1 = -PI / 2 + a1 * 2 * PI;
-            line(cx + cos(t0) * r, cy + sin(t0) * r, cx + cos(t1) * r, cy + sin(t1) * r, col);
-            line(cx + cos(t0) * (r - 1), cy + sin(t0) * (r - 1), cx + cos(t1) * (r - 1), cy + sin(t1) * (r - 1), col);
+fn draw_cliff_tier(x: f64, y: f64, width: f64, h: f64, top_col: const u8[:], bot_col: const u8[:], hi_col: const u8[:], sh_col: const u8[:], seed: f64) {
+    grad_rect(x, y, width, h, top_col, bot_col);
+    // Angular cel-shaded Hyrule rock facets and weathered strata.
+    var sx = x + 3.0;
+    var idx = 0;
+    while sx < x + width - 2.0 {
+        let bw = 8.0 + ((idx * 5 + (seed as i64)) % 4) * 3.0;
+        let bh = 7.0 + ((idx * 3 + (seed as i64)) % 3) * 4.5;
+        let sy = y + 4.5 + ((idx * 7 + (seed as i64)) % 5) * 4.2;
+        if sy < 98.0 {
+            let ex = min(x + width, sx + bw);
+            let ey = min(100.0, sy + bh);
+            quad(sx, sy, ex, sy + 1.2, ex - 1.5, ey, sx + 0.8, ey - 1.0, if idx % 2 == 0 { hi_col } else { sh_col });
+            line_w(sx, sy, ex, sy + 1.2, "#3a2b22", 0.45);
         }
+        sx += bw + 3.5;
+        idx += 1;
     }
 }
 
+fn draw_grass_ledge(fx: f64, tx: f64, y: f64) {
+    let span = tx - fx;
+    // Soft underside shadow cast by the turf overhang onto the rock.
+    opacity(0.45);
+    rect(fx, y + 2.4, span, 2.2, "#241b16");
+    opacity(1.0);
+    // Sculpted layered emerald turf.
+    grad_rect(fx, y - 0.3, span, 3.2, "#7ee04f", "#2f8f3b");
+    rect(fx, y - 0.5, span, 1.0, "#a9f264");
+    // Scalloped grass edge tufts hanging over the stone lip.
+    var gx = fx + 1.5;
+    var k = 0;
+    while gx < tx - 1.5 {
+        let th = 1.6 + (k % 3) * 0.55;
+        tri(gx - 1.6, y + 2.2, gx + 1.6, y + 2.2, gx, y + 2.2 + th, if k % 2 == 0 { "#399e42" } else { "#2b7c35" });
+        // Tiny sunlit grass blades & wildflowers along the top.
+        if k % 3 == 0 {
+            tri(gx - 0.6, y - 0.3, gx + 0.4, y - 0.3, gx + 0.2, y - 2.3, "#6bd94a");
+        }
+        if k % 7 == 2 {
+            ell(gx + 0.5, y - 1.1, 0.75, 0.75, if k % 2 == 0 { "#ffe666" } else { "#7fd8ff" });
+        }
+        gx += 4.2;
+        k += 1;
+    }
+    line_w(fx, y - 0.4, tx, y - 0.4, "#24572a", 0.55);
+}
+
+fn draw_cliffs() {
+    // Ground terrace on the left.
+    draw_cliff_tier(0.0, FLOOR[0], FACE[0], 100.0 - FLOOR[0], "#94714c", "#59412e", "#ad875d", "#6e5139", 1.0);
+    // Three stepped Hyrule limestone cliffs rising to the summit.
+    draw_cliff_tier(FACE[0], FLOOR[1], 160.0 - FACE[0], 100.0 - FLOOR[1], "#c7a373", "#70533b", "#dbb887", "#8a6849", 3.0);
+    draw_cliff_tier(FACE[1], FLOOR[2], 160.0 - FACE[1], 100.0 - FLOOR[2], "#b89364", "#624833", "#cfa978", "#7d5d41", 7.0);
+    draw_cliff_tier(FACE[2], FLOOR[3], 160.0 - FACE[2], 100.0 - FLOOR[3], "#ab8659", "#543d2c", "#c49e6e", "#6e5138", 11.0);
+
+    // Climbable cliff walls: sunlit stone edge, weathered fissures, and grippable rock holds.
+    for k in 3 {
+        let fx = FACE[k];
+        let top = FLOOR[k + 1];
+        let bot = FLOOR[k];
+        // Bright sunlit left rim on each vertical rock face.
+        rect(fx, top + 2.0, 2.2, bot - top - 2.0, "#e2c391");
+        // Weathered climbing holds & dark diagonal rock cracks.
+        var yy = top + 4.0;
+        var step_i = 0;
+        while yy < bot - 2.0 {
+            let hx = fx + 1.8 + (step_i % 2) * 2.4;
+            round_rect(hx, yy, 2.8, 1.3, 0.5, "#edd2a4");
+            line_w(hx, yy + 1.4, hx + 2.8, yy + 1.4, "#4b3628", 0.55);
+            if step_i % 2 == 0 {
+                line_w(fx + 0.6, yy + 2.5, fx + 5.0, yy + 4.4, "#4e392b", 0.45);
+            } else {
+                ell(fx + 3.2, yy + 2.8, 1.2, 0.7, "#4d9e44");
+            }
+            yy += 5.2;
+            step_i += 1;
+        }
+        // Crisp cel-shaded contour line along the vertical climbing face.
+        line_w(fx, top, fx, bot, "#2f221a", 1.1);
+    }
+
+    // Lush emerald grass caps along every resting ledge and summit.
+    for k in 4 {
+        let fx = if k == 0 { 0.0 } else { FACE[k - 1] };
+        let tx = if k == 3 { 160.0 } else { FACE[k] };
+        draw_grass_ledge(fx, tx, FLOOR[k]);
+    }
+
+    // Summit shrine-style beacon pennant so the goal reads clearly.
+    let gx = 147.0;
+    let gy = FLOOR[3];
+    additive(true);
+    opacity(0.45);
+    radial_glow(gx, gy - 14.5, 9.0, "#5cf2ff", "#5cf2ff00");
+    additive(false);
+    opacity(1.0);
+    line_w(gx, gy - 0.5, gx, gy - 15.0, "#232a36", 1.4);
+    line_w(gx, gy - 0.5, gx, gy - 15.0, "#d9c28a", 0.7);
+    let wave = sin(w.age * 5.0) * 0.9;
+    tri(gx + 0.5, gy - 14.8, gx + 10.2, gy - 11.8 + wave, gx + 0.5, gy - 8.5, "#22a8e6");
+    tri(gx + 0.5, gy - 13.5, gx + 7.2, gy - 11.8 + wave * 0.7, gx + 0.5, gy - 10.0, "#7df2ff");
+    ell(gx, gy - 15.2, 1.4, 1.4, "#ffd859");
+}
+
 fn draw_climber(x: f64, y: f64, mode: i64, clock: f64) {
+    let sh = 21.5;
+    let sw = sh * 0.4406;
     if mode == 1 {
-        // Clinging: arms up on the wall, body hanging, a foot out.
-        let sway = sin(clock * 9.0);
-        ell(x - 1, y - 6, 3.6, 5.2, "#3bc2a6");
-        ell(x + 0.4, y - 13, 3.2, 3.2, "#3bc2a6");
-        ell(x + 1.4, y - 17, 1.6, 2.4, LEAF);
-        line(x + 1, y - 9, x + 3, y - 15 + sway, "#3bc2a6");
-        line(x + 1, y - 7, x + 3, y - 12 - sway, "#3bc2a6");
-        line(x - 1, y - 2, x + 2, y - 0.5 + sway, INK);
-        line(x - 2, y - 2, x + 1, y + 0.5 - sway, INK);
-        ell(x + 1.6, y - 13, 0.7, 0.7, INK);
+        // Climbing wall: cycle cleanly through all 6 animated hand-over-hand climbing frames!
+        let col = (floor(abs(y) * 0.65) % 6.0);
+        let sway = if w.moving > 0 { sin(y * 0.6) * 0.04 } else { 0.0 };
+        // Leap burst streaks and rock dust when jumping up the cliff.
+        if w.leap_left > 0 {
+            opacity(0.7);
+            line_w(x - 3.0, y + 1.0, x - 3.0, y + 8.0, "#e6fff8", 0.8);
+            line_w(x + 1.5, y + 2.0, x + 1.5, y + 9.5, "#7df2ff", 0.7);
+            ell(x + 2.0, y + 2.0, 2.6, 1.6, "#efe0c4");
+            opacity(1.0);
+        }
+        // Subtle shadow cast on the cliff face beside the climber.
+        opacity(0.28);
+        ell(x + 2.0, y - 9.0, 2.4, 6.8, "#241a14");
+        opacity(1.0);
+        draw_frame("sprites/climber-botw-sheet.webp", col, 0.0, 6.0, 1.0, x - sw * 0.55, y - sh + 1.4, sw, sh, false, sway);
     } else if mode == 2 {
-        ell(x, y - 6, 4, 4.6, "#3bc2a6");
-        ell(x, y - 12, 3.2, 3.2, "#3bc2a6");
-        ell(x, y - 16, 1.6, 2.4, LEAF);
-        line(x - 3, y - 8, x - 6, y - 14, "#3bc2a6");
-        line(x + 3, y - 8, x + 6, y - 14, "#3bc2a6");
-        ell(x + 1, y - 12, 0.7, 0.9, INK);
-        ell(x - 1, y - 12, 0.7, 0.9, INK);
+        // Exhausted fall back to the ledge below.
+        opacity(0.55);
+        line_w(x - 4.0, y - 16.0, x - 4.0, y - 24.0, "#ffffff", 0.65);
+        line_w(x + 4.0, y - 14.0, x + 4.0, y - 21.0, "#ffffff", 0.65);
+        opacity(1.0);
+        draw_frame("sprites/climber-botw-sheet.webp", 2.0, 0.0, 6.0, 1.0, x - sw * 0.5, y - sh + 1.5, sw, sh, false, -0.32);
     } else {
-        let s = sin(clock * 12.0);
-        ell(x, y - 6, 3.8, 5.0, "#3bc2a6");
-        ell(x + 0.5, y - 13, 3.2, 3.2, "#3bc2a6");
-        ell(x + 0.5, y - 17.4, 1.6, 2.4, LEAF);
-        ell(x + 1.8, y - 13, 0.7, 0.7, INK);
-        line(x - 1, y - 2, x - 1 + 2 * s * w.moving, y - 0.4, INK);
-        line(x + 1, y - 2, x + 1 - 2 * s * w.moving, y - 0.4, INK);
+        // Walking / resting on the grassy ledge.
+        let walking = x > flat_from(w.k) + 0.4 && x < flat_to(w.k) - 0.4 && w.k < 3;
+        let bob = if walking { abs(sin(x * 0.7)) * 1.1 } else { sin(clock * 2.5) * 0.25 };
+        let tilt = if walking { sin(x * 0.7) * 0.07 } else { 0.0 };
+        opacity(0.32);
+        ell(x, y + 0.3, 5.2, 1.3, "#1c3319");
+        opacity(1.0);
+        draw_frame("sprites/climber-botw-sheet.webp", 0.0, 0.0, 6.0, 1.0, x - sw * 0.5, y - sh + 1.1 - bob, sw, sh, false, tilt);
+    }
+}
+
+fn draw_stamina_wheel(limit: bool) {
+    let frac = clamp(w.stamina / w.size, 0.0, 1.0);
+    let wx = clamp(w.x - 13.5, 11.5, 146.0);
+    let wy = clamp(w.y - 16.5, 11.5, 86.0);
+
+    if !limit {
+        opacity(0.84);
+        round_rect(clamp(w.x - 18.0, 3.0, 126.0), clamp(w.y - 28.0, 3.0, 88.0), 30.0, 8.2, 2.5, "#0d1a24");
+        opacity(1.0);
+        let px = clamp(w.x - 18.0, 3.0, 126.0);
+        let py = clamp(w.y - 28.0, 3.0, 88.0);
+        line_w(px + 2.0, py + 0.5, px + 28.0, py + 0.5, "#56f068", 0.65);
+        label("NO LIMIT", px + 15.0, py + 2.1, "#c8ffd0", 4.0, 1.0);
+        return;
+    }
+
+    let low = frac < 0.28;
+    let flash = w.tired && (((w.age * 8.0) as i64) % 2 == 0);
+    // Scale radius slightly with the size slider so larger stamina vessels read at a glance.
+    let rad = 5.6 + clamp((w.size - 45.0) / 75.0, 0.0, 1.0) * 2.0;
+
+    let col = if flash || w.tired {
+        "#ff3d47"
+    } else if low {
+        "#ff5733"
+    } else if frac < 0.52 {
+        "#d7ef3a"
+    } else {
+        "#48f052"
+    };
+    let glow_col = if flash || w.tired || low { "#ff3d4766" } else { "#48f05255" };
+
+    // Soft BotW green/red outer radiance behind the wheel.
+    additive(true);
+    radial_glow(wx, wy, rad + 4.8, glow_col, "#00000000");
+    additive(false);
+
+    // Translucent dark bezel & recessed empty wheel groove.
+    opacity(0.76);
+    ell(wx, wy, rad + 2.2, rad + 2.2, "#0d1b18");
+    opacity(1.0);
+    ring_w(wx, wy, rad + 2.0, "#1d382f", 0.7);
+    ring_w(wx, wy, rad, "#1c3329", 2.8);
+
+    // Crisp anti-aliased BotW circular stamina arc filling clockwise from 12 o'clock.
+    if frac > 0.005 {
+        let a0 = -PI * 0.5;
+        let a1 = a0 + frac * 2.0 * PI;
+        arc_stroke(wx, wy, rad, a0, a1, col, 2.7);
+        // Inner luminous highlight ribbon along the live stamina arc.
+        opacity(0.75);
+        arc_stroke(wx, wy, rad + 0.45, a0, a1, if low || w.tired { "#ffc2b8" } else { "#d4ffad" }, 0.75);
+        opacity(1.0);
+    }
+
+    // Subtle dark inner hole ring & warning pulse when exhausted.
+    ring_w(wx, wy, rad - 1.5, "#0d1b18", 0.65);
+    if flash {
+        ring_w(wx, wy, rad + 3.0, "#ff4d57", 1.0);
     }
 }
 
@@ -173,61 +333,18 @@ export "climb-stamina" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool
     if reset { w = World {}; w.size = size; w.stamina = size; }
     for i in steps { step(tick(replay(w)), limit, size); }
 
-    // Sky and the cliff.
-    rect(0, 0, 160, 100, "#8cc3ee");
-    rect(0, 0, 160, 38, "#6fa8ff");
-    quad(0, 88, 30, 52, 62, 88, 62, 88, "#86b7ea");
-    quad(40, 88, 70, 44, 104, 88, 104, 88, "#7aaee4");
-    ell(30, 22, 12, 4, "#e9f3ff");
-    ell(38, 20, 9, 4, "#e9f3ff");
-    ell(110, 16, 11, 3, "#e9f3ff");
-    rect(FACE[0], FLOOR[1], 160 - FACE[0], 100, "#9a6a48");
-    rect(FACE[1], FLOOR[2], 160 - FACE[1], 100, "#8a5c40");
-    rect(FACE[2], FLOOR[3], 160 - FACE[2], 100, "#794f38");
-    rect(0, FLOOR[0], FACE[0], 20, "#6e4733");
-    // Flat tops are green; the walls are marked with hold-like dots to say they can be climbed.
-    for k in 4 {
-        let fx = if k == 0 { 0.0 } else { FACE[k - 1] };
-        let tx = if k == 3 { 160.0 } else { FACE[k] };
-        rect(fx, FLOOR[k], tx - fx, 2.4, LEAF);
-    }
-    for k in 3 {
-        let top = FLOOR[k + 1] + 3;
-        var yy = top;
-        while yy < FLOOR[k] - 1 {
-            rect(FACE[k] + 2, yy, 1.6, 1.6, "#b68760");
-            rect(FACE[k] + 6, yy + 3, 1.2, 1.2, "#b68760");
-            yy += 6;
-        }
-        line(FACE[k], FLOOR[k + 1], FACE[k], FLOOR[k], "#4a2f22");
-    }
-    // A small flag on the top, so the goal reads.
-    line(148, FLOOR[3], 148, FLOOR[3] - 14, INK);
-    quad(148, FLOOR[3] - 14, 156, FLOOR[3] - 11, 148, FLOOR[3] - 8, 148, FLOOR[3] - 8, RED);
+    // Sunlit Hyrule mountains backdrop.
+    grad_rect(0.0, 0.0, 160.0, 100.0, "#2f90e8", "#bce6ff");
+    draw_image("bg/botw-cliff.webp", 0.0, 0.0, 160.0, 100.0);
 
+    // Gentle sunlit mist veil behind the playable cliffs for crisp figure-ground separation.
+    opacity(0.16);
+    grad_rect(0.0, 35.0, 160.0, 65.0, "#c8eeff00", "#1e3a4a");
+    opacity(1.0);
+
+    draw_cliffs();
     draw_climber(w.x, w.y, w.mode, w.age);
+    draw_stamina_wheel(limit);
 
-    // The wheel, above the head. It fills clockwise, and goes red when empty.
-    let frac = w.stamina / w.size;
-    let wx = w.x - 12;
-    let wy = w.y - 15;
-    if !limit {
-        opacity(0.7);
-        rect(w.x - 20, w.y - 27, 26, 7, "#1b2040");
-        opacity(1);
-        label("no limit", w.x - 7, w.y - 26, WHITE, 4.0, 1.0);
-    } else {
-        let low = frac < 0.3;
-        let flash = w.tired && (((w.age * 6.0) as i64) % 2 == 0);
-        let col = if flash { RED } else if low { RED } else if frac < 0.6 { GOLD } else { MOSS };
-        opacity(0.75);
-        ell(wx, wy, 7.5, 7.5, "#1b2040");
-        opacity(1);
-        ring(wx, wy, 6, "#3a4270");
-        ring(wx, wy, 5, "#3a4270");
-        arc(wx, wy, 6, frac, col);
-        arc(wx, wy, 5, frac, col);
-        if flash { ring(wx, wy, 7.6, RED); }
-    }
     signal_jump(clock.prev.jump);
 }

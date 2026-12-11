@@ -135,7 +135,8 @@ export "seven-bag" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     let worst_random = gaps(random_deal[..], count, which, hist_random[..]);
     let worst_bag = gaps(bag_deal[..], count, which, hist_bag[..]);
 
-    rect(0, 0, 160, 100, "#10121f");
+    draw_image("bg/disco.webp");
+    rect(0, 0, W, H, "rgba(6,9,26,0.74)");
     let start = (t * 3) as i64;
 
     // The queue: the next pieces to come. Gold lines mark where one bag ends.

@@ -220,7 +220,8 @@ export "bsp-dungeon" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) 
         build(round, limit);
     }
     let t = time - round * ROUND;
-    rect(0, 0, W, H, "#0c0912");
+    draw_image("bg/crypt.webp");
+    rect(0, 0, W, H, "rgba(6,9,26,0.74)");
 
     // The pieces, shaded in turn so you can see where each one ends.
     if show_cuts {

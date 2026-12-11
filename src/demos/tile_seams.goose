@@ -150,7 +150,7 @@ export "tile-seams" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     }
     magnify(120, 62);
     pixel_buffer(pixels[..], 160, 100);
-    actor(52, (72 - cam_y) * zoom, walk(time * 0.35), 2 * zoom);
+    actor(52, (72 - cam_y) * zoom, walk(time * 0.35), 2 * zoom, "base", "courier-tail");
     line(120, 62, 108, 52, "rgba(243,244,255,0.55)");
     line(132, 62, 156, 52, "rgba(243,244,255,0.55)");
     box(120, 62, 12, 12, WHITE);

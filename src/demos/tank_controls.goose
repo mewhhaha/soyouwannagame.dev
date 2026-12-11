@@ -4,11 +4,11 @@ import kit;
 import std;
 import math;
 
-// The room is 90 x 90. Three fixed cameras each watch it from a different side, and the camera
-// changes as the character crosses from one zone into another. With tank controls the
-// buttons mean "turn" and "walk the way you face", which a camera cut cannot change.
-// With camera-relative controls the buttons mean "walk toward the top of the screen", and a cut
-// turns the room, so the same held button now points somewhere else.
+// Resident Evil fixed-camera tank controls in a Spencer Mansion hallway:
+// The room is 90 x 90. Three fixed cameras watch it from different walls, cutting as the
+// character crosses zone borders. Tank controls turn the character and walk along their
+// facing, so camera cuts never flip your direction. Camera-relative controls walk toward
+// screen-up, so every cut jolts your trajectory.
 
 let LOOP = 9.0;
 let SPEED = 34.0;
@@ -19,7 +19,9 @@ let LAG = 0.22;       // how long a player takes to notice a cut and change what
 // Which way each camera looks, as a direction in the room. Screen "up" is this way.
 let HEAD_X = [0.0, -1.0, 0.0];
 let HEAD_Y = [-1.0, 0.0, 1.0];
-let ZONE_COL = [SKY, GOLD, PINK];
+let ZONE_COL = ["#6aa8ff", "#f4be54", "#e86e92"];
+let ZONE_WASH = ["rgba(106, 168, 255, 0.20)", "rgba(244, 190, 84, 0.20)", "rgba(232, 110, 146, 0.20)"];
+let ZONE_DIM  = ["rgba(106, 168, 255, 0.06)", "rgba(244, 190, 84, 0.06)", "rgba(232, 110, 146, 0.06)"];
 
 struct Hero { x: f64 = 15, y: f64 = 78, h: f64 = -1.5708 }
 struct World {
@@ -147,82 +149,224 @@ fn step(tank: bool) {
     }
 }
 
-// ---- drawing ----
+// ---- Spencer Mansion drawing ----
 
-// The room in its own coordinates. The same call draws the map and the camera's picture.
-fn draw_room(active: i64) {
-    rect(0, 0, ROOM, ROOM, "#3a4152");
+fn draw_sconce(x: f64, y: f64, time: f64, phase: f64) {
+    let fl = 0.88 + 0.12 * sin(time * 8.4 + phase) * cos(time * 5.7 + phase * 2.0);
+    radial_glow(x, y, 24.0 * fl, "rgba(255, 168, 64, 0.30)", "rgba(255, 110, 20, 0.0)");
+    ell(x, y, 2.2, 2.2, "#4a331d");
+    ell(x, y, 1.3 * fl, 1.3 * fl, "#ff9d2e");
+    ell(x, y, 0.65 * fl, 0.65 * fl, "#fff4b8");
+}
+
+// The Spencer Mansion hall in room coordinates (0..90). Drawn identically on both the floorplan and the active camera.
+fn draw_room(active: i64, time: f64) {
+    // 1. Rich dark oak parquet floor with alternating plank direction per tile
+    rect(0, 0, ROOM, ROOM, "#2e1e15");
     for j in 0..6 {
         for i in 0..6 {
-            if (i + j) % 2 == 0 { rect(i * 15, j * 15, 15, 15, "#434b5f"); }
+            let tx = i * 15.0;
+            let ty = j * 15.0;
+            let even = (i + j) % 2 == 0;
+            rect(tx, ty, 15, 15, if even { "#3b261a" } else { "#332016" });
+            if even {
+                for s in 1..4 {
+                    line_w(tx, ty + s * 3.75, tx + 15.0, ty + s * 3.75, "rgba(18, 10, 6, 0.42)", 0.45);
+                }
+            } else {
+                for s in 1..4 {
+                    line_w(tx + s * 3.75, ty, tx + s * 3.75, ty + 15.0, "rgba(18, 10, 6, 0.42)", 0.45);
+                }
+            }
+            box(tx, ty, 15, 15, "rgba(255, 198, 130, 0.04)");
         }
     }
-    // Each zone has its own tint. The active one is lit.
-    let a = if active == 0 { 0.34 } else { 0.12 };
-    let b = if active == 1 { 0.34 } else { 0.12 };
-    let c = if active == 2 { 0.34 } else { 0.12 };
-    opacity(a); rect(0, 52, ROOM, ROOM - 52, SKY);
-    opacity(b); rect(45, 0, ROOM - 45, 52, GOLD);
-    opacity(c); rect(0, 0, 45, 52, PINK);
-    opacity(1);
-    line(0, 52, ROOM, 52, WHITE, 2, 2);
-    line(45, 0, 45, 52, WHITE, 2, 2);
-    // Rug, table with two chairs on one side, couch, plant: nothing is symmetric, so you can
-    // tell which way the camera is turned.
-    rect(26, 30, 38, 26, "#7a2f45");
-    rect(28, 32, 34, 22, "#9b3d58");
-    rect(32, 36, 26, 14, "#8a5a36");
-    rect(34, 38, 22, 10, "#a8744a");
-    rect(36, 31, 6, 3, "#c9c2a8");
-    rect(48, 31, 6, 3, "#c9c2a8");
-    rect(20, 60, 22, 9, "#4b6bd0");
-    rect(20, 60, 22, 3, "#6384ec");
-    rect(20, 60, 3, 9, "#3a56ad");
-    ell(60.5, 62.5, 5, 5, "#1c7a56");
-    ell(59.5, 61.5, 3.5, 3.5, LEAF);
-    rect(ROOM - 3, 28, 3, 24, "#5a4332");
-    rect(ROOM - 3, 30, 3, 3, RED);
-    rect(ROOM - 3, 36, 3, 3, SUN);
-    rect(ROOM - 3, 42, 3, 3, MINT);
-    // The walls.
-    box(0, 0, ROOM, ROOM, "#0e0f18");
-    rect(-2, -2, ROOM + 4, 2, "#0e0f18");
-    rect(-2, ROOM, ROOM + 4, 2, "#0e0f18");
-    rect(-2, 0, 2, ROOM, "#0e0f18");
-    rect(ROOM, 0, 2, ROOM, "#0e0f18");
+
+    // 2. Ornate crimson-and-gold Spencer Mansion runner rug & central parlor carpet
+    // South hallway crimson runner strip
+    rect(7, 72, 76, 12, "#5e1522");
+    rect(8.5, 73.5, 73, 9, "#7d1d2d");
+    box(9.8, 74.8, 70.4, 6.4, "#c99944");
+    // Main ornate parlor rug under the manor table
+    rect(25, 29, 40, 28, "#4c101b");
+    rect(26.2, 30.2, 37.6, 25.6, "#7b1c2c");
+    box(27.8, 31.8, 34.4, 22.4, "#d6a84a");
+    box(29.4, 33.4, 31.2, 19.2, "rgba(214, 168, 74, 0.55)");
+    // Gold diamond rug medallion & corner tassels
+    quad(45.0, 34.0, 56.0, 43.0, 45.0, 52.0, 34.0, 43.0, "rgba(214, 168, 74, 0.25)");
+    for f in 0..8 {
+        let fy = 31.0 + f * 3.4;
+        line_w(23.5, fy, 25.0, fy, "#ccb070", 0.55);
+        line_w(65.0, fy, 66.5, fy, "#ccb070", 0.55);
+    }
+
+    // 3. Camera zone atmospheric washes & dashed cut trigger lines
+    rect(0, 52, ROOM, ROOM - 52, if active == 0 { ZONE_WASH[0] } else { ZONE_DIM[0] });
+    rect(45, 0, ROOM - 45, 52, if active == 1 { ZONE_WASH[1] } else { ZONE_DIM[1] });
+    rect(0, 0, 45, 52, if active == 2 { ZONE_WASH[2] } else { ZONE_DIM[2] });
+    line_w(0, 52, ROOM, 52, "rgba(243, 244, 255, 0.55)", 0.75, 2.2, 2.0);
+    line_w(45, 0, 45, 52, "rgba(243, 244, 255, 0.55)", 0.75, 2.2, 2.0);
+
+    // 4. Carved Mahogany Furniture (matching exact collision hitboxes & asymmetric landmarks!)
+    // North chairs tucked beside dining table (unmistakable north landmark)
+    round_rect(35.5, 30.5, 6.5, 4.2, 0.8, "#5c331e");
+    rect(36.3, 31.4, 4.9, 2.6, "#8c2432");
+    round_rect(48.0, 30.5, 6.5, 4.2, 0.8, "#5c331e");
+    rect(48.8, 31.4, 4.9, 2.6, "#8c2432");
+
+    // Carved Mahogany Manor Table (32, 36, 26, 14) with drop shadow, brass candelabra & typewriter!
+    rect(33.2, 37.5, 26, 14, "rgba(6, 4, 8, 0.48)");
+    round_rect(32, 36, 26, 14, 1.2, "#4e2a17");
+    round_rect(33.2, 37.2, 23.6, 11.6, 0.8, "#724024");
+    box(34.2, 38.2, 21.6, 9.6, "#9c6239");
+    // Antique typewriter & ink ribbon on left half of table
+    round_rect(36.5, 40.0, 5.5, 4.8, 0.8, "#252936");
+    rect(37.4, 39.2, 3.7, 1.4, "#dfd8c8");
+    // Flickering golden brass candelabra on right half of table
+    let tc_fl = 0.88 + 0.12 * sin(time * 11.0);
+    radial_glow(51.5, 43.0, 10.5 * tc_fl, "rgba(255, 200, 96, 0.36)", "rgba(255, 140, 30, 0.0)");
+    ell(51.5, 43.0, 2.0, 2.0, "#b88a34");
+    ell(51.5, 43.0, 1.0 * tc_fl, 1.0 * tc_fl, "#fff0a6");
+
+    // Tufted Deep-Emerald Victorian Parlor Sofa (20, 60, 22, 9)
+    rect(21.2, 61.4, 22, 9, "rgba(6, 4, 8, 0.45)");
+    round_rect(20, 60, 22, 9, 1.5, "#193a34");
+    round_rect(21.2, 62.6, 19.6, 5.8, 1.0, "#24544b");
+    round_rect(20, 60, 22, 2.8, 1.0, "#316e62"); // backrest cushion
+    round_rect(20, 60, 2.8, 9, 0.9, "#4d2c1b");  // mahogany armrests
+    round_rect(39.2, 60, 2.8, 9, 0.9, "#4d2c1b");
+    ell(26.5, 65.2, 0.6, 0.6, "#c9a456");
+    ell(31.0, 65.2, 0.6, 0.6, "#c9a456");
+    ell(35.5, 65.2, 0.6, 0.6, "#c9a456");
+
+    // Terracotta Urn with Potted Spencer Mansion Green Herb Fern (56, 58, 9, 9)
+    ell(61.4, 63.6, 4.9, 4.7, "rgba(6, 4, 8, 0.45)");
+    ell(60.5, 62.5, 4.6, 4.6, "#5e3322");
+    ell(60.5, 62.5, 4.0, 4.0, "#1c5e3a");
+    for k in 6 {
+        let a = k * 1.0472 + 0.3;
+        quad(60.5, 62.5, 60.5 + cos(a - 0.25) * 3.0, 62.5 + sin(a - 0.25) * 3.0,
+             60.5 + cos(a) * 5.2, 62.5 + sin(a) * 5.2,
+             60.5 + cos(a + 0.25) * 3.0, 62.5 + sin(a + 0.25) * 3.0, "#2d8c54");
+    }
+    ell(60.5, 62.5, 1.8, 1.8, "#58c474");
+
+    // Ornate Walnut Library Bookcase on East Wall (ROOM - 3, 28, 3, 24)
+    rect(ROOM - 4.2, 28, 4.2, 24, "#3b2114");
+    rect(ROOM - 3.4, 29, 2.6, 22, "#57331f");
+    rect(ROOM - 3.2, 30.2, 2.4, 3.2, "#a82834");
+    rect(ROOM - 3.2, 34.4, 2.4, 2.8, "#c89a38");
+    rect(ROOM - 3.2, 38.4, 2.4, 3.6, "#2c6858");
+    rect(ROOM - 3.2, 43.2, 2.4, 3.0, "#8f3244");
+    rect(ROOM - 3.2, 47.4, 2.4, 2.6, "#3a568e");
+
+    // 5. Carved Dark Wainscoting Perimeter Walls & Flickering Amber Wall Sconces
+    rect(-3.0, -3.0, ROOM + 6.0, 3.0, "#211510");
+    rect(-3.0, ROOM, ROOM + 6.0, 3.0, "#211510");
+    rect(-3.0, 0, 3.0, ROOM, "#211510");
+    rect(ROOM, 0, 3.0, ROOM, "#211510");
+    // Molded mahogany & brass wainscoting edge trim
+    box(0, 0, ROOM, ROOM, "#6c4830");
+    box(-1.5, -1.5, ROOM + 3.0, ROOM + 3.0, "#120b09");
+
+    // Flickering amber wall sconces around the Spencer Mansion hallway
+    draw_sconce(22.0, 1.0, time, 0.0);
+    draw_sconce(68.0, 1.0, time, 1.8);
+    draw_sconce(1.0, 34.0, time, 3.1);
+    draw_sconce(1.0, 74.0, time, 4.4);
+    draw_sconce(45.0, ROOM - 1.0, time, 2.5);
 }
 
-// The character: a body and a nose, so you can see which way it faces.
+// Top-down S.T.A.R.S. Survivor with narrow warm flashlight cone showing unmistakable facing direction!
 fn draw_hero(h: Hero) {
-    ell(h.x, h.y + 1, 4.6, 4.6, "#0a0c14");
-    ell(h.x, h.y, 4.4, 4.4, INK);
-    ell(h.x, h.y, 3.6, 3.6, MINT);
     let nx = cos(h.h);
     let ny = sin(h.h);
-    quad(h.x + nx * 6.8, h.y + ny * 6.8, h.x + nx * 2.6 - ny * 2.4, h.y + ny * 2.6 + nx * 2.4,
-         h.x + nx * 2.6 + ny * 2.4, h.y + ny * 2.6 - nx * 2.4, h.x + nx * 3, h.y + ny * 3, WHITE);
+    let rx = -ny;
+    let ry = nx;
+
+    // Warm narrow tactical flashlight beam pointing straight ahead
+    quad(
+        h.x + nx * 3.0 + rx * 1.4, h.y + ny * 3.0 + ry * 1.4,
+        h.x + nx * 24.0 + rx * 8.5, h.y + ny * 24.0 + ry * 8.5,
+        h.x + nx * 24.0 - rx * 8.5, h.y + ny * 24.0 - ry * 8.5,
+        h.x + nx * 3.0 - rx * 1.4, h.y + ny * 3.0 - ry * 1.4,
+        "rgba(255, 240, 185, 0.18)"
+    );
+
+    // Ground contact shadow
+    ell(h.x + 0.8, h.y + 1.2, 4.9, 4.9, "rgba(4, 4, 10, 0.52)");
+
+    // Outstretched arms holding tactical sidearm
+    line_w(h.x + rx * 2.6, h.y + ry * 2.6, h.x + nx * 5.6, h.y + ny * 5.6, "#2c4c6e", 1.7);
+    line_w(h.x - rx * 2.6, h.y - ry * 2.6, h.x + nx * 5.6, h.y + ny * 5.6, "#2c4c6e", 1.7);
+    line_w(h.x + nx * 4.8, h.y + ny * 4.8, h.x + nx * 7.8, h.y + ny * 7.8, "#c2ccde", 1.1);
+
+    // Tactical S.T.A.R.S. shoulder pads & torso
+    save();
+    translate(h.x, h.y);
+    rotate(h.h);
+    ell(-0.4, 0.0, 3.2, 4.8, "#162030");
+    ell(-0.2, 0.0, 2.5, 4.1, "#38789c");
+    // Head & iconic beret silhouette
+    ell(0.6, 0.0, 2.7, 2.5, "#1a1418");
+    ell(0.2, -0.3, 2.2, 2.0, "#3a4a6e");
+    // Subtle crisp forward chevron nose indicator
+    tri(5.6, 0.0, 3.1, -1.6, 3.1, 1.6, "#fff6d2");
+    restore();
 }
 
-// A camera on the outside of the room, with the edges of its view.
-fn draw_camera(zone: i64, active: bool) {
+// A mounted fixed surveillance/cinema camera outside the manor wall, with dramatic volumetric view cone
+fn draw_camera(zone: i64, active: bool, time: f64) {
     let fx = HEAD_X[zone];
     let fy = HEAD_Y[zone];
-    // Where it stands: just outside the wall that is behind it.
     let cx = 45 - fx * 50;
     let cy = 45 - fy * 50;
     let col = ZONE_COL[zone];
     let rx = -fy;
     let ry = fx;
+
+    let far_ax = 45 + fx * 44 + rx * 44;
+    let far_ay = 45 + fy * 44 + ry * 44;
+    let far_bx = 45 + fx * 44 - rx * 44;
+    let far_by = 45 + fy * 44 - ry * 44;
+
     if active {
-        line(cx, cy, 45 + fx * 45 + rx * 45, 45 + fy * 45 + ry * 45, col, 0, 0);
-        line(cx, cy, 45 + fx * 45 - rx * 45, 45 + fy * 45 - ry * 45, col, 0, 0);
+        // Dramatic volumetric perspective view cone sweeping into the mansion
+        opacity(0.16);
+        tri(cx + fx * 5, cy + fy * 5, far_ax, far_ay, far_bx, far_by, col);
+        opacity(0.95);
+        line_w(cx + fx * 5, cy + fy * 5, far_ax, far_ay, col, 1.0);
+        line_w(cx + fx * 5, cy + fy * 5, far_bx, far_by, col, 1.0);
+        opacity(1.0);
     } else {
-        line(cx, cy, 45 + fx * 45 + rx * 45, 45 + fy * 45 + ry * 45, "#555a70", 2, 2);
-        line(cx, cy, 45 + fx * 45 - rx * 45, 45 + fy * 45 - ry * 45, "#555a70", 2, 2);
+        line_w(cx + fx * 4, cy + fy * 4, far_ax, far_ay, "rgba(110, 118, 145, 0.42)", 0.7, 2.0, 2.2);
+        line_w(cx + fx * 4, cy + fy * 4, far_bx, far_by, "rgba(110, 118, 145, 0.42)", 0.7, 2.0, 2.2);
     }
-    let body = if active { col } else { "#555a70" };
-    quad(cx + fx * 6 + rx * 5, cy + fy * 6 + ry * 5, cx + fx * 6 - rx * 5, cy + fy * 6 - ry * 5,
-         cx - fx * 3 - rx * 5, cy - fy * 3 - ry * 5, cx - fx * 3 + rx * 5, cy - fy * 3 + ry * 5, body);
+
+    // Vintage cinema/security camera body + lens hood
+    let body = if active { col } else { "#52586c" };
+    quad(
+        cx + fx * 5.2 + rx * 4.4, cy + fy * 5.2 + ry * 4.4,
+        cx + fx * 5.2 - rx * 4.4, cy + fy * 5.2 - ry * 4.4,
+        cx - fx * 3.6 - rx * 4.4, cy - fy * 3.6 - ry * 4.4,
+        cx - fx * 3.6 + rx * 4.4, cy - fy * 3.6 + ry * 4.4,
+        body
+    );
+    quad(
+        cx + fx * 7.6 + rx * 2.8, cy + fy * 7.6 + ry * 2.8,
+        cx + fx * 7.6 - rx * 2.8, cy + fy * 7.6 - ry * 2.8,
+        cx + fx * 5.0 - rx * 2.0, cy + fy * 5.0 - ry * 2.0,
+        cx + fx * 5.0 + rx * 2.0, cy + fy * 5.0 + ry * 2.0,
+        "#161822"
+    );
+    if active && sin(time * 8.0) > -0.3 {
+        ell(cx - fx * 1.2 + rx * 2.2, cy - fy * 1.2 + ry * 2.2, 1.2, 1.2, "#ff3b4e");
+    }
+}
+
+fn draw_keycap(x: f64, y: f64, lit: bool) {
+    round_rect(x, y, 4.4, 3.8, 0.9, if lit { "#f4f6ff" } else { "#24222c" });
+    box(x, y, 4.4, 3.8, if lit { "#ffd447" } else { "#464252" });
 }
 
 export "tank-controls" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
@@ -237,51 +381,81 @@ export "tank-controls" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool
     for i in steps {
         step(tank);
     }
-    rect(0, 0, 160, 100, BG);
 
-    // Left: the room as it really is, from above, with the cameras and the path walked so far.
-    label("THE ROOM", 8, 4, STONE, 5.0);
+    // Moody Spencer Mansion obsidian-mahogany background
+    grad_rect(0, 0, 160, 100, "#151014", "#0a080c", false);
+    line_w(78.5, 8.0, 78.5, 96.0, "rgba(182, 146, 94, 0.16)", 0.5);
+
+    // Left: the mansion floorplan as it really is, with fixed cameras, view cones & walked trail.
+    label("MANSION PLAN", 7, 4.5, "#c9baa0", 4.6);
     save();
-    translate(8, 22);
-    scale(0.74, 0.74);
-    draw_room(w.zone);
+    translate(7.5, 22.5);
+    scale(0.71, 0.71);
+    draw_room(w.zone, time);
     for k in w.trail_n {
-        opacity(0.35 + 0.65 * (k + 1.0) / w.trail_n);
-        ell(w.trail_x[k], w.trail_y[k], 1.1, 1.1, WHITE);
+        let u = (k + 1.0) / max(w.trail_n as f64, 1.0);
+        opacity(0.25 + 0.72 * u);
+        ell(w.trail_x[k], w.trail_y[k], 1.15, 1.15, "#f7e8c4");
     }
-    opacity(1);
+    opacity(1.0);
     draw_hero(w.hero);
-    for z in 3 { draw_camera(z, z == w.zone); }
+    for z in 3 { draw_camera(z, z == w.zone, time); }
     restore();
 
-    // Right: what the active camera shows. Screen up is the way the camera looks.
-    label("THE CAMERA", 82, 4, ZONE_COL[w.zone], 5.0);
+    // Right: crisp active fixed-camera viewport (screen-up matches the active camera's heading!)
+    let zcol = ZONE_COL[w.zone];
+    label(if w.zone == 0 { "CAM 01" } else if w.zone == 1 { "CAM 02" } else { "CAM 03" }, 82.5, 4.5, zcol, 4.8);
+    if sin(time * 6.0) > -0.2 {
+        ell(112.0, 6.8, 1.3, 1.3, "#ff3b4e");
+    }
+    label("REC", 115.0, 5.0, "#ff7888", 3.8);
+
+    // Viewport backing box
+    rect(82.5, 20.5, 75, 75, "#08070a");
     let ang = -1.5708 - atan2(HEAD_Y[w.zone], HEAD_X[w.zone]);
     save();
     translate(120, 58);
     rotate(ang);
-    scale(0.82, 0.82);
+    scale(0.75, 0.75);
     translate(-45, -45);
-    draw_room(w.zone);
+    draw_room(w.zone, time);
     draw_hero(w.hero);
     restore();
-    if w.flash > 0 {
-        opacity(0.8 * w.flash / 0.1);
-        rect(83, 20, 74, 74, WHITE);
-        opacity(1);
-    }
-    box(82.5, 20.5, 75, 75, ZONE_COL[w.zone]);
 
-    // The buttons being held, as the player sees them.
+    // Subtle horror vignette & monitor scan border inside camera viewport
+    grad_rect(82.5, 20.5, 75, 8.0, "rgba(6, 5, 10, 0.42)", "rgba(6, 5, 10, 0.0)", false);
+    grad_rect(82.5, 87.5, 75, 8.0, "rgba(6, 5, 10, 0.0)", "rgba(6, 5, 10, 0.48)", false);
+    // Corner viewfinder brackets inside active camera
+    line_w(85.0, 23.0, 90.0, 23.0, zcol, 0.7);
+    line_w(85.0, 23.0, 85.0, 28.0, zcol, 0.7);
+    line_w(150.0, 23.0, 155.0, 23.0, zcol, 0.7);
+    line_w(155.0, 23.0, 155.0, 28.0, zcol, 0.7);
+    line_w(85.0, 93.0, 90.0, 93.0, zcol, 0.7);
+    line_w(85.0, 88.0, 85.0, 93.0, zcol, 0.7);
+    line_w(150.0, 93.0, 155.0, 93.0, zcol, 0.7);
+    line_w(155.0, 88.0, 155.0, 93.0, zcol, 0.7);
+
+    // Camera cut flash
+    if w.flash > 0 {
+        opacity(0.75 * w.flash / 0.1);
+        rect(82.5, 20.5, 75, 75, "#fff8e8");
+        opacity(1.0);
+    }
+    box(82.5, 20.5, 75, 75, zcol);
+
+    // Mode pill badge & live input keycaps
+    round_rect(5.0, 90.8, 36.0, 7.2, 1.8, if tank { "rgba(62, 213, 152, 0.16)" } else { "rgba(255, 93, 108, 0.16)" });
+    box(5.0, 90.8, 36.0, 7.2, if tank { "#5ee0b4" } else { "#ff6d7c" });
+    label(if tank { "TANK" } else { "RELATIVE" }, 23.0, 92.3, if tank { "#8ae2cf" } else { "#ff7080" }, 4.4, 1.0);
+
     let l = w.held.x < -0.3;
     let r = w.held.x > 0.3;
     let u = w.held.y < -0.3;
     let d = w.held.y > 0.3;
-    label(if tank { "TANK" } else { "RELATIVE" }, 5, 94, if tank { MINT } else { RED }, 5.0);
-    let kx = 140.0;
-    let ky = 12.0;
-    rect(kx, ky - 8, 4, 3.5, if u { WHITE } else { "#333a4d" });
-    rect(kx - 5, ky - 4, 4, 3.5, if l { WHITE } else { "#333a4d" });
-    rect(kx, ky - 4, 4, 3.5, if d { WHITE } else { "#333a4d" });
-    rect(kx + 5, ky - 4, 4, 3.5, if r { WHITE } else { "#333a4d" });
+    let kx = 141.5;
+    let ky = 11.5;
+    draw_keycap(kx, ky - 8.2, u);
+    draw_keycap(kx - 5.2, ky - 3.8, l);
+    draw_keycap(kx, ky - 3.8, d);
+    draw_keycap(kx + 5.2, ky - 3.8, r);
 }

@@ -16,6 +16,7 @@ let BLAST = embed_shader("frag", """
     #version 450
     layout(location = 0) in vec2 uv;
     layout(location = 0) out vec4 color;
+    layout(set = 2, binding = 0) uniform sampler2D islands;
     layout(set = 3, binding = 0) uniform Numbers {
         vec4 frame;   // time, number of puffs, soft smoke on
     };
@@ -73,13 +74,9 @@ let BLAST = embed_shader("frag", """
         vec2 p = vec2(uv.x - 0.5, 0.5 - uv.y) * vec2(1.6, 1.0);
         bool soft = frame.z > 0.5;
 
-        // Sky and ground: flat bands, no gradients.
-        vec3 col = p.y > 0.12 ? vec3(0.62, 0.8, 0.92) : vec3(0.78, 0.9, 0.94);
-        if (p.y < -0.3) col = vec3(0.45, 0.7, 0.38);
-        if (p.y < -0.38) col = vec3(0.38, 0.62, 0.34);
-        // A far hill.
-        float hill = -0.3 + 0.12 * (0.5 + 0.5 * sin(p.x * 2.6 + 1.0));
-        if (p.y < hill && p.y > -0.3) col = vec3(0.55, 0.76, 0.6);
+        vec3 col = texture(islands, uv).rgb * vec3(0.83, 0.91, 0.98);
+        float bank = -0.24 + 0.015 * sin(p.x * 9.0);
+        if (p.y < bank) col = mix(vec3(0.28, 0.58, 0.19), vec3(0.65, 0.84, 0.24), step(bank - 0.05, p.y));
 
         // Each explosion is picked by number, so the same time always gives the same picture.
         float cycle = floor(time / PERIOD);
@@ -184,14 +181,26 @@ struct Numbers { frame: float4 }
 
 var effect = gfx::Pipeline { 0 };
 var built = false;
+var coast = gfx::Texture { 0 };
+var linear = gfx::Sampler { 0 };
+var ready = false;
 
 export "toon-smoke" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     if !gpu_ready() { return; }
     if !built {
         effect = screen_shader(BLAST);
+        coast = gfx::texture2d(960, 600);
+        linear = gfx::sampler(gfx::LINEAR, gfx::CLAMP);
         built = true;
     }
-    fill_screen(effect, Numbers {
+    if !ready { ready = gpu_upload_art(coast.id, "bg/islands.webp"); }
+    gfx::begin_screen(float4 { 0.12, 0.34, 0.56, 1.0 });
+    gfx::bind(effect);
+    gfx::bind_texture(gfx::FRAGMENT, 0, coast, linear);
+    gfx::uniforms(gfx::FRAGMENT, 0, Numbers {
         float4 { time as f32, floor(number_control("puffs", 8) + 0.5) as f32, if toggle("soft") { 1.0 } else { 0.0 }, 0.0 },
     });
+    gfx::draw(3);
+    gfx::end_pass();
+    gpu_present();
 }

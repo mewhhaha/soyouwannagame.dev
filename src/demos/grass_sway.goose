@@ -94,10 +94,10 @@ fn step(ctrl: Pad, windy: bool, pushy: bool) {
 }
 
 let SHADES = [
-    ["#1b4638", "#2a6046", "#3d7b55"], ["#204a30", "#336a3a", "#4f8646"],
-    ["#22563a", "#3a7f43", "#62a64c"], ["#285a30", "#4a8a3a", "#83b54a"],
-    ["#2a6834", "#4f9e40", "#94cf58"], ["#336a2c", "#6aa83a", "#c2dc5e"],
-    ["#0d2219", "#143425", "#1f4a2e"], ["#10261a", "#18392a", "#284f2c"],
+    ["#0e2136", "#155063", "#2f8698"], ["#0e2741", "#21567d", "#519eb9"],
+    ["#09202f", "#144665", "#389aa8"], ["#102940", "#195877", "#55b5ae"],
+    ["#133758", "#27789c", "#7eebe2"], ["#1b4162", "#318aa3", "#b7ffea"],
+    ["#061221", "#0c2434", "#125268"], ["#071426", "#0c2543", "#194559"],
 ];
 
 // A blade bends like a fishing rod: its base stays upright and the lean grows towards the tip.
@@ -133,14 +133,14 @@ export "grass-sway" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
         step(tick(replay(w)), windy, pushy);
     }
 
-    artwork("valley");
-    rect(0, FLOOR - 1, 160, 100, "#1d4030");
-    rect(0, FLOOR + 4, 160, 100, "#17362a");
-    rect(0, FLOOR + 8, 160, 100, "#112a20");
+    draw_image("bg/bluebell.webp");
+    rect(0, FLOOR - 1, 160, 100, "#0b2433");
+    rect(0, FLOOR + 4, 160, 100, "#09182a");
+    rect(0, FLOOR + 8, 160, 100, "#071221");
     for b in w.blades {
         if b.layer < 2 { draw_blade(b); }
     }
-    draw_body(w.hero);
+    draw_body(w.hero, "wisp");
     for b in w.blades {
         if b.layer >= 2 { draw_blade(b); }
     }

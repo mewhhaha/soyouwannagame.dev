@@ -3,7 +3,6 @@ import { createEffect, createMemo, createSignal, Show } from "solid-js";
 import type { Term } from "../data/terms";
 import { reducedMotion } from "../lib/site";
 import { Preview } from "../thumbs/Preview";
-import { AreaAvatar } from "./AreaAvatar";
 
 export type ThumbnailProps = {
   term: Term;
@@ -39,9 +38,6 @@ export function Thumbnail(props: ThumbnailProps) {
         decoding="async"
         alt=""
       />
-      <span class="tn-author">
-        <AreaAvatar area={props.term.area} size={32} />
-      </span>
       <Show when={live()}>
         <Preview term={props.term} captions={props.captions} />
       </Show>

@@ -225,7 +225,8 @@ export "pheromone-trails" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: b
         } }
     }
 
-    rect(0, 0, W, H, "#1d1a17");
+    draw_image("bg/burrow.webp");
+    rect(0, 0, W, H, "rgba(6,9,26,0.54)");
     for c in CELLS { if solid[c] == 0 && ((c % GW) + (c / GW)) % 2 == 0 { rect((c % GW) * CELL, (c / GW) * CELL, CELL, CELL, "#211d19"); } }
     if toggle("scent") { draw_scent(); }
     // Walls.

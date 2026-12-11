@@ -3,12 +3,16 @@
 // Pass --out DIR to write somewhere else (handy for looking at demos without touching the covers),
 // --at SECONDS to wait longer before the capture, and --press to hold keys on a playable lesson:
 //   --press "ArrowRight@0:2,Space@0.8:1.1"  holds → from 0 s to 2 s and Space from 0.8 s to 1.1 s.
+// --gallery captures the curated moments in cover-times.json on a Vite dev server.
+import times from "./cover-times.json" with { type: "json" };
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
 const args = process.argv.slice(2);
+const curated = args.includes("--gallery");
+if (curated) args.splice(args.indexOf("--gallery"), 1);
 const outAt = args.indexOf("--out");
 const out = outAt >= 0 ? args.splice(outAt, 2)[1] : "public/covers";
 const timeAt = args.indexOf("--at");
@@ -22,6 +26,8 @@ const presses = (pressAt >= 0 ? args.splice(pressAt, 2)[1] : "")
     const [from, to] = span.split(":").map(Number);
     return { key, from, to };
   });
+if (curated && (timeAt >= 0 || pressAt >= 0))
+  throw new Error("Use --gallery separately from --at or --press.");
 const origin = args[0]?.startsWith("http") ? args.shift() : "http://localhost:5173";
 let ids = args;
 if (!ids.length) {
@@ -75,17 +81,85 @@ const send = (method, params = {}) =>
     pending.set(id, resolve);
     ws.send(JSON.stringify({ id, method, params }));
   });
-const evaluate = async (expression) =>
-  (await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true })).result?.result
-    ?.value;
+const evaluate = async (expression) => {
+  const { result, error } = await send("Runtime.evaluate", {
+    expression,
+    awaitPromise: true,
+    returnByValue: true,
+  });
+  if (error) throw new Error(error.message);
+  if (result.exceptionDetails)
+    throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text);
+  return result.result.value;
+};
+
+// Run inside Chrome. Use the same Wasm, art and controls as the interactive player.
+// A single page keeps the sprite sheets warm between captures.
+async function gallery() {
+  const { DEMOS, loadEngine } = await import("/src/demos.ts");
+  const { mount } = await import("/src/engine/runner.ts");
+  const { byId, demoOf } = await import("/src/data/terms.ts");
+  await loadEngine();
+  window.capture = async (id, time) => {
+    const term = byId[id];
+    const canvas = document.createElement("canvas");
+    const values = Object.fromEntries((term.controls ?? []).map((c) => [c.key, c.def]));
+    const wait = () => new Promise(requestAnimationFrame);
+    const errors = [];
+    const previous = console.error;
+    console.error = (...args) => errors.push(args.join(" "));
+    let handle;
+    try {
+      // Paint accumulates between frames, and the paper turn advances on a delta clock.
+      const simulate = id === "ink-paint" || id === "paper-flip";
+      handle = mount(canvas, DEMOS[demoOf(term)], { playing: false, values, start: simulate ? 0 : time });
+      const timeout = performance.now() + 30000;
+      while (canvas.hasAttribute("data-loading")) {
+        if (performance.now() > timeout) throw new Error("Artwork timeout");
+        await wait();
+      }
+      if (simulate) {
+        handle.setPlaying(true);
+        handle.setVisible(true);
+        while (handle.time < time) {
+          if (performance.now() > timeout) throw new Error("Replay timeout");
+          await wait();
+        }
+        handle.setPlaying(false);
+      } else {
+        handle.seek(time);
+      }
+      if (errors.length) throw new Error(errors.join("\n"));
+      return canvas.toDataURL("image/webp", 0.93);
+    } finally {
+      console.error = previous;
+      handle?.destroy();
+    }
+  };
+}
 
 try {
+  if (curated) {
+    await send("Page.navigate", { url: origin + "/src/demos.ts" });
+    for (let i = 0; i < 100; i++) {
+      await wait(100);
+      if (await evaluate('location.pathname === "/src/demos.ts" && document.readyState === "complete"'))
+        break;
+    }
+    await evaluate(`(${gallery.toString()})()`);
+  }
   for (const id of ids) {
+    if (curated) {
+      const data = await evaluate(`capture(${JSON.stringify(id)}, ${times[id] ?? 2.5})`);
+      writeFileSync(path.join(out, `${id}.webp`), Buffer.from(data.split(",")[1], "base64"));
+      console.log(id);
+      continue;
+    }
     await send("Page.navigate", { url: `${origin}/watch/${id}` });
     let ok = false;
     for (let i = 0; i < 60 && !ok; i++) {
       await wait(150);
-      ok = await evaluate(`!!document.querySelector(".player canvas.demo")`);
+      ok = await evaluate(`!!document.querySelector(".player canvas.demo:not([data-loading])")`);
     }
     if (!ok) {
       console.error(`${id}: no canvas`);
@@ -108,7 +182,7 @@ try {
     const rest = t0 + at * 1000 - Date.now();
     if (rest > 0) await wait(rest);
     const data = await evaluate(
-      `document.querySelector(".player canvas.demo").toDataURL("image/webp", 0.86)`,
+      `document.querySelector(".player canvas.demo:not([data-loading])").toDataURL("image/webp", 0.86)`,
     );
     if (!data) {
       console.error(`${id}: capture failed`);

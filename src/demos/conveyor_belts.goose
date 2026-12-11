@@ -268,7 +268,8 @@ export "conveyor-belts" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: boo
     let target = floor(t * 60.0) as i64;
     while ticks < target { sim_tick(make_every); }
 
-    rect(0, 0, W, H, "#0e1521");
+    draw_image("bg/hull.webp");
+    rect(0, 0, W, H, "rgba(6,9,26,0.54)");
     for l in LANES { draw_belt(l); }
     // The merge and the splitter.
     rect(40.8, 44.0, 6.4, 12.0, "#27344a");

@@ -56,7 +56,13 @@ fn draw_platform(p: Platform) {
     face([x0, y1, z0], [x1, y1, z0], [x1, y0, z0], [x0, y0, z0], DIRT);
     if x0 > 0 { face([x0, y1, z0], [x0, y1, z1], [x0, y0, z1], [x0, y0, z0], DIRT2); }
     if x1 < 0 { face([x1, y1, z0], [x1, y1, z1], [x1, y0, z1], [x1, y0, z0], DIRT2); }
-    face([x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1], "#e6cf96");
+    face([x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1], "#ffe59f");
+    face([x0, y1, z0], [x1, y1, z0], [x1, y1 - 1.6, z0], [x0, y1 - 1.6, z0], "#ed932d");
+    for i in 4 {
+        let px = x0 + 1.8 + 5 * i;
+        let dot = project([px, y0 + 2.2, z0]);
+        ell(dot[0], dot[1], dot[2] * 0.75, dot[2] * 0.75, "#ffbc60");
+    }
     let a = project([x0, y1, z0]);
     let b = project([x1, y1, z0]);
     line(a[0], a[1], b[0], b[1], "#fff3cf");
@@ -115,7 +121,7 @@ fn draw_hero(p: f64[3], rising: f64, t: f64) {
     let leg = floor(t / HOP) as i64 % 4;
     let left = PLATFORMS[ROUTE[(leg + 1) % 4]].x < PLATFORMS[ROUTE[leg]].x;
     let pose = if rising != 0 { air_pose(rising) } else if t % HOP < 0.12 { LAND } else { STAND };
-    actor(screen[0], screen[1], pose, 14 * screen[2] / 12, "base", "runner", left);
+    actor(screen[0], screen[1], pose, 14 * screen[2] / 12, "base", "courier-tail", left);
 }
 
 export "landing-shadow" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
@@ -124,15 +130,18 @@ export "landing-shadow" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: boo
     let below = if toggle("shadow") { surface_below(hero) } else { -2 };
 
     // Ground: a checkerboard far below the platforms.
-    rect(0, 0, W, H, "#4f8f45");
+    draw_image("bg/sunmeadow.webp");
+    grad_rect(0, 13, W, 87, "#a9e676", "#338735");
+    opacity(0.45);
     for i in 14 {
         for j in 14 {
             if (i + j) % 2 == 0 { continue; }
             let x = -140.0 + i * 20;
             let z = -40.0 + j * 20;
-            face([x, 0, z], [x + 20, 0, z], [x + 20, 0, z + 20], [x, 0, z + 20], "#5ea052");
+            face([x, 0, z], [x + 20, 0, z], [x + 20, 0, z + 20], [x, 0, z + 20], "#9fd550");
         }
     }
+    opacity(1);
     if below == -1 { shadow(hero, below); }
 
     // Far to near, so nearer platforms cover farther ones. The hero goes just before the

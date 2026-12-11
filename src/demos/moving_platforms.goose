@@ -99,9 +99,10 @@ export "moving-platforms" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: b
         step(tick(replay(w)), carry, inherit);
     }
 
-    artwork("cave");
-    draw_solids([LEFT, RIGHT][..]);
-    ledge(w.plat - WIDTH / 2, TOP, WIDTH, 5);
+    draw_image("bg/afterglow.webp");
+    rect(0, 0, W, H, "rgba(6,9,26,0.2)");
+    draw_solids([LEFT, RIGHT][..], "sandstone");
+    ledge(w.plat - WIDTH / 2, TOP, WIDTH, 5, "sandstone");
     // The platform's own velocity, drawn as an arrow over it.
     let ax = w.plat;
     let len = w.speed * 0.3;
@@ -112,7 +113,7 @@ export "moving-platforms" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: b
     }
     // A line where the jump started: the rider drifts away from it with the platform's speed.
     if w.air { line(w.take_x, TOP - 2, w.take_x, TOP - 46, MAG, 2, 2); }
-    draw_body(w.hero);
+    draw_body(w.hero, "acrobat");
     if w.mark_age < 0.7 {
         opacity(1 - w.mark_age / 0.7);
         ring(w.mark_x, TOP, 2 + 9 * w.mark_age, if w.mark_ok { MOSS } else { RED });

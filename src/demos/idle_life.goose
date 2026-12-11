@@ -4,18 +4,19 @@ import std;
 import math;
 
 // One loop: walk in, stand still, breathe, look, tap a foot, yawn, walk off.
+// Powered by studio-grade gpt-image animated sprite sheets combined with live
+// breathing/blinking, damped-spring secondary motion scarf, and interactive gaze/fidgets!
 let WALK = 1.4;        // seconds spent walking in
 let STAND_X = 62.0;
 let FLOOR_Y = 80.0;
 let TAP_AT = 0.0;      // fidget times, counted from the patience delay
 let YAWN_AT = 3.6;
 let LEAVE_AT = 6.6;
-let SKIN = "#ffb23e";
-let SKIN2 = "#e58a2a";
-let CREAM = "#fff1d0";
-let SCARF = "#ff5a93";
-let SHOE = "#35c5b0";
-let LINE2 = "#2b1b3d";
+
+let LINE2 = "#141234";
+let SCARF = "#ff8a1f";
+let SCARF_HI = "#ffd25a";
+let SCARF_DARK = "#c9461a";
 
 // The idle timer: it restarts on any input. Here, fast pointer movement counts as input.
 var last_input = -1000.0;
@@ -32,7 +33,6 @@ fn smooth01(x: f64) -> f64 {
     let c = clamp(x, 0.0, 1.0);
     return c * c * (3.0 - 2.0 * c);
 }
-// Rises from a to b, holds, falls from c to d.
 fn pulse(x: f64, a: f64, b: f64, c: f64, d: f64) -> f64 {
     return smooth01((x - a) / (b - a)) * (1.0 - smooth01((x - c) / (d - c)));
 }
@@ -55,12 +55,12 @@ fn eye_open(time: f64) -> f64 {
     return open;
 }
 
-// A damped spring: 1 at the moment of the stop, then it swings past zero and settles.
+// A damped spring: 1 at the moment of the stop, then swings past zero and settles.
 fn settle(u: f64) -> f64 {
-    return exp(-3.2 * u) * cos(8.0 * u);
+    return exp(-3.0 * u) * cos(8.5 * u);
 }
+
 // How far a loose part trails: -1 streaming behind, 0 hanging, positive overshoots forward.
-// Parts further along the chain react `delay` seconds later.
 fn trail(tl: f64, leave: f64, delay: f64) -> f64 {
     let t = tl - delay;
     if t < WALK { return -1.0; }
@@ -68,40 +68,103 @@ fn trail(tl: f64, leave: f64, delay: f64) -> f64 {
     return -(1.0 - settle(t - leave));
 }
 
-fn blob(x: f64, y: f64, rx: f64, ry: f64, col: const u8[:]) {
-    ell(x, y, rx + 1.0, ry + 1.0, LINE2);
-    ell(x, y, rx, ry, col);
-}
-fn limb(x: f64, y: f64, angle: f64, len: f64, col: const u8[:]) {
-    save();
-    translate(x, y);
-    rotate(angle);
-    blob(len / 2.0 - 1.0, 0.0, len / 2.0 + 1.0, 2.6, col);
-    restore();
-}
-fn leg(hx: f64, ph: f64, amp: f64, toe: f64) {
-    let fx = hx + 6.0 * amp * sin(ph);
-    let fy = -3.2 * amp * max(0.0, cos(ph));
-    quad(hx - 3.2, -12, hx + 3.2, -12, fx + 3.0, fy - 2, fx - 3.0, fy - 2, LINE2);
-    quad(hx - 2.0, -12, hx + 2.0, -12, fx + 1.8, fy - 2, fx - 1.8, fy - 2, SKIN2);
-    save();
-    translate(fx - 1.0, fy);
-    rotate(-toe);
-    blob(2.5, -1.8, 4.2, 2.1, SHOE);
-    restore();
-}
-fn digit(n: i64, x: f64, y: f64, colour: const u8[:]) {
-    let masks = [0x7B6F, 0x2C97, 0x73E7, 0x73CF, 0x5BC9, 0x79CF, 0x79EF, 0x7249, 0x7BEF, 0x7BCF];
-    glyph(masks[n], x, y, colour);
-}
-fn glyph(mask: i64, x: f64, y: f64, colour: const u8[:]) {
-    for r in 5 {
-        for c in 3 {
-            if ((mask >> (14 - (r * 3 + c))) & 1) == 1 {
-                rect(x + c, y + r, 1, 1, colour);
-            }
+// Iconic Green Hill Zone checkered ochre-and-brown cliff ledge + animated golden ring!
+fn draw_green_hill_ledge(time: f64) {
+    let tile = 5.0;
+    for r in 4 {
+        for c in 32 {
+            let x = c * tile;
+            let y = FLOOR_Y + r * tile;
+            let light = (c + r) % 2 == 0;
+            let col = if r >= 2 {
+                if light { "#a85418" } else { "#5e290c" }
+            } else {
+                if light { "#cc7220" } else { "#753510" }
+            };
+            rect(x, y, tile + 0.1, tile + 0.1, col);
         }
     }
+    for r in 1..4 {
+        line_w(0, FLOOR_Y + r * tile, 160, FLOOR_Y + r * tile, "rgba(40,14,4,0.22)", 0.5);
+    }
+
+    // Lush emerald Green Hill grass crust & hanging zig-zag turf teeth!
+    rect(0, FLOOR_Y + 2.6, 160, 2.0, "#14591f");
+    grad_rect(0, FLOOR_Y - 0.5, 160, 3.4, "#40e04c", "#1ca830");
+    rect(0, FLOOR_Y - 0.6, 160, 1.1, "#9eff57");
+    for ix in 26 {
+        let tx = ix * 6.4;
+        tri(tx - 0.5, FLOOR_Y + 2.6, tx + 6.4, FLOOR_Y + 2.6, tx + 3.0, FLOOR_Y + 5.7, "#1ca830");
+        tri(tx + 0.6, FLOOR_Y + 2.6, tx + 5.2, FLOOR_Y + 2.6, tx + 3.0, FLOOR_Y + 4.8, "#29c93c");
+    }
+    for ix in 16 {
+        let gx = 4.0 + ix * 10.0;
+        let sway = sin(time * 3.4 + gx * 0.25) * 0.65;
+        tri(gx - 0.9, FLOOR_Y, gx + 0.9, FLOOR_Y, gx + sway, FLOOR_Y - 2.6, "#3ce047");
+    }
+
+    // Iconic Green Hill sunflower blooming on the left cliff edge
+    let fx = 14.0;
+    let fy = FLOOR_Y;
+    line_w(fx, fy, fx, fy - 8.5, "#1b8529", 1.2);
+    ell(fx - 2.0, fy - 3.8, 2.0, 0.9, "#2cc73e");
+    ell(fx + 2.0, fy - 5.0, 2.0, 0.9, "#2cc73e");
+    for p in 6 {
+        let ang = p * 1.0472 + sin(time * 2.2) * 0.1;
+        ell(fx + cos(ang) * 2.6, fy - 9.8 + sin(ang) * 2.6, 1.4, 1.4, "#ffe038");
+    }
+    ell(fx, fy - 9.8, 1.8, 1.8, "#753812");
+    ell(fx - 0.4, fy - 10.2, 0.55, 0.55, "#ffea80");
+
+    // Gleaming 8-frame animated golden Green Hill Ring floating on the right!
+    let rx = 138.0;
+    let ry = FLOOR_Y - 14.0 + sin(time * 3.2) * 1.8;
+    additive(true);
+    radial_glow(rx, ry, 9.0, "rgba(255,228,85,0.34)", "rgba(255,200,40,0.0)");
+    additive(false);
+    let ring_f = floor(time * 10.0) % 8.0;
+    draw_frame("sprites/sonic-ring-sheet.webp", ring_f, 0.0, 8.0, 1.0, rx - 6.6, ry - 7.0, 13.3, 14.0, false, 0.0);
+}
+
+// Smooth tapered flowing hero scarf driven by secondary damped-spring physics!
+fn draw_spring_scarf(ax: f64, ay: f64, tl: f64, leave_abs_t: f64, time: f64, spring_on: bool) {
+    let rigid = -0.82;
+    var px0 = ax;
+    var py0 = ay;
+    var pts_x = [0.0; 7];
+    var pts_y = [0.0; 7];
+    pts_x[0] = px0;
+    pts_y[0] = py0;
+    for i in 1..7 {
+        var d = rigid;
+        if spring_on {
+            d = trail(tl, leave_abs_t, 0.065 * i) + 0.09 * sin(time * 3.4 - i * 0.85);
+        }
+        // When d=-1 streams backward (left, angle=PI); when d=0 drapes neatly back above sneakers!
+        let rest_a = PI * 0.66;
+        let stream_a = PI - 0.08;
+        let ang = rest_a + (stream_a - rest_a) * (-d);
+        let seg = 2.15;
+        px0 = px0 + seg * cos(ang);
+        py0 = py0 + seg * sin(ang);
+        pts_x[i] = px0;
+        pts_y[i] = py0;
+    }
+    // Crisp dark outline pass
+    for i in 0..6 {
+        let w = 3.6 - 0.35 * i;
+        line_w(pts_x[i], pts_y[i], pts_x[i + 1], pts_y[i + 1], LINE2, w + 1.5);
+    }
+    // Vibrant orange-gold ribbon core pass
+    for i in 0..6 {
+        let w = 3.4 - 0.35 * i;
+        let c = if i >= 4 { SCARF_HI } else if i >= 2 { SCARF } else { SCARF_DARK };
+        line_w(pts_x[i], pts_y[i], pts_x[i + 1], pts_y[i + 1], c, w);
+    }
+    // Swallowtail gold trim tip
+    let tip_x = pts_x[6];
+    let tip_y = pts_y[6];
+    ell(tip_x, tip_y, 1.1, 1.1, SCARF_HI);
 }
 
 export "idle-life" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
@@ -114,7 +177,7 @@ export "idle-life" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     let leave_t = patience + LEAVE_AT;
     let period = WALK + leave_t + 2.0;
 
-    // Idle timer. Moving the pointer fast is input and restarts it.
+    // Idle timer: fast pointer movement counts as input and resets it.
     if time < last_time - 0.0001 { last_input = -1000.0; }
     if dt > 0.0 && hover && was_hover && hypot(px - last_px, py - last_py) / dt > 50.0 {
         last_input = time;
@@ -134,187 +197,143 @@ export "idle-life" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     var idle = 0.0;
     if standing { idle = max(0.0, min(since_stop, time - last_input)); }
 
-    // Backdrop: dusk sky, hills, ground.
-    for i in 10 {
-        rect(0, 8 * i, 160, 9, if i < 3 { "#2a2565" } else if i < 6 { "#4a3a8c" } else if i < 8 { "#8a55a8" } else { "#e0789a" });
-    }
-    for i in 7 {
-        rect(10 + 23 * i + 9 * hash(i * 2.0), 6 + 20 * hash(i * 5.0 + 1.0), 1, 1, "#f3e9ff");
-    }
-    ell(132, 18, 6, 6, "#ffe9b0");
-    ell(30, 84, 60, 22, "#33295f");
-    ell(130, 86, 50, 20, "#2a2255");
-    rect(0, FLOOR_Y, 160, 20, "#3b2f6e");
-    rect(0, FLOOR_Y, 160, 2, "#5a4a9c");
+    // 1. Lush Green Hill Zone backdrop + checkered cliff ledge + spinning golden ring!
+    draw_image("bg/green-hill.webp", 0, 0, 160, 100);
+    draw_green_hill_ledge(time);
 
-    // Position and walk cycle. The stride freezes where the walk stopped.
+    // Character X position along ledge
     var x = STAND_X;
-    if since_stop < 0.0 { x = -24.0 + (STAND_X + 24.0) * tl / WALK; }
-    if leaving { x = STAND_X + 58.0 * u; }
-    let ph = 2.0 * PI * 2.32 * (min(tl, WALK) + max(0.0, u));
-    let alive = breath_on || spring_on || fidget_on;
-    var amp = 1.0;
-    if leaving { amp = smooth01(u / 0.25); }
-    else if standing && alive { amp = 1.0 - smooth01(since_stop / 0.3); }
+    if since_stop < 0.0 { x = -22.0 + (STAND_X + 22.0) * tl / WALK; }
+    if leaving { x = STAND_X + 64.0 * u; }
     let walking = !standing;
+    let alive = breath_on || spring_on || fidget_on;
 
-    // Layer 1: breathing and blinking.
-    let breath = if breath_on { 0.5 + 0.5 * sin(2.0 * PI * time / 3.4) } else { 0.0 };
+    // Layer 1: Breathing & random blinking (with double-blinks).
+    let breath = if breath_on { 0.5 + 0.5 * sin(2.0 * PI * time / 3.2) } else { 0.0 };
     let open = if breath_on { eye_open(time) } else { 1.0 };
 
-    // Layer 5: the fidgets, all read from the idle timer.
-    var tap_i = -1.0;
-    var look_view = 0.0;
-    var yawn = 0.0;
-    var toe = 0.0;
-    var butterfly = 0.0;
+    // Layer 3: Looking & fidget states driven by the idle timer.
+    let bx = 114.0 + 13.0 * sin(time * 0.85) + 4.5 * sin(time * 2.2);
+    let by = 33.0 + 7.5 * sin(time * 1.15 + 0.8) + 2.8 * sin(time * 3.1);
+
+    var in_tap = false;
+    var in_yawn = false;
+    var tap_i = 0.0;
+    var yawn_i = 0.0;
     if fidget_on && standing {
         tap_i = idle - tap_t;
-        look_view = pulse(tap_i, 0.0, 0.3, 2.3, 2.8);
-        if tap_i > 0.3 && tap_i < 1.9 {
-            let s = sin(PI * ((tap_i - 0.3) / 0.4 % 1.0));
-            toe = 0.6 * s * s;
+        yawn_i = idle - yawn_t;
+        if yawn_i >= 0.0 && yawn_i < 2.1 {
+            in_yawn = true;
+        } else if tap_i >= 0.0 && yawn_i < 0.0 {
+            in_tap = true;
         }
-        yawn = pulse(idle - yawn_t, 0.0, 0.5, 1.3, 1.8);
-        butterfly = pulse(idle, 0.5, 1.1, tap_t - 0.5, tap_t);
     }
 
-    // Layer 4: looking. The butterfly, or the pointer when you hover.
-    let bx = 112.0 + 12.0 * sin(time * 0.8) + 5.0 * sin(time * 2.1);
-    let by = 40.0 + 7.0 * sin(time * 1.1 + 1.0) + 3.0 * sin(time * 3.3);
-    let head_x = x + 4.0;
-    let head_y = FLOOR_Y - 37.0;
-    var gx = 0.6;
+    // Gaze direction toward pointer (on hover) or toward fluttering Flicky bird!
+    let head_x = x + 3.0;
+    let head_y = FLOOR_Y - 26.0;
+    var gx = 0.0;
     var gy = 0.0;
-    let follow = hover && fidget_on && standing;
-    if follow {
-        gx = clamp((px - head_x) / 25.0, -1.0, 1.0);
-        gy = clamp((py - head_y) / 20.0, -1.0, 1.0);
-    } else if fidget_on && !walking {
-        let w = butterfly;
-        gx = mix_value(0.6, clamp((bx - head_x) / 25.0, -1.0, 1.0), w);
-        gy = mix_value(0.0, clamp((by - head_y) / 20.0, -1.0, 1.0), w);
-    }
-    gx = gx * (1.0 - look_view) * (1.0 - yawn);
-    gy = gy * (1.0 - look_view) - 0.8 * yawn;
-
-    // Layer 3: loose parts trail the body, and keep swinging after it stops.
-    let rigid = -0.5;
-
-    // Draw the character in its own space, feet at the origin.
-    ell(x + 1.0, FLOOR_Y + 2.0, 13.0, 2.6, "#2a2255");
-    save();
-    translate(x, FLOOR_Y);
-
-    let bob = if walking { -1.4 * abs(cos(ph)) * amp } else { 0.0 };
-    let rise = -1.3 * breath + bob - 1.5 * yawn;
-
-    // Tail
-    var tx = -9.0;
-    var ty = -15.0 + 0.5 * rise;
-    for i in 4 {
-        var d = rigid;
-        if spring_on { d = trail(tl, leave_t + WALK, 0.07 * i) + 0.07 * sin(time * 2.1 - i * 0.9); }
-        let a = PI + 0.95 + (0.15 - 0.95) * (-d);
-        tx = tx + 5.0 * cos(a);
-        ty = ty + 5.0 * sin(a);
-        blob(tx, ty, 4.4 - 0.5 * i, 3.8 - 0.4 * i, if i == 3 { CREAM } else { SKIN });
-    }
-
-    // Back arm and legs
-    let swing = 0.7 * sin(ph) * amp;
-    limb(-3.0, -24.0 + rise, PI / 2.0 - swing, 9.0, SKIN2);
-    leg(-3.2, ph + PI, amp, 0.0);
-    // Body
-    blob(0.0, -20.0 + rise * 0.5, 10.0 + 0.5 * breath, 10.5 + 1.0 * breath, SKIN);
-    ell(4.0, -18.0 + rise * 0.5, 6.0 + 0.4 * breath, 7.5 + 0.8 * breath, CREAM);
-    leg(3.2, ph, amp, toe);
-
-    // Scarf: a band round the neck and a tail that streams out and settles.
-    var sx = -6.0;
-    var sy = -29.0 + rise;
-    for i in 3 {
-        var d = rigid;
-        if spring_on { d = trail(tl, leave_t + WALK, 0.09 * i) + 0.06 * sin(time * 2.6 - i * 1.1); }
-        let a = (PI / 2.0 + 0.3) + ((PI - 0.15) - (PI / 2.0 + 0.3)) * (-d);
-        sx = sx + 4.6 * cos(a);
-        sy = sy + 4.6 * sin(a);
-        blob(sx, sy, 3.6, 2.4, SCARF);
-    }
-    blob(0.0, -29.0 + rise, 9.0, 3.0, SCARF);
-
-    // Front arm: swings in the walk, stretches out in the yawn.
-    limb(3.0, -25.0 + rise, mix_value(PI / 2.0 + swing, -0.5, yawn), 9.0, SKIN);
-
-    // Head
-    var ear = rigid;
-    if spring_on { ear = trail(tl, leave_t + WALK, 0.05) + 0.05 * sin(time * 1.7); }
-    let hx = 0.0 + gx * 1.3 - look_view * 1.2;
-    let hy = -37.0 + rise * 1.4 - yawn * 1.5;
-    for i in 2 {
-        let bx2 = hx - 6.0 + 7.0 * i;
-        let by2 = hy - 8.0;
-        let tipx = bx2 + 1.5 + 4.5 * ear;
-        let tipy = by2 - 11.0 + 2.0 * abs(ear);
-        quad(bx2 - 4.4, by2 + 1, bx2 + 4.4, by2 + 1, tipx + 0.5, tipy - 1.0, tipx - 0.5, tipy - 1.0, LINE2);
-        quad(bx2 - 3.2, by2 + 1, bx2 + 3.2, by2 + 1, tipx + 0.3, tipy, tipx - 0.3, tipy, SKIN);
-        quad(bx2 - 1.6, by2, bx2 + 1.6, by2, tipx + 0.2, tipy + 3.0, tipx - 0.2, tipy + 3.0, SCARF);
-    }
-    blob(hx, hy, 12.5, 10.0, SKIN);
-    ell(hx + 5.0 + gx * 0.8, hy + 4.0, 7.0, 4.5, CREAM);
-    ell(hx + 8.0, hy + 1.5, 1.8, 1.4, LINE2);
-
-    // Eyes: two, in three-quarter view. They shift with the gaze; the lids close for blinks.
-    let ex = hx + 2.0 + gx * 2.0 - look_view * 3.5;
-    let ey = hy - 2.0 + gy * 1.2;
-    let squint = if yawn > 0.2 { 0.0 } else { open };
-    for i in 2 {
-        let cx = ex + 6.5 * i;
-        if squint < 0.3 {
-            rect(cx - 2.5, ey, 5, 1, LINE2);
-        } else {
-            ell(cx, ey, 2.9, 3.4 * squint + 0.6, LINE2);
-            ell(cx, ey, 2.4, 3.0 * squint, WHITE);
-            let pgx = mix_value(gx, -0.2, look_view);
-            let pgy = mix_value(gy, 0.5, look_view);
-            ell(cx + pgx * 1.6, ey + pgy * 1.3, 1.4, 1.6 * squint + 0.2, LINE2);
+    let tracking = fidget_on && standing && !in_tap && !in_yawn;
+    if tracking {
+        if hover {
+            gx = clamp((px - head_x) / 36.0, -1.0, 1.0);
+            gy = clamp((py - head_y) / 28.0, -1.0, 1.0);
+        } else if idle > 0.35 {
+            gx = clamp((bx - head_x) / 40.0, -1.0, 1.0);
+            gy = clamp((by - head_y) / 30.0, -1.0, 1.0);
         }
     }
-    // Mouth: a small smile, or open in the yawn.
-    if yawn > 0.15 {
-        ell(hx + 7.0, hy + 5.5, 2.6 * yawn + 0.5, 3.8 * yawn, LINE2);
-        ell(hx + 7.0, hy + 6.8, 1.6 * yawn, 1.6 * yawn, SCARF);
-    } else {
-        rect(hx + 5.0, hy + 5.0, 3, 1, LINE2);
+
+    // Ground contact shadow beneath sneakers
+    opacity(0.38);
+    ell(x + 0.5, FLOOR_Y + 0.8, 13.5, 2.5, "#0d3814");
+    opacity(1.0);
+
+    // ---- Draw Studio-Grade Mascot + Live Damped-Spring Scarf & Blinking/Breathing ----
+    let spr_h = 37.5;
+    let breath_w = if standing && breath_on { smooth01(since_stop / 0.25) } else { 0.0 };
+    let sx_breath = 1.0 + 0.026 * breath * breath_w;
+    let sy_breath = 1.0 - 0.036 * breath * breath_w;
+    let walk_lean = if walking { 0.055 } else { 0.055 * (1.0 - smooth01(since_stop / 0.22)) };
+    let track_w = if hover { smooth01(since_stop / 0.25) } else { pulse(idle, 0.30, 0.70, tap_t - 0.30, tap_t) };
+    let lean_ang = walk_lean + (if tracking { gx * 0.048 * track_w } else { 0.0 });
+
+    // Draw trailing secondary-motion hero scarf BEHIND mascot shoulder!
+    let scarf_y = FLOOR_Y - 19.5 * sy_breath;
+    draw_spring_scarf(x - 7.0, scarf_y, tl, leave_t + WALK, time, spring_on);
+
+    save();
+    translate(x, FLOOR_Y + 1.2);
+    rotate(lean_ang);
+    scale(sx_breath, sy_breath);
+
+    // Two poses per beat. Hold the lifted foot longer than the contact pose.
+    let stride = walking && sin(time * 26) > 0;
+    let tap = in_tap && (tap_i * 3.0) % 1.0 < 0.68;
+    let yawn = in_yawn && yawn_i > 0.25 && yawn_i < 1.85;
+    let pose = if stride || !alive { 1 } else if tap { 2 } else if yawn { 3 } else { 0 };
+    if tracking && hover && px < x - 14.0 { scale(-1.0, 1.0); }
+    draw_frame("sprites/hare.webp", pose, 0, 4, 1, -spr_h * 0.5, -spr_h, spr_h, spr_h);
+    if pose == 0 && open < 0.85 {
+        let lid = 4.4 * (1 - open);
+        rect(6.2, -28, 4, lid, "#b8e547");
+        line_w(6, -28 + lid, 10.3, -28 + lid, LINE2, 0.65);
     }
-    ell(hx + 1.0, hy + 3.0, 2.2, 1.4, "#ff9a8a");
+    if yawn {
+        opacity(sin((yawn_i - 0.25) * PI / 1.6));
+        label("Z", 12, -spr_h - yawn_i * 3, "#fff2a8", 5.2);
+        label("z", 17, -spr_h - 4 - yawn_i * 4, WHITE, 3.8);
+        opacity(1);
+    }
     restore();
 
-    // The butterfly, which the character may notice.
-    let flap = abs(sin(time * 20.0));
-    ell(bx - 2.0, by, 1.0 + 2.4 * flap, 2.0, "#ffe27a");
-    ell(bx + 2.0, by, 1.0 + 2.4 * flap, 2.0, "#ffe27a");
-    rect(bx - 0.5, by - 1.5, 1, 3, LINE2);
+    // Subtle subtle gaze-sparkle indicator when hovering pointer & mascot tracks cursor
+    if tracking && hover {
+        let tx = px;
+        let ty = py;
+        additive(true);
+        radial_glow(tx, ty, 6.0, "rgba(255,244,160,0.45)", "rgba(255,220,90,0.0)");
+        additive(false);
+        ring_w(tx, ty, 2.8, "rgba(255,244,160,0.7)", 0.65);
+    }
 
-    // Idle timer bar, with a mark where each fidget starts.
-    let scale = leave_t + 0.4;
+    // 2. Fluttering 6-frame animated Green Hill Flicky songbird!
+    let fframe = floor(time * 12.0) % 6.0;
+    let flicky_h = 15.0;
+    let flicky_w = flicky_h * 0.9909;
+    let flicky_vx = 13.0 * 0.85 * cos(time * 0.85) + 4.5 * 2.2 * cos(time * 2.2);
+    additive(true);
+    radial_glow(bx, by, 7.5, "rgba(255,244,165,0.35)", "rgba(255,220,90,0.0)");
+    additive(false);
+    draw_frame("sprites/sonic-flicky-sheet.webp", fframe, 0.0, 6.0, 1.0, bx - flicky_w * 0.5, by - flicky_h * 0.5, flicky_w, flicky_h, flicky_vx > 0.0, 0.0);
+
+    // 3. Sleek dark-pill idle timer bar along bottom cliff
+    round_rect(3.5, 86.2, 153.0, 11.4, 2.8, "rgba(10,14,32,0.88)");
+    line_w(6.0, 86.6, 154.0, 86.6, "rgba(138,226,255,0.45)", 0.55);
+
+    label("IDLE", 6.5, 90.0, "#c8dcff", 3.9);
+    label_number(idle, 1, 37.5, 89.5, SUN, 4.6, 2);
+    label("s", 38.2, 90.2, SUN, 3.7);
+
+    let bar_scale = leave_t + 0.4;
     let x0 = 46.0;
-    let wide = 106.0;
-    rect(x0 - 1, 89, wide + 2, 6, "#1a1440");
-    rect(x0, 90, wide * min(idle / scale, 1.0), 4, if idle >= tap_t && fidget_on { SUN } else { MINT });
+    let wide = 105.5;
+    round_rect(x0, 89.8, wide, 4.6, 1.5, "#1b2142");
+    let fill_w = wide * min(idle / bar_scale, 1.0);
+    if fill_w > 0.5 {
+        let bar_c0 = if idle >= tap_t && fidget_on { "#ffe66b" } else { "#6ef0c8" };
+        let bar_c1 = if idle >= tap_t && fidget_on { "#ff9f2e" } else { "#2ac49a" };
+        grad_rect(x0, 90.0, fill_w, 4.2, bar_c0, bar_c1, true);
+    }
     for m in 3 {
         let at = if m == 0 { tap_t } else if m == 1 { yawn_t } else { leave_t };
         let lit = idle >= at && fidget_on;
-        rect(x0 + wide * at / scale - 0.5, 87, 1, 10, if lit { WHITE } else { "#8a7fc8" });
-        if m < 2 { rect(x0 + wide * at / scale - 1.0, 85, 2, 2, if lit { SUN } else { "#8a7fc8" }); }
+        let mx = x0 + wide * at / bar_scale;
+        line_w(mx, 88.2, mx, 96.0, if lit { WHITE } else { "#7e8cc4" }, 0.95);
+        if m < 2 {
+            ell(mx, 87.8, 1.25, 1.25, if lit { SUN } else { "#7e8cc4" });
+        }
     }
-    glyph(0x7497, 6.0, 90.0, WHITE);
-    glyph(0x6B6E, 10.0, 90.0, WHITE);
-    glyph(0x4927, 14.0, 90.0, WHITE);
-    glyph(0x79E7, 18.0, 90.0, WHITE);
-    let tenths = min(floor(idle * 10.0), 99.0) as i64;
-    digit(tenths / 10, 24.0, 90.0, SUN);
-    rect(28.0, 94.0, 1, 1, SUN);
-    digit(tenths % 10, 30.0, 90.0, SUN);
-    glyph(0x79CF, 35.0, 90.0, SUN);
 }

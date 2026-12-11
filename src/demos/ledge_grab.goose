@@ -104,14 +104,14 @@ export "ledge-grab" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
         if w.hero.y > 130 || (w.hero.ground && w.hero.y < FLOOR - 1 && w.timer > 1.2) { w = World {}; }
     }
 
-    artwork("ridge");
-    draw_solids(LEVEL[..]);
+    draw_image("bg/palace.webp");
+    draw_solids(LEVEL[..], "sandstone");
     let h = w.hero;
     if w.mode == 0 {
-        draw_body(h);
+        draw_body(h, "acrobat");
     } else {
         let frame = if w.mode == 1 { REACH } else if w.timer / CLIMB < 0.65 { REACH } else { TUCK };
-        actor(h.x, h.y, frame, 2, "base", "runner", h.facing < 0);
+        actor(h.x, h.y, frame, 2, "base", "acrobat", h.facing < 0);
     }
 
     if show {

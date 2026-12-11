@@ -93,7 +93,8 @@ export "offline-progress" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: b
     let working = replay && phase == 2 && steps < ticks;
 
     // The room.
-    rect(0, 0, 160, 100, "#0d0b1f");
+    draw_image("bg/storybook.webp");
+    rect(0, 0, W, H, "rgba(6,9,26,0.74)");
     rect(4, 8, 92, 62, if phase == 1 { "#07060f" } else { "#171436" });
     machine(if phase == 0 || working { t * 3.0 } else { 0.0 }, phase == 0 || working);
     pile((6 + (total - START) / 2500.0) as i64);

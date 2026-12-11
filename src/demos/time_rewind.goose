@@ -121,10 +121,11 @@ export "time-rewind" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) 
         step(tick(replay(w)), green, speed);
     }
 
-    artwork("ridge");
+    draw_image("bg/afterglow.webp");
+    rect(0, 0, W, H, "rgba(6,9,26,0.2)");
     let h = w.now.hero;
     let plat = platform_x(w.now.plat);
-    draw_solids(GROUND[..]);
+    draw_solids(GROUND[..], "turf");
 
     // The recorded past: the last two seconds of the hero's path.
     for i in min(w.count, 240) / 8 {
@@ -142,8 +143,8 @@ export "time-rewind" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) 
             rect(plat + 10 + 12 * cos(a), PLAT_Y - 2 + 5 * sin(a * 1.3), 1, 1, MOSS);
         }
     }
-    ledge(plat, PLAT_Y, PLAT_W, 6);
-    if h.y < 110 { draw_body(h); }
+    ledge(plat, PLAT_Y, PLAT_W, 6, "turf");
+    if h.y < 110 { draw_body(h, "rogue"); }
 
     // While time runs backwards, wash the world out.
     if w.rewinding {

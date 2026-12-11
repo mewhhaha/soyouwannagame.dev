@@ -232,7 +232,8 @@ export "lock-before-key" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bo
         open = if me.reached > open_stop { 1.0 } else { clamp(me.since / 0.7, 0.0, 1.0) };
     }
 
-    rect(0, 0, 160, 100, "#0b0d17");
+    draw_image("bg/crypt.webp");
+    rect(0, 0, W, H, "rgba(6,9,26,0.74)");
     for f in FLOORS {
         rect(f[0] - 2, f[1] - 2, f[2] + 4, f[3] + 4, "#4b5280");
     }

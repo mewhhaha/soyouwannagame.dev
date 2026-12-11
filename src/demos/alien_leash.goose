@@ -278,24 +278,197 @@ fn step(ctrl: Pad, director: bool, smallest: f64) {
     }
 }
 
+// ---- retro-CRT Sevastopol deck & Xenomorph rendering ----
+
+fn draw_vent_hatch(x: f64, y: f64) {
+    round_rect(x - 2.6, y - 2.6, 5.2, 5.2, 0.7, "#071a12");
+    box(x - 2.4, y - 2.4, 4.8, 4.8, "#298f5c");
+    for s in 3 {
+        let sy = y - 1.3 + s * 1.3;
+        line_w(x - 1.6, sy, x + 1.6, sy, "#3cd888", 0.55);
+    }
+}
+
+fn draw_deck_schematic() {
+    // Deep CRT phosphor-green Sevastopol terminal backdrop.
+    rect(0, 0, W, H, "#030b07");
+    radial_glow(80, 50, 96, "rgba(18,78,48,0.34)", "rgba(2,8,5,0.0)");
+
+    // Crisp emerald tactical coordinate grid on walkable station corridors.
+    opacity(0.24);
+    for gx in 1..32 {
+        let major = gx % 2 == 0;
+        line_w(gx * 5.0, 0, gx * 5.0, H, if major { "#195e3c" } else { "#0d3522" }, if major { 0.45 } else { 0.3 });
+    }
+    for gy in 1..20 {
+        let major = gy % 2 == 0;
+        line_w(0, gy * 5.0, W, gy * 5.0, if major { "#195e3c" } else { "#0d3522" }, if major { 0.45 } else { 0.3 });
+    }
+    opacity(1);
+
+    // Subtle deck corridor zone labels baked into the CRT schematic floor.
+    opacity(0.32);
+    label("MEDBAY A", 38, 22, "#36c97f", 3.2, 1);
+    label("AIRLOCK B", 118, 22, "#36c97f", 3.2, 1);
+    label("CORRIDOR 04", 38, 83, "#36c97f", 3.0, 1);
+    label("REACTOR JUNCTION", 118, 83, "#36c97f", 3.0, 1);
+    opacity(1);
+
+    // Sevastopol corridor bulkheads: dark armored hull fill, structural diagonal hatch & bright phosphor edge walls.
+    for cy in ROWS {
+        for cx in COLS {
+            if !solid(cx, cy) { continue; }
+            let x = cx * CELL;
+            let y = cy * CELL;
+            rect(x, y, CELL, CELL, "#071811");
+            // Structural bulkhead inner diagonal truss.
+            line_w(x + 1.2, y + CELL - 1.2, x + CELL - 1.2, y + 1.2, "#0d2e20", 0.55);
+            if (cx + cy) % 2 == 0 {
+                line_w(x + 1.2, y + 1.2, x + CELL - 1.2, y + CELL - 1.2, "#0b271b", 0.45);
+            }
+            // Crisp glowing bulkhead perimeter ONLY along corridor-facing edges.
+            let edge = "#38d986";
+            let inner = "#145938";
+            if !solid(cx, cy - 1) {
+                rect(x, y + 0.9, CELL, 1.0, inner);
+                line_w(x, y + 0.4, x + CELL, y + 0.4, edge, 0.9);
+            }
+            if !solid(cx, cy + 1) {
+                rect(x, y + CELL - 1.9, CELL, 1.0, inner);
+                line_w(x, y + CELL - 0.4, x + CELL, y + CELL - 0.4, edge, 0.9);
+            }
+            if !solid(cx - 1, cy) {
+                rect(x + 0.9, y, 1.0, CELL, inner);
+                line_w(x + 0.4, y, x + 0.4, y + CELL, edge, 0.9);
+            }
+            if !solid(cx + 1, cy) {
+                rect(x + CELL - 1.9, y, 1.0, CELL, inner);
+                line_w(x + CELL - 0.4, y, x + CELL - 0.4, y + CELL, edge, 0.9);
+            }
+        }
+    }
+
+    // Recessed Sevastopol ceiling/wall air-vent hatches (iconic Alien traversal points).
+    draw_vent_hatch(75, 25);
+    draw_vent_hatch(55, 45);
+    draw_vent_hatch(115, 65);
+    draw_vent_hatch(25, 65);
+}
+
+// Raycasted Xenomorph vision fan clipped cleanly against corridor walls.
+fn draw_xeno_vision() {
+    let rays = 18;
+    let col = if w.mode == CHASE { "rgba(255,66,86,0.28)" } else { "rgba(182,255,108,0.16)" };
+    let rim = if w.mode == CHASE { "rgba(255,86,104,0.65)" } else { "rgba(170,255,112,0.45)" };
+
+    // Faint hearing proximity ring.
+    ell(w.x, w.y, HEAR_RANGE, HEAR_RANGE, "rgba(64,230,136,0.05)");
+    ring_w(w.x, w.y, HEAR_RANGE, "rgba(74,238,148,0.22)", 0.45, 1.6, 2.0);
+
+    var prev_x = w.x;
+    var prev_y = w.y;
+    for i in rays + 1 {
+        let a = w.heading - SEE_HALF + (2.0 * SEE_HALF) * (i as f64) / (rays as f64);
+        var r = 0.0;
+        while r < SEE_RANGE && !wall_at(w.x + r * cos(a), w.y + r * sin(a)) { r += 1.5; }
+        let ex = w.x + r * cos(a);
+        let ey = w.y + r * sin(a);
+        if i > 0 {
+            tri(w.x, w.y, prev_x, prev_y, ex, ey, col);
+            line_w(prev_x, prev_y, ex, ey, rim, 0.45);
+        }
+        prev_x = ex;
+        prev_y = ey;
+    }
+}
+
+// Menacing dark-chitin Xenomorph silhouette with long undulating whip-tail & domed skull.
 fn draw_creature() {
     let t = sim_time();
+    let chase = w.mode == CHASE;
+    let rate = if chase { 15.0 } else { 7.5 };
+
+    // Subtle predator menace aura on the CRT floor.
+    additive(true);
+    radial_glow(w.x, w.y, if chase { 13.0 } else { 9.5 },
+        if chase { "rgba(255,58,76,0.34)" } else { "rgba(86,255,160,0.20)" },
+        "rgba(0,0,0,0.0)");
+    additive(false);
+
     save();
     translate(w.x, w.y);
     rotate(w.heading);
-    // Six legs that scuttle.
-    for k in 6 {
-        let side = if k % 2 == 0 { 1.0 } else { -1.0 };
-        let at = (k / 2 - 1) * 2.4;
-        let kick = sin(t * 18 + k * 1.7) * 1.2;
-        line(at, side * 1.6, at + kick, side * 5.5, "#6a2f8f");
-        line(at + kick, side * 5.5, at + kick * 1.6 - 1.5, side * 7, "#6a2f8f");
+
+    // Long articulated biomechanical Xenomorph tail undulating behind it + razor blade tip.
+    var tx = -3.8;
+    var ty = 0.0;
+    for s in 5 {
+        let k = (s + 1) as f64;
+        let nx = -3.8 - k * 2.3;
+        let ny = sin(t * rate - k * 0.95) * (0.9 + k * 0.48);
+        line_w(tx, ty, nx, ny, "#07100e", 1.85 - k * 0.22);
+        line_w(tx, ty, nx, ny, "#2b5e4c", 0.65 - k * 0.08);
+        tx = nx;
+        ty = ny;
     }
-    ell(0, 0, 5.5, 2.8, "#2a1340");
-    ell(2.6, 0, 3, 2.2, "#3d1d5c");
-    ell(3.6, -1, 0.7, 0.7, if w.mode == CHASE { RED } else { SUN });
-    ell(3.6, 1, 0.7, 0.7, if w.mode == CHASE { RED } else { SUN });
+    // Razor spear tip at the end of the tail.
+    tri(tx - 2.6, ty, tx + 0.5, ty - 1.1, tx + 0.5, ty + 1.1, "#4df0a4");
+
+    // Four stalking clawed limbs reaching out as it prowls.
+    let stride = sin(t * rate);
+    // Front grasping forearms
+    line_w(1.5, -2.1, 4.6 + stride * 1.4, -4.4, "#0b1714", 1.25);
+    line_w(4.6 + stride * 1.4, -4.4, 6.2 + stride * 1.6, -3.4, "#47a87c", 0.65);
+    line_w(1.5, 2.1, 4.6 - stride * 1.4, 4.4, "#0b1714", 1.25);
+    line_w(4.6 - stride * 1.4, 4.4, 6.2 - stride * 1.6, 3.4, "#47a87c", 0.65);
+    // Hind digitigrade legs
+    line_w(-2.0, -2.0, -4.2 - stride * 1.2, -4.1, "#0b1714", 1.2);
+    line_w(-2.0, 2.0, -4.2 + stride * 1.2, 4.1, "#0b1714", 1.2);
+
+    // Dark obsidian-chitin ribcage torso & protruding dorsal tubes.
+    ell(-0.8, 0, 4.2, 2.5, "#081210");
+    ell(-0.8, 0, 3.4, 1.9, "#142922");
+    // Dorsal biomechanical spines.
+    line_w(-2.6, -1.6, -4.2, -2.5, "#2f7859", 0.65);
+    line_w(-2.6, 1.6, -4.2, 2.5, "#2f7859", 0.65);
+    line_w(-0.8, -1.7, -2.2, -2.7, "#3ca378", 0.65);
+    line_w(-0.8, 1.7, -2.2, 2.7, "#3ca378", 0.65);
+
+    // Iconic elongated smooth Xenomorph skull protruding forward + glossy specular crown.
+    ell(2.4, 0, 4.1, 1.85, "#060e0d");
+    ell(2.6, 0, 3.4, 1.35, "#19362c");
+    ell(3.6, -0.3, 2.1, 0.55, if chase { "#ff8892" } else { "#6effc2" });
+    // Menacing inner jaw glint when hunting.
+    if chase {
+        ell(6.0, 0, 0.9, 0.7, "#ff3b52");
+    }
     restore();
+}
+
+// Pulsing circular green M314 Motion Tracker ping ripple & Ripley blip.
+fn draw_motion_tracker_player(time: f64) {
+    let ping1 = (time * 0.85) % 1.0;
+    let ping2 = (time * 0.85 + 0.5) % 1.0;
+
+    additive(true);
+    radial_glow(w.px, w.py, 9.5, "rgba(62,255,152,0.34)", "rgba(62,255,152,0.0)");
+    // Concentric expanding M314 sonar ping waves.
+    opacity((1.0 - ping1) * 0.75);
+    ring_w(w.px, w.py, 3.2 + ping1 * 18.0, "#42ff9a", 0.8);
+    opacity((1.0 - ping2) * 0.45);
+    ring_w(w.px, w.py, 3.2 + ping2 * 18.0, "#24cf76", 0.55);
+    // Subtle rotating tracker sweep sector.
+    let sweep = time * 2.4;
+    opacity(0.28);
+    arc_fill(w.px, w.py, 10.0, sweep - 0.5, sweep, "rgba(74,255,162,0.5)");
+    opacity(1);
+    additive(false);
+
+    // Crisp phosphor-green player marker dot & tracking brackets.
+    ring_w(w.px, w.py, 4.2, "#4ef7a2", 0.6);
+    ell(w.px, w.py, 2.5, 2.5, "#144d30");
+    ell(w.px, w.py, 1.7, 1.7, "#8effc8");
+    ell(w.px, w.py, 0.7, 0.7, "#ffffff");
 }
 
 export "alien-leash" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
@@ -307,59 +480,72 @@ export "alien-leash" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) 
         step(tick(Input {}), director, smallest);
     }
 
-    rect(0, 0, 160, 100, "#0c0e1c");
-    for cy in ROWS {
-        for cx in COLS {
-            if solid(cx, cy) {
-                rect(cx * CELL, cy * CELL, CELL, CELL, "#262b4d");
-                rect(cx * CELL, cy * CELL, CELL, 1, "#3a4170");
-            }
-        }
-    }
+    draw_deck_schematic();
 
-    // The hint: the only thing the creature is ever told.
+    // The Director hint circle: magenta/pink when tightening pressure, cool cyan-blue when relaxing.
     if director {
-        ell(w.hx, w.hy, w.hr, w.hr, if w.relax > 0 { "rgba(111,168,255,0.14)" } else { "rgba(255,43,214,0.16)" });
-        ring(w.hx, w.hy, w.hr, if w.relax > 0 { SKY } else { MAG }, 2, 2);
-    }
-
-    // What the creature can see: a cone, cut short by walls.
-    let a0 = w.heading - SEE_HALF;
-    let a1 = w.heading + SEE_HALF;
-    var reach = SEE_RANGE;
-    for k in 3 {
-        let a = w.heading + (k - 1) * SEE_HALF * 0.5;
-        var r = 0.0;
-        while r < SEE_RANGE && !wall_at(w.x + r * cos(a), w.y + r * sin(a)) { r += 2.0; }
-        reach = min(reach, r);
-    }
-    ell(w.x, w.y, HEAR_RANGE, HEAR_RANGE, "rgba(255,212,71,0.05)");
-    quad(w.x, w.y, w.x + reach * cos(a0), w.y + reach * sin(a0),
-         w.x + reach * 1.05 * cos(w.heading), w.y + reach * 1.05 * sin(w.heading),
-         w.x + reach * cos(a1), w.y + reach * sin(a1),
-         if w.mode == CHASE { "rgba(255,93,108,0.28)" } else { "rgba(255,212,71,0.16)" });
-
-    // The player.
-    ell(w.px, w.py, 3, 3, MINT);
-    ring(w.px, w.py, 4.5, "rgba(138,226,207,0.5)");
-    draw_creature();
-
-    let age = sim_time() - w.caught;
-    if age >= 0 && age < 0.5 {
-        opacity(1 - age * 2);
-        ring(w.px, w.py, 5 + 40 * age, RED);
+        let relax = w.relax > 0;
+        let hcol = if relax { "#5cb8ff" } else { "#ff36d0" };
+        additive(true);
+        radial_glow(w.hx, w.hy, w.hr,
+            if relax { "rgba(92,184,255,0.22)" } else { "rgba(255,54,208,0.22)" },
+            if relax { "rgba(92,184,255,0.02)" } else { "rgba(255,54,208,0.02)" });
+        additive(false);
+        ring_w(w.hx, w.hy, w.hr, hcol, 0.95, 2.5, 2.0);
+        // Subtle rotating tactical ticks along the director leash perimeter.
+        for k in 4 {
+            let a = time * 0.45 + k * PI / 2.0;
+            line_w(w.hx + cos(a) * (w.hr - 2.0), w.hy + sin(a) * (w.hr - 2.0),
+                   w.hx + cos(a) * (w.hr + 2.0), w.hy + sin(a) * (w.hr + 2.0), hcol, 0.75);
+        }
+        // Soft center crosshair of the rough hint (intentionally offset from player!).
+        opacity(0.6);
+        line_w(w.hx - 2.5, w.hy, w.hx + 2.5, w.hy, hcol, 0.55);
+        line_w(w.hx, w.hy - 2.5, w.hx, w.hy + 2.5, hcol, 0.55);
         opacity(1);
     }
 
-    // Readouts.
-    rect(2, 2, 54, 12, "rgba(10,12,28,0.85)");
-    label(if director { "DIRECTOR ON" } else { "DIRECTOR OFF" }, 4, 4, if director { MAG } else { STONE }, 4.5);
-    label(if w.mode == CHASE { "CHASE" } else if w.mode == STUNNED { "SCARED OFF" } else { "SEARCH" }, 4, 9, WHITE, 3.5);
+    draw_xeno_vision();
+    draw_motion_tracker_player(time);
+    draw_creature();
+
+    // Catch / alarm shockwave ring.
+    let age = sim_time() - w.caught;
+    if age >= 0 && age < 0.5 {
+        let u = age / 0.5;
+        opacity(1.0 - u);
+        ring_w(w.px, w.py, 5.0 + 42.0 * age, "#ff3b52", 1.4);
+        rect(0, 0, W, H, "rgba(255,40,60,0.14)");
+        opacity(1);
+    }
+
+    // Subtle retro-CRT horizontal phosphor scanlines & terminal bezel vignette.
+    opacity(0.11);
+    for sy in 50 {
+        rect(0, sy * 2.0, W, 0.65, "#000000");
+    }
+    opacity(1);
+    box(0.5, 0.5, 159, 99, "rgba(66,232,148,0.38)");
+
+    // Top-left retro-CRT Status HUD.
+    round_rect(2.5, 2.0, 56.0, 12.8, 1.8, "rgba(2,12,8,0.90)");
+    box(2.7, 2.2, 55.6, 12.4, "rgba(62,235,148,0.45)");
+    ell(6.2, 5.8, 1.3, 1.3, if director { (if w.relax > 0 { "#5cb8ff" } else { "#ff36d0" }) } else { "#5e806f" });
+    label(if director { "DIRECTOR ON" } else { "DIRECTOR OFF" }, 9.2, 3.8,
+        if director { (if w.relax > 0 { "#7ccbff" } else { "#ff7be2" }) } else { "#769c88" }, 4.2);
+    let mode_col = if w.mode == CHASE { "#ff5468" } else if w.mode == STUNNED { "#7ccbff" } else { "#5ff5a8" };
+    label(if w.mode == CHASE { "HUNTING // CHASE" } else if w.mode == STUNNED { "BACKING OFF" } else { "STALKING // SEARCH" }, 5.0, 9.4, mode_col, 3.3);
+
+    // Top-right Director Leash Gauge.
     if director {
-        rect(104, 2, 54, 12, "rgba(10,12,28,0.85)");
-        label("LEASH", 106, 4, STONE, 4);
-        label_number(w.hr, 0, 156, 4, if w.relax > 0 { SKY } else { MAG }, 4.5, 2);
-        rect(106, 10, 50, 2, "#2b2f55");
-        rect(106, 10, 50 * clamp(w.hr / 46, 0.0, 1.0), 2, if w.relax > 0 { SKY } else { MAG });
+        let relax = w.relax > 0;
+        let gcol = if relax { "#5cb8ff" } else { "#ff36d0" };
+        round_rect(100.5, 2.0, 57.0, 12.8, 1.8, "rgba(2,12,8,0.90)");
+        box(100.7, 2.2, 56.6, 12.4, if relax { "rgba(92,184,255,0.48)" } else { "rgba(255,54,208,0.48)" });
+        label(if relax { "LEASH (RELAX)" } else { "LEASH RADIUS" }, 103.5, 3.8, "#8fd6b2", 3.5);
+        label_number(w.hr, 0, 154.8, 3.4, gcol, 4.4, 2);
+        round_rect(103.5, 9.8, 51.0, 2.8, 1.0, "#0b2419");
+        let bw = 51.0 * clamp(w.hr / 46.0, 0.0, 1.0);
+        if bw > 0.6 { round_rect(103.5, 9.8, bw, 2.8, 1.0, gcol); }
     }
 }

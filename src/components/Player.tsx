@@ -168,6 +168,9 @@ export function Player(props: { term: Term; next?: Term; playlist?: string }) {
             h.setPlaying(playing() && !reducedMotion());
           }}
         />
+      </div>
+
+      <div class="chrome">
         <Show when={props.term.play ?? props.term.hint}>
           {(hint) => (
             <p class={["player-hint", { playable: !!props.term.play }]}>
@@ -178,9 +181,6 @@ export function Player(props: { term: Term; next?: Term; playlist?: string }) {
             </p>
           )}
         </Show>
-      </div>
-
-      <div class="chrome">
         <input
           ref={(el) => (scrub = el)}
           class="scrubber"
@@ -205,105 +205,116 @@ export function Player(props: { term: Term; next?: Term; playlist?: string }) {
           }}
         />
         <div class="chrome-row">
-          <button
-            type="button"
-            class="chrome-button"
-            aria-label={playing() ? "Pause (k)" : "Play (k)"}
-            onClick={togglePlay}
-          >
-            {playing() ? <PauseIcon /> : <PlayIcon />}
-          </button>
-          <Show when={props.next}>
-            {(next) => (
-              <Link
-                to="/watch/$id"
-                params={{ id: next().id }}
-                search={{ playlist: props.playlist }}
-                class="chrome-button"
-                aria-label={`Next: ${next().name} (Shift+N)`}
-              >
-                <NextIcon />
-              </Link>
-            )}
-          </Show>
-          <span class="time">
-            {now()} / {clock(LOOP)}
-          </span>
-
-          <span class="chrome-spacer" />
-
-          <For each={props.term.controls ?? []}>
-            {(c) =>
-              c.type === "toggle" ? (
-                <button
-                  type="button"
-                  class="chrome-toggle"
-                  aria-pressed={value(c.key, c.def) ? "true" : "false"}
-                  onClick={() => set(c.key, !value(c.key, c.def))}
-                >
-                  {c.label}
-                </button>
-              ) : (
-                <label class="chrome-range">
-                  <span>{c.label}</span>
-                  <input
-                    type="range"
-                    aria-label={c.label}
-                    min={c.min}
-                    max={c.max}
-                    step={c.step}
-                    defaultValue={c.def}
-                    onInput={(e) => set(c.key, Number(e.currentTarget.value))}
-                  />
-                  <output>{String(value(c.key, c.def))}</output>
-                </label>
-              )
-            }
-          </For>
-
-          <button type="button" class="chrome-button" aria-label="Playback speed" popovertarget="speed-menu">
-            <GearIcon />
-            <Show when={speed() !== 1}>
-              <span class="speed-badge">{speed()}×</span>
-            </Show>
-          </button>
-          <div id="speed-menu" class="speed-menu" popover>
-            <fieldset>
-              <legend>Playback speed</legend>
-              <For each={SPEEDS}>
-                {(s) => (
-                  <label>
-                    <input
-                      type="radio"
-                      name="speed"
-                      value={s}
-                      checked={s === 1}
-                      onChange={() => (setSpeed(s), handle?.setSpeed(s))}
-                    />
-                    {s === 1 ? "Normal" : `${s}×`}
-                  </label>
-                )}
-              </For>
-            </fieldset>
-          </div>
-          <Show when={!fullscreen()}>
+          <div class="chrome-start">
             <button
               type="button"
-              class="chrome-button theater-button"
-              aria-label={theater() ? "Default view (t)" : "Theater mode (t)"}
-              onClick={() => setTheater(!theater())}
+              class="chrome-button"
+              aria-label={playing() ? "Pause (k)" : "Play (k)"}
+              onClick={togglePlay}
             >
-              {theater() ? <DefaultViewIcon /> : <TheaterIcon />}
+              {playing() ? <PauseIcon /> : <PlayIcon />}
             </button>
+            <Show when={props.next}>
+              {(next) => (
+                <Link
+                  to="/watch/$id"
+                  params={{ id: next().id }}
+                  search={{ playlist: props.playlist }}
+                  class="chrome-button"
+                  aria-label={`Next: ${next().name} (Shift+N)`}
+                >
+                  <NextIcon />
+                </Link>
+              )}
+            </Show>
+            <span class="time">
+              {now()} / {clock(LOOP)}
+            </span>
+          </div>
+
+          <Show when={props.term.controls?.length}>
+            <div class="chrome-controls">
+              <For each={props.term.controls ?? []}>
+                {(c) =>
+                  c.type === "toggle" ? (
+                    <button
+                      type="button"
+                      class="chrome-toggle"
+                      aria-pressed={value(c.key, c.def) ? "true" : "false"}
+                      onClick={() => set(c.key, !value(c.key, c.def))}
+                    >
+                      {c.label}
+                    </button>
+                  ) : (
+                    <label class="chrome-range">
+                      <span>{c.label}</span>
+                      <input
+                        type="range"
+                        aria-label={c.label}
+                        min={c.min}
+                        max={c.max}
+                        step={c.step}
+                        defaultValue={c.def}
+                        onInput={(e) => set(c.key, Number(e.currentTarget.value))}
+                      />
+                      <output>{String(value(c.key, c.def))}</output>
+                    </label>
+                  )
+                }
+              </For>
+            </div>
           </Show>
-          <button
-            type="button"
-            class="chrome-button"
-            aria-label={fullscreen() ? "Exit full screen (f)" : "Full screen (f)"}
-            onClick={toggleFullscreen}
-          >
-            {fullscreen() ? <ExitFullscreenIcon /> : <FullscreenIcon />}
-          </button>
+
+          <div class="chrome-end">
+            <button
+              type="button"
+              class="chrome-button"
+              aria-label="Playback speed"
+              popovertarget="speed-menu"
+            >
+              <GearIcon />
+              <Show when={speed() !== 1}>
+                <span class="speed-badge">{speed()}×</span>
+              </Show>
+            </button>
+            <div id="speed-menu" class="speed-menu" popover>
+              <fieldset>
+                <legend>Playback speed</legend>
+                <For each={SPEEDS}>
+                  {(s) => (
+                    <label>
+                      <input
+                        type="radio"
+                        name="speed"
+                        value={s}
+                        checked={s === 1}
+                        onChange={() => (setSpeed(s), handle?.setSpeed(s))}
+                      />
+                      {s === 1 ? "Normal" : `${s}×`}
+                    </label>
+                  )}
+                </For>
+              </fieldset>
+            </div>
+            <Show when={!fullscreen()}>
+              <button
+                type="button"
+                class="chrome-button theater-button"
+                aria-label={theater() ? "Default view (t)" : "Theater mode (t)"}
+                onClick={() => setTheater(!theater())}
+              >
+                {theater() ? <DefaultViewIcon /> : <TheaterIcon />}
+              </button>
+            </Show>
+            <button
+              type="button"
+              class="chrome-button"
+              aria-label={fullscreen() ? "Exit full screen (f)" : "Full screen (f)"}
+              onClick={toggleFullscreen}
+            >
+              {fullscreen() ? <ExitFullscreenIcon /> : <FullscreenIcon />}
+            </button>
+          </div>
         </div>
       </div>
     </div>

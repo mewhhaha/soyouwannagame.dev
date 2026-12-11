@@ -139,7 +139,8 @@ export "sticky-cursor" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool
         step(tick(auto), grip);
     }
 
-    rect(0, 0, 160, 100, "#10121f");
+    draw_image("bg/harbour.webp");
+    rect(0, 0, W, H, "rgba(6,9,26,0.74)");
     label("PICK AN ITEM", 80, 5, "#9aa0c8", 5.0, 1.0);
 
     // The menu. The target is marked, the button under the cursor lights up.

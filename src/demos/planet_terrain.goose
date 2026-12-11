@@ -2,157 +2,440 @@ namespace planet_terrain_lesson;
 import stage;
 import std;
 import math;
+import vec;
+import gfx;
 
-var pixels: u8[64000] = [0;64000];
+let PLANET_FS = embed_shader("frag", """
+    #version 450
+    layout(location = 0) in vec2 uv;
+    layout(location = 0) out vec4 color;
+    layout(set = 3, binding = 0) uniform Numbers {
+        vec4 u_a;      // time, height, octaves, radius
+        vec4 u_b;      // ridged, oceans, craters, atmosphere
+        vec4 u_ex;     // planet-space right axis
+        vec4 u_ey;     // planet-space up axis
+        vec4 u_ez;     // planet-space forward axis (+z into screen)
+        vec4 u_sun;    // sun direction in planet space
+        vec4 u_sun_w;  // sun direction in world/screen space
+    };
 
-// A lattice of random numbers, 32 cells wide each way, wrapping. Value noise reads eight of them.
-let GRID = 32;
-var lattice: f64[32768] = [0.0; 32768];
-var ready = false;
-
-// Seven craters as unit directions and radii, built once.
-var crater_dir: f64[21] = [0.0; 21];
-var crater_size: f64[7] = [0.0; 7];
-
-// The settings for this frame, so the height function can be called from anywhere without passing them.
-var octaves = 3;
-var scale_height = 0.5;
-var use_ridges = true;
-var use_oceans = true;
-var use_craters = true;
-
-fn mix(a: f64, b: f64, t: f64) -> f64 { a + (b - a) * t }
-fn smoothstep(a: f64, b: f64, x: f64) -> f64 {
-    let t = clamp((x - a) / (b - a), 0.0, 1.0);
-    return t * t * (3 - 2 * t);
-}
-fn fract(x: f64) -> f64 { x - floor(x) }
-
-fn setup() {
-    for i in 32768 {
-        let s = sin(i * 12.9898 + 78.233) * 43758.5453;
-        lattice[i] = s - floor(s);
+    float hash12(vec2 p) {
+        vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+        p3 += dot(p3, p3.yzx + 33.33);
+        return fract((p3.x + p3.y) * p3.z);
     }
-    // Longitude and latitude of each crater, then its size as a straight-line distance on the unit sphere.
-    let lon = [0.4, 1.9, 2.8, 4.1, 5.0, 5.9, 3.5];
-    let lat = [0.35, -0.3, 0.55, 0.1, -0.5, 0.45, -0.1];
-    let size = [0.2, 0.15, 0.12, 0.25, 0.14, 0.11, 0.1];
-    for i in 7 {
-        crater_dir[i * 3] = cos(lat[i]) * cos(lon[i]);
-        crater_dir[i * 3 + 1] = sin(lat[i]);
-        crater_dir[i * 3 + 2] = cos(lat[i]) * sin(lon[i]);
-        crater_size[i] = size[i];
+
+    float hash13(vec3 p) {
+        p = fract(p * 0.1031);
+        p += dot(p, p.zyx + 31.32);
+        return fract((p.x + p.y) * p.z);
     }
-    ready = true;
-}
 
-// Smooth 3D value noise: blend the eight lattice values around the point.
-fn noise(x: f64, y: f64, z: f64) -> f64 {
-    let fx = floor(x);
-    let fy = floor(y);
-    let fz = floor(z);
-    let tx = x - fx;
-    let ty = y - fy;
-    let tz = z - fz;
-    let ux = tx * tx * (3 - 2 * tx);
-    let uy = ty * ty * (3 - 2 * ty);
-    let uz = tz * tz * (3 - 2 * tz);
-    let ix = (fx - 32.0 * floor(fx / 32.0)) as i64;
-    let iy = (fy - 32.0 * floor(fy / 32.0)) as i64;
-    let iz = (fz - 32.0 * floor(fz / 32.0)) as i64;
-    let jx = if ix == 31 { 0 } else { ix + 1 };
-    let jy = if iy == 31 { 0 } else { iy + 1 };
-    let jz = if iz == 31 { 0 } else { iz + 1 };
-    let x0 = ix * 1024;
-    let x1 = jx * 1024;
-    let y0 = iy * 32;
-    let y1 = jy * 32;
-    let a = mix(mix(lattice[x0 + y0 + iz], lattice[x1 + y0 + iz], ux), mix(lattice[x0 + y1 + iz], lattice[x1 + y1 + iz], ux), uy);
-    let b = mix(mix(lattice[x0 + y0 + jz], lattice[x1 + y0 + jz], ux), mix(lattice[x0 + y1 + jz], lattice[x1 + y1 + jz], ux), uy);
-    return mix(a, b, uz);
-}
-
-// Continents: layered noise, then pushed away from the middle so there is clearly land and clearly sea.
-// Zero is the shoreline. Positive is land.
-fn land(x: f64, y: f64, z: f64) -> f64 {
-    var sum = 0.0;
-    var amp = 0.5;
-    var total = 0.0;
-    var f = 1.25;
-    var i = 0;
-    while i < octaves {
-        sum = sum + amp * noise(x * f + 5.1, y * f + 2.7, z * f + 9.3);
-        total = total + amp;
-        amp = amp * 0.5;
-        f = f * 2.0;
-        i = i + 1;
+    float noise3(vec3 p) {
+        vec3 i = floor(p);
+        vec3 f = fract(p);
+        vec3 u = f * f * (3.0 - 2.0 * f);
+        float a = mix(
+            mix(hash13(i + vec3(0.0, 0.0, 0.0)), hash13(i + vec3(1.0, 0.0, 0.0)), u.x),
+            mix(hash13(i + vec3(0.0, 1.0, 0.0)), hash13(i + vec3(1.0, 1.0, 0.0)), u.x),
+            u.y
+        );
+        float b = mix(
+            mix(hash13(i + vec3(0.0, 0.0, 1.0)), hash13(i + vec3(1.0, 0.0, 1.0)), u.x),
+            mix(hash13(i + vec3(0.0, 1.0, 1.0)), hash13(i + vec3(1.0, 1.0, 1.0)), u.x),
+            u.y
+        );
+        return mix(a, b, u.z);
     }
-    return (sum / total - 0.5) * 2.1 + 0.2;
-}
 
-// Ridged noise: fold the noise over at its middle value, so its creases become sharp ridge lines.
-fn ridges(x: f64, y: f64, z: f64) -> f64 {
-    var sum = 0.0;
-    var amp = 0.6;
-    var total = 0.0;
-    var f = 3.4;
-    var i = 0;
-    while i < octaves {
-        let n = 1.0 - abs(2.0 * noise(x * f + 1.3, y * f + 7.9, z * f + 4.4) - 1.0);
-        sum = sum + amp * n * n;
-        total = total + amp;
-        amp = amp * 0.5;
-        f = f * 2.0;
-        i = i + 1;
+    vec4 get_crater(int idx) {
+        if (idx == 0) return vec4(0.8655, 0.3429, 0.3658, 0.21);
+        if (idx == 1) return vec4(-0.3088, -0.2955, 0.9041, 0.16);
+        if (idx == 2) return vec4(-0.8031, 0.5227, 0.2856, 0.13);
+        if (idx == 3) return vec4(-0.5719, 0.0998, -0.8142, 0.24);
+        if (idx == 4) return vec4(0.2489, -0.4794, -0.8415, 0.15);
+        if (idx == 5) return vec4(0.8350, 0.4350, -0.3368, 0.12);
+        return vec4(-0.9318, -0.0998, -0.3490, 0.11);
     }
-    return sum / total;
-}
 
-// A bowl with a raised rim, in units of the crater's own size.
-fn crater_term(x: f64, y: f64, z: f64) -> f64 {
-    var c = 0.0;
-    for i in 7 {
-        let dx = x - crater_dir[i * 3];
-        let dy = y - crater_dir[i * 3 + 1];
-        let dz = z - crater_dir[i * 3 + 2];
-        let t = sqrt(dx * dx + dy * dy + dz * dz) / crater_size[i];
-        if t < 1.8 {
-            let bowl = if t < 1.0 { -(1.0 - t * t) } else { 0.0 };
-            let rim = 0.55 * exp(-(t - 1.0) * (t - 1.0) * 14.0);
-            c = c + (bowl * 0.8 + rim) * crater_size[i];
+    float land_val(vec3 d, int octs) {
+        float sum = 0.0;
+        float amp = 0.5;
+        float total = 0.0;
+        float freq = 1.65;
+        for (int i = 0; i < 5; i++) {
+            if (i >= octs) break;
+            sum += amp * noise3(d * freq + vec3(5.1, 2.7, 9.3));
+            total += amp;
+            amp *= 0.5;
+            freq *= 2.04;
         }
+        return (sum / max(total, 0.001) - 0.5) * 2.15 + 0.14;
     }
-    return c;
-}
 
-// How tall the mountains are before the slider, in the same units as the land value.
-fn relief(x: f64, y: f64, z: f64, l: f64) -> f64 {
-    var shore = l;
-    if use_oceans { shore = max(l, 0.0); }
-    var e = shore * 0.5;
-    if use_ridges && l > 0.03 {
-        e = e + ridges(x, y, z) * smoothstep(0.03, 0.3, l) * 0.42;
+    float ridge_val(vec3 d, int octs) {
+        float sum = 0.0;
+        float amp = 0.6;
+        float total = 0.0;
+        float freq = 3.5;
+        float weight = 1.0;
+        for (int i = 0; i < 5; i++) {
+            if (i >= octs) break;
+            float n = 1.0 - abs(2.0 * noise3(d * freq + vec3(1.3, 7.9, 4.4)) - 1.0);
+            n = n * n * weight;
+            weight = clamp(n * 1.6, 0.25, 1.0);
+            sum += amp * n;
+            total += amp;
+            amp *= 0.5;
+            freq *= 2.1;
+        }
+        return sum / max(total, 0.001);
     }
-    return e;
+
+    float crater_val(vec3 d) {
+        float c = 0.0;
+        for (int i = 0; i < 7; i++) {
+            vec4 cr = get_crater(i);
+            float t = length(d - cr.xyz) / cr.w;
+            if (t < 1.85) {
+                float bowl = t < 1.0 ? -(1.0 - t * t) : 0.0;
+                float rim = 0.58 * exp(-(t - 1.0) * (t - 1.0) * 14.0);
+                c += (bowl * 0.82 + rim) * cr.w;
+            }
+        }
+        return c;
+    }
+
+    float eval_relief(vec3 d, float l, int octs) {
+        float shore = u_b.y > 0.5 ? max(l, 0.0) : l;
+        float e = shore * 0.5;
+        if (u_b.x > 0.5 && l > 0.02) {
+            e += ridge_val(d, octs) * smoothstep(0.02, 0.28, l) * 0.46;
+        }
+        return e;
+    }
+
+    float eval_height(vec3 d, int octs) {
+        float l = land_val(d, octs);
+        float h = eval_relief(d, l, octs) * 0.30 * u_a.y;
+        if (u_b.z > 0.5) {
+            h += crater_val(d) * 1.15 * u_a.y;
+        }
+        return h;
+    }
+
+    float cloud_density(vec3 d, float now) {
+        float ca = cos(now * 0.055);
+        float sa = sin(now * 0.055);
+        vec3 p = vec3(d.x * ca - d.z * sa, d.y, d.x * sa + d.z * ca);
+        // Gentle latitudinal swirl
+        float swirl = noise3(p * 2.2 + vec3(0.0, now * 0.02, 3.1)) * 0.55;
+        vec3 q = p + vec3(swirl * 0.35, 0.0, -swirl * 0.25);
+        float f = noise3(q * 3.1 + vec3(11.0, 4.2, 7.8)) * 0.52
+                + noise3(q * 6.5 + vec3(3.4, 9.1, 2.3)) * 0.28
+                + noise3(q * 13.0 + vec3(7.1, 1.8, 5.5)) * 0.14
+                + noise3(q * 24.0) * 0.06;
+        float bands = 0.85 + 0.15 * sin(p.y * 9.0 + swirl * 3.0);
+        return smoothstep(0.55, 0.78, f * bands);
+    }
+
+    vec3 space_bg(vec2 p, vec2 sc, float now) {
+        vec3 col = mix(vec3(0.010, 0.015, 0.042), vec3(0.024, 0.032, 0.082), uv.y);
+        // Subtle cosmic nebula wisp
+        float neb1 = noise3(vec3(sc * 1.15, 1.4));
+        float neb2 = noise3(vec3(sc * 2.4 + vec2(3.1, -1.7), 2.8));
+        float neb = smoothstep(0.45, 0.88, neb1 * 0.65 + neb2 * 0.35);
+        col += vec3(0.035, 0.022, 0.075) * neb * 0.9;
+        col += vec3(0.012, 0.045, 0.068) * smoothstep(0.52, 0.86, neb2) * 0.6;
+
+        // Crisp multi-layer twinkling stars
+        for (int layer = 0; layer < 2; layer++) {
+            float scale = layer == 0 ? 180.0 : 95.0;
+            vec2 g = p * (scale / 160.0) + vec2(float(layer) * 41.7, float(layer) * 19.3);
+            vec2 cell = floor(g);
+            vec2 f = fract(g);
+            float h = hash12(cell + float(layer) * 17.1);
+            if (h > (layer == 0 ? 0.972 : 0.986)) {
+                vec2 center = vec2(hash12(cell + 13.7), hash12(cell + 57.3)) * 0.6 + 0.2;
+                float dist = length(f - center);
+                float tw = 0.68 + 0.32 * sin(now * (1.8 + fract(h * 97.0) * 2.6) + h * 62.8);
+                float sz = layer == 0 ? 0.11 : 0.16;
+                float star = exp(-dist * dist / (sz * sz)) * tw;
+                float core = smoothstep(sz * 0.9, 0.0, dist) * tw;
+                vec3 tint = mix(vec3(0.75, 0.86, 1.0), vec3(1.0, 0.90, 0.72), fract(h * 31.3));
+                col += tint * (star * 0.75 + core * 0.85) * (layer == 0 ? 0.75 : 1.05);
+            }
+        }
+        return col;
+    }
+
+    void main() {
+        float now = u_a.x;
+        float k = u_a.y;
+        int octs = int(u_a.z + 0.5);
+        float radius = u_a.w;
+        bool use_ridges = u_b.x > 0.5;
+        bool use_oceans = u_b.y > 0.5;
+        bool use_craters = u_b.z > 0.5;
+        bool use_air = u_b.w > 0.5;
+
+        vec2 p = uv * vec2(160.0, 100.0);
+        vec2 sc = vec2(p.x - 80.0, 50.0 - p.y) / radius;
+        float s2 = dot(sc, sc);
+        float s_dist = sqrt(s2);
+
+        vec3 col = space_bg(p, sc, now);
+
+        vec3 ex = u_ex.xyz;
+        vec3 ey = u_ey.xyz;
+        vec3 ez = u_ez.xyz;
+        vec3 sun = normalize(u_sun.xyz);
+        vec3 sun_w = normalize(u_sun_w.xyz);
+
+        // Bounding shell for terrain displacement
+        float hi = 1.0 + 0.30 * k * 0.68;
+        float lo = 1.0;
+        if (!use_oceans) lo = 1.0 - 0.30 * k * 0.30;
+        if (use_craters) {
+            hi += 0.12 * k;
+            lo -= 0.12 * k;
+        }
+        hi += 0.015;
+        lo = max(0.55, lo - 0.015);
+
+        bool hit = false;
+        float hit_t = 10.0;
+        vec3 hit_pos = vec3(0.0);
+
+        if (s2 < hi * hi) {
+            float zc = sqrt(hi * hi - s2);
+            float z_end = s2 < lo * lo ? -sqrt(lo * lo - s2) : zc;
+            const int STEPS = 44;
+            float dz = (z_end + zc) / float(STEPS);
+            float t = -zc;
+            float t_prev = t;
+            for (int i = 0; i < STEPS; i++) {
+                vec3 op = sc.x * ex + sc.y * ey + t * ez;
+                float len = length(op);
+                float surf = 1.0 + eval_height(op / len, octs);
+                if (len < surf) {
+                    hit = true;
+                    break;
+                }
+                t_prev = t;
+                t += dz;
+            }
+            if (hit) {
+                float a = t_prev;
+                float b = t;
+                for (int j = 0; j < 6; j++) {
+                    float m = 0.5 * (a + b);
+                    vec3 op = sc.x * ex + sc.y * ey + m * ez;
+                    float len = length(op);
+                    if (len < 1.0 + eval_height(op / len, octs)) b = m;
+                    else a = m;
+                }
+                hit_t = b;
+                hit_pos = sc.x * ex + sc.y * ey + b * ez;
+            }
+        }
+
+        if (hit) {
+            float len = length(hit_pos);
+            vec3 d = hit_pos / len;
+            float h = len - 1.0;
+
+            // Tangent basis for crisp finite-difference normal
+            vec3 t1 = abs(d.z) < 0.9 ? normalize(vec3(d.y, -d.x, 0.0)) : normalize(vec3(0.0, d.z, -d.y));
+            vec3 t2 = cross(d, t1);
+            float eps = 0.0055;
+            vec3 d1 = normalize(d + t1 * eps);
+            vec3 d2 = normalize(d + t2 * eps);
+            float h1 = eval_height(d1, octs);
+            float h2 = eval_height(d2, octs);
+            float g1 = (h1 - h) / eps;
+            float g2 = (h2 - h) / eps;
+            vec3 n = normalize(d * (1.0 + h) - t1 * g1 - t2 * g2);
+
+            // Raw geological classification (keeps clear biomes even at height = 0)
+            float l = land_val(d, octs);
+            float e_raw = eval_relief(d, l, octs);
+            float slope = 1.0 - clamp(dot(n, d), 0.0, 1.0);
+            float cr = use_craters ? crater_val(d) : 0.0;
+            float micro = noise3(d * 26.0 + vec3(4.0, 2.0, 8.0));
+            float pole = abs(d.y);
+
+            bool is_water = (l <= 0.0) && use_oceans;
+            vec3 albedo;
+            if (is_water) {
+                float deep = clamp(-l / 0.30, 0.0, 1.0);
+                vec3 shallow_c = vec3(0.14, 0.62, 0.72);
+                vec3 mid_c = vec3(0.05, 0.27, 0.56);
+                vec3 abyss_c = vec3(0.02, 0.11, 0.32);
+                albedo = deep < 0.35 ? mix(shallow_c, mid_c, deep / 0.35) : mix(mid_c, abyss_c, (deep - 0.35) / 0.65);
+                // Subtle turquoise coastal shelf shimmer
+                albedo += vec3(0.08, 0.16, 0.14) * exp(-max(-l, 0.0) * 34.0);
+            } else if (l <= 0.0) {
+                // Dry ocean basins when oceans are switched off
+                float deep = clamp(-l / 0.30, 0.0, 1.0);
+                albedo = mix(vec3(0.68, 0.53, 0.35), vec3(0.38, 0.28, 0.21), deep);
+                albedo *= 0.90 + 0.18 * micro;
+            } else if (e_raw < 0.038) {
+                // Golden sandy beach
+                albedo = mix(vec3(0.88, 0.79, 0.54), vec3(0.76, 0.72, 0.45), smoothstep(0.0, 0.038, e_raw));
+            } else if (e_raw < 0.23) {
+                // Emerald lowlands to deep conifer forests
+                float f = smoothstep(0.038, 0.23, e_raw);
+                vec3 meadow = vec3(0.30, 0.64, 0.26);
+                vec3 forest = vec3(0.14, 0.42, 0.20);
+                albedo = mix(meadow, forest, f) * (0.88 + 0.22 * micro);
+            } else if (e_raw < 0.36) {
+                // Alpine highlands transitioning to rocky ridges
+                float f = smoothstep(0.23, 0.36, e_raw);
+                albedo = mix(vec3(0.20, 0.42, 0.22), vec3(0.50, 0.45, 0.40), f) * (0.90 + 0.20 * micro);
+            } else {
+                // High alpine rock & glistening snowcaps
+                float f = smoothstep(0.37, 0.50, e_raw);
+                albedo = mix(vec3(0.52, 0.47, 0.43), vec3(0.95, 0.97, 1.0), f);
+            }
+
+            // Steep slopes expose bare cliff rock
+            if (!is_water && e_raw > 0.04) {
+                float rock_mask = smoothstep(0.06, 0.22, slope * 3.2);
+                vec3 cliff = vec3(0.47, 0.43, 0.40) * (0.85 + 0.28 * micro);
+                albedo = mix(albedo, cliff, rock_mask * 0.75);
+            }
+
+            // Polar snow caps (subtle & natural)
+            if (!is_water) {
+                float ice = smoothstep(0.78, 0.92, pole + micro * 0.08 - slope * 0.4);
+                albedo = mix(albedo, vec3(0.92, 0.96, 1.0), ice * 0.78);
+            }
+
+            // Crater rocky ejecta and darker impact bowls
+            if (use_craters && abs(cr) > 0.002) {
+                float cm = clamp(abs(cr) / 0.030, 0.0, 0.78);
+                float bowl_dark = cr < 0.0 ? 0.74 : 1.06;
+                albedo = mix(albedo, vec3(0.58, 0.54, 0.51) * bowl_dark, cm);
+            }
+
+            // Ocean micro-ripples for sparkling specular highlights
+            vec3 n_shade = n;
+            if (is_water) {
+                vec3 wp = d * 34.0 + vec3(now * 0.35, -now * 0.18, now * 0.22);
+                float r1 = noise3(wp) - 0.5;
+                float r2 = noise3(wp * 1.9 + vec3(7.3, 2.1, 4.9)) - 0.5;
+                n_shade = normalize(n + (t1 * r1 + t2 * r2) * 0.065);
+            }
+
+            // Self-shadowing along the sun ray when terrain has height
+            float shadow = 1.0;
+            if (k > 0.05) {
+                for (int j = 0; j < 4; j++) {
+                    float q = 0.025 + 0.036 * float(j);
+                    vec3 qp = hit_pos + sun * q;
+                    float ql = length(qp);
+                    if (ql < 1.0 + eval_height(qp / ql, octs) - 0.003) {
+                        shadow = min(shadow, 0.34);
+                    }
+                }
+            }
+
+            // Cloud shadow cast onto the surface when atmosphere is on
+            float cl_shadow = 1.0;
+            if (use_air) {
+                vec3 sh_d = normalize(d + sun * 0.045);
+                float c_sh = cloud_density(sh_d, now);
+                cl_shadow = 1.0 - c_sh * 0.36;
+            }
+
+            float ndl = dot(n_shade, sun);
+            float sphere_ndl = dot(d, sun);
+            float day = smoothstep(-0.14, 0.24, sphere_ndl);
+            float tw_t = (sphere_ndl + 0.02) / 0.14;
+            float twilight = exp(-tw_t * tw_t);
+            float diff = clamp((ndl + 0.06) / 1.06, 0.0, 1.0) * shadow * cl_shadow;
+            float light = diff * (0.28 + 0.72 * day);
+
+            vec3 ambient = vec3(0.035, 0.055, 0.125) * (0.65 + 0.35 * (1.0 - day));
+            vec3 sun_col = mix(vec3(1.0, 0.52, 0.26), vec3(1.05, 1.01, 0.94), smoothstep(-0.04, 0.32, sphere_ndl));
+            vec3 surf_col = albedo * (ambient + sun_col * light * 1.12);
+            // Warm terminator bounce
+            surf_col += albedo * vec3(0.26, 0.09, 0.04) * twilight * diff * 0.45;
+
+            if (is_water) {
+                vec3 view_dir = -ez;
+                vec3 half_v = normalize(sun + view_dir);
+                float spec_broad = pow(max(dot(n_shade, half_v), 0.0), 28.0);
+                float spec_sharp = pow(max(dot(n_shade, half_v), 0.0), 140.0);
+                vec3 glint_col = mix(vec3(1.0, 0.62, 0.32), vec3(1.0, 0.96, 0.86), day);
+                surf_col += glint_col * (spec_broad * 0.28 + spec_sharp * 1.25) * day * shadow * cl_shadow;
+                // Subtle ocean Fresnel sky tint
+                float fres = pow(max(1.0 - clamp(dot(n_shade, view_dir), 0.0, 1.0), 0.0), 4.0);
+                surf_col = mix(surf_col, vec3(0.24, 0.52, 0.88) * (0.2 + 0.8 * day), fres * 0.35);
+            }
+
+            // Drifting translucent cloud layer floating slightly above the planet
+            if (use_air) {
+                float r_cl = 1.0 + 0.025 + 0.06 * k;
+                if (s2 < r_cl * r_cl) {
+                    float t_cl = -sqrt(r_cl * r_cl - s2);
+                    if (t_cl < hit_t) {
+                        vec3 cp = sc.x * ex + sc.y * ey + t_cl * ez;
+                        vec3 cd = normalize(cp);
+                        float dens = cloud_density(cd, now);
+                        float cl_ndl = dot(cd, sun);
+                        float cl_day = smoothstep(-0.16, 0.22, cl_ndl);
+                        float cl_tw_t = (cl_ndl + 0.02) / 0.16;
+                        float cl_twi = exp(-cl_tw_t * cl_tw_t);
+                        vec3 cl_col = mix(vec3(0.06, 0.09, 0.18), vec3(0.98, 0.99, 1.0), cl_day);
+                        cl_col += vec3(0.85, 0.36, 0.14) * cl_twi * 0.45;
+                        float cl_alpha = dens * 0.72 * (0.25 + 0.75 * cl_day);
+                        surf_col = mix(surf_col, cl_col, cl_alpha);
+                    }
+                }
+
+                // Rayleigh atmospheric rim scattering on the sunlit hemisphere
+                float facing = clamp(-dot(d, ez), 0.0, 1.0);
+                float rim = pow(max(1.0 - facing, 0.0), 3.0);
+                float rim_wide = pow(max(1.0 - facing, 0.0), 1.6);
+                vec3 rayleigh = mix(vec3(0.22, 0.56, 1.0), vec3(0.55, 0.82, 1.0), rim);
+                vec3 sunset_rim = vec3(1.0, 0.44, 0.20) * twilight * rim * 0.48;
+                surf_col += rayleigh * (rim * 0.88 + rim_wide * 0.14) * (0.12 + 0.88 * day) + sunset_rim;
+            }
+
+            col = surf_col;
+        } else if (use_air) {
+            // Outer Rayleigh atmospheric halo hugging the planet silhouette
+            float gap = max(s_dist - 1.0, 0.0);
+            float glow = exp(-gap * 10.5) * 0.95 + exp(-gap * 3.8) * 0.20;
+            float toward = s_dist > 0.001 ? dot(sc / s_dist, sun_w.xy) : 0.0;
+            float lit_side = clamp(0.25 + 0.75 * toward + 0.28 * (-sun_w.z), 0.0, 1.0);
+            vec3 halo_col = mix(vec3(0.16, 0.48, 1.0), vec3(0.52, 0.84, 1.0), exp(-gap * 16.0));
+            col += halo_col * glow * lit_side;
+        }
+
+        // Gentle filmic highlight rolloff & subtle dithering
+        col = col / (1.0 + col * 0.18);
+        col = pow(max(col, vec3(0.0)), vec3(0.95));
+        col += (hash12(gl_FragCoord.xy) - 0.5) / 255.0;
+        color = vec4(clamp(col, 0.0, 1.0), 1.0);
+    }
+    """);
+
+struct Numbers {
+    a: float4,
+    b: float4,
+    ex: float4,
+    ey: float4,
+    ez: float4,
+    sun: float4,
+    sun_w: float4,
 }
 
-// The displacement along the direction from the centre of the planet.
-fn height(x: f64, y: f64, z: f64) -> f64 {
-    let l = land(x, y, z);
-    var h = relief(x, y, z, l) * 0.3 * scale_height;
-    if use_craters { h = h + crater_term(x, y, z) * 1.2 * scale_height; }
-    return h;
-}
+var effect = gfx::Pipeline { 0 };
+var built = false;
 
-fn put(x: i64, y: i64, r: f64, g: f64, b: f64) {
-    let i = 4 * (160 * y + x);
-    pixels[i] = clamp(r, 0.0, 255.0) as u8;
-    pixels[i + 1] = clamp(g, 0.0, 255.0) as u8;
-    pixels[i + 2] = clamp(b, 0.0, 255.0) as u8;
-    pixels[i + 3] = 255;
-}
-
-// Rotate a world vector into the planet's own frame: undo the tilt, then the spin.
 fn to_planet(v: f64[3], spin: f64, tilt: f64) -> f64[3] {
     let ct = cos(tilt);
     let st = sin(tilt);
@@ -163,212 +446,42 @@ fn to_planet(v: f64[3], spin: f64, tilt: f64) -> f64[3] {
     return [v[0] * cs - z1 * ss, y1, v[0] * ss + z1 * cs];
 }
 
-fn unit(v: f64[3]) -> f64[3] { v / sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) }
+fn unit(v: f64[3]) -> f64[3] {
+    let l = sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+    return [v[0] / l, v[1] / l, v[2] / l];
+}
 
 export "planet-terrain" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
-    if !ready { setup(); }
-    scale_height = number_control("height", 0.6);
-    octaves = clamp(number_control("octaves", 3), 1.0, 5.0) as i64;
-    use_ridges = toggle("ridged");
-    use_oceans = toggle("oceans");
-    use_craters = toggle("craters");
-    let air = toggle("atmosphere");
+    if !gpu_ready() { return; }
+    if !built {
+        effect = screen_shader(PLANET_FS);
+        built = true;
+    }
+
+    let scale_height = number_control("height", 0.6);
+    let octaves = clamp(number_control("octaves", 3), 1.0, 5.0);
+    let use_ridges = if toggle("ridged") { 1.0 } else { 0.0 };
+    let use_oceans = if toggle("oceans") { 1.0 } else { 0.0 };
+    let use_craters = if toggle("craters") { 1.0 } else { 0.0 };
+    let use_air = if toggle("atmosphere") { 1.0 } else { 0.0 };
 
     let spin = time * 0.22 + 0.6;
     let tilt = 0.32;
-    // Screen axes expressed in the planet's frame, so a point on the ray is a mix of them.
     let ex = to_planet([1.0, 0.0, 0.0], spin, tilt);
     let ey = to_planet([0.0, 1.0, 0.0], spin, tilt);
     let ez = to_planet([0.0, 0.0, 1.0], spin, tilt);
-    // The sun sits to the upper left and in front; pointing swings it around.
+
     var sun_w = unit([-0.65, 0.35, -0.7]);
-    if hover { sun_w = unit([(px - 80) / 50, (50 - py) / 50, -0.45]); }
+    if hover { sun_w = unit([(px - 80.0) / 50.0, (50.0 - py) / 50.0, -0.45]); }
     let sun = to_planet(sun_w, spin, tilt);
 
-    let radius = 33.0;
-    let k = scale_height;
-    // The shell the surface can lie in. Rays only march inside it.
-    var hi = 1.0 + 0.3 * k * 0.62;
-    var lo = 1.0;
-    if !use_oceans { lo = 1.0 - 0.3 * k * 0.26; }
-    if use_craters { hi = hi + 0.1 * k; lo = lo - 0.1 * k; }
-    hi = hi + 0.01;
-    lo = lo - 0.01;
-
-    for y in 100 {
-        for x in 160 {
-            let sx = (x - 79.5) / radius;
-            let sy = (49.5 - y) / radius;
-            let s2 = sx * sx + sy * sy;
-            var r = 3.0;
-            var g = 4.0;
-            var b = 14.0 + 12.0 * (y / 100.0);
-            // Stars, blinking slowly.
-            let star = fract(sin(x * 91.3 + y * 17.7) * 4375.5);
-            if star > 0.992 {
-                let tw = 0.6 + 0.4 * sin(time * 2.0 + x * 3.1 + y);
-                let v = 120.0 + 135.0 * (star - 0.992) * 90.0 * tw;
-                r = v; g = v; b = v * 1.05;
-            }
-            var hit = false;
-            if s2 < hi * hi {
-                let zc = sqrt(hi * hi - s2);
-                var z_end = zc;
-                if s2 < lo * lo { z_end = -sqrt(lo * lo - s2) + 0.0; }
-                // March from the front of the shell toward the back, stopping at the first point under the surface.
-                let steps = 24.0;
-                let dz = (z_end + zc) / steps;
-                var t = -zc;
-                var t_prev = t;
-                var i = 0;
-                while i < 24 && !hit {
-                    let ox = sx * ex[0] + sy * ey[0] + t * ez[0];
-                    let oy = sx * ex[1] + sy * ey[1] + t * ez[1];
-                    let oz = sx * ex[2] + sy * ey[2] + t * ez[2];
-                    let len = sqrt(ox * ox + oy * oy + oz * oz);
-                    if len < 1.0 + height(ox / len, oy / len, oz / len) { hit = true; } else {
-                        t_prev = t;
-                        t = t + dz;
-                    }
-                    i = i + 1;
-                }
-                // The last step can overshoot the inner sphere; that still counts as a hit if it ended inside.
-                if hit {
-                    // Bisect between the last point above the surface and the first below.
-                    var a = t_prev;
-                    var c = t;
-                    for j in 4 {
-                        let m = (a + c) * 0.5;
-                        let ox = sx * ex[0] + sy * ey[0] + m * ez[0];
-                        let oy = sx * ex[1] + sy * ey[1] + m * ez[1];
-                        let oz = sx * ex[2] + sy * ey[2] + m * ez[2];
-                        let len = sqrt(ox * ox + oy * oy + oz * oz);
-                        if len < 1.0 + height(ox / len, oy / len, oz / len) { c = m; } else { a = m; }
-                    }
-                    let px_ = sx * ex[0] + sy * ey[0] + c * ez[0];
-                    let py_ = sx * ex[1] + sy * ey[1] + c * ez[1];
-                    let pz_ = sx * ex[2] + sy * ey[2] + c * ez[2];
-                    let len = sqrt(px_ * px_ + py_ * py_ + pz_ * pz_);
-                    let dx = px_ / len;
-                    let dy = py_ / len;
-                    let dz2 = pz_ / len;
-                    let h = len - 1.0;
-
-                    // Normal from the height differences: nudge the direction two ways along the surface.
-                    let e = 0.012;
-                    var t1x = dy; var t1y = -dx; var t1z = 0.0;
-                    if abs(dz2) < 0.9 { t1x = dy; t1y = -dx; t1z = 0.0; } else { t1x = 0.0; t1y = dz2; t1z = -dy; }
-                    let tl = sqrt(t1x * t1x + t1y * t1y + t1z * t1z);
-                    t1x = t1x / tl; t1y = t1y / tl; t1z = t1z / tl;
-                    let t2x = dy * t1z - dz2 * t1y;
-                    let t2y = dz2 * t1x - dx * t1z;
-                    let t2z = dx * t1y - dy * t1x;
-                    let h1 = height(dx + t1x * e, dy + t1y * e, dz2 + t1z * e);
-                    let h2 = height(dx + t2x * e, dy + t2y * e, dz2 + t2z * e);
-                    let l1 = sqrt((dx + t1x * e) * (dx + t1x * e) + (dy + t1y * e) * (dy + t1y * e) + (dz2 + t1z * e) * (dz2 + t1z * e));
-                    let l2 = sqrt((dx + t2x * e) * (dx + t2x * e) + (dy + t2y * e) * (dy + t2y * e) + (dz2 + t2z * e) * (dz2 + t2z * e));
-                    let g1 = (h1 - h) / (e / l1) * 1.0;
-                    let g2 = (h2 - h) / (e / l2) * 1.0;
-                    var nx = dx * (1 + h) - t1x * g1 - t2x * g2;
-                    var ny = dy * (1 + h) - t1y * g1 - t2y * g2;
-                    var nz = dz2 * (1 + h) - t1z * g1 - t2z * g2;
-                    let nl = sqrt(nx * nx + ny * ny + nz * nz);
-                    nx = nx / nl; ny = ny / nl; nz = nz / nl;
-
-                    // What the surface is made of: the raw land value, not the scaled one, so the map keeps its colours at height 0.
-                    let l = land(dx, dy, dz2);
-                    var shore = l;
-                    if use_oceans { shore = max(l, 0.0); }
-                    var e_raw = shore * 0.5;
-                    if use_ridges { e_raw = e_raw + ridges(dx, dy, dz2) * smoothstep(0.03, 0.3, l) * 0.42; }
-                    let slope = 1.0 - clamp(nx * dx + ny * dy + nz * dz2, 0.0, 1.0);
-                    var cr = 0.0;
-                    if use_craters { cr = crater_term(dx, dy, dz2); }
-
-                    var ar = 0.0; var ag = 0.0; var ab = 0.0;
-                    var water = false;
-                    if l <= 0.0 && use_oceans {
-                        water = true;
-                        let d = clamp(-l / 0.28, 0.0, 1.0);
-                        ar = mix(70.0, 14.0, d); ag = mix(170.0, 50.0, d); ab = mix(190.0, 120.0, d);
-                    } else if l <= 0.0 {
-                        // No sea: the basins are dry seabed.
-                        let d = clamp(-l / 0.28, 0.0, 1.0);
-                        ar = mix(176.0, 110.0, d); ag = mix(140.0, 84.0, d); ab = mix(92.0, 66.0, d);
-                    } else if e_raw < 0.045 {
-                        ar = 224.0; ag = 204.0; ab = 142.0;
-                    } else if e_raw < 0.24 {
-                        let f = smoothstep(0.045, 0.24, e_raw);
-                        ar = mix(88.0, 52.0, f); ag = mix(166.0, 132.0, f); ab = mix(70.0, 62.0, f);
-                    } else if e_raw < 0.36 {
-                        let f = smoothstep(0.24, 0.36, e_raw);
-                        ar = mix(52.0, 134.0, f); ag = mix(132.0, 120.0, f); ab = mix(62.0, 108.0, f);
-                    } else {
-                        let f = smoothstep(0.38, 0.5, e_raw);
-                        ar = mix(134.0, 244.0, f); ag = mix(120.0, 246.0, f); ab = mix(108.0, 252.0, f);
-                    }
-                    // Steep slopes show bare rock whatever their height.
-                    if !water && e_raw > 0.05 {
-                        let rock = smoothstep(0.08, 0.22, slope * 3.0);
-                        ar = mix(ar, 128.0, rock * 0.7); ag = mix(ag, 116.0, rock * 0.7); ab = mix(ab, 108.0, rock * 0.7);
-                    }
-                    // Craters: grey rock, darker in the bowl.
-                    if use_craters && abs(cr) > 0.002 {
-                        let m = clamp(abs(cr) / 0.03, 0.0, 0.75);
-                        let dark = if cr < 0.0 { 0.78 } else { 1.0 };
-                        ar = mix(ar, 150.0 * dark, m); ag = mix(ag, 142.0 * dark, m); ab = mix(ab, 136.0 * dark, m);
-                    }
-
-                    // Lighting: the sun against the surface normal, and a short hop toward the sun to see if a hill is in the way.
-                    let lit = nx * sun[0] + ny * sun[1] + nz * sun[2];
-                    var shade = 1.0;
-                    if k > 0.05 {
-                        for j in 2 {
-                            let q = 0.035 + 0.05 * j;
-                            let qx = px_ + sun[0] * q;
-                            let qy = py_ + sun[1] * q;
-                            let qz = pz_ + sun[2] * q;
-                            let ql = sqrt(qx * qx + qy * qy + qz * qz);
-                            if ql < 1.0 + height(qx / ql, qy / ql, qz / ql) - 0.004 { shade = 0.35; }
-                        }
-                    }
-                    let diff = clamp((lit + 0.08) / 1.08, 0.0, 1.0) * shade;
-                    // Sun against the smooth ball: this is what decides day and night.
-                    let day = smoothstep(-0.12, 0.25, dx * sun[0] + dy * sun[1] + dz2 * sun[2]);
-                    let light = diff * (0.35 + 0.65 * day);
-                    var cr2 = ar * (0.16 + 1.0 * light);
-                    var cg2 = ag * (0.2 + 0.98 * light);
-                    var cb2 = ab * (0.36 + 0.9 * light);
-                    cr2 = cr2 + ar * 0.16 * light * light; cg2 = cg2 + ag * 0.12 * light * light;
-                    if water {
-                        // A sun glint on the sea.
-                        let vx = -ez[0]; let vy = -ez[1]; let vz = -ez[2];
-                        let rd = 2.0 * lit;
-                        let rx = nx * rd - sun[0]; let ry = ny * rd - sun[1]; let rz = nz * rd - sun[2];
-                        let sp = max(0.0, rx * vx + ry * vy + rz * vz);
-                        let glint = pow(sp, 36.0) * day * shade;
-                        cr2 = cr2 + 255.0 * glint; cg2 = cg2 + 240.0 * glint; cb2 = cb2 + 210.0 * glint;
-                    }
-                    if air {
-                        // Rim glow: strongest where the surface turns edge-on to the camera, and only on the sunlit side.
-                        let facing = clamp(-(dx * ez[0] + dy * ez[1] + dz2 * ez[2]), 0.0, 1.0);
-                        let rim = pow(1.0 - facing, 3.0) * (0.15 + 0.85 * day);
-                        cr2 = cr2 + 90.0 * rim * 1.1; cg2 = cg2 + 160.0 * rim * 1.1; cb2 = cb2 + 255.0 * rim * 1.1;
-                    }
-                    r = cr2; g = cg2; b = cb2;
-                }
-            }
-            if !hit && air {
-                // Halo behind the planet, brighter toward the sun and hidden by the peaks in front of it.
-                let s = sqrt(s2);
-                let glow = exp(-max(s - 1.0, 0.0) * 9.0) * 0.8;
-                let toward = if s > 0.01 { (sx / s) * sun_w[0] + (sy / s) * sun_w[1] } else { 0.0 };
-                let side = clamp(0.3 + 0.7 * toward + 0.3 * (-sun_w[2]), 0.0, 1.0);
-                let a = glow * side;
-                r = r + 70.0 * a; g = g + 140.0 * a; b = b + 255.0 * a;
-            }
-            put(x, y, r, g, b);
-        }
-    }
-    pixel_buffer(pixels[..], 160, 100);
+    fill_screen(effect, Numbers {
+        float4 { time as f32, scale_height as f32, octaves as f32, 34.5 },
+        float4 { use_ridges as f32, use_oceans as f32, use_craters as f32, use_air as f32 },
+        float4 { ex[0] as f32, ex[1] as f32, ex[2] as f32, 0.0 },
+        float4 { ey[0] as f32, ey[1] as f32, ey[2] as f32, 0.0 },
+        float4 { ez[0] as f32, ez[1] as f32, ez[2] as f32, 0.0 },
+        float4 { sun[0] as f32, sun[1] as f32, sun[2] as f32, 0.0 },
+        float4 { sun_w[0] as f32, sun_w[1] as f32, sun_w[2] as f32, 0.0 },
+    });
 }

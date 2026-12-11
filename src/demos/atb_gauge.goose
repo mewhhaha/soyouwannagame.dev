@@ -28,7 +28,7 @@ fn name(i: i64) -> const u8[:] {
     if i == 1 { return "Scout"; }
     if i == 2 { return "Mage"; }
     if i == 3 { return "Slime"; }
-    return "Ghost";
+    return "Wraith";
 }
 fn command(c: i64) -> const u8[:] {
     if c == 0 { return "Attack"; }
@@ -156,17 +156,6 @@ fn step(wait: bool, speed: f64) {
     }
 }
 
-fn hero_costume(i: i64) -> const u8[:] {
-    if i == 0 { return "knight"; }
-    if i == 1 { return "runner"; }
-    return "director";
-}
-fn hero_pal(i: i64) -> const u8[:] {
-    if i == 0 { return "base"; }
-    if i == 1 { return "moss"; }
-    return "sky";
-}
-
 // Where a fighter is drawn: it lunges toward its target during the animation.
 fn lunge(i: i64) -> f64 {
     if w.f[i].state != 2 { return 0.0; }
@@ -176,62 +165,141 @@ fn lunge(i: i64) -> f64 {
     return (tx - foot_x(i)) * 0.5 * sin(PI * p);
 }
 
-fn gauge_bar(x: f64, y: f64, width: f64, height: f64, gauge: f64, ready: bool) {
-    rect(x - 0.6, y - 0.6, width + 1.2, height + 1.2, "#05060f");
-    rect(x, y, width, height, "#1a2040");
-    let on = ready && (w.fx * 6) % 1.0 < 0.5;
-    let c = if ready { if on { WHITE } else { GOLD } } else { SKY };
-    rect(x, y, width * gauge, height, c);
+// ---- Final Fantasy IV silver-framed deep-blue gradient windows ----
+
+fn ff_window(x: f64, y: f64, wd: f64, ht: f64) {
+    // Drop shadow & dark outer bezel.
+    opacity(0.65);
+    round_rect(x + 0.8, y + 1.0, wd, ht, 2.2, "#02040d");
+    opacity(1.0);
+    round_rect(x - 0.8, y - 0.8, wd + 1.6, ht + 1.6, 2.2, "#070b1c");
+    // Crisp bright white-silver outer frame.
+    round_rect(x, y, wd, ht, 1.8, "#e6eeff");
+    // Inner blue-silver double border trim.
+    round_rect(x + 0.9, y + 0.9, wd - 1.8, ht - 1.8, 1.2, "#5982d8");
+    // Classic FF IV deep royal-blue vertical gradient interior.
+    grad_rect(x + 1.5, y + 1.5, wd - 3.0, ht - 3.0, "#1d3ea8", "#07103c");
+    // Subtle top interior sheen.
+    opacity(0.28);
+    rect(x + 1.6, y + 1.6, wd - 3.2, 2.2, "#7ab0ff");
+    opacity(1.0);
 }
 
-fn blob(i: i64) {
+fn gauge_bar(x: f64, y: f64, width: f64, height: f64, gauge: f64, ready: bool) {
+    round_rect(x - 0.7, y - 0.7, width + 1.4, height + 1.4, 1.0, "#050816");
+    rect(x, y, width, height, "#0c1430");
+    let on = ready && (w.fx * 7.0) % 1.0 < 0.5;
+    let fill_w = max(0.0, width * gauge);
+    if fill_w > 0.2 {
+        if ready {
+            grad_rect(x, y, fill_w, height, if on { "#fff8cc" } else { "#ffd24a" }, if on { "#ffe070" } else { "#d4881a" }, true);
+        } else {
+            grad_rect(x, y, fill_w, height, "#1e88e5", "#58f0ff", true);
+        }
+        // Crisp top specular highlight along the ATB bar.
+        opacity(0.65);
+        rect(x, y, fill_w, height * 0.35, "#ffffff");
+        opacity(1.0);
+    }
+    box(x - 0.3, y - 0.3, width + 0.6, height + 0.6, if ready && on { "#fff6b0" } else { "#8cb0ee" });
+}
+
+// Party sheet: knight, scout, mage, wraith, slime and bat.
+fn monster(i: i64) {
     let x = foot_x(i) + lunge(i);
     let y = foot_y(i);
-    let squash = sin(w.fx * 4 + i * 2) * 0.6;
-    let body = if i == 3 { "#8fe388" } else { "#b79bff" };
-    let dark = if i == 3 { "#2e6b4a" } else { "#4a3a8a" };
-    let h = 7.5 - squash;
-    let wd = 9.5 + squash;
-    opacity(0.45);
-    ell(x, y + 1, wd, 2, "#000000");
-    opacity(1);
-    ell(x, y - h + 1, wd, h, dark);
-    ell(x, y - h, wd - 1.2, h - 1.2, body);
-    ell(x - 3, y - h - 1, 1.6, 2.2, WHITE);
-    ell(x + 3, y - h - 1, 1.6, 2.2, WHITE);
-    ell(x - 3.4, y - h - 0.6, 0.8, 1.2, INK);
-    ell(x + 2.6, y - h - 0.6, 0.8, 1.2, INK);
+    let pulse = sin(w.fx * 4 + i);
+    let lift = if i == 3 { 0.0 } else { 3 + pulse * 1.8 };
+    ell(x, y, 10, 2, "rgba(10,4,36,0.6)");
+    draw_frame("sprites/party.webp", if i == 3 { 4 } else { 3 }, 0, 6, 1,
+               x - 15, y - 30 - lift, 30, 30, i == 4);
     if w.f[i].flash < 0.2 {
-        opacity(1 - w.f[i].flash / 0.2);
-        ell(x, y - h + 1, wd, h, WHITE);
-        opacity(1);
+        additive(true);
+        radial_glow(x, y - 11, 14, WHITE, "#fff0");
+        additive(false);
     }
-    // Health and gauge under the enemy.
-    rect(x - 9, y + 4, 18, 1.5, "#2a1020");
-    rect(x - 9, y + 4, 18 * w.f[i].hp / 100, 1.5, RED);
-    gauge_bar(x - 9, y + 7, 18, 2.5, w.f[i].gauge, w.f[i].state > 0);
+    // Crisp HP and ATB gauge beneath the monster (kept cleanly above the bottom status window).
+    round_rect(x - 10.0, y + 1.8, 20.0, 6.2, 1.0, "rgba(6,8,20,0.78)");
+    rect(x - 9.0, y + 2.6, 18.0, 1.5, "#2a1020");
+    grad_rect(x - 9.0, y + 2.6, 18.0 * w.f[i].hp / 100.0, 1.5, "#ff5568", "#c41e3a", true);
+    gauge_bar(x - 9.0, y + 5.1, 18.0, 2.0, w.f[i].gauge, w.f[i].state > 0);
 }
 
 fn hero(i: i64) {
     let x = foot_x(i) + lunge(i);
     let y = foot_y(i);
-    let pose = if w.f[i].state == 2 { if w.f[i].t < HIT { BRACE } else { REACH } } else { STAND };
     var shake = 0.0;
-    if w.f[i].flash < 0.2 { shake = sin(w.f[i].flash * 90) * 1.2; }
-    opacity(0.45);
-    ell(x, y, 7, 1.5, "#000000");
-    opacity(1);
+    if w.f[i].flash < 0.2 { shake = sin(w.f[i].flash * 90.0) * 1.4; }
     var bob = 0.0;
-    if w.f[i].state == 1 { bob = -abs(sin(w.fx * 7)) * 2; }
-    actor(x + shake, y + bob, pose, 2, hero_pal(i), hero_costume(i), true);
-    if w.f[i].flash < 0.2 {
-        opacity(1 - w.f[i].flash / 0.2);
-        actor(x + shake, y, pose, 2, "white", hero_costume(i), true);
-        opacity(1);
-    }
+    if w.f[i].state == 1 { bob = -abs(sin(w.fx * 7.0)) * 2.0; }
+    let hx = x + shake;
+    let hy = y + bob;
+
+    // Ground shadow + glowing golden ready aura ring when hero's ATB is full!
+    opacity(0.48);
+    ell(x, y + 0.6, 7.2, 1.8, "#02040d");
+    opacity(1.0);
     if w.f[i].state == 1 {
-        let ay = y - 28 + bob;
-        quad(x - 3, ay, x + 3, ay, x, ay + 4, x, ay + 4, GOLD);
+        let pulse = 0.55 + 0.45 * sin(w.fx * 8.0);
+        additive(true);
+        opacity(0.5 * pulse);
+        radial_glow(x, y - 1.0, 10.0, "#ffe46b", "#00000000");
+        additive(false);
+        opacity(1.0);
+        ring_w(x, y + 0.4, 7.2, "#ffe26a", 0.9);
+    }
+
+    let acting = w.f[i].state == 2;
+    let skill = acting && w.f[i].cmd == 1;
+    let heal = acting && w.f[i].cmd == 2;
+    let tilt = if acting { -0.15 } else { 0.0 };
+    draw_frame("sprites/party.webp", i, 0, 6, 1, hx - 12, hy - 24, 24, 24, false, tilt);
+    if acting && !heal {
+        arc_stroke(hx - 5, hy - 12, 12, 2.1, 4.2, if skill { "#8dfaff" } else { "#ffe484" }, 1.8);
+    }
+
+    // Crisp white hit flash silhouette overlay.
+    if w.f[i].flash < 0.2 {
+        opacity(0.75 * (1.0 - w.f[i].flash / 0.2));
+        ell(hx, hy - 11.0, 5.5, 9.5, WHITE);
+        opacity(1.0);
+    }
+
+    // Healing emerald aura sparkles rising during Heal cast.
+    if heal {
+        additive(true);
+        opacity(0.65);
+        radial_glow(hx, hy - 11.0, 12.0, "#3effa8", "#00000000");
+        for k in 5 {
+            let a = w.fx * 8.0 + k * 1.25;
+            ell(hx + cos(a) * 6.0, hy - 4.0 - ((w.f[i].t * 32.0 + k * 4.0) % 18.0), 1.1, 1.1, "#b8ffdc");
+        }
+        additive(false);
+        opacity(1.0);
+    }
+
+    // Classic bouncing golden pointer above active ready hero.
+    if w.f[i].state == 1 {
+        let ay = y - 28.5 + bob;
+        tri(x - 3.2, ay - 0.5, x + 3.2, ay - 0.5, x, ay + 4.0, "#12162e");
+        tri(x - 2.4, ay, x + 2.4, ay, x, ay + 3.2, "#ffe45e");
+    }
+}
+
+fn draw_impact_vfx() {
+    for i in 5 {
+        if w.f[i].flash < 0.22 {
+            let u = w.f[i].flash / 0.22;
+            let tx = foot_x(i);
+            let ty = foot_y(i) - 10.0;
+            additive(true);
+            opacity((1.0 - u) * 0.85);
+            radial_glow(tx, ty, 5.0 + u * 11.0, "#fff4b8", "#00000000");
+            line_w(tx - 6.0 - u * 4.0, ty - 5.0 - u * 3.0, tx + 6.0 + u * 4.0, ty + 5.0 + u * 3.0, "#ffffff", 1.4);
+            line_w(tx + 6.0 + u * 3.0, ty - 5.0 - u * 3.0, tx - 6.0 - u * 3.0, ty + 5.0 + u * 3.0, "#7ef4ff", 1.1);
+            additive(false);
+            opacity(1.0);
+        }
     }
 }
 
@@ -239,29 +307,41 @@ fn pop_number(i: i64) {
     let age = w.f[i].pop_age;
     if age > 0.9 { return; }
     let x = foot_x(i);
-    let y = foot_y(i) - 30 - age * 8;
+    let y = foot_y(i) - 29.0 - age * 9.0;
     let heal = w.f[i].pop < 0;
-    label_number(abs(w.f[i].pop), 0, x, y, if heal { MOSS } else { WHITE }, 6, 1);
+    let alpha = clamp(1.0 - max(0.0, (age - 0.55) / 0.35), 0.0, 1.0);
+    opacity(alpha);
+    label_number(abs(w.f[i].pop), 0, x + 0.7, y + 0.7, "#050712", 6.2, 1);
+    label_number(abs(w.f[i].pop), 0, x, y, if heal { "#5effb2" } else { "#ffffff" }, 6.2, 1);
+    opacity(1.0);
 }
 
 fn menu_box() {
     if w.menu < 0 { return; }
-    let x = 62.0;
-    let y = 17.0;
-    opacity(0.85);
-    rect(x, y, 34, 30, "#0b1030");
-    opacity(1);
-    box(x, y, 34, 30, SKY);
-    label(name(w.menu), x + 3, y + 2, GOLD, 4);
+    let x = 60.0;
+    let y = 14.0;
+    ff_window(x, y, 38.0, 32.5);
+    label(name(w.menu), x + 4.0, y + 2.8, "#ffe26a", 4.1);
+    line_w(x + 2.8, y + 8.0, x + 35.2, y + 8.0, "#7ea6f2", 0.5);
     let pick = w.f[w.menu].cmd;
     // The cursor drifts down to the command the autopilot has already decided on.
     let cursor = if w.menu_t < 0.5 { 0 } else { pick };
-    // The command shown is the one the hero will use next.
     for c in 3 {
-        label(command(c), x + 8, y + 9 + c * 6.5, if c == cursor { WHITE } else { "#7b83b8" }, 4);
+        let cy = y + 9.5 + c * 6.5;
+        if c == cursor {
+            opacity(0.32);
+            round_rect(x + 2.4, cy - 0.6, 33.2, 5.4, 1.0, "#78b8ff");
+            opacity(1.0);
+        }
+        label(command(c), x + 9.5, cy, if c == cursor { "#ffffff" } else { "#96a8db" }, 4.0);
     }
-    rect(x + 3, y + 10 + cursor * 6.5, 2.4, 2.4, GOLD);
-    rect(x + 2, y + 27, 30 * w.menu_t / CHOOSE, 1.2, "#3a4a8a");
+    // Classic FF IV gloved white/gold pointer cursor.
+    let py = y + 11.4 + cursor * 6.5;
+    tri(x + 3.8, py - 1.8, x + 3.8, py + 1.8, x + 7.8, py, "#ffffff");
+    tri(x + 4.2, py - 1.1, x + 4.2, py + 1.1, x + 7.0, py, "#ffe26a");
+    // Autopilot selection timer strip.
+    rect(x + 3.0, y + 29.0, 32.0, 1.4, "#08102e");
+    grad_rect(x + 3.0, y + 29.0, 32.0 * w.menu_t / CHOOSE, 1.4, "#58e8ff", "#ffe26a", true);
 }
 
 export "atb-gauge" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
@@ -274,46 +354,59 @@ export "atb-gauge" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
         step(wait, speed);
     }
 
-    artwork("cave");
-    opacity(0.55);
-    rect(0, 0, 160, 100, "#080b1c");
-    opacity(1);
+    draw_image("bg/grotto.webp", 0, 0, W, 79);
+    rect(0, 0, W, 79, "rgba(7,6,32,0.37)");
 
     // Back row first so nearer fighters draw on top.
-    blob(3);
-    blob(4);
+    monster(3);
+    monster(4);
     hero(0);
     hero(1);
     hero(2);
+    draw_impact_vfx();
     for i in 5 { pop_number(i); }
     menu_box();
 
-    // Mode tag.
+    // Mode badge pill in top-left with classic FF blue/silver framing.
     let frozen = wait && w.menu >= 0;
-    label(if wait { "WAIT MODE" } else { "ACTIVE MODE" }, 3, 3, if wait { MINT } else { GOLD }, 4);
-    if frozen { label("time stopped", 3, 8.5, MINT, 4); }
-
-    // The party panel and the turn log.
-    opacity(0.8);
-    rect(0, 76, 160, 24, "#05060f");
-    opacity(1);
-    for i in 3 {
-        let y = 78.5 + i * 7.2;
-        label(name(i), 3, y, WHITE, 4);
-        label_number(w.f[i].hp, 0, 36, y, "#9aa0c8", 4, 2);
-        gauge_bar(40, y + 0.5, 36, 3.6, w.f[i].gauge, w.f[i].state == 1);
+    let pill_h = if frozen { 14.5 } else { 9.0 };
+    ff_window(3.0, 2.5, 43.0, pill_h);
+    label(if wait { "WAIT MODE" } else { "ACTIVE MODE" }, 6.5, 4.8, if wait { "#7effd4" } else { "#ffe26a" }, 4.0);
+    if frozen {
+        label("TIME STOPPED", 6.5, 10.4, "#9ef6ff", 3.5);
     }
-    line(80, 77, 80, 99, LINE);
-    label("Turn log", 84, 77, "#7b83b8", 3.6);
+
+    // Classic Final Fantasy IV Bottom Battle Status & Turn Log Windows.
+    ff_window(2.0, 75.5, 80.0, 23.2);
+    ff_window(83.5, 75.5, 74.5, 23.2);
+
+    // Party status rows with flashing Active highlight & ATB gauges.
+    for i in 3 {
+        let y = 78.0 + i * 6.8;
+        let active_row = w.f[i].state == 1;
+        if active_row {
+            let pulse = 0.22 + 0.16 * sin(w.fx * 10.0);
+            opacity(pulse);
+            round_rect(4.0, y - 0.8, 76.0, 6.2, 1.0, "#ffe46b");
+            opacity(1.0);
+        }
+        label(name(i), 5.2, y, if active_row { "#fff4a8" } else { "#f2f6ff" }, 4.0);
+        label_number(w.f[i].hp, 0, 39.5, y, if w.f[i].hp < 35 { "#ff7c8a" } else { "#b6c8f5" }, 4.0, 2);
+        gauge_bar(43.0, y + 0.6, 35.5, 3.6, w.f[i].gauge, active_row);
+    }
+
+    // Turn log inside matching FF IV window.
+    label("TURN LOG", 87.0, 76.8, "#9ec0ff", 3.4);
+    line_w(86.2, 80.8, 155.2, 80.8, "#5278cc", 0.5);
     for r in 4 {
         let idx = w.logged - 1 - r;
         if idx >= 0 {
             let e = w.log[idx % 4];
-            let y = 82.0 + r * 4.6;
-            let c = if r == 0 { WHITE } else { "#8890c0" };
-            label(name(e.who), 84, y, c, 3.8);
-            label(command(e.cmd), 106, y, c, 3.8);
-            label_number(abs(e.amount), 0, 157, y, if e.amount < 0 { MOSS } else { c }, 3.8, 2);
+            let y = 81.8 + r * 4.1;
+            let c = if r == 0 { "#ffffff" } else { "#99aedf" };
+            label(name(e.who), 87.0, y, c, 3.5);
+            label(command(e.cmd), 112.0, y, if e.amount < 0 { "#6effb8" } else { c }, 3.5);
+            label_number(abs(e.amount), 0, 154.8, y, if e.amount < 0 { "#6effb8" } else if r == 0 { "#ffe26a" } else { c }, 3.5, 2);
         }
     }
 }

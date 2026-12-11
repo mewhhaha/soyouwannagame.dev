@@ -321,7 +321,8 @@ export "flow-field" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
         }
     }
 
-    rect(0, 0, W, H, "#141d26");
+    draw_image("bg/hull.webp");
+    rect(0, 0, W, H, "rgba(6,9,26,0.74)");
     // Floor tiles in two shades.
     for i in CELLS {
         if wall[i] == 0 && ((i % GW) + (i / GW)) % 2 == 0 { rect((i % GW) * TS, (i / GW) * TS, TS, TS, "#17222c"); }

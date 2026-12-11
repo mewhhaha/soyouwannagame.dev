@@ -140,7 +140,8 @@ export "pseudo-random-crits" fn draw(time: f64, dt: f64, px: f64, py: f64, hover
     let worst_random = gaps(crit_random[..], count, hist_random[..]);
     let worst_prd = gaps(crit_prd[..], count, hist_prd[..]);
 
-    rect(0, 0, 160, 100, "#10121f");
+    draw_image("bg/shrine.webp");
+    rect(0, 0, W, H, "rgba(6,9,26,0.74)");
 
     // The strip: the last attacks of the chosen mode. Gold squares are crits.
     // Under each one, how likely that attack was to crit.

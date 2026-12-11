@@ -88,8 +88,8 @@ export "ghost-collisions" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: b
     let c = w.crate;
     let t = sim_time();
 
-    artwork("cave");
-    ledge(0, FLOOR, 160, 100 - FLOOR);
+    draw_image("bg/grotto.webp");
+    ledge(0, FLOOR, 160, 100 - FLOOR, "moss");
     // The switch the crate is meant to reach, and its lamp.
     let lit = w.home >= 0;
     rect(GOAL, FLOOR - 2, SIZE, 2, "#4b4f63");
@@ -104,7 +104,7 @@ export "ghost-collisions" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: b
     opacity(1);
 
     // The explorer keeps walking into the crate until it reaches the switch, stuck or not.
-    actor(c.x - 6, FLOOR, if lit { STAND } else { walk(t * 0.8) }, 2, "base", "runner");
+    actor(c.x - 6, FLOOR, if lit { STAND } else { walk(t * 0.8) }, 2, "base", "wisp");
     draw_prop("crate", c.x, c.y - SIZE, SIZE, SIZE);
 
     // Each box under the crate pushes it straight up...

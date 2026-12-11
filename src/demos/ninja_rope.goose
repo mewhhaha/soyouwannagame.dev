@@ -36,6 +36,11 @@ struct World {
     len: f64 = 0,                  // the rope's whole length
     held: f64 = 0,                 // seconds on this rope
     shots: i64 = 0,                // ropes fired so far (the autopilot counts them)
+    trail_x: f64[18] = [27.0; 18],
+    trail_y: f64[18] = [59.0; 18],
+    trail_i: i64 = 0,
+    trail_n: i64 = 0,
+    trail_tick: i64 = 0,
 }
 var w = World {};
 
@@ -258,6 +263,15 @@ fn step(ctrl: Pad, pump: f64, wrap: bool) {
         wrap_corners();
     }
     if w.n > 0 && !wrap { w.n = 1; }
+
+    // Record a subtle motion trail every 3 physics ticks.
+    w.trail_tick += 1;
+    if w.trail_tick % 3 == 0 {
+        w.trail_x[w.trail_i] = w.x;
+        w.trail_y[w.trail_i] = w.y;
+        w.trail_i = (w.trail_i + 1) % 18;
+        if w.trail_n < 18 { w.trail_n += 1; }
+    }
 }
 
 // Nobody playing: fire from the ledge and swing under the first rock, let go on the way up,
@@ -276,49 +290,164 @@ fn replay() -> Input {
     return Input { x: pump, jump: go };
 }
 
-// ---- drawing ----
+// ---- Worms Cartoon Island & Rope Drawing ----
 
-fn draw_cave() {
-    rect(0, 0, 160, 100, "#10142e");
-    rect(0, 30, 160, 70, "#141a38");
-    rect(0, 60, 160, 40, "#192042");
-    for s in TERRAIN {
-        rect(s.x, s.y, s.w, s.h, "#5a6290");
-        rect(s.x + 1, s.y + 1, s.w - 2, s.h - 2, "#464d78");
+fn draw_grass_island(x: f64, y: f64, wd: f64, ht: f64) {
+    // Rich cartoon brown soil cliff with dark ink outline & warm stone strata.
+    round_rect(x - 0.8, y, wd + 1.6, ht, 2.4, "#2c1b18");
+    grad_rect(x + 0.5, y + 3.0, wd - 1.0, ht - 3.0, "#9c6340", "#693e29");
+    // Cartoon rock pebbles & soil speckles inside the cliff.
+    let cols = max(1.0, floor((wd - 4.0) / 8.0)) as i64;
+    for r in 3 {
+        for c in cols {
+            let px = x + 4.0 + c * 8.0 + (r % 2) * 3.5;
+            let py = y + 8.0 + r * 7.0;
+            if px < x + wd - 3.0 && py < y + ht - 3.0 {
+                ell(px, py, 2.2, 1.4, if (c + r) % 2 == 0 { "#7d4b31" } else { "#b0744d" });
+            }
+        }
     }
-    // A lighter edge on top of each floor, a darker one underneath each roof.
-    for s in TERRAIN {
-        if s.y > 40 { rect(s.x, s.y, s.w, 1.2, "#8d93b8"); }
-        if s.y + s.h < 60 && s.y + s.h < 90 { rect(s.x, s.y + s.h - 1.2, s.w, 1.2, "#2e3358"); }
+    // Lush Worms grassy turf overhang along the top!
+    round_rect(x - 1.2, y - 0.6, wd + 2.4, 5.2, 2.2, "#194a24");
+    grad_rect(x - 0.3, y + 0.2, wd + 0.6, 3.6, "#6ee655", "#2ba83c");
+    // Scalloped hanging grass tufts & bright sunlit top rim.
+    let tufts = max(2.0, floor(wd / 5.5)) as i64;
+    for k in tufts {
+        let tx = x + 2.6 + k * (wd - 5.2) / max(1.0, tufts - 1.0);
+        ell(tx, y + 4.0, 2.6, 1.9, "#2ba83c");
+        ell(tx, y + 1.1, 2.2, 0.9, "#a8ff78");
     }
+}
+
+fn draw_stone_column(x: f64, y: f64, wd: f64, ht: f64) {
+    // Hanging Worms stone cavern pillar with faceted rock blocks & moss tufts.
+    round_rect(x - 0.8, y - 1.0, wd + 1.6, ht + 1.8, 2.2, "#24273b");
+    grad_rect(x + 0.4, y, wd - 0.8, ht - 0.4, "#7983a3", "#4e5673");
+    // Left highlight rim & right shadow side.
+    rect(x + 0.6, y, 2.2, ht - 1.5, "#9ba6c7");
+    rect(x + wd - 2.6, y, 2.0, ht - 1.5, "#3b425c");
+    // Cracked cartoon stone brick seams.
+    let rows = max(1.0, floor(ht / 9.0)) as i64;
+    for r in rows {
+        let sy = y + 6.0 + r * 9.0;
+        if sy < y + ht - 3.0 {
+            line_w(x + 1.0, sy, x + wd - 1.0, sy, "#333952", 0.8);
+            let mx = x + wd * (if r % 2 == 0 { 0.42 } else { 0.65 });
+            line_w(mx, sy, mx, min(y + ht - 2.0, sy + 8.5), "#333952", 0.7);
+        }
+    }
+    // Hanging bright green moss pads & vines along corners.
+    ell(x + 2.5, y + ht - 1.2, 3.2, 1.8, "#2e9c3e");
+    ell(x + wd - 2.8, y + ht - 1.5, 2.8, 1.6, "#45c44e");
+    ell(x + wd * 0.5, y + ht - 0.8, 4.0, 1.7, "#36ad43");
+    line_w(x + 2.0, y + ht, x + 1.6, y + ht + 4.0, "#3db848", 0.8);
+}
+
+fn draw_world_scenery(t: f64) {
+    // Sunny Worms cartoon sky & ocean backdrop.
+    grad_rect(0.0, 0.0, 160.0, 100.0, "#1c94f0", "#7cd6ff");
+    draw_image("bg/worms-sky.webp", 0.0, 0.0, 160.0, 100.0);
+
+    // Stone cavern roof (TERRAIN[0]: y = -10..6).
+    grad_rect(0.0, 0.0, 160.0, 6.2, "#464d69", "#697394");
+    line_w(0.0, 6.2, 160.0, 6.2, "#24273b", 1.2);
+    for k in 14 {
+        let rx = k * 12.0 + 4.0;
+        ell(rx, 5.4, 4.5, 1.6, if k % 3 == 0 { "#3db848" } else { "#576080" });
+    }
+
+    // Hanging cartoon rock columns (TERRAIN[5] and TERRAIN[6]).
+    draw_stone_column(48.0, 0.0, 22.0, 36.0);
+    draw_stone_column(100.0, 0.0, 16.0, 52.0);
+
+    // Grassy cartoon island ledges (TERRAIN[4] and TERRAIN[7]).
+    draw_grass_island(0.0, 62.0, 34.0, 30.0);
+    draw_grass_island(124.0, 70.0, 36.0, 22.0);
+
+    // Animated sparkling Worms ocean waves along floor (y = 90..100).
+    grad_rect(0.0, 90.0, 160.0, 10.0, "#1d7de0", "#0e4d9e");
+    for k in 12 {
+        let wx = ((k * 16.0 + t * 8.0) % 176.0) - 8.0;
+        arc_stroke(wx, 92.2, 7.0, 3.6, 5.8, "#b8eeff", 1.1);
+    }
+    opacity(0.6);
+    line_w(0.0, 90.2, 160.0, 90.2, "#d8f6ff", 1.0);
+    opacity(1.0);
+}
+
+fn draw_motion_trail() {
+    if w.trail_n < 3 { return; }
+    for i in 1..w.trail_n {
+        let i0 = (w.trail_i - w.trail_n + i - 1 + 18) % 18;
+        let i1 = (w.trail_i - w.trail_n + i + 18) % 18;
+        let d = hypot(w.trail_x[i1] - w.trail_x[i0], w.trail_y[i1] - w.trail_y[i0]);
+        if d > 0.2 && d < 18.0 {
+            let u = i / (w.trail_n * 1.0);
+            opacity(0.38 * u * u);
+            line_w(w.trail_x[i0], w.trail_y[i0], w.trail_x[i1], w.trail_y[i1], "#ffffff", 0.5 + 1.8 * u);
+        }
+    }
+    opacity(1.0);
+}
+
+fn draw_braided_segment(x0: f64, y0: f64, x1: f64, y1: f64) {
+    // Crisp dark rope outline, warm braided hemp core, and bright twist highlight.
+    line_w(x0, y0, x1, y1, "#332215", 2.0);
+    line_w(x0, y0, x1, y1, "#e6c17a", 1.1);
+    line_w(x0, y0, x1, y1, "#fff2c6", 0.65, 1.3, 1.4);
+}
+
+fn draw_anchor_claw(hx: f64, hy: f64, nx: f64, ny: f64) {
+    let ang = atan2(hy - ny, hx - nx);
+    save();
+    translate(hx, hy);
+    rotate(ang);
+    // Metallic 3-prong grappling anchor claw embedded in the rock.
+    line_w(-1.5, 0.0, 2.6, 0.0, "#232a38", 2.2);
+    line_w(-1.5, 0.0, 2.2, 0.0, "#c8d6eb", 1.1);
+    tri(0.8, 0.0, -2.0, -3.4, 2.4, -2.0, "#8fa0bd");
+    tri(0.8, 0.0, -2.0, 3.4, 2.4, 2.0, "#8fa0bd");
+    ell(-1.6, 0.0, 1.4, 1.4, "#232a38");
+    ell(-1.6, 0.0, 0.8, 0.8, "#eef5ff");
+    restore();
 }
 
 fn draw_rope(pivots: bool) {
     let last = w.n - 1;
     for i in 0..last {
-        line(w.pivot_x[i], w.pivot_y[i], w.pivot_x[i + 1], w.pivot_y[i + 1], "#e8d9a8");
+        draw_braided_segment(w.pivot_x[i], w.pivot_y[i], w.pivot_x[i + 1], w.pivot_y[i + 1]);
     }
-    line(w.pivot_x[last], w.pivot_y[last], w.x, w.y - 0.5, "#e8d9a8");
-    // The hook, and a ring on every corner the rope has turned.
-    ell(w.pivot_x[0], w.pivot_y[0], 1.6, 1.6, "#ffffff");
+    draw_braided_segment(w.pivot_x[last], w.pivot_y[last], w.x, w.y - 0.5);
+
+    // Metallic anchor claw at the hook point.
+    let nx = if w.n > 1 { w.pivot_x[1] } else { w.x };
+    let ny = if w.n > 1 { w.pivot_y[1] } else { w.y };
+    draw_anchor_claw(w.pivot_x[0], w.pivot_y[0], nx, ny);
+
+    // Crisp glowing corner wrap pivots when enabled.
     if pivots {
         for i in 1..w.n {
-            ring(w.pivot_x[i], w.pivot_y[i], 2.6, GOLD);
-            ell(w.pivot_x[i], w.pivot_y[i], 1.2, 1.2, GOLD);
+            let px = w.pivot_x[i];
+            let py = w.pivot_y[i];
+            ell(px, py, 3.4, 3.4, "rgba(12,16,32,0.72)");
+            ring_w(px, py, 2.9, "#ffd94a", 1.1);
+            ell(px, py, 1.3, 1.3, "#fff6b8");
         }
     }
 }
 
-// The player: a round ninja with a headband whose eyes look where it is going.
-fn draw_player() {
-    let f = w.face;
-    ell(w.x, w.y + 0.4, RADIUS + 0.4, RADIUS + 0.4, "#1a1d3c");
-    ell(w.x, w.y, RADIUS, RADIUS, "#f0dbb4");
-    rect(w.x - RADIUS + 0.4, w.y - 1.6, RADIUS * 2 - 0.8, 1.6, RED);
-    ell(w.x + f * 1.1, w.y + 0.9, 0.7, 0.8, INK);
-    ell(w.x - f * 0.9, w.y + 0.9, 0.7, 0.8, INK);
-    // The tails of the headband flutter behind.
-    line(w.x - f * RADIUS, w.y - 0.8, w.x - f * (RADIUS + 3.2), w.y - 0.8 + clamp(w.vy * 0.01, -1.5, 1.5), RED);
+fn draw_worm_hero() {
+    // Draw custom Worms hero SVG, flipping with facing direction & tilting dynamically into swings!
+    let flip = w.face < 0;
+    let swing_tilt = if w.n > 0 { clamp(-w.vx * 0.0042, -0.5, 0.5) } else { clamp(w.vx * 0.002, -0.25, 0.25) };
+    let sh = 11.0;
+    let sw = sh * 1.1532;
+    if w.ground {
+        opacity(0.35);
+        ell(w.x, w.y + 3.0, 4.2, 1.2, "#102418");
+        opacity(1.0);
+    }
+    draw_frame("sprites/worm.webp", 0.0, 0.0, 1.0, 1.0, w.x - sw * 0.5, w.y - sh * 0.58, sw, sh, flip, swing_tilt);
 }
 
 export "ninja-rope" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
@@ -330,13 +459,32 @@ export "ninja-rope" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     for i in steps {
         step(tick(replay()), pump, wrap);
     }
-    draw_cave();
+
+    draw_world_scenery(sim_time());
+    draw_motion_trail();
+
     if w.n > 0 {
         draw_rope(pivots);
     } else {
-        // No rope: a dotted line shows where a shot would go.
+        // Aim guide line showing where the next grappling shot fires.
         let n = hypot(w.face * 0.5, -1.0);
-        line(w.x, w.y, w.x + w.face * 0.5 / n * 12, w.y - 1.0 / n * 12, "#9aa3d6", 1.0, 1.5);
+        let ex = w.x + w.face * 0.5 / n * 16.0;
+        let ey = w.y - 1.0 / n * 16.0;
+        line_w(w.x, w.y, ex, ey, "rgba(14,20,38,0.6)", 1.6, 1.6, 1.6);
+        line_w(w.x, w.y, ex, ey, "#fff4b8", 0.9, 1.6, 1.6);
+        ring_w(ex, ey, 1.6, "#ff4d5a", 0.8);
     }
-    draw_player();
+    draw_worm_hero();
+
+    // Clean top-right pill readout for wrap mode & corner count.
+    opacity(0.78);
+    round_rect(116.5, 8.0, 40.5, 9.0, 1.8, "#0d1629");
+    opacity(1.0);
+    box(116.5, 8.0, 40.5, 9.0, if wrap { "#6ee655" } else { "#ff8866" });
+    if wrap {
+        label("WRAPS", 120.0, 10.4, "#b8d6ff", 3.6);
+        label_number(max(0, w.n - 1) as f64, 0, 153.5, 10.4, "#ffe25c", 3.8, 2);
+    } else {
+        label("NO WRAP", 136.8, 10.4, "#ff9980", 3.6, 1);
+    }
 }

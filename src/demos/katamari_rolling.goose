@@ -15,7 +15,7 @@ let START_R = 4.0;
 let GROWTH = 4.5;      // how much each thing adds: the ball's volume grows by this times the thing's volume
 let WORLD = 330.0;     // the field is this far from the middle in every direction
 
-let COLS = ["#ff5d6c", "#ffd447", "#3ed598", "#6fa8ff", "#ff769d", "#8ae2cf", "#ffb15c", "#c9a6ff"];
+let COLS = ["#ff5268", "#ffd447", "#36d98c", "#52a8ff", "#ff74a8", "#6be8d4", "#ff9f42", "#b88cff"];
 
 struct Thing { x: f64 = 0, y: f64 = 0, s: f64 = 1, kind: i64 = 0, hue: i64 = 0, taken: bool = false, shake: f64 = 0, turn: f64 = 0 }
 // A thing on the ball: a direction on the ball's surface (in the ball's own frame, so it turns
@@ -25,6 +25,8 @@ struct Stuck { nx: f64 = 0, ny: f64 = 0, nz: f64 = 0, d: f64 = 0, s: f64 = 1, ki
 struct World {
     x: f64 = 0, y: f64 = 0, vx: f64 = 0, vy: f64 = 0,
     r: f64 = 4,
+    heading: f64 = 0,      // smooth visual push angle for the tiny Prince behind the ball
+    pwalk: f64 = 0,        // accumulated push stride for Prince leg animation
     // How the ball is turned: three columns say where its own x, y and z axes point in the world.
     m: f64[9] = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
     things: Thing[300] = [Thing {}; 300],
@@ -110,6 +112,12 @@ fn step(ctrl: Pad, ratio: f64, rule: bool) {
     let speed = hypot(w.vx, w.vy);
     if speed > 0.5 {
         turn_ball(-w.vy / speed, w.vx / speed, speed * STEP / w.r);
+        let want = atan2(w.vy, w.vx);
+        var d = want - w.heading;
+        while d > PI { d -= 2 * PI; }
+        while d < -PI { d += 2 * PI; }
+        w.heading += clamp(d, -10.0 * STEP, 10.0 * STEP);
+        w.pwalk += speed * STEP / max(3.5, w.r * 0.45);
     }
     w.bump = max(0.0, w.bump - STEP);
 
@@ -190,89 +198,163 @@ fn replay() -> Input {
     return Input { x: dx / d, y: dy / d };
 }
 
-// ---- drawing ----
+// ---- charming recognizable miniature Katamari Damacy props ----
 
-// One thing from above, centred on the origin of the current transform, `r` wide from the middle.
 fn paint_thing(kind: i64, hue: i64, r: f64) {
     let c = COLS[hue % 8];
     if kind == 0 {
-        ell(0, 0, r, r, c);
-        ell(-r * 0.3, -r * 0.3, r * 0.35, r * 0.35, "#ffffff88");
+        // Glossy Red Apple with crisp dark stem & bright green leaf!
+        ell(0, 0, r * 1.04, r * 0.96, "#8c1622");
+        ell(0, 0, r * 0.92, r * 0.86, "#eb3446");
+        ell(-r * 0.26, -r * 0.26, r * 0.36, r * 0.26, "#ff99a4");
+        ell(-r * 0.34, -r * 0.32, r * 0.14, r * 0.14, "#ffffff");
+        // Stem + cheerful green leaf.
+        line_w(0, -r * 0.55, r * 0.12, -r * 1.02, "#4a2c16", max(0.35, r * 0.22));
+        ell(r * 0.42, -r * 0.78, r * 0.36, r * 0.20, "#38c964");
     } else if kind == 1 {
-        ell(0, 0, r, r, "#e0a82e");
-        ell(0, 0, r * 0.72, r * 0.72, "#ffd447");
-        ell(0, 0, r * 0.3, r * 0.3, "#e0a82e");
+        // Crisp Yellow Wooden Pencil (pink eraser, silver ferrule, yellow shaft, sharpened tip)!
+        let hl = r * 1.15;
+        let hw = r * 0.36;
+        // Pink eraser & silver ferrule on left.
+        round_rect(-hl, -hw, hl * 0.32, hw * 2.0, hw * 0.5, "#ff7fa6");
+        rect(-hl * 0.72, -hw, hl * 0.16, hw * 2.0, "#cfd6e4");
+        // Bright hexagonal yellow pencil shaft.
+        rect(-hl * 0.56, -hw, hl * 1.12, hw * 2.0, "#f5be22");
+        rect(-hl * 0.56, -hw * 0.55, hl * 1.12, hw * 0.7, "#ffe466");
+        // Sharpened wood cone & dark graphite tip on right.
+        tri(hl * 0.56, -hw, hl * 0.56, hw, hl * 1.08, 0, "#f0c996");
+        tri(hl * 0.88, -hw * 0.38, hl * 0.88, hw * 0.38, hl * 1.08, 0, "#242836");
     } else if kind == 2 {
-        let h = r * 0.88;
-        quad(-h, -h, h, -h, h, h, -h, h, "#8a5a3c");
-        let g = h * 0.78;
-        quad(-g, -g, g, -g, g, g, -g, g, "#b98458");
-        quad(-g, -g * 0.12, g, -g * 0.12, g, g * 0.12, -g, g * 0.12, "#8a5a3c");
-        quad(-g * 0.12, -g, g * 0.12, -g, g * 0.12, g, -g * 0.12, g, "#8a5a3c");
+        // Charming Slatted Wooden Park Bench with dark iron armrests!
+        let hw = r * 1.0;
+        let hh = r * 0.58;
+        round_rect(-hw, -hh, hw * 2.0, hh * 2.0, r * 0.16, "#2c333d");
+        // Three warm cedar wood slats.
+        rect(-hw * 0.86, -hh * 0.82, hw * 1.72, hh * 0.42, "#c98548");
+        rect(-hw * 0.86, -hh * 0.22, hw * 1.72, hh * 0.44, "#dea062");
+        rect(-hw * 0.86, hh * 0.38, hw * 1.72, hh * 0.42, "#b57238");
+        // Dark wrought-iron end arms.
+        rect(-hw * 0.96, -hh * 0.92, hw * 0.16, hh * 1.84, "#1e242c");
+        rect(hw * 0.80, -hh * 0.92, hw * 0.16, hh * 1.84, "#1e242c");
     } else if kind == 3 {
-        ell(0, 0, r, r, "#ff8a3d");
-        ell(0, 0, r * 0.66, r * 0.66, "#f3f4ff");
-        ell(0, 0, r * 0.36, r * 0.36, "#ff8a3d");
+        // Iconic Bright Orange Traffic Cone with crisp white reflective collar!
+        let hb = r * 0.88;
+        round_rect(-hb, -hb, hb * 2.0, hb * 2.0, r * 0.18, "#c74814");
+        ell(0, 0, r * 0.82, r * 0.82, "#ff6f24");
+        ell(0, 0, r * 0.56, r * 0.56, "#f7fbff");
+        ell(0, 0, r * 0.34, r * 0.34, "#ff6f24");
+        ell(-r * 0.08, -r * 0.08, r * 0.14, r * 0.14, "#241612");
     } else if kind == 4 {
-        ell(-r * 0.35, r * 0.1, r * 0.6, r * 0.6, "#2c8a62");
-        ell(r * 0.35, r * 0.2, r * 0.58, r * 0.58, "#2c8a62");
-        ell(0, -r * 0.3, r * 0.62, r * 0.62, "#3ed598");
-        ell(-r * 0.1, -r * 0.4, r * 0.28, r * 0.28, "#8ae2cf");
+        // Cheerful Candy-Striped Japanese Shop Awning!
+        let hw = r * 0.96;
+        let hh = r * 0.72;
+        let stripe_col = if hue % 2 == 0 { "#eb4454" } else { "#3688f0" };
+        round_rect(-hw, -hh, hw * 2.0, hh * 2.0, r * 0.16, "#2a2024");
+        for s in 5 {
+            let sx = -hw * 0.92 + s * (hw * 1.84 / 5.0);
+            let sw = hw * 1.84 / 5.0 + 0.15;
+            rect(sx, -hh * 0.88, sw, hh * 1.76, if s % 2 == 0 { stripe_col } else { "#fff9ef" });
+        }
+        // Subtle roof slope shadow along bottom rim.
+        rect(-hw * 0.92, hh * 0.55, hw * 1.84, hh * 0.33, "rgba(0,0,0,0.22)");
     } else if kind == 5 {
-        let hw = r;
-        let hh = r * 0.5;
-        quad(-hw, -hh, hw, -hh, hw, hh, -hw, hh, c);
-        quad(-hw * 0.28, -hh * 0.78, hw * 0.34, -hh * 0.78, hw * 0.34, hh * 0.78, -hw * 0.28, hh * 0.78, "#1b2a49");
-        quad(-hw * 0.2, -hh * 0.58, hw * 0.26, -hh * 0.58, hw * 0.26, hh * 0.58, -hw * 0.2, hh * 0.58, "#6fa8ff");
+        // Tiny Colorful Toy Car with tires, gleaming blue windshield, headlights & taillights!
+        let hw = r * 1.02;
+        let hh = r * 0.56;
+        // Four tiny black tires peeking out.
+        rect(-hw * 0.72, -hh * 1.12, hw * 0.38, hh * 0.26, "#1b1e28");
+        rect(hw * 0.34, -hh * 1.12, hw * 0.38, hh * 0.26, "#1b1e28");
+        rect(-hw * 0.72, hh * 0.86, hw * 0.38, hh * 0.26, "#1b1e28");
+        rect(hw * 0.34, hh * 0.86, hw * 0.38, hh * 0.26, "#1b1e28");
+        // Rounded colorful car chassis.
+        round_rect(-hw, -hh, hw * 2.0, hh * 2.0, hh * 0.55, c);
+        // Cabin roof & glossy sky-blue front/rear windshields.
+        round_rect(-hw * 0.48, -hh * 0.78, hw * 0.96, hh * 1.56, hh * 0.3, "#1a2b48");
+        round_rect(-hw * 0.28, -hh * 0.66, hw * 0.50, hh * 1.32, hh * 0.22, c);
+        rect(hw * 0.24, -hh * 0.66, hw * 0.20, hh * 1.32, "#78d2ff");
+        rect(-hw * 0.44, -hh * 0.62, hw * 0.14, hh * 1.24, "#5bb8eb");
+        // Bright yellow headlights (front +X) & crimson taillights (-X).
+        ell(hw * 0.88, -hh * 0.52, r * 0.14, r * 0.12, "#fff096");
+        ell(hw * 0.88, hh * 0.52, r * 0.14, r * 0.12, "#fff096");
+        rect(-hw * 0.96, -hh * 0.65, hw * 0.1, hh * 0.35, "#ff3b4e");
+        rect(-hw * 0.96, hh * 0.30, hw * 0.1, hh * 0.35, "#ff3b4e");
     } else if kind == 6 {
-        ell(0, 0, r, r, "#2c8a62");
-        ell(-r * 0.1, -r * 0.1, r * 0.74, r * 0.74, "#3ed598");
-        ell(-r * 0.25, -r * 0.25, r * 0.36, r * 0.36, "#8ae2cf");
+        // Lush Miniature Park Tree with layered sunlit emerald puffs & sakura blossoms!
+        ell(0, 0, r * 1.0, r * 1.0, "#1d6e44");
+        ell(-r * 0.34, r * 0.18, r * 0.58, r * 0.58, "#288f56");
+        ell(r * 0.32, r * 0.22, r * 0.54, r * 0.54, "#24804d");
+        ell(-r * 0.12, -r * 0.26, r * 0.64, r * 0.62, "#3cd178");
+        ell(-r * 0.25, -r * 0.34, r * 0.34, r * 0.32, "#8ef0a8");
+        // Cheerful tiny pink cherry-blossom dots!
+        ell(r * 0.28, -r * 0.24, r * 0.15, r * 0.15, "#ff9ec4");
+        ell(-r * 0.38, -r * 0.02, r * 0.14, r * 0.14, "#ffd4e6");
+        ell(r * 0.06, r * 0.36, r * 0.14, r * 0.14, "#ff9ec4");
     } else {
-        let h = r * 0.85;
-        quad(-h, -h, 0, -h, 0, h, -h, h, "#c4503f");
-        quad(0, -h, h, -h, h, h, 0, h, "#e8705a");
-        quad(-h * 0.04, -h, h * 0.04, -h, h * 0.04, h, -h * 0.04, h, "#7f2a2a");
+        // Miniature Japanese Town House with pitched tiled roof & white ridge beam!
+        let hw = r * 0.92;
+        let hh = r * 0.78;
+        let roof_a = if hue % 2 == 0 { "#c9463c" } else { "#3b76bd" };
+        let roof_b = if hue % 2 == 0 { "#eb6a58" } else { "#5a9ae3" };
+        round_rect(-hw, -hh, hw * 2.0, hh * 2.0, r * 0.14, "#f4ebd6");
+        rect(-hw * 0.92, -hh * 0.90, hw * 1.84, hh * 0.90, roof_b);
+        rect(-hw * 0.92, 0, hw * 1.84, hh * 0.90, roof_a);
+        // Crisp white Japanese gable ridge beam & tile ribs.
+        rect(-hw * 0.94, -hh * 0.08, hw * 1.88, hh * 0.16, "#fff8eb");
+        line_w(-hw * 0.45, -hh * 0.88, -hw * 0.45, hh * 0.88, "rgba(0,0,0,0.16)", max(0.3, r * 0.05));
+        line_w(hw * 0.45, -hh * 0.88, hw * 0.45, hh * 0.88, "rgba(0,0,0,0.16)", max(0.3, r * 0.05));
     }
+}
+
+// The tiny green-clad Katamari Prince with hammer-shaped head & golden antenna crown pushing behind the ball!
+fn draw_prince(bx: f64, by: f64, r: f64, ang: f64, walk: f64) {
+    let ps = max(0.75, min(2.2, r * 0.16 + 0.35));
+    let px = bx - cos(ang) * (r + 3.2 * ps);
+    let py = by - sin(ang) * (r + 3.2 * ps);
+    let kick = sin(walk * 5.2) * 1.4 * ps;
+
+    ell(px + 0.6 * ps, py + 0.9 * ps, 2.8 * ps, 2.4 * ps, "rgba(0,0,0,0.34)");
+    save();
+    translate(px, py);
+    rotate(ang);
+    // Tiny scrambling purple-magenta Prince boots kicking rapidly behind!
+    ell(-2.4 * ps + kick, -1.2 * ps, 1.15 * ps, 0.78 * ps, "#c93b9c");
+    ell(-2.4 * ps - kick, 1.2 * ps, 1.15 * ps, 0.78 * ps, "#c93b9c");
+    // Outstretched bright green arms pushing against the Katamari!
+    line_w(0.4 * ps, -1.9 * ps, 3.0 * ps, -1.5 * ps, "#36c958", 1.1 * ps);
+    line_w(0.4 * ps, 1.9 * ps, 3.0 * ps, 1.5 * ps, "#36c958", 1.1 * ps);
+    ell(3.1 * ps, -1.5 * ps, 0.75 * ps, 0.75 * ps, "#a8ff66");
+    ell(3.1 * ps, 1.5 * ps, 0.75 * ps, 0.75 * ps, "#a8ff66");
+    // Green Prince body & sunny yellow chest sash.
+    ell(-0.4 * ps, 0, 1.9 * ps, 2.2 * ps, "#2eb84e");
+    rect(-0.9 * ps, -1.7 * ps, 1.0 * ps, 3.4 * ps, "#ffe047");
+    // Iconic horizontal capsule/hammer-shaped Prince head (wide along Y)!
+    round_rect(-1.2 * ps, -3.4 * ps, 2.7 * ps, 6.8 * ps, 1.3 * ps, "#1f8f38");
+    round_rect(-0.95 * ps, -3.1 * ps, 2.2 * ps, 6.2 * ps, 1.1 * ps, "#47e362");
+    // Cute cream oval face looking toward the Katamari.
+    ell(0.85 * ps, 0, 0.9 * ps, 1.65 * ps, "#fff0cc");
+    ell(1.15 * ps, -0.55 * ps, 0.28 * ps, 0.28 * ps, "#1c1a24");
+    ell(1.15 * ps, 0.55 * ps, 0.28 * ps, 0.28 * ps, "#1c1a24");
+    // Iconic golden antenna crown with bright yellow ball tip!
+    line_w(-0.2 * ps, 0, -2.5 * ps, 0, "#e6b830", 0.55 * ps);
+    ell(-2.9 * ps, 0, 0.85 * ps, 0.85 * ps, "#ffe44d");
+    ell(-3.05 * ps, -0.2 * ps, 0.32 * ps, 0.32 * ps, "#ffffff");
+    restore();
 }
 
 fn draw_world(ratio: f64, rule: bool, time: f64) {
     let z = w.zoom;
-    // Roads on a grid, so there is something to see the ball move over.
-    let road_x0 = floor((w.x - 90 / z) / 150) as i64;
-    let road_x1 = floor((w.x + 90 / z) / 150) as i64;
-    let road_y0 = floor((w.y - 60 / z) / 150) as i64;
-    let road_y1 = floor((w.y + 60 / z) / 150) as i64;
-    for k in road_x0..road_x1 + 1 {
-        let rx = k * 150.0;
-        quad(rx - 7, w.y - 70 / z, rx + 7, w.y - 70 / z, rx + 7, w.y + 70 / z, rx - 7, w.y + 70 / z, "#7a7f9c");
-        quad(rx - 0.4, w.y - 70 / z, rx + 0.4, w.y - 70 / z, rx + 0.4, w.y + 70 / z, rx - 0.4, w.y + 70 / z, "#a9aec8");
-    }
-    for k in road_y0..road_y1 + 1 {
-        let ry = k * 150.0;
-        quad(w.x - 100 / z, ry - 7, w.x + 100 / z, ry - 7, w.x + 100 / z, ry + 7, w.x - 100 / z, ry + 7, "#7a7f9c");
-        quad(w.x - 100 / z, ry - 0.4, w.x + 100 / z, ry - 0.4, w.x + 100 / z, ry + 0.4, w.x - 100 / z, ry + 0.4, "#a9aec8");
-    }
-    // Grass tufts fixed to the field, so you can see the ball moving.
-    let cell = 16.0;
-    let x0 = floor((w.x - 90 / z) / cell) as i64;
-    let x1 = floor((w.x + 90 / z) / cell) as i64;
-    let y0 = floor((w.y - 60 / z) / cell) as i64;
-    let y1 = floor((w.y + 60 / z) / cell) as i64;
-    for cy in y0..y1 + 1 {
-        for cx in x0..x1 + 1 {
-            let h = (cx * 7919 + cy * 104729 + cx * cy * 31) % 97;
-            let ox = cx * cell + (h % 11) * 1.3 + 1;
-            let oy = cy * cell + (h % 7) * 2.0 + 1;
-            if h % 5 < 3 && abs(ox - floor(ox / 150 + 0.5) * 150) > 10 && abs(oy - floor(oy / 150 + 0.5) * 150) > 10 {
-                ell(ox, oy, 2.0, 1.1, "#3f8a50");
-                ell(ox + 1.6, oy + 0.6, 1.4, 0.8, "#3f8a50");
-            }
-            if h % 13 == 0 { ell(ox + 4, oy + 2, 0.9, 0.9, "#f3f4ff"); }
+    // Tile the cheerful 3D Blender Japanese town park smoothly across the visible world!
+    let tx0 = floor((w.x - 95.0 / z) / 160.0) as i64;
+    let tx1 = floor((w.x + 95.0 / z) / 160.0) as i64;
+    let ty0 = floor((w.y - 65.0 / z) / 100.0) as i64;
+    let ty1 = floor((w.y + 65.0 / z) / 100.0) as i64;
+    for ty in ty0..ty1 + 1 {
+        for tx in tx0..tx1 + 1 {
+            draw_image("blender/katamari-park.webp", tx * 160.0, ty * 100.0, 160.6, 100.6);
         }
     }
 
-    // Things still lying on the ground, with shadows. The ones that would stick get a ring.
+    // Things lying around the park, with crisp soft shadows and glowing white pickup rings!
     for i in COUNT {
         let t = w.things[i];
         if t.taken { continue; }
@@ -280,36 +362,46 @@ fn draw_world(ratio: f64, rule: bool, time: f64) {
         let dy = t.y - w.y;
         if abs(dx) > 100 / z + t.s || abs(dy) > 66 / z + t.s { continue; }
         let wob = if t.shake > 0 { sin(time * 60) * t.shake * 3 } else { 0.0 };
-        ell(t.x + wob + t.s * 0.12, t.y + t.s * 0.16, t.s * 0.55, t.s * 0.5, "#0000003a");
+        ell(t.x + wob + t.s * 0.12, t.y + t.s * 0.16, t.s * 0.56, t.s * 0.50, "rgba(0,0,0,0.34)");
         save();
         translate(t.x + wob, t.y);
         rotate(t.turn);
         paint_thing(t.kind, t.hue, t.s / 2);
         restore();
-        if can_stick(t.s, ratio, rule) && hypot(dx, dy) < 46 / z {
-            opacity(0.55);
-            ring(t.x, t.y, t.s / 2 + 1.4, "#ffffff", 1.5, 1.5);
+        if can_stick(t.s, ratio, rule) && hypot(dx, dy) < 48 / z {
+            let pulse = 0.45 + 0.25 * sin(time * 6.0 + i * 0.5);
+            opacity(pulse);
+            ring_w(t.x, t.y, t.s / 2 + 1.5, "#ffffff", max(0.6, 0.9 / z), 1.8, 1.4);
             opacity(1);
         }
     }
 
-    // The ball: things behind it, the plain ball, then things on top, nearest last.
+    // Tiny green-clad Katamari Prince pushing right behind the ball!
     let bx = w.x;
     let by = w.y;
-    ell(bx + w.r * 0.1, by + w.r * 0.14, w.r * 1.04, w.r * 1.02, "#00000040");
+    draw_prince(bx, by, w.r, w.heading, w.pwalk);
+
+    // The vibrant 3D-shaded Katamari ball: behind-props -> faceted shaded core -> front-props!
+    ell(bx + w.r * 0.14, by + w.r * 0.18, w.r * 1.06, w.r * 1.02, "rgba(0,0,0,0.36)");
     for pass in 2 {
         if pass == 1 {
-            ell(bx, by, w.r, w.r, "#4a3aa8");
-            ell(bx - w.r * 0.2, by - w.r * 0.22, w.r * 0.78, w.r * 0.74, "#5d4bc4");
-            // Six dots on the plain ball, so you can see it roll before it picks anything up.
-            for k in 6 {
-                let u = k * 1.0472 + 0.4;
-                let v = (k % 3) * 0.9 - 0.8;
+            // Vibrant faceted Katamari Damacy emerald-lime & sunny-yellow 3D-shaded sphere!
+            ell(bx, by, w.r, w.r, "#2a9e58");
+            radial_glow(bx - w.r * 0.28, by - w.r * 0.28, w.r * 1.25, "#9cf578", "#279150");
+            // Cheerful colorful Katamari surface dimples/facets spinning smoothly in 3D!
+            for k in 8 {
+                let u = k * 0.7854 + 0.35;
+                let v = (k % 3) * 0.85 - 0.85;
                 let n = world_dir(cos(u) * cos(v), sin(u) * cos(v), sin(v));
-                if n[2] > 0.1 {
-                    ell(bx + n[0] * w.r * 0.9, by + n[1] * w.r * 0.9, w.r * 0.1, w.r * 0.1 * n[2], "#c9bcff");
+                if n[2] > 0.08 {
+                    let dot_col = if k % 3 == 0 { "#ffe45e" } else if k % 3 == 1 { "#ff6b94" } else { "#7ef0ff" };
+                    ell(bx + n[0] * w.r * 0.86, by + n[1] * w.r * 0.86,
+                        w.r * 0.17, w.r * 0.17 * max(0.3, n[2]), dot_col);
                 }
             }
+            // Glossy 3D highlight rim.
+            ell(bx - w.r * 0.32, by - w.r * 0.34, w.r * 0.26, w.r * 0.18, "rgba(255,255,255,0.42)");
+            ring_w(bx, by, w.r, "rgba(22,68,38,0.45)", max(0.45, w.r * 0.04));
         }
         for sweep in 12 {
             // Draw in order of how far each thing points toward the viewer.
@@ -351,7 +443,7 @@ export "katamari-rolling" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: b
         w.zoom += (14 / (w.r + 10) - w.zoom) * min(1.0, 2.2 * STEP);
     }
 
-    // Grass, then the field through the camera.
+    // Sunny Japanese park field through the zooming Katamari camera.
     rect(0, 0, 160, 100, "#4f9d5d");
     save();
     translate(80, 50);
@@ -360,10 +452,25 @@ export "katamari-rolling" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: b
     draw_world(ratio, rule, time);
     restore();
 
-    // How big the ball is, and how big a thing can be and still stick.
-    rect(5, 5, 42, 6, "#00000066");
-    rect(6, 6, min(40.0, w.r * 1.2), 4, "#c9bcff");
+    // Cheerful Katamari Damacy Size HUD pill (top-left) showing ball diameter & max-stick rule marker!
+    round_rect(3.5, 3.0, 62.0, 13.5, 2.4, "rgba(12,16,28,0.86)");
+    box(3.7, 3.2, 61.6, 13.1, "rgba(148,242,126,0.55)");
+    label("KATAMARI", 7.0, 4.8, "#9ef584", 3.3);
+    label_number(w.r * 5.0, 0, 54.0, 4.4, "#ffe45e", 4.2, 2);
+    label("cm", 62.5, 5.1, "#ffe45e", 3.1, 2);
+
+    // Ball size bar + golden size-threshold needle.
+    round_rect(7.0, 10.6, 54.0, 3.6, 1.2, "#1c2638");
+    let bar_fill = min(54.0, w.r * 1.55);
+    grad_rect(7.0, 10.8, bar_fill, 3.2, "#46e078", "#ffe45e", true);
     if rule {
-        rect(6 + min(40.0, w.r * 1.2 * ratio) - 0.5, 4, 1, 8, "#ffd447");
+        let thresh_x = 7.0 + min(54.0, w.r * 1.55 * ratio);
+        rect(thresh_x - 0.7, 9.4, 1.4, 6.0, "#ff5c72");
+        tri(thresh_x, 9.8, thresh_x - 1.6, 8.0, thresh_x + 1.6, 8.0, "#ffd447");
     }
+
+    // Compact size-rule status badge (top-right).
+    round_rect(114.5, 3.0, 42.0, 8.2, 2.0, "rgba(12,16,28,0.84)");
+    box(114.7, 3.2, 41.6, 7.8, if rule { "rgba(255,212,71,0.55)" } else { "rgba(255,92,114,0.55)" });
+    label(if rule { "SIZE RULE ON" } else { "NO SIZE LIMIT" }, 135.5, 5.1, if rule { "#ffe45e" } else { "#ff8c9a" }, 3.4, 1);
 }

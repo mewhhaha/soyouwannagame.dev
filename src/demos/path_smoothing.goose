@@ -198,7 +198,8 @@ export "path-smoothing" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: boo
         step();
     }
 
-    rect(0, 0, 160, 100, "#0e1124");
+    draw_image("bg/reactor.webp");
+    rect(0, 0, W, H, "rgba(6,9,26,0.74)");
     for k in COLS + 1 { line(k * CELL, 0, k * CELL, 100, "rgba(120,130,200,0.07)"); }
     for k in ROWS + 1 { line(0, k * CELL, 160, k * CELL, "rgba(120,130,200,0.07)"); }
     for cy in ROWS {

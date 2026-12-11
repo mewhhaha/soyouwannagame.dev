@@ -94,7 +94,7 @@ export "attack-tokens" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool
         director_step();
     }
 
-    artwork("slate");
+    draw_image("bg/spires.webp");
     let t = sim_time();
     for e, i in w.enemies {
         let angle = angle_of(i);

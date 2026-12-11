@@ -516,38 +516,76 @@ fn draw_fighter() {
     limb(-0.14, 0.5, -0.16, -0.03, 0.92, -0.11, 0.095, 0.095, 1.0, 0.0, 0.0, T_CLOTH);
     obox(0.32, 0.04, 0.2, 0.12, 0.0, 0.0, 0.0, 0.04, 0.0, 0.0, 0.0, 0.08, T_LEATHER, T_LEATHER);
     obox(-0.26, 0.04, -0.22, 0.12, 0.0, 0.0, 0.0, 0.04, 0.0, 0.0, 0.0, 0.08, T_LEATHER, T_LEATHER);
-    // Hips, chest and head. The chest turns a little after the hand.
-    let twist = clamp((w.hz - SZ) * 0.5, -0.3, 0.3);
-    let lean = clamp((w.hx - 0.35) * 0.12, -0.05, 0.08);
-    obox(-0.02, 0.98, 0.0, 0.13, 0.0, 0.0, 0.0, 0.1, 0.0, 0.0, 0.0, 0.2, T_LEATHER, T_LEATHER);
-    obox(lean, 1.27, 0.0, 0.15, 0.0, 0.15 * twist, 0.0, 0.2, 0.0, -0.25 * twist, 0.0, 0.25, T_CLOTH, T_PLATE);
-    obox(lean * 2 + 0.02, 1.62, 0.0, 0.12, 0.0, 0.12 * twist, 0.0, 0.13, 0.0, -0.12 * twist, 0.0, 0.12, T_PLATE, T_HELM);
-    // The other arm hangs out to the side for balance.
-    limb(lean, 1.4, 0.27, 0.08, 1.12, 0.36, 0.06, 0.06, 1.0, 0.0, 0.0, T_PLATE);
-    limb(0.08, 1.12, 0.36, 0.26, 0.98, 0.3, 0.055, 0.055, 1.0, 0.0, 0.0, T_LEATHER);
+    // Hips, chest and head. The chest turns smoothly with true orthonormal yaw after the hand,
+    // and both shoulders + the off-hand balance arm stay rigidly attached to the upper body.
+    let yaw = clamp((w.hz - SZ) * 0.55, -0.35, 0.35);
+    let cy = cos(yaw);
+    let sy = sin(yaw);
+    let lean = clamp((w.hx - 0.35) * 0.14, -0.06, 0.09);
 
-    // The sword arm: two bones of fixed length, so the elbow has only one place to be.
-    let sx = SX + lean;
+    // Pelvis / belt bridges legs to torso.
+    obox(-0.02 + lean * 0.35, 0.98, 0.0, 0.13 * cos(yaw * 0.4), 0.0, 0.13 * sin(yaw * 0.4),
+         0.0, 0.1, 0.0, -0.2 * sin(yaw * 0.4), 0.0, 0.2 * cos(yaw * 0.4), T_LEATHER, T_LEATHER);
+
+    // Chest (forward = (+cy, 0, +sy), up = (0, 1, 0), left = (-sy, 0, +cy)).
+    obox(lean, 1.27, 0.0, 0.15 * cy, 0.0, 0.15 * sy, 0.0, 0.2, 0.0, -0.25 * sy, 0.0, 0.25 * cy, T_CLOTH, T_PLATE);
+
+    // Helmeted head tracks slightly toward the dummy while riding the torso's lean and twist.
+    let hyaw = yaw * 0.65;
+    let hcy = cos(hyaw);
+    let hsy = sin(hyaw);
+    obox(lean * 1.55 + 0.02 * cy, 1.62, 0.02 * sy,
+         0.12 * hcy, 0.0, 0.12 * hsy, 0.0, 0.13, 0.0, -0.12 * hsy, 0.0, 0.12 * hcy, T_PLATE, T_HELM);
+
+    // Left (off-hand) shoulder pauldron + balance arm: rigidly transformed with chest lean & yaw!
+    let lsh_x = lean - 0.27 * sy;
+    let lsh_y = 1.40;
+    let lsh_z = 0.27 * cy;
+    // Slight natural counterbalance swing in chest-local space.
+    let bal_x = -0.06 * (w.hx - 0.35);
+    let lel_lx = 0.07 + bal_x;
+    let lel_lz = 0.36;
+    let lel_x = lean + lel_lx * cy - lel_lz * sy;
+    let lel_y = 1.12;
+    let lel_z = lel_lx * sy + lel_lz * cy;
+    let lha_lx = 0.25 + bal_x * 1.4;
+    let lha_lz = 0.30;
+    let lha_x = lean + lha_lx * cy - lha_lz * sy;
+    let lha_y = 0.99;
+    let lha_z = lha_lx * sy + lha_lz * cy;
+    obox(lsh_x - 0.02 * sy, lsh_y + 0.02, lsh_z + 0.02 * cy,
+         0.085 * cy, 0.0, 0.085 * sy, 0.0, 0.075, 0.0, -0.085 * sy, 0.0, 0.085 * cy, T_PLATE, T_PLATE);
+    limb(lsh_x, lsh_y, lsh_z, lel_x, lel_y, lel_z, 0.06, 0.06, cy, 0.0, sy, T_PLATE);
+    limb(lel_x, lel_y, lel_z, lha_x, lha_y, lha_z, 0.055, 0.055, cy, 0.0, sy, T_LEATHER);
+
+    // Right (sword-arm) shoulder socket & pauldron: follows the twisted chest's -Z corner!
+    let sx = lean + 0.03 * cy + 0.25 * sy;
+    let sy_sh = SY;
+    let sz = 0.03 * sy - 0.25 * cy;
     let mx = (sx + w.hx) / 2;
-    let my = (SY + w.hy) / 2;
-    let mz = (SZ + w.hz) / 2;
+    let my = (sy_sh + w.hy) / 2;
+    let mz = (sz + w.hz) / 2;
     let rx = w.hx - sx;
-    let ry = w.hy - SY;
-    let rz = w.hz - SZ;
+    let ry = w.hy - sy_sh;
+    let rz = w.hz - sz;
     let d = sqrt(rx * rx + ry * ry + rz * rz) + 0.0001;
-    let rise = sqrt(max(0.0, 0.36 * 0.36 - d * d / 4));
-    // The elbow points down and outward, at right angles to the line from shoulder to hand.
-    let along = (-0.75 * ry - 0.6 * rz) / d;
-    var ex = -along * rx / d;
-    var ey = -0.75 - along * ry / d;
-    var ez = -0.6 - along * rz / d;
+    let rise = sqrt(max(0.0, 0.38 * 0.38 - d * d / 4));
+    // The elbow points down and outward from the twisted torso (-Z local = (+sy, 0, -cy)).
+    let px_p = 0.6 * sy;
+    let py_p = -0.75;
+    let pz_p = -0.6 * cy;
+    let along = (px_p * rx + py_p * ry + pz_p * rz) / d;
+    var ex = px_p - along * rx / d;
+    var ey = py_p - along * ry / d;
+    var ez = pz_p - along * rz / d;
     let el = sqrt(ex * ex + ey * ey + ez * ez) + 0.0001;
     ex = mx + ex / el * rise;
     ey = my + ey / el * rise;
     ez = mz + ez / el * rise;
-    obox(sx, SY + 0.03, SZ - 0.02, 0.09, 0.0, 0.0, 0.0, 0.08, 0.0, 0.0, 0.0, 0.09, T_PLATE, T_PLATE);
-    limb(sx, SY, SZ, ex, ey, ez, 0.06, 0.06, 1.0, 0.3, 0.0, T_CLOTH);
-    limb(ex, ey, ez, w.hx, w.hy, w.hz, 0.055, 0.055, 1.0, 0.3, 0.0, T_PLATE);
+    obox(sx + 0.02 * sy, sy_sh + 0.03, sz - 0.02 * cy,
+         0.09 * cy, 0.0, 0.09 * sy, 0.0, 0.08, 0.0, -0.09 * sy, 0.0, 0.09 * cy, T_PLATE, T_PLATE);
+    limb(sx, sy_sh, sz, ex, ey, ez, 0.06, 0.06, cy, 0.3, sy, T_CLOTH);
+    limb(ex, ey, ez, w.hx, w.hy, w.hz, 0.055, 0.055, cy, 0.3, sy, T_PLATE);
 
     // The sword: grip, crossguard and a flat blade.
     let gx = w.hx; let gy = w.hy; let gz = w.hz;
@@ -683,9 +721,9 @@ export "physics-sword" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool
         }
     }
 
-    // Top bar: which sword this is, and what the last hit did.
+    // Top bar: which sword this is, and what the last hit did (clear of signal_jump badge).
     rect(0, 0, 160, 9, "#000000a0");
-    if canned { write("CANNED SWING", 16, 2, PINK); } else { write("PHYSICS SWORD", 16, 2, MINT); }
+    if canned { write("CANNED SWING", 22, 2, PINK); } else { write("PHYSICS SWORD", 22, 2, MINT); }
     if w.last >= 0 {
         var where: const u8[:] = "HEAD";
         if w.zone == 1 { where = "BODY"; }
