@@ -255,7 +255,10 @@ export function Player(props: { term: Term; next?: Term; playlist?: string }) {
                         max={c.max}
                         step={c.step}
                         defaultValue={c.def}
-                        onInput={(e) => set(c.key, Number(e.currentTarget.value))}
+                        onInput={(e) => {
+                          if (c.disables) set(c.disables, false);
+                          set(c.key, Number(e.currentTarget.value));
+                        }}
                       />
                       <output>{String(value(c.key, c.def))}</output>
                     </label>

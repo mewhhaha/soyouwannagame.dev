@@ -12,7 +12,16 @@ export type AreaId =
 export type Area = { id: AreaId; guide: string; name: string; kw: string };
 export type Control =
   | { key: string; label: string; type: "toggle"; def: boolean }
-  | { key: string; label: string; type: "range"; def: number; min: number; max: number; step: number };
+  | {
+      key: string;
+      label: string;
+      type: "range";
+      def: number;
+      min: number;
+      max: number;
+      step: number;
+      disables?: string;
+    };
 export type Term = {
   id: string;
   /** the technique that answers the problem */
@@ -108,7 +117,14 @@ export const ASKS: [label: string, query: string][] = [
 ];
 
 const toggle = (key: string, label: string, def = true): Control => ({ key, label, type: "toggle", def });
-const range = (key: string, label: string, min: number, max: number, step: number, def: number): Control => ({
+const range = (
+  key: string,
+  label: string,
+  min: number,
+  max: number,
+  step: number,
+  def: number,
+): Extract<Control, { type: "range" }> => ({
   key,
   label,
   type: "range",
@@ -1256,16 +1272,16 @@ export const TERMS: Term[] = [
   {
     id: "hitbox",
     name: "Hitboxes and hurtboxes",
-    problem: "How a punch can hit an outstretched arm",
+    problem: "Why a missed punch leaves your glove vulnerable",
     area: "collision",
     game: "Street Fighter II",
     aka: ["Hurtbox", "Frame data", "Whiff punish", "Active frames"],
     kw: "fighting game hitbox hurtbox frame data startup active recovery whiff punish poke Street Fighter",
     short:
-      "Step through the coloured frame meter. A missed poke leaves a green hurtbox in reach of the other fighter’s red attack box.",
-    body: "Fighting games never test the artwork. Each frame of an attack has hurtboxes (green, where you can be hit) and, during the active frames only, a hitbox (red, where you hit). An extended arm carries its hurtbox out with it, so a punch that misses leaves a target behind. The bar underneath shows the attack’s startup, active and recovery frames. The second fighter waits for the whiff and hits the arm before it pulls back. In the bars, gold is startup, red is active and blue is recovery. The lower row is the counter-punch, and the gold column marks the frame it lands.",
+      "Rook misses. Watch his red attack box disappear while his green arm box stays out long enough for Sable to counter.",
+    body: "Here the game tests rectangles on each animation frame. Each frame of an attack has hurtboxes (green, where you can be hit) and, during the active frames only, a hitbox (red, where you hit). An extended arm carries its hurtbox out with it, so a punch that misses leaves a target behind. The bar underneath shows the attack’s startup, active and recovery frames. Sable waits for the miss, then tags the exposed glove on frame 27. In the bars, gold is startup, red is active and blue is recovery. The lower row is the counter-punch, and the gold column marks the frame it lands.",
     prompt:
-      "Pause during the whiffed punch and step frame by frame with , and . . On which frame does the counter-hit land?",
+      "Pause on F17 and step forward with the period key. When does Rook’s red box disappear? Compare F26 and F27, then hide the boxes and watch the gloves.",
     controls: [toggle("boxes", "Show boxes")],
     related: ["hit-stop", "bullet-hell-hitbox", "tunneling"],
   },
@@ -1290,17 +1306,17 @@ export const TERMS: Term[] = [
   {
     id: "hit-stop",
     name: "Hit stop",
-    problem: "Freeze the instant a punch lands",
+    problem: "How long should a punch freeze on contact?",
     area: "motion",
     game: "Street Fighter II",
     aka: ["Hit pause", "Freeze frame", "Hitlag"],
     kw: "impact punch weight feel juice combat attack pause",
     short:
-      "Watch the glove at contact. Holding both fighters still for 220 ms separates the strike from the recoil and gives the eye time to catch up.",
-    body: "Fighting games stop both characters for a handful of frames when a hit lands. The pause gives the eye time to register the contact pose, and it makes the hit feel heavier than any animation could. Stronger attacks freeze for longer. Turn it off and the same hit passes almost unnoticed.",
+      "Watch the gold glove reach Sable’s jacket. A short pause holds the contact pose before the fighters separate.",
+    body: "At contact, both fighters and the impact spark share a clock. Hold that clock at the contact frame, then subtract the pause from all later times. The next frame is always the start of the recoil, even if the pause is long. The spark, attack and knockback stay the same in both runs. The default 220 ms is deliberately long so you can pick out the held frame. At 60 frames per second, 50 ms adds just three frames.",
     prompt:
-      "Watch the instant of contact twice, once with hit stop and once without. When can you see the impact pose most clearly?",
-    controls: [toggle("on", "Hit stop")],
+      "Switch Hit stop off and watch one punch. Turn it on and compare 50 ms with 220 ms. When does Sable start moving away from the glove?",
+    controls: [toggle("on", "Hit stop"), range("hold", "Hold (ms)", 0, 350, 10, 220)],
     related: ["screen-shake", "hitbox", "squash-and-stretch"],
   },
   {
@@ -1718,18 +1734,40 @@ export const TERMS: Term[] = [
     related: ["dithered-lighting", "fresnel-reflection"],
   },
   {
+    id: "exploded-view",
+    name: "Exploded view",
+    problem: "How do you pull a camera apart and put it back together?",
+    area: "motion",
+    aka: ["Exploded diagram", "Assembly animation", "Product cutaway"],
+    kw: "3D camera exploded view disassembly object parts model space local transform offset tween animation internals lens sensor aperture",
+    short:
+      "Follow the lens rings forward, the sensor and circuit board backward, and the dials straight up. Each piece remembers its starting point.",
+    body: "Build the object assembled. Group the parts that travel together and give each group a direction, a distance and a delay. Multiply its offset by a slider that eases from zero to one. The rear cover and the front element start first to make space for the interior. Add that offset to the original position before rotating the whole camera. This keeps the glass centred on the lens axis even when you turn the view. Reading the same animation backward puts every part exactly where it started, without accumulating rounding errors. The model is a simplified mirrorless camera designed to show the animation technique.",
+    prompt:
+      "Turn off Auto cycle to hold the camera open. Turn the view until you can see the green board and the iridescent sensor separately. Slowly close the camera. Which pieces reach their starting positions first?",
+    hint: "Drag Separation to take over. Switch Auto cycle on to resume.",
+    controls: [
+      toggle("cycle", "Auto cycle"),
+      toggle("labels", "Part names"),
+      { ...range("spread", "Separation (%)", 0, 100, 1, 100), disables: "cycle" },
+      range("yaw", "View angle (°)", -180, 180, 1, -56),
+      range("tilt", "Tilt (°)", -30, 55, 1, 20),
+    ],
+    related: ["squash-and-stretch", "isometric-sort", "anime-3d"],
+  },
+  {
     id: "anime-3d",
     name: "Hand-drawn look on 3D models",
-    problem: "How to make a 3D fighter look hand-drawn",
+    problem: "How can a 3D fighter move like a drawing?",
     area: "light",
     game: "Guilty Gear Strive",
     aka: ["Anime 3D", "2D look in 3D", "Limited animation", "Guilty Gear Xrd"],
     kw: "Arc System Works Guilty Gear Xrd cel shaded toon fighting game hand drawn limited animation on twos threes inverted hull outline vertex normals",
     short:
-      "Watch the shadows move across the costume. Sharp bands, deliberate highlights and a dark contour simplify the model into graphic shapes.",
+      "Track the light across the shoulder plates and watch the scarf catch up with the turn. The model moves in 3D, but each pose holds like an animation cel.",
     body: "The shading is two tones with a hard threshold, not a smooth ramp. The model’s normals are then edited by hand, so the shadow shapes are ones an artist designed instead of whatever the geometry produces. Raw normals split the hair into ragged blotches. Clean ones give one calm shadow across the head. An outline comes from drawing a slightly inflated copy of the model, back faces only, behind it. The last piece is the one people miss. Arc System Works described this in their GDC 2015 talk on Guilty Gear Xrd, and Strive carries it on. Instead of blending between poses, the animation holds each pose for several frames, like hand-drawn animation shot on twos or threes. Here the character is posed nine times a second when Hold poses is on. Turn it off and the same swing becomes smooth 3D motion.",
     prompt:
-      "Turn off Hold poses and watch the sword cut. Then turn it back on. Which version looks hand-drawn, and what has been taken away?",
+      "Turn Hold poses off and follow the scarf through a swing. Turn it back on, pause and move the light across the hair. Toggle Clean up the normals to compare the shadow shapes.",
     hint: "Move the pointer to aim the light.",
     controls: [
       toggle("tone", "Hard two-tone shading", true),
@@ -1842,6 +1880,32 @@ export const TERMS: Term[] = [
     related: ["dithered-lighting", "affine-texturing", "crt-scanlines"],
   },
   {
+    id: "crt-phosphors",
+    name: "CRT beam and phosphors",
+    problem: "What happens inside a CRT between two scanlines?",
+    area: "look",
+    aka: ["CRT emulation", "Aperture grille", "Slot mask", "Phosphor persistence"],
+    kw: "CRT cathode ray tube monitor arcade 240p electron gun gaussian beam scanline glow aperture grille slot mask halation convergence phosphor decay gamma",
+    short:
+      "Zoom into the gloves to see red, green and blue phosphors. Bright parts of the picture spread farther across the glass than dark ones.",
+    body: "The input is a 320 × 240 arcade scene. Each row supplies three voltage signals. The shader softens each signal along the scan, then raises it to a power of 2.45 to estimate light output. Across the row, each beam has a bell-shaped profile. More current broadens the spot. Its energy spreads out, so gaps between lines shrink in bright parts of the picture. A grille isolates vertical strips of red, green and blue phosphor. A slot mask breaks those strips into staggered rows. The model filters the pattern at a distance and resolves individual colours as you zoom in. A second, blurred copy of the light approximates scatter in the glass. Slow scan holds the game still and stretches one 60 Hz sweep to four seconds. Each row fades exponentially after the beam passes it. This is a simplified progressive colour tube with one decay time for all three colours. Real tubes differ in focus, geometry and phosphor chemistry.",
+    prompt:
+      "Set Zoom to 8 and point at a glove. Compare mask 1 with 2. Now set Zoom to 1, turn on Slow scan and change Decay from 2 to 8 ms. How much of the last sweep stays visible?",
+    hint: "Move the pointer to inspect another part of the glass. Mask 0 removes the pattern, 1 uses a grille and 2 uses staggered slots.",
+    controls: [
+      toggle("tube", "CRT"),
+      range("zoom", "Zoom ×", 1, 16, 1, 1),
+      range("mask", "Mask", 0, 2, 1, 2),
+      range("beam", "Beam width", 0.6, 1.6, 0.05, 1),
+      range("scatter", "Glass scatter", 0, 0.4, 0.01, 0.12),
+      range("offset", "RGB offset", 0, 1, 0.01, 0.06),
+      toggle("curve", "Curved glass"),
+      toggle("scan", "Slow scan", false),
+      range("decay", "Decay (ms)", 1, 12, 0.5, 4),
+    ],
+    related: ["crt-scanlines", "bloom", "rgb-fringing", "hit-stop"],
+  },
+  {
     id: "crt-scanlines",
     name: "CRT scanlines",
     problem: "What scanlines do to neon reflections",
@@ -1850,11 +1914,11 @@ export const TERMS: Term[] = [
     kw: "screen space shader television cathode ray tube retro 240p raster beam SNES PS1",
     short:
       "Look closely at the lanterns and their reflections. Alternating bright and dim rows change the apparent weight of each detail.",
-    body: "Render the landscape, then darken every other output row. Strength controls the gap between lit rows. Many sprites from the 240p era were drawn with these gaps in mind, which is why they can look harsher on a sharp modern screen than they did on a CRT.",
+    body: "This example combines a dark pattern between rows with curvature and a glow around bright lights. For a closer look at how a beam lights the screen, try CRT beam and phosphors. Many sprites from the 240p era were drawn with these gaps in mind, which is why they can look harsher on a sharp modern screen than they did on a CRT.",
     prompt: "Start at zero strength and increase it slowly. Which part of the sky shows the lines first?",
     hint: "Move horizontally to pan across the harbour.",
     controls: [range("strength", "Scanline strength", 0, 1, 0.05, 0.55)],
-    related: ["rgb-fringing", "screen-dither"],
+    related: ["crt-phosphors", "rgb-fringing", "screen-dither"],
   },
   {
     id: "rgb-fringing",
@@ -4297,17 +4361,17 @@ export const TERMS: Term[] = [
   {
     id: "drift-boost",
     name: "Drift boost",
-    problem: "How long should you hold a drift?",
+    problem: "How a hop turns into a drift boost",
     area: "motion",
     game: "Mario Kart",
-    play: "← → steer, hold Space with a direction to drift, let go for the boost",
+    play: "Space to hop, hold Space and steer through landing to drift, release to boost",
     aka: ["Mini-turbo", "Drift charge", "Powerslide boost", "Drift sparks", "Kart drift"],
-    kw: "drift boost mini turbo mario kart sparks blue orange purple charge stages release kart racer top down powerslide meter",
+    kw: "drift boost mini turbo mario kart sparks blue orange purple charge stages release kart racer hop jump powerslide meter",
     short:
-      "Read the rear wheels as the kart slides. Blue, orange and purple sparks tell you how much speed you can cash in on the next straight.",
-    body: "Each step spent drifting adds time to a charge meter. At the default rate the sparks turn blue after 0.5 seconds, orange after 1.1 and purple after 1.8. Release the drift button and the highest stage you reached sets a boost timer for 0.6, 1.1 or 1.7 seconds. Release before blue and you get no burst. The target speed rises from 76 to 118 while the timer runs. Steering into the turn tightens the line, so the real challenge is holding a slide long enough to earn the next colour without running out of corner. These timings are specific to this example.",
+      "Watch the gap between the wheels and their shadow. The kart hops into the turn, lands sideways and starts charging a boost.",
+    body: "Tap Space and the kart hops for a quarter of a second. Keep Space held and steer left or right as the tyres touch down to start a drift. The nose turns into the bend while the back swings out. Only time spent sliding on the road fills the meter. At the default rate the sparks turn blue after 0.5 seconds, orange after 1.1 and purple after 1.8. Release the drift button and the highest stage you reached sets a boost timer for 0.6, 1.1 or 1.7 seconds. Release before blue and you get no burst. The target speed rises from 76 to 118 while the timer runs. Steering into the turn tightens the line, so the real challenge is holding a slide long enough to earn the next colour without running out of corner. These timings are specific to this example.",
     prompt:
-      "Set Charge speed to 2. Hold Space and steer into a bend. Release on blue, then try holding until orange. Tilt the camera up to see how much road each burst uses.",
+      "Tap Space on a straight. Now hold Space and steer through touchdown on a bend. When do the first tyre marks appear? Release on blue, then try waiting for orange.",
     controls: [
       toggle("boost", "Mini-turbo"),
       range("rate", "Charge speed", 0.5, 3, 0.1, 1),

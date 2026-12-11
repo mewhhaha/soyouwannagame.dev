@@ -119,6 +119,40 @@ export const TRAILERS: Record<string, Trailer> = {
     [16, "16 levels", "Look for the gradient across the sky."],
     [3, "3 levels", "The grid makes extra shades out of dots."],
   ),
+  "crt-phosphors": {
+    cursor: false,
+    shots: [
+      {
+        d: 2,
+        at: 0,
+        set: { tube: false, scan: false, zoom: 1 },
+        tag: "320 × 240",
+        say: "Start with the unfiltered arcade signal.",
+      },
+      {
+        d: 2,
+        at: 0,
+        set: { tube: true, zoom: 1, scan: false },
+        tag: "Colour tube",
+        say: "Bright lines spread into the gaps.",
+      },
+      {
+        d: 2.6,
+        at: 0.92,
+        speed: 0.1,
+        set: { tube: true, zoom: 9, mask: 2 },
+        tag: "Slot mask",
+        say: "Each spot lights a pattern of red, green and blue.",
+      },
+      {
+        d: 3.2,
+        at: 0.4,
+        set: { tube: true, zoom: 1, scan: true },
+        tag: "Slow scan",
+        say: "Light fades behind the moving beam.",
+      },
+    ],
+  },
   "crt-scanlines": compare(
     "strength",
     [0, "No gaps", "Follow the lights across the harbour."],
@@ -1191,6 +1225,14 @@ export const TRAILERS: Record<string, Trailer> = {
       },
     ],
   },
+  "exploded-view": {
+    cursor: false,
+    shots: [
+      { d: 3.9, at: 0, tag: "Separate", say: "The outside panels move first, clearing space inside." },
+      { d: 2.6, tag: "Local axes", say: "The glass stays lined up as the camera turns." },
+      { d: 3.5, tag: "Reassemble", say: "Reverse the offset to put every piece back." },
+    ],
+  },
   "anime-3d": {
     cursor: false,
     shots: [
@@ -1200,7 +1242,7 @@ export const TRAILERS: Record<string, Trailer> = {
         set: { tone: true, normals: true, outline: true, hold: true },
         tag: "Held poses",
         tone: "on",
-        say: "Hard shading, clean normals, poses held.",
+        say: "The scarf and coat hold for nine poses per second.",
       },
       {
         d: 3,
@@ -1559,10 +1601,24 @@ export const TRAILERS: Record<string, Trailer> = {
   },
   hitbox: {
     cursor: false,
-    captions: "top",
     shots: [
-      { d: 3, at: 0, tag: "Whiff", say: "The poke misses, but the arm is still out…" },
-      { d: 3, at: 0.6, speed: 0.5, tag: "Punished", say: "…so the counter hits its hurtbox." },
+      { d: 2.4, at: 0.3, speed: 0.18, set: { boxes: true }, tag: "Miss", say: "Rook’s red box falls short." },
+      {
+        d: 3,
+        at: 0.71,
+        speed: 0.09,
+        set: { boxes: true },
+        tag: "Counter",
+        say: "On frame 27 Sable catches the green arm box.",
+      },
+      {
+        d: 2.8,
+        at: 0,
+        speed: 1,
+        set: { boxes: false },
+        tag: "Without boxes",
+        say: "Watch how long the gold glove stays out.",
+      },
     ],
   },
   tunneling: {
@@ -2054,26 +2110,34 @@ export const TRAILERS: Record<string, Trailer> = {
     ],
   },
   "hit-stop": {
+    cursor: false,
     shots: [
       {
-        d: 2.4,
+        d: 2.5,
+        at: 0,
         set: { on: false },
-        tag: "Without",
+        tag: "No pause",
         tone: "off",
-        say: "With no pause, the hit barely lands.",
+        say: "Sable recoils as soon as the glove lands.",
       },
       {
-        d: 2.4,
+        d: 2.8,
         at: 0,
-        set: { on: true },
-        tag: "With hit stop",
+        set: { on: true, hold: 220 },
+        tag: "220 ms",
         tone: "on",
-        say: "Hold contact for 220 ms…",
+        say: "Hold the contact pose before the recoil.",
       },
-      { d: 2.4, cam: [86, 56, 1.45], say: "…and the same hit feels heavier." },
+      {
+        d: 2.8,
+        at: 0,
+        set: { on: true, hold: 50 },
+        tag: "50 ms",
+        cam: [92, 49, 1.28],
+        say: "A shorter hold adds just three frames at 60 fps.",
+      },
     ],
   },
-
   "ocean-waves": {
     cursor: false,
     shots: [
@@ -5035,20 +5099,28 @@ export const TRAILERS: Record<string, Trailer> = {
     cursor: false,
     shots: [
       {
-        d: 3.2,
-        at: 3.6,
+        d: 2.6,
+        at: 2.29,
+        speed: 0.22,
         set: { boost: true, rate: 1 },
-        tag: "Mini-turbo",
-        tone: "on",
-        say: "Blue sparks mean the first boost is ready.",
+        tag: "Hop",
+        say: "Hold the turn. Charging starts when the tyres land.",
       },
       {
-        d: 3.0,
-        at: 3.6,
+        d: 2.6,
+        at: 2.86,
+        set: { boost: true, rate: 1 },
+        tag: "Drift and release",
+        tone: "on",
+        say: "The sparks turn blue, then orange. Release for a burst.",
+      },
+      {
+        d: 2.6,
+        at: 2.86,
         set: { boost: false, rate: 1 },
         tag: "No boost",
         tone: "off",
-        say: "With boost off the sparks still light up. Watch the exit.",
+        say: "Same slide. This time the kart exits at cruising speed.",
       },
     ],
   },

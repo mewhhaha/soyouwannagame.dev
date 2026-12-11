@@ -1,153 +1,126 @@
 namespace hitbox_lesson;
 import stage;
+import sparring;
 import std;
 import math;
 
-let LOOP = 84;        // frames
-let FEET = 80.0;
-let SIZE = 3.0;
-let ARM_Y = 60.0;     // shoulder height
+let LOOP = 84;
+let FEET = 81.0;
+let SCALE = 0.40;
+let ARM_Y = FEET - 94*SCALE;
 
-// A move's frame data in 60 fps frames: the frame it starts on and how long each part lasts.
 struct Move { start: i64, startup: i64, active: i64, recovery: i64 }
-struct Fighter { x: f64, dir: f64, move: Move, reach: f64, sleeve: const u8[:], hand: const u8[:] }
+struct Fighter { x: f64, dir: f64, move: Move }
 struct Box { x: f64, y: f64, w: f64, h: f64 }
+let A = Fighter { 45, 1, Move { 10, 7, 4, 18 } };
+let B = Fighter { 115, -1, Move { 22, 5, 3, 9 } };
 
-let A = Fighter { 54, 1, Move { 10, 7, 4, 18 }, 27, "#85462e", "#ffcb28" };   // a long poke
-let B = Fighter { 108, -1, Move { 22, 5, 3, 9 }, 16, "#b21d36", "#ffc698" };   // a quick jab
-
-// 0 before the move, 1 startup, 2 active, 3 recovery, 4 after.
+// 0 ready, 1 startup, 2 active, 3 recovery.
 fn phase(m: Move, f: i64) -> i64 {
     let t = f - m.start;
     if t < 0 { return 0; }
     if t < m.startup { return 1; }
     if t < m.startup + m.active { return 2; }
     if t < m.startup + m.active + m.recovery { return 3; }
-    return 4;
+    return 0;
 }
 
-// The arm shoots out during startup, stays out through the active frames and half the
-// recovery, then pulls back.
-fn arm(p: Fighter, f: i64) -> f64 {
-    let t = f - p.move.start;
-    let out = p.move.startup + p.move.active + p.move.recovery / 2;
-    if t < 0 || t >= p.move.startup + p.move.active + p.move.recovery { return 0; }
-    if t < p.move.startup { return p.reach * (t + 1) / p.move.startup; }
-    if t < out { return p.reach; }
-    return p.reach * (1 - (t - out) / (p.move.recovery / 2.0));
+// A's glove lingers after the attack stops being active. B can still hit it.
+fn pose(m: Move, f: i64) -> i64 {
+    let t = f - m.start;
+    let back = t - m.startup - m.active;
+    if phase(m,f) == 1 { return 8 + t*7/m.startup; }
+    if phase(m,f) == 2 { return 15 + t - m.startup; }
+    if phase(m,f) == 3 {
+        if back < m.recovery/2 { return 18; }
+        return 19 + (back-m.recovery/2)*7/(m.recovery-m.recovery/2);
+    }
+    return (f/3)%8;
 }
 
-// A box that starts at x and runs `length` pixels the way the fighter faces.
-fn span(x: f64, length: f64, dir: f64, y: f64, h: f64) -> Box {
-    return Box { min(x, x + length * dir), y, length, h };
+// Lead glove centres measured from each GIF's foot anchor, in source pixels.
+let REACH_X = [32,33,33,32,31,30,30,31, 29,24,21,22,32,48,69,
+               84,85,85,84, 74,60,45,36,32,31,31];
+fn glove(p: Fighter, cell: i64) -> f64 {
+    return p.x + p.dir * SCALE * REACH_X[cell];
 }
-fn shoulder(p: Fighter) -> f64 { p.x + 5 * p.dir }
-fn body(p: Fighter) -> Box { Box { p.x - 8, FEET - 30, 16, 30 } }
-fn arm_box(p: Fighter, length: f64) -> Box { span(shoulder(p), length + 2, p.dir, ARM_Y - 3, 6) }
-fn fist(p: Fighter, length: f64) -> Box { span(shoulder(p) + (length - 4) * p.dir, 8, p.dir, ARM_Y - 4, 8) }
-
+fn body(p: Fighter, cell: i64) -> Box {
+    let lean = if cell >= 14 && cell <= 20 { 5.0 } else if cell >= 27 { -4.0 } else { 0.0 };
+    return Box { p.x + lean*p.dir - 10, FEET-52, 20, 52 };
+}
+fn arm(p: Fighter, cell: i64) -> Box {
+    let x = glove(p,cell) + p.dir*4;
+    let shoulder = p.x + 7*p.dir;
+    let y = if cell >= 14 && cell <= 20 { ARM_Y } else { ARM_Y-3.0 };
+    return Box { min(shoulder,x), y-4, abs(x-shoulder), 8 };
+}
+fn fist(p: Fighter, cell: i64) -> Box {
+    return Box { glove(p,cell)-4.5, ARM_Y-4.5, 9, 9 };
+}
 fn overlap(a: Box, b: Box) -> bool {
-    return a.w > 0 && b.w > 0 && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+    return a.x < b.x+b.w && b.x < a.x+a.w && a.y < b.y+b.h && b.y < a.y+a.h;
 }
 
-// The whole rule: on an active frame, the attacker's red box touches any green box of the
-// defender. An outstretched arm carries a green box with it.
-fn lands(attacker: Fighter, defender: Fighter, f: i64) -> bool {
-    if phase(attacker.move, f) != 2 { return false; }
-    let hit = fist(attacker, arm(attacker, f));
-    return overlap(hit, body(defender)) || overlap(hit, arm_box(defender, arm(defender, f)));
-}
-
+// Test the same boxes we draw. Only an active red box can score a hit.
 fn first_hit(attacker: Fighter, defender: Fighter) -> i64 {
     for f in LOOP {
-        if lands(attacker, defender, f) { return f; }
+        if phase(attacker.move,f) != 2 { continue; }
+        let red = fist(attacker,pose(attacker.move,f));
+        let target = pose(defender.move,f);
+        if overlap(red,body(defender,target)) || overlap(red,arm(defender,target)) { return f; }
     }
     return -1;
 }
 
-// Where a fighter stands on frame f and how far its arm is out. A hit cancels the move.
-fn stance(p: Fighter, f: i64, struck: i64) -> Fighter, f64 {
+fn outline(b: Box, active: bool) {
+    rect(b.x,b.y,b.w,b.h,if active { "rgba(255,24,47,0.42)" } else { "rgba(32,255,162,0.10)" });
+    box(b.x,b.y,b.w,b.h,if active { "#ff3647" } else { "#57ffb6" });
+}
+
+fn draw_player(p: Fighter, f: i64, struck: i64, show: bool) {
+    let age = f-struck;
+    let hurt = struck >= 0 && age > 0;
     var me = p;
-    if struck >= 0 && f >= struck {
-        let since = (f - struck) * 1.0;
-        me.x -= min(8.0, max(0.0, since - 2)) * p.dir;
-        return me, arm(p, struck) * max(0.0, 1 - since / 5);
+    var cell = pose(p.move,f);
+    if hurt {
+        let back = clamp(age/8.0,0.0,1.0)*clamp((LOOP-f)/22.0,0.0,1.0);
+        me.x -= 9*back*p.dir;
+        cell = if age <= 14 { 25+age } else { (f/3)%8 };
     }
-    return me, arm(p, f);
-}
-
-fn fighter(p: Fighter, f: i64, struck: i64, pal: const u8[:], costume: const u8[:]) {
-    let me, length = stance(p, f, struck);
-    let hurt = struck >= 0 && f >= struck;
-    let ph = phase(p.move, f);
-    let pose = if hurt { LAND } else if ph == 1 { BRACE } else if ph == 2 || ph == 3 { REACH } else { STAND };
-    let flash = hurt && f - struck < 3;
-    actor(me.x, FEET, if pose == REACH { BRACE } else { pose }, SIZE, if flash { "white" } else { pal }, costume, p.dir < 0);
-    if length > 0 {
-        let sleeve = span(shoulder(me), length, p.dir, ARM_Y - 1.5, 3);
-        rect(sleeve.x, sleeve.y, sleeve.w, sleeve.h, if flash { WHITE } else { p.sleeve });
-        let hand = span(shoulder(me) + (length - 3) * p.dir, 5, p.dir, ARM_Y - 2.5, 5);
-        ell(hand.x + 2.5, ARM_Y, 3.2, 3.2, if flash { WHITE } else { p.hand });
+    sparring::fighter(p.dir>0,cell,me.x,FEET,SCALE);
+    if show {
+        outline(body(me,cell),false);
+        if cell < 26 { outline(arm(me,cell),false); }
+        if !hurt && phase(p.move,f)==2 { outline(fist(me,cell),true); }
     }
 }
 
-fn outline(b: Box, colour: const u8[:]) { box(b.x, b.y, b.w, b.h, colour); }
-
-// Green hurtboxes always; the red hitbox only on active frames.
-fn boxes(p: Fighter, f: i64, struck: i64) {
-    let me, length = stance(p, f, struck);
-    outline(body(me), MOSS);
-    if length > 0 { outline(arm_box(me, length), MOSS); }
-    if length > 0 && phase(p.move, f) == 2 && (struck < 0 || f < struck) {
-        let h = fist(me, length);
-        opacity(0.35);
-        rect(h.x, h.y, h.w, h.h, RED);
-        opacity(1);
-        outline(h, RED);
-    }
-}
-
-// One row of the frame meter: startup gold, active red, recovery blue.
-fn meter_row(m: Move, y: f64, h: f64) {
+fn meter(m: Move, y: f64) {
     for i in 44 {
-        let colour = match phase(m, i + 4) { 1 => SUN, 2 => RED, 3 => SKY, _ => LINE };
-        rect(14 + i * 3, y, 2, h, colour);
+        let colour = match phase(m, i + 4) { 1 => SUN, 2 => RED, 3 => SKY, _ => "#343048" };
+        rect(26+i*2.9,y,2.4,3.8,colour);
     }
 }
 
 export "hitbox" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
-    // Frames advance 30 times a second, half speed, so , and . step exactly one frame.
-    let f = (floor(time * 30) as i64) % LOOP;
-    let a_struck = first_hit(B, A);
-    let b_struck = first_hit(A, B);
-
+    let f = (floor(time*30) as i64)%LOOP;
+    let hit = first_hit(B,A);
+    let show = toggle("boxes");
     draw_image("bg/courtyard.webp");
-    rect(0, 0, W, H, "rgba(6,9,26,0.2)");
-    rect(0, 0, W, H, "rgba(14,15,38,0.25)");
-    fighter(A, f, a_struck, "base", "boxer");
-    fighter(B, f, b_struck, "base", "challenger");
-    if toggle("boxes") {
-        boxes(A, f, a_struck);
-        boxes(B, f, b_struck);
-        if b_struck < 0 && phase(A.move, f) == 2 {
-            // The poke stops just short of anything it could hurt.
-            let reach = fist(A, A.reach);
-            line(reach.x + reach.w, ARM_Y, body(B).x, ARM_Y, MAG, 1, 1);
-        }
+    grad_rect(0,0,W,H,"rgba(34,9,38,0.12)","rgba(14,9,35,0.46)");
+    draw_player(A,f,hit,show);
+    draw_player(B,f,first_hit(A,B),show);
+    if hit >= 0 && f >= hit {
+        // Leave the overlap visible on the exact contact frame.
+        let x = (glove(A,pose(A.move,hit))+glove(B,pose(B.move,hit)))/2;
+        sparring::impact(x,ARM_Y,f-hit,if show { 14.0 } else { 30.0 });
     }
-    if a_struck >= 0 && f >= a_struck && f - a_struck < 6 {
-        let x = shoulder(A) + arm(A, a_struck) - 3;
-        ring(x, ARM_Y, 3 + 2 * (f - a_struck), GOLD);
-        cross(x, ARM_Y, WHITE, 5);
-    }
-
-    // Frame meter: A's poke on top, B's jab below, the gold mark where the counter lands.
-    rect(10, 85, 140, 13, "rgba(14,15,38,0.8)");
-    rect(11, 87, 2, 4, "#a55e37");
-    rect(11, 93, 2, 3, PINK);
-    if a_struck >= 0 { rect(14 + (a_struck - 4) * 3 - 1, 86, 4, 11, GOLD); }
-    meter_row(A.move, 87, 4);
-    meter_row(B.move, 93, 3);
-    let cell = f - 4;
-    if cell >= 0 && cell < 44 { box(14 + cell * 3 - 1, 85, 4, 13, WHITE); }
+    sparring::hud(if hit>=0 && f>=hit { 0.8+0.2*clamp((f-62)/22.0,0.0,1.0) } else { 1.0 },1,f);
+    rect(3,85,154,13,"rgba(13,9,30,0.93)");
+    label("ROOK",6,86.5,"#5bf7d1",3.9);
+    label("SABLE",6,92.4,"#ff7b82",3.9);
+    if hit>=0 { rect(25+(hit-4)*2.9,85.6,4.4,11.8,GOLD); }
+    meter(A.move,86.8);
+    meter(B.move,92.6);
+    if f >= 4 && f < 48 { box(25.3+(f-4)*2.9,85.5,3.8,12,WHITE); }
 }

@@ -500,6 +500,7 @@ export const PLAYLISTS: Playlist[] = [
       "rubber-hose-film",
       "screen-dither",
       "crt-scanlines",
+      "crt-phosphors",
       "rgb-fringing",
       "screen-effects",
       "heat-haze",

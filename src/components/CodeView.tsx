@@ -67,6 +67,11 @@ export function CodeView(props: { demo: string; initialHtml?: string }) {
             <a href={blob("src/demos/diorama.goose")}>3D renderer</a> ·{" "}
           </>
         )}
+        {["hit-stop", "hitbox", "crt-phosphors"].includes(props.demo) && (
+          <>
+            <a href={blob("src/demos/sparring.goose")}>Fighter animation</a> ·{" "}
+          </>
+        )}
         <a href={blob("src/demos/stage.goose")}>Stage drawing helpers</a> ·{" "}
         <a href={`${REPO}/tree/main/src/demos`}>
           All demos on GitHub <ExternalIcon />

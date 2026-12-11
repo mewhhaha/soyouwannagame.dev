@@ -11,6 +11,8 @@ import math;
 
 let LOOP = 22.0;
 let HALF = 13.0;         // half the road width
+let HOP_STEPS = 30;     // a quarter second at 120 Hz
+let HOP_HEIGHT = 1.85;
 let CRUISE = 76.0;
 let BOOSTED = 118.0;
 let PER = 11;            // curve points between two corners
@@ -32,6 +34,7 @@ var built = false;
 
 struct Kart {
     x: f64 = 0, y: f64 = 0, heading: f64 = 0, speed: f64 = 70,
+    hop: i64 = 0,            // steps until the tyres touch down
     drift: f64 = 0,          // 0 = driving, -1 or 1 = drifting to that side
     charge: f64 = 0,         // seconds of drifting, scaled by charge speed
     burst: f64 = 0,          // seconds of boost left
@@ -41,7 +44,7 @@ struct Kart {
 var k = Kart {};
 var near = 0;                // index of the closest track point
 
-struct Spark { x: f64 = 0, y: f64 = 0, vx: f64 = 0, vy: f64 = 0, life: f64 = 0, colour: i64 = 0 }
+struct Spark { x: f64 = 0, y: f64 = 0, vx: f64 = 0, vy: f64 = 0, life: f64 = 0, colour: i64 = 0, lift: f64 = 0 }
 var sparks: Spark[72] = [Spark {}; 72];
 var next_spark = 0;
 
@@ -106,29 +109,39 @@ fn bend_to(ahead: i64) -> f64 {
 fn autopilot() -> Input {
     let aim = bend_to(4);
     var steer = clamp(aim * 2.6, -1.0, 1.0);
-    let bend = bend_to(11);
+    // Start the hop a couple of track samples ahead of the slide.
+    let bend = bend_to(13);
     var hold = false;
-    if k.drift == 0 {
-        if abs(bend) > 0.5 && k.speed > 40 {
-            hold = true;
-            steer = (if bend > 0 { 1.0 } else { -1.0 }) * max(abs(steer), 0.5);
-        }
-    } else {
-        hold = bend * k.drift > 0.12;
+    if k.drift != 0 {
+        hold = bend_to(11) * k.drift > 0.12;
+    } else if k.hop > 0 || abs(bend) > 0.5 {
+        hold = true;
+        steer = (if bend > 0 { 1.0 } else { -1.0 }) * max(abs(steer), 0.5);
     }
     return Input { x: steer, jump: hold };
 }
 
+fn hop_height() -> f64 {
+    let flight = (k.hop as f64) / HOP_STEPS;
+    return 4 * HOP_HEIGHT * flight * (1 - flight);
+}
+
 fn burst_sparks(x: f64, y: f64, vx: f64, vy: f64, colour: i64, life: f64) {
-    sparks[next_spark] = Spark { x, y, vx, vy, life, colour };
+    sparks[next_spark] = Spark { x, y, vx, vy, life, colour, hop_height() };
     next_spark = (next_spark + 1) % 72;
 }
 
 fn step(ctrl: Pad, boost_on: bool, rate: f64) {
-    // Start a drift: the button plus a steering direction.
-    if ctrl.jump && k.drift == 0 && abs(ctrl.x) > 0.25 && k.speed > 40 {
-        k.drift = if ctrl.x > 0 { 1.0 } else { -1.0 };
-        k.charge = 0;
+    // A tap buys a hop. Only a held button and a steering direction at
+    // touchdown start the slide. Holding the button cannot retrigger the hop.
+    if ctrl.jump_pressed && k.hop == 0 && k.drift == 0 {
+        k.hop = HOP_STEPS;
+    }
+    if k.hop > 0 {
+        k.hop -= 1;
+        if k.hop == 0 && ctrl.jump && abs(ctrl.x) > 0.25 && k.speed > 40 {
+            k.drift = if ctrl.x > 0 { 1.0 } else { -1.0 };
+        }
     }
     // Let go: the stage reached decides how long the burst lasts.
     if k.drift != 0 && !ctrl.jump {
@@ -147,7 +160,9 @@ fn step(ctrl: Pad, boost_on: bool, rate: f64) {
         k.charge += STEP * rate;
     }
     k.heading += turn * STEP;
-    k.spin = approach(k.spin, k.drift * 0.45, 3.0 * STEP);
+    // Wind the nose into the corner before the rear tyres break traction.
+    let yaw = if k.hop > 0 { ctrl.x * 0.36 } else { k.drift * 0.45 };
+    k.spin = approach(k.spin, yaw, 3.0 * STEP);
 
     // Speed eases toward cruising, or toward the boosted speed while the burst lasts.
     var want = CRUISE;
@@ -251,7 +266,8 @@ export "drift-boost" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) 
     if !diorama::begin(diorama::ORCHARD, "meshes/orchard.png") { return; }
     let x = k.x-80;
     let z = k.y-120;
-    diorama::actor_at(x,z,k.heading+k.spin,0,1.0,k.roll,k.spin);
+    // Keep the chase camera and the shadow on the road through the arc.
+    diorama::actor_at(x,z,k.heading+k.spin,0,1.0,k.roll,k.spin,hop_height());
     // Follow the velocity, so the body can swing out while the road stays in view.
     let pitch = number_control("pitch", 18.0)*PI/180;
     let look = 9.2-10.0*max(0.0,pitch-0.32);
@@ -263,7 +279,7 @@ export "drift-boost" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) 
         if p.life <= 0 { continue; }
         let hot = p.colour == 4;
         let size = if hot { 1.8 } else { 0.68+0.19*p.colour };
-        let height = if hot { 1.6 } else { 0.41+abs(sin(p.life*8.0))*1.91 };
+        let height = if hot { 1.6 + p.lift } else { 0.41+abs(sin(p.life*8.0))*1.91 };
         diorama::puff(p.x-80,p.y-120,height,size,min(1.0,p.life*6.0),3+p.colour);
     }
     diorama::finish();
@@ -275,11 +291,13 @@ export "drift-boost" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) 
 
     round_rect(41.0, 81.0, 78.0, 16.5, 4.0, "rgba(11,14,26,0.82)");
     // Stage status header
-    if k.burst > 0 {
-        label("MINI-TURBO!", 80.0, 82.8, "#ffd447", 4.4, 1);
+    if k.hop > 0 {
+        label("HOP", 80.0, 82.8, "#ffffff", 4.4, 1);
     } else if k.drift != 0 {
         let tier = if got == 3 { "ULTRA DRIFT" } else if got == 2 { "SUPER DRIFT" } else if got == 1 { "MINI DRIFT" } else { "CHARGING..." };
         label(tier, 80.0, 82.8, SPARK_COLOUR[got], 4.2, 1);
+    } else if k.burst > 0 {
+        label("MINI-TURBO!", 80.0, 82.8, "#ffd447", 4.4, 1);
     } else {
         label("DRIFT CHARGE", 80.0, 82.8, "#9aa5c4", 3.9, 1);
     }

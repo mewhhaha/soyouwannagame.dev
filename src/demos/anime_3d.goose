@@ -5,89 +5,70 @@ import math;
 import vec;
 import gfx;
 
-// A Guilty Gear Strive-inspired 3D anime swordfighter rendered in real-time WebGL2
-// using a Blender-sculpted 8,492-triangle rigged 3D mesh with:
-//   1. Hard two-tone hue-shifted cel shading (no muddy dark grey shadows)
-//   2. True Arc System Works hand-edited anime proxy normals vs raw bumpy 3D mesh normals
-//   3. Genuine inverted-hull back-face culling outlines (CULL_FRONT) with welded hull normals
-//   4. Held keyframe poses ("on 2s/3s" limited animation at 9 fps vs smooth 60 fps 3D motion)
-// Rendered at 2x supersampled resolution (1920x1200) and downsampled to 960x600 for crisp anti-aliased lineart.
-
+// A skinned 3D fighter in a painted mountain stage. The vertex atlas stores
+// bind positions, joint weights, raw and art-directed normals, and ink normals.
 let MESH_W = 512;
-let MESH_H = 350;
-let H_BAND = 50;
-let NUM_VERTS = 25476;
+let MESH_H = 427;
+let NUM_VERTS = 30996;
 let SLASH_VERTS = 384; // 64 quads * 6 verts
 let SS_W = 1920;
 let SS_H = 1200;
 
-// ---- PASS 1A: Dramatic Guilty Gear Twilight Fighting Arena Backdrop ----
+// Painted distance, then a perspective floor with brass inlays and contact shadows.
 let BG_FS = embed_shader("frag", """
     #version 450
-    layout(location = 0) in vec2 uv;
-    layout(location = 0) out vec4 color;
-    layout(set = 3, binding = 0) uniform BgParams {
-        vec4 u_bg; // time, slash_flash, body_yaw, two_tone
+    layout(location=0) in vec2 uv;
+    layout(location=0) out vec4 color;
+    layout(set=2,binding=0) uniform sampler2D belfry;
+    layout(set=3,binding=0) uniform BgParams {
+        vec4 u_bg;
     };
-
-    float hash21(vec2 p) {
-        p = fract(p * vec2(123.34, 456.21));
-        p += dot(p, p + 45.32);
-        return fract(p.x * p.y);
+    float noise(vec2 p) {
+        vec3 a=fract(p.xyx*.1031);
+        a+=dot(a,a.yzx+33.33);
+        return fract((a.x+a.y)*a.z);
     }
-
     void main() {
-        float slash_flash = u_bg.y;
-        float yaw = u_bg.z;
-        bool two_tone = u_bg.w > 0.5;
-        vec2 sc = vec2(uv.x - 0.5, 0.5 - uv.y) * vec2(1.6, 1.0);
-
-        // Rich twilight Guilty Gear battle stage sky: deep indigo-violet zenith to fiery magenta-amber horizon.
-        float h = clamp(0.54 - sc.y, 0.0, 1.0);
-        vec3 sky = mix(vec3(0.08, 0.05, 0.20), vec3(0.24, 0.09, 0.38), smoothstep(0.0, 0.52, h));
-        sky = mix(sky, vec3(0.62, 0.16, 0.38), smoothstep(0.42, 0.80, h));
-        sky = mix(sky, vec3(0.92, 0.36, 0.32), smoothstep(0.72, 0.96, h) * 0.55);
-
-        // Radiant fighting-game backlit aura centered behind the fighter.
-        vec2 cvec = sc - vec2(0.02, 0.04);
-        float r = length(cvec * vec2(0.88, 1.12));
-        sky += vec3(0.30, 0.12, 0.38) * exp(-r * 2.2);
-        sky += vec3(0.55, 0.22, 0.16) * exp(-r * 3.4) * slash_flash;
-
-        // Crisp dynamic manga speedlines fanning radially outward during anime mode!
-        if (two_tone) {
-            float ang = atan(cvec.y, cvec.x);
-            float ray1 = sin(ang * 25.0 + 0.5) * sin(ang * 13.0 - 0.8);
-            float ray2 = sin(ang * 41.0 + 1.4);
-            float lmask = smoothstep(0.42, 0.54, ray1 + 0.30 * ray2) * smoothstep(0.32, 0.64, r);
-            sky += mix(vec3(0.15, 0.08, 0.26), vec3(0.52, 0.24, 0.36), slash_flash) * lmask;
+        vec2 p=uv;
+        float t=u_bg.x, flare=u_bg.y;
+        vec2 q=vec2(.02+.96*p.x,p.y*1.14);
+        vec3 c=texture(belfry,q).rgb;
+        c=mix(c*vec3(.69,.66,.82),vec3(.92,.56,.52),.14+.24*smoothstep(.22,.82,p.y));
+        c+=vec3(.99,.48,.16)*.32*exp(-length((p-vec2(.18,.37))*vec2(6.,5.)));
+        // Foreshortened flagstones. The edge of the terrace stays behind the boots.
+        if(p.y>.77) {
+            float z=.30/(p.y-.61);
+            vec2 floorUV=vec2((p.x-.5)*8.*z,z*3.);
+            vec2 tile=fract(floorUV);
+            float joint=min(min(tile.x,1.-tile.x),min(tile.y,1.-tile.y));
+            float light=noise(floor(floorUV));
+            vec2 pos=vec2(floorUV.x,floorUV.y-3.1);
+            float r=length(pos);
+            float brass=1.-smoothstep(.012,.026,min(abs(r-1.6),abs(r-1.73)));
+            float marks=step(.8,cos(atan(pos.y,pos.x)*36.))*step(abs(r-1.67),.05);
+            c=mix(vec3(.085,.055,.16),vec3(.31,.21,.33),.47*light+.44*tile.y+.09*noise(floor(floorUV*90.)));
+            c+=vec3(.50,.26,.18)*exp(-abs(p.x-.18)*8.)*(.25+.75*light);
+            c=mix(c,vec3(.94,.53,.27),max(brass,marks)*.8);
+            c*=.53+.47*smoothstep(.006,.021,joint);
+            c+=vec3(.3,.17,.13)*(1.-smoothstep(.003,.013,abs(tile.y-.023)));
+            if(p.y<.786)c=vec3(.10,.055,.18);
+            if(p.y<.775)c=vec3(1.,.72,.44);
+            vec2 shadow=(p-vec2(.5,.91))*vec2(4.,38.);
+            c*=1.-.84*exp(-dot(shadow,shadow));
         }
-
-        // Dramatic fighting stage floor plane with subtle perspective deck tiles & backlit rim.
-        float horizon = -0.25;
-        if (sc.y < horizon) {
-            float fy = clamp((horizon - sc.y) / 0.25, 0.0, 1.0);
-            float z_dist = 1.0 / max(fy + 0.10, 0.08);
-            float x_floor = sc.x * z_dist * 0.65 - yaw * 0.8;
-            vec3 floor_c = mix(vec3(0.26, 0.11, 0.34), vec3(0.06, 0.05, 0.14), pow(fy, 0.62));
-            float gx = smoothstep(0.92, 0.98, abs(sin(x_floor * 3.14159)));
-            float gz = smoothstep(0.91, 0.98, abs(sin(z_dist * 1.4)));
-            floor_c += vec3(0.30, 0.14, 0.42) * max(gx, gz) * (1.0 - fy) * 0.28;
-            // Warm slash bounce glow on the arena floor.
-            floor_c += vec3(0.40, 0.16, 0.14) * exp(-abs(sc.x) * 3.0) * (1.0 - fy) * slash_flash * 0.45;
-            // Ground contact shadow ellipse beneath fighter's stance.
-            float sh = exp(-((sc.x * 1.6) * (sc.x * 1.6) + ((sc.y + 0.38) * 6.5) * ((sc.y + 0.38) * 6.5)));
-            floor_c *= (1.0 - 0.52 * sh);
-            sky = mix(sky, floor_c, smoothstep(horizon, horizon - 0.018, sc.y));
-            // Horizon rim streak.
-            sky += vec3(0.85, 0.35, 0.55) * exp(-abs(sc.y - horizon) * 80.0) * 0.35;
+        // Wind-blown sparks from the setting sun.
+        for(int i=0;i<2;++i){
+            vec2 cell=p*vec2(13.,8.)+vec2(-.34,.21)*t*float(i+1);
+            float k=noise(floor(cell));
+            float ember=length((fract(cell)-.17-.66*k)*vec2(.7,1.3));
+            c+=vec3(.97,.62,.22)*(1.-smoothstep(.006,.028,ember))*step(.63,k);
         }
-
-        color = vec4(clamp(sky, 0.0, 1.0), 1.0);
+        c*=1.-.34*dot(p-.5,p-.5);
+        c*=1.-flare*.42;
+        color=vec4(c,1);
     }
     """);
 
-// ---- SHARED 3D SKINNED VERTEX SHADER (for BOTH CULL_BACK character & CULL_FRONT inverted hull!) ----
 let CHAR_VS = embed_shader("vert", """
     #version 450
     layout(set = 0, binding = 0) uniform sampler2D u_mesh;
@@ -101,6 +82,7 @@ let CHAR_VS = embed_shader("vert", """
     layout(location = 1) out vec3 v_raw_n;
     layout(location = 2) out vec3 v_clean_n;
     layout(location = 3) out vec2 v_uv;
+    layout(location = 5) out vec3 v_bind;
     layout(location = 4) out float v_mat;
 
     vec3 decode_n(vec3 c) {
@@ -111,14 +93,15 @@ let CHAR_VS = embed_shader("vert", """
         int vid = gl_VertexIndex;
         int tx = vid & 511;
         int ty = vid >> 9;
+        int band=textureSize(u_mesh,0).y/7;
 
-        vec3 p_hi   = texelFetch(u_mesh, ivec2(tx, ty +   0), 0).rgb;
-        vec3 p_lo   = texelFetch(u_mesh, ivec2(tx, ty +  50), 0).rgb;
-        vec3 raw_c  = texelFetch(u_mesh, ivec2(tx, ty + 100), 0).rgb;
-        vec3 cln_c  = texelFetch(u_mesh, ivec2(tx, ty + 150), 0).rgb;
-        vec3 hul_c  = texelFetch(u_mesh, ivec2(tx, ty + 200), 0).rgb;
-        vec3 sk_c   = texelFetch(u_mesh, ivec2(tx, ty + 250), 0).rgb;
-        vec3 mt_c   = texelFetch(u_mesh, ivec2(tx, ty + 300), 0).rgb;
+        vec3 p_hi   = texelFetch(u_mesh, ivec2(tx, ty+0*band), 0).rgb;
+        vec3 p_lo   = texelFetch(u_mesh, ivec2(tx, ty+1*band), 0).rgb;
+        vec3 raw_c  = texelFetch(u_mesh, ivec2(tx, ty+2*band), 0).rgb;
+        vec3 cln_c  = texelFetch(u_mesh, ivec2(tx, ty+3*band), 0).rgb;
+        vec3 hul_c  = texelFetch(u_mesh, ivec2(tx, ty+4*band), 0).rgb;
+        vec3 sk_c   = texelFetch(u_mesh, ivec2(tx, ty+5*band), 0).rgb;
+        vec3 mt_c   = texelFetch(u_mesh, ivec2(tx, ty+6*band), 0).rgb;
 
         // Decode 16-bit bind-pose position in [-3.0, +3.0].
         vec3 pos_q = floor(p_hi * 255.0 + 0.5) * 256.0 + floor(p_lo * 255.0 + 0.5);
@@ -133,11 +116,35 @@ let CHAR_VS = embed_shader("vert", """
         float w0 = sk_c.b;
         float w1 = 1.0 - w0;
 
+        // Emphasise the head and shoulders, fan the locks and coat panels
+        // onto the secondary joints and bend the knees into the weight shift.
+        if (b0==2) {
+            pos_b=vec3(0.,.9,0.)+(pos_b-vec3(0.,.9,0.))*1.15;
+        }
+        if (b0==0 && pos_b.y<0. && mt_c.r<.01) {
+            b0=pos_b.x<0.?6:7;
+            b1=0;
+            w0=smoothstep(.0,.45,-pos_b.y);
+            w1=1.-w0;
+            pos_b.x*=1.+w0*.32;
+            pos_b.y*=1.24;
+        }
+        if (b0==12 || b0==13) {
+            float knee=1.-abs(pos_b.y+.54)*1.8;
+            pos_b.z+=max(0.,knee)*.22;
+            pos_b.x+=sign(pos_b.x)*smoothstep(.0,1.05,-pos_b.y)*.19;
+        }
         mat4 m0 = u_bones[b0];
         mat4 m1 = u_bones[b1];
 
         // Smooth 2-bone linear blend skinning.
         vec4 wp = (m0 * vec4(pos_b, 1.0)) * w0 + (m1 * vec4(pos_b, 1.0)) * w1;
+        if (b0==12 || b0==13) {
+            // Pin the boots as the hips move over the planted leg.
+            float planted=smoothstep(.15,1.05,-pos_b.y);
+            wp.xz=mix(wp.xz,pos_b.xz,planted);
+            wp.y=mix(wp.y,pos_b.y-.096,planted);
+        }
         mat3 r0 = mat3(m0);
         mat3 r1 = mat3(m1);
         vec3 wn_raw   = normalize((r0 * rn_b) * w0 + (r1 * rn_b) * w1);
@@ -161,6 +168,7 @@ let CHAR_VS = embed_shader("vert", """
             wp.xyz += wn_hull * (out_w * scale) - view_dir * 0.004;
         }
 
+        v_bind=pos_b;
         v_world_pos = wp.xyz;
         v_raw_n = wn_raw;
         v_clean_n = wn_clean;
@@ -177,6 +185,7 @@ let HULL_FS = embed_shader("frag", """
     layout(location = 1) in vec3 v_raw_n;
     layout(location = 2) in vec3 v_clean_n;
     layout(location = 3) in vec2 v_uv;
+    layout(location = 5) in vec3 v_bind;
     layout(location = 4) in float v_mat;
     layout(location = 0) out vec4 color;
 
@@ -197,6 +206,7 @@ let CHAR_FS = embed_shader("frag", """
     layout(location = 1) in vec3 v_raw_n;
     layout(location = 2) in vec3 v_clean_n;
     layout(location = 3) in vec2 v_uv;
+    layout(location = 5) in vec3 v_bind;
     layout(location = 4) in float v_mat;
     layout(location = 0) out vec4 color;
 
@@ -212,14 +222,14 @@ let CHAR_FS = embed_shader("frag", """
     void anime_palette(int mat, out vec3 lit_c, out vec3 dark_c) {
         if (mat == 0)       { lit_c = vec3(1.00, 0.87, 0.77); dark_c = vec3(0.84, 0.55, 0.58); } // SKIN
         else if (mat == 1)  { lit_c = vec3(1.00, 0.45, 0.18); dark_c = vec3(0.64, 0.13, 0.28); } // HAIR (fiery amber-orange -> crimson-violet shade)
-        else if (mat == 2)  { lit_c = vec3(0.18, 0.34, 0.84); dark_c = vec3(0.08, 0.10, 0.38); } // COAT (royal cobalt -> deep indigo)
+        else if (mat == 2)  { lit_c = vec3(0.09, 0.48, 0.60); dark_c = vec3(0.045, 0.08, 0.22); } // COAT (royal cobalt -> deep indigo)
         else if (mat == 3)  { lit_c = vec3(0.22, 0.21, 0.32); dark_c = vec3(0.09, 0.08, 0.18); } // SHIRT (charcoal-violet)
         else if (mat == 4)  { lit_c = vec3(0.95, 0.97, 1.00); dark_c = vec3(0.42, 0.52, 0.84); } // STEEL (gleaming silver -> cool steel blue)
         else if (mat == 5)  { lit_c = vec3(0.30, 0.32, 0.46); dark_c = vec3(0.13, 0.12, 0.26); } // GAUNTLET (gunmetal steel)
-        else if (mat == 6)  { lit_c = vec3(0.24, 0.26, 0.42); dark_c = vec3(0.10, 0.09, 0.22); } // PANTS
+        else if (mat == 6)  { lit_c = vec3(0.19, 0.14, 0.26); dark_c = vec3(0.10, 0.09, 0.22); } // PANTS
         else if (mat == 7)  { lit_c = vec3(0.82, 0.52, 0.56); dark_c = vec3(0.68, 0.38, 0.46); } // NECK (always under chin cast shadow)
         else if (mat == 8)  { lit_c = vec3(1.00, 0.82, 0.30); dark_c = vec3(0.68, 0.36, 0.18); } // GOLD
-        else if (mat == 9)  { lit_c = vec3(0.96, 0.18, 0.28); dark_c = vec3(0.48, 0.07, 0.28); } // SCARF (vivid hero crimson)
+        else if (mat == 9)  { lit_c = vec3(1.0, 0.10, 0.19); dark_c = vec3(0.48, 0.07, 0.28); } // SCARF (vivid hero crimson)
         else if (mat == 10) { lit_c = vec3(0.36, 0.20, 0.18); dark_c = vec3(0.18, 0.08, 0.14); } // LEATHER
         else if (mat == 11) { lit_c = vec3(1.00, 0.58, 0.16); dark_c = vec3(0.92, 0.22, 0.14); } // BLADE ENERGY CORE
         else                { lit_c = vec3(0.98, 0.96, 0.90); dark_c = vec3(0.64, 0.58, 0.78); } // TRIM / SLEEVES (cream white -> lavender shadow)
@@ -384,6 +394,38 @@ let CHAR_FS = embed_shader("frag", """
         }
 
         // ---- PAINT CRISP ANIME FACE FEATURES ONTO HEAD FRONT ----
+        float h=v_bind.y;
+        float x=abs(v_bind.x);
+        vec3 gold=mix(vec3(.63,.27,.12),vec3(1.,.81,.32),lit_t);
+        if(mat==2) {
+            float trim=abs(h+.58+.34*(x-.27));
+            if(trim<.055 || abs(h-.29+.52*x)<.014) col=INK_COL;
+            if(trim<.021 || abs(h-.28+.52*x)<.007) col=gold;
+            if(h>.56 && x>.33)col=mix(col,gold,.46);
+        }
+        if(mat==2 && h<.0) {
+            col=mix(vec3(.045,.04,.16),vec3(.11,.29,.45),lit_t);
+            if(fract(h*4.3+x*2.)<.08)col*=.64;
+        }
+        if(mat==9) {
+            float wind=sin(v_bind.x*8.+h*38.);
+            if(wind>.62)col*=vec3(1.05,.48,.65);
+            if(v_bind.x< -1.11 && fract(v_bind.x*10.+h*4.)<.23)col=gold;
+        }
+        if(mat==6 && h<-.46) {
+            col=mix(vec3(.062,.04,.13),vec3(.25,.12,.17),lit_t);
+            if(h<-.98 || abs(h+.52)<.02)col=INK_COL;
+            if(abs(h+.64)<.026 || abs(h+.9)<.016)col=gold;
+        }
+        if(mat==4){
+            float line=abs(x-.076);
+            if(line<.018)col=vec3(.065,.05,.17);
+            if(line<.007)col=gold;
+            if(x>.124)col=vec3(1.,.95,.79);
+        }
+        if(mat==5 && h>0. && h<.3 && fract(h*14.)<.24)col*=.55;
+        if(mat==1)col*=mix(vec3(.83,.23,.47),vec3(1.,1.,.97),smoothstep(.86,1.28,h));
+        if(two_tone && mat!=0)col+=vec3(.95,.42,.13)*smoothstep(.42,.75,-n_raw.x)*smoothstep(.2,.8,1.-ndotv);
         if (mat == 0) {
             paint_anime_face(v_uv, lit_t, two_tone, clean_n, col);
         }
@@ -541,6 +583,8 @@ struct SlashFrag {
 }
 
 var built = false;
+var stage_loaded = false;
+var distance_tex = gfx::Texture { 0 };
 var mesh_loaded = false;
 var mesh_tex = gfx::Texture { 0 };
 var ssaa_color = gfx::Texture { 0 };
@@ -656,6 +700,7 @@ fn ensure_resources() {
     if built { return; }
     built = true;
 
+    distance_tex = gfx::texture2d(960,600);
     mesh_tex = gfx::texture2d(MESH_W, MESH_H);
     ssaa_color = gfx::texture2d(SS_W, SS_H, gfx::RGBA8, gfx::SAMPLED | gfx::COLOR_TARGET);
     ssaa_depth = gfx::depth_target(SS_W, SS_H);
@@ -707,13 +752,14 @@ export "anime-3d" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
         mesh_loaded = gpu_upload_art(mesh_tex.id, "blender/anime-fighter-mesh.png");
     }
 
+    if !stage_loaded { stage_loaded = gpu_upload_art(distance_tex.id, "bg/belfry.webp"); }
+    if !stage_loaded || !mesh_loaded { return; }
     let two_tone = toggle("tone");
     let tidy = toggle("normals");
     let outline = toggle("outline");
     let hold = toggle("hold");
 
-    // Arc System Works limited animation: posed 9 times a second when Hold poses is ON,
-    // silky-smooth continuous 60 fps 3D motion when Hold poses is OFF!
+    // Sample all the joints on the same nine-pose clock, or interpolate continuously.
     let pt = if hold { floor(time * 9.0) / 9.0 } else { time };
     let ph = pt - floor(pt / 2.0) * 2.0;
 
@@ -739,9 +785,9 @@ export "anime-3d" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
 
     // ---- HEROIC FULL-BODY SKELETAL POSING (15 bones!) ----
     let crouch = -0.05 - 0.07 * abs(strike) + 0.015 * sin(pt * 3.0);
-    let lunge_x = -0.10 * strike;
+    let lunge_x = -0.21 * strike;
     let lunge_z = 0.08 * max(0.0, strike);
-    let root_yaw = 0.16 - 0.24 * strike + 0.06 * sin(pt * 0.9);
+    let root_yaw = 0.09 - 0.34 * strike + 0.06 * sin(pt * 0.9);
     let root_pitch = 0.04 + 0.07 * strike;
 
     let m_root = gfx::mul(
@@ -750,9 +796,9 @@ export "anime-3d" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     );
 
     // Torso twists strongly into the windup and whips powerfully through the diagonal strike!
-    let torso_yaw = -0.34 * strike;
-    let torso_pitch = -0.10 * min(0.0, strike) + 0.14 * max(0.0, strike);
-    let torso_roll = 0.10 * strike;
+    let torso_yaw = -0.46 * strike;
+    let torso_pitch = -0.04 * min(0.0, strike) + 0.14 * max(0.0, strike);
+    let torso_roll = 0.23 * strike;
     let m_torso = gfx::mul(
         m_root,
         gfx::mul(
@@ -790,7 +836,7 @@ export "anime-3d" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     );
 
     // Flowing crimson hero scarf (2-stage lagging wave motion so held poses pop immediately!)
-    let sc1_z = 0.18 * sin(pt * 6.2) + 0.22 * slash_alpha;
+    let sc1_z = 0.18 * sin(pt * 6.2) - 0.40 * slash_alpha;
     let sc1_y = 0.16 * cos(pt * 4.5) + 0.22 * strike;
     let m_scarf1 = gfx::mul(
         m_torso,
@@ -892,9 +938,9 @@ export "anime-3d" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     let m_ua_l = make_limb_skin(sh_l, el_l, pole_l, V3 { -0.34, 0.72, 0.0 });
     let m_fa_l = make_limb_skin(el_l, hand_l, pole_l, V3 { -0.34, 0.34, 0.0 });
 
-    // ---- HEROIC FIGHTING-GAME CAMERA (frames knees to full spiky hair + entire sword sweep!) ----
-    let cam_pos = float3 { 0.06, 0.54, 4.45 };
-    let cam_tgt = float3 { -0.02, 0.46, 0.0 };
+    // A shallow arc keeps both feet in frame.
+    let cam_pos = float3 { (0.24*sin(pt*1.4)) as f32, 0.36, 5.09 };
+    let cam_tgt = float3 { 0.0, 0.16, 0.0 };
     let view = gfx::look_at(cam_pos, cam_tgt, float3 { 0.0, 1.0, 0.0 });
     let proj = gfx::perspective((37.0 * PI / 180.0) as f32, (960.0 / 600.0) as f32, 0.25, 25.0);
     let vp = gfx::mul(proj, view);
@@ -926,8 +972,9 @@ export "anime-3d" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     // ---- PASS 1: Render 2x Supersampled Scene (1920x1200 Color + Depth) ----
     gfx::begin_pass(ssaa_color, ssaa_depth, float4 { 0.08, 0.05, 0.18, 1.0 });
 
-    // 1A. Dramatic Guilty Gear twilight fighting stage backdrop.
+    // The distant belfry and perspective floor share the same supersampled target.
     gfx::bind(bg_pipe);
+    gfx::bind_texture(gfx::FRAGMENT,0,distance_tex,samp_linear);
     gfx::uniforms(gfx::FRAGMENT, 0, BgParams {
         float4 { pt as f32, slash_alpha as f32, root_yaw as f32, if two_tone { 1.0 } else { 0.0 } },
     });
@@ -940,7 +987,7 @@ export "anime-3d" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
             gfx::bind_texture(gfx::VERTEX, 0, mesh_tex, samp_nearest);
             gfx::uniforms(gfx::VERTEX, 0, VertUniforms {
                 vp,
-                float4 { cam_pos.x, cam_pos.y, cam_pos.z, 0.0145 },
+                float4 { cam_pos.x, cam_pos.y, cam_pos.z, 0.017 },
                 bones,
             });
             gfx::draw(NUM_VERTS);
