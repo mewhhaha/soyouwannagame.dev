@@ -171,7 +171,7 @@ export "rocket-jump" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) 
     }
 
     let h = w.hero;
-    let pose = if !h.ground { air_pose(-h.vy) } else if abs(h.vx) > 4 { walk(w.t * abs(h.vx) / 50.0) } else { STAND };
+    let pose = if !h.ground { air_pose(-h.vy) } else if abs(h.vx) > 4 { walk(h.stride / 48.0) } else { STAND };
     actor(h.x, h.y, pose, 2, if w.health > 0 { "base" } else { "white" }, "pilot", w.face < 0);
 
     // Health.

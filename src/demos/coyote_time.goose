@@ -70,6 +70,8 @@ export "coyote-time" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) 
 
     draw_image("bg/summit.webp");
     draw_solids(LEVEL[..], "snow");
+    grad_rect(0, 35, W, 65, "rgba(45,28,93,0)", "rgba(97,36,101,0.27)");
+    flurries(time);
     line(64.5, 72, 64.5, 100, MAG, 2, 2);
     draw_body(w.hero, "climber");
 

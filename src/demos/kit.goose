@@ -76,6 +76,7 @@ struct Solid { x: f64, y: f64, w: f64, h: f64 }
 // `x` is the centre of the feet and `y` is the bottom edge, like `actor`.
 struct Body {
     x: f64 = 0, y: f64 = 0, vx: f64 = 0, vy: f64 = 0, w: f64 = 10, h: f64 = 22,
+    stride: f64 = 0, landing: f64 = 0,
     ground: bool = false, ceiling: bool = false, wall: f64 = 0, facing: f64 = 1,
 }
 
@@ -85,6 +86,8 @@ fn overlaps(b: Body, s: Solid) -> bool {
 
 // Move along x, push out of anything hit, then do the same along y.
 fn move_body(b: Body&, solids: const Solid[:], dt: f64) {
+    let start_x = b.x;
+    let grounded = b.ground;
     b.wall = 0;
     b.ceiling = false;
     b.ground = false;
@@ -114,6 +117,14 @@ fn move_body(b: Body&, solids: const Solid[:], dt: f64) {
             b.vy = 0;
         }
     }
+    // A loop covers two footfalls. Record phase with the body so rewinding also
+    // rewinds the feet, and changing speed never jumps to a different pose.
+    if grounded { b.stride = (b.stride + abs(b.x - start_x)) % 24.0; }
+    if b.ground {
+        b.landing = if !grounded && sim_time() > dt { 0.075 } else { max(0.0, b.landing - dt) };
+    } else {
+        b.landing = 0.0;
+    }
     if b.vx > 1 { b.facing = 1; } else if b.vx < -1 { b.facing = -1; }
 }
 
@@ -131,10 +142,16 @@ fn draw_solids(solids: const Solid[:], material: const u8[:] = "") {
 
 // The explorer sprite, posed from the body's motion.
 fn draw_body(b: Body, costume: const u8[:] = "runner", pal: const u8[:] = "base") {
+    if b.ground {
+        ell(b.x, b.y+0.38, 6.8, 1.21, "rgba(25,11,45,0.24)");
+        ell(b.x, b.y+0.22, 4.2, 0.72, "rgba(22,12,39,0.38)");
+    }
     let frame = if !b.ground {
         air_pose(-b.vy)
+    } else if b.landing > 0 {
+        LAND
     } else if abs(b.vx) > 4 {
-        walk(sim_time() * abs(b.vx) / 50.0)
+        walk(b.stride / 48.0)
     } else {
         STAND
     };

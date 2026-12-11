@@ -116,11 +116,8 @@ fn number_text(n: i64, x: f64, y: f64, s: f64, color: const u8[:]) {
 }
 
 fn draw_coin(x: f64, y: f64, spin: f64, size: f64) {
-    // A spinning coin is a squeezed ellipse: its width follows |cos|.
-    let rw = (0.25 + 0.75 * abs(cos(spin))) * 3.4 * size;
-    ell(x, y, rw + 0.9, 4.0 * size + 0.9, INK);
-    ell(x, y, rw, 4.0 * size, SUN);
-    ell(x, y, rw * 0.5, 2.8 * size, GOLD);
+    let cell = floor(spin*8/PI)%8;
+    draw_frame("motion/coin.webp", cell, 0, 8, 1, x-5.3*size, y-5.3*size, 10.6*size, 10.6*size);
 }
 
 // A coin that waits: it bobs, spins and glints, so it reads as something to take.

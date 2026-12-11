@@ -105,7 +105,7 @@ def lump(x, y, z, w, h, d, color, mat=0, n=7, jitter=0.16):
         tri((x, y + h, z), b[j - 1], b[j], color, mat)
 
 
-def save(name, demo, groups):
+def write_mesh(name):
     height = (len(vertices) + 2047) // 2048
     stride = 2048 * height * 3
     data = bytearray(stride * 3)
@@ -116,15 +116,19 @@ def save(name, demo, groups):
         data[2 * stride + j : 2 * stride + j + 3] = bytes(c)
     path = Path("public/art/meshes") / (name + ".png")
     Image.frombytes("RGB", (2048, height * 3), bytes(data)).save(path)
-    groups["MESH_ROWS"] = height
-    print(name, len(vertices) // 3, "triangles", path.stat().st_size, "bytes", groups)
+    print(name, len(vertices) // 3, "triangles", path.stat().st_size, "bytes")
+    vertices.clear()
+    place()
+    return height
+
+
+def save(name, demo, groups):
+    groups["MESH_ROWS"] = write_mesh(name)
     source = Path("src/demos") / (demo + ".goose")
     text = source.read_text()
     for key, value in groups.items():
         text = re.sub(rf"let {key} = [0-9]+;", f"let {key} = {value};", text)
     source.write_text(text)
-    vertices.clear()
-    place()
 
 
 # Winter settlement. Material 1 emits light, 2 is the hot core, 3 is

@@ -186,7 +186,7 @@ export const TERMS: Term[] = [
       "Watch the impact, then follow the character. The sweet spot for screen effects is where you can feel the collision and still track the next move.",
     body: "Each of these effects has its own lesson: screen shake, RGB fringing, dithering, CRT scanlines and bloom. Stacked together they are the last pass over the frame. At a low amount nobody notices any of them consciously, yet the image feels richer and the boulder’s landing has weight. Turn the amount up and the same stack becomes a look: VHS horror, found footage, glitch. Push it to the maximum and it makes people queasy, because shake and tearing move the whole image. Ship the subtle setting, and let players turn the strong ones down.",
     prompt:
-      "Start at the default amount and watch a few boulders land. Then drag the amount to zero and back. What do you notice is missing?",
+      "Set Amount to 0.5. Watch a boulder land, then try 2. Disable Shake and Aberration one at a time. When can you track the hood through the impact?",
     hint: "Move the pointer to walk the character.",
     controls: [
       range("amount", "Amount", 0, 2, 0.05, 0.5),
@@ -268,7 +268,7 @@ export const TERMS: Term[] = [
       "Zoom in on a tile boundary as the camera moves. Neighbouring tiles need to agree on exactly where one ends and the next begins.",
     body: "Tiles are packed side by side in one atlas image. When the camera stops at a fractional position or zooms by a fraction, filtering can read a tile’s edge pixel from the tile next to it in the atlas. That shows up as faint lines that flicker as you move. Extruding each tile by one pixel of padding, or a pixel-perfect camera (whole-number zoom, stopping on whole pixels), makes the lines disappear.",
     prompt:
-      "Let the camera drift with padding off and watch the seams. Turn padding on. Then snap the camera instead.",
+      "Switch off both fixes and follow a single join under the courier. Try Padded atlas alone, then Pixel-perfect camera alone. Which one also changes the scroll?",
     controls: [toggle("padding", "Padded atlas", false), toggle("snap", "Pixel-perfect camera", false)],
     related: ["pixel-wobble", "texture-filtering", "autotile"],
   },
@@ -299,7 +299,7 @@ export const TERMS: Term[] = [
       "Inspect the star’s translucent edge. Premultiplying colour by opacity keeps invisible black pixels from leaking into the filter.",
     body: "An image editor stores fully transparent pixels as black with zero alpha. When the sprite is scaled or rotated with smooth filtering, an edge pixel is averaged with those black neighbours, so its colour darkens while its alpha only halves. That leaves a dark rim. Premultiplying the colour by alpha before filtering makes the transparent pixels contribute nothing, and the rim disappears.",
     prompt:
-      "Put the sprite on the bright background and compare the edges with premultiplied alpha off and on.",
+      "Switch on Bright background and look at the enlarged edge of the star. Toggle Premultiplied alpha and watch the dark fringe at the tip.",
     controls: [toggle("premultiplied", "Premultiplied alpha", false), toggle("light", "Bright background")],
     related: ["texture-filtering", "gamma-blending"],
   },
@@ -402,7 +402,7 @@ export const TERMS: Term[] = [
       "Follow the vertical columns through a pan. Swapping the displayed frame partway down the screen puts the top and bottom at different times.",
     body: "A monitor draws the image top to bottom, one line at a time. If the game swaps in a finished frame halfway through, the rest of the refresh shows the new frame, so anything moving sideways breaks along a horizontal line. Vsync waits for the screen to finish before swapping, at the cost of a little latency. Variable refresh rate makes the screen wait for the game instead.",
     prompt:
-      "Watch the pillars with vsync off. Where does the tear appear, and does it stay in one place? The demo runs at quarter speed, and the strip on the right is the display’s scan.",
+      "Switch Vsync off and follow a pillar from right to left. Look for a sideways step in its vertical edge. Turn Vsync back on and follow the next pillar.",
     controls: [toggle("vsync", "Vsync", false)],
     related: ["delta-time", "crt-scanlines"],
   },
@@ -417,7 +417,7 @@ export const TERMS: Term[] = [
       "Watch the contact normal at each tile seam. An internal edge can push the crate sideways even when the surface above it is flat.",
     body: "Each tile is its own box. When a sliding body sinks a tiny distance into the floor, the physics engine finds the shortest way out. At a seam between two boxes, the shortest way out can be sideways, through the hidden wall of the next box, so the body stops dead on flat ground. Merging the tiles into one long collider, or using a chain or edge shape, removes the internal edges.",
     prompt:
-      "Watch the crate slide across the tiles with separate colliders, then merge them. The close-up shows the crate’s corner as it enters each tile.",
+      "Watch the bottom front corner of the crate reach the first tile join. Toggle Merged collider and compare the path across that same join.",
     controls: [toggle("merged", "Merged collider", false)],
     related: ["tunneling", "corner-correction"],
   },
@@ -433,7 +433,7 @@ export const TERMS: Term[] = [
       "Watch the hooded rival during each slash. A brief white silhouette marks contact, while knockback shows which way the blow landed.",
     body: "A hit needs to read instantly, even in the middle of a crowd. The cheapest way is a tiny shader that ignores the sprite’s colours and paints every opaque pixel white, while keeping its shape. Hollow Knight flashes enemies like this on every nail strike. Combined with a small knockback, the flash tells you the hit landed before any health bar could.",
     prompt:
-      "Turn the flash off and watch three hits in a row. Can you still tell exactly when each one landed?",
+      "Leave Hit flash on and disable Knockback. Watch the red hood at contact. Now reverse the settings. Which cue lets you spot the exact hit?",
     controls: [toggle("flash", "Hit flash"), toggle("knock", "Knockback")],
     related: ["hit-stop", "screen-shake", "dissolve"],
   },
@@ -447,7 +447,8 @@ export const TERMS: Term[] = [
     short:
       "Sweep a threshold through the sprite. A thin band of surviving pixels becomes the hot edge of the dissolve.",
     body: "Every pixel looks up a value in a fixed noise pattern. Pixels whose value is below the threshold are thrown away, and pixels just above it are painted a hot colour. Sweep the threshold from 0 to 1 and the sprite burns away from scattered holes inward. Change the noise and the same code gives you sand, ash or a teleport.",
-    prompt: "Slide the edge width to zero. What does the dissolve lose without its glowing rim?",
+    prompt:
+      "Set Edge width to 0, then 0.08. Follow the outline of the hood. Increase Noise scale from 1 to 8 and compare the size of the surviving patches.",
     controls: [range("edge", "Edge width", 0, 0.2, 0.01, 0.08), range("scale", "Noise scale", 1, 8, 1, 3)],
     related: ["hit-flash", "palette-cycling", "bloom"],
   },
@@ -516,7 +517,7 @@ export const TERMS: Term[] = [
       "Compare the same shadows and highlights across colour grades. A colour lookup table can warm the sun and cool the shade independently.",
     body: "Colour grading is applied to the finished frame. Each pixel's colour goes into a small table, a LUT, and a new colour comes out. A lookup table is only a before-and-after ramp: the same input always gives the same output, so one table can push shadows towards one hue and highlights towards another, and set contrast and saturation at the same time. Lift, gamma and gain are the same idea in three knobs: lift moves the shadows, gain the highlights, gamma the middle. Because the pass runs last, every sprite, backdrop and effect shares one palette without a single asset being repainted. Teal shadows with orange skin is the film look, cold and desaturated reads as horror, and warm and faded reads as memory. Engines load a LUT image or take the three knobs on a volume.",
     prompt:
-      "Switch between the grades and watch the ramp at the bottom. Nothing in the scene was redrawn. What changes besides the colour?",
+      "Set Strength to 1 and switch from grade 0 to 2. Compare the lantern and the sky, then follow their colours on the ramps as you lower Strength.",
     hint: "Point at the scene to wipe a before and after. The grade cycles by itself until you pick one.",
     controls: [
       range(
@@ -542,7 +543,8 @@ export const TERMS: Term[] = [
     short:
       "Look for the thin edge halfway through the turn. Compress the drawing to a sliver before revealing its reverse.",
     body: "The characters are flat pictures standing in a 3D world. Flipping a sprite the cheap way swaps it for its mirror in one frame. A sheet of paper cannot do that. It has to turn, so for a moment you see it edge on. Turning a card about its vertical axis makes it as wide as the cosine of the turn angle: full width at the start, zero at the quarter turn, then negative, which is the same picture mirrored. Draw the sprite with that horizontal scale and the turn costs no extra art. The cast shadow is the card’s footprint, so it narrows with it. Paper Mario’s cut-out characters turn like this.",
-    prompt: "Slow the turn right down and watch the shadow. At what angle does the card vanish?",
+    prompt:
+      "Set Speed to 0.1 and follow the soles through the turn on the right. Set Shadow to 0 and repeat. At what point does the card disappear?",
     hint: "Point left or right of the cards to make them face you.",
     controls: [range("speed", "Speed", 0.1, 1, 0.05, 1), range("shadow", "Shadow", 0, 1, 0.05, 0.5)],
     related: ["sprite-stacking", "landing-shadow", "squash-and-stretch"],
@@ -600,7 +602,8 @@ export const TERMS: Term[] = [
     short:
       "Track the reflected lights below the waterline. Mirror the scene first, then offset the sampling position in small waves.",
     body: "The reflection is not a second camera. Each row of water copies the row the same distance above the waterline, offset sideways by a sine wave that drifts over time. Rows further from the shore wobble more, and a darker tint sells the depth. Kingdom builds much of its mood from this one effect, with torches and trees shimmering in every river.",
-    prompt: "Set the ripple to zero. Does it still read as water, or as a mirror?",
+    prompt:
+      "Set Ripple to 0 and follow the lantern below the bridge. Raise Ripple to 3. Compare the shape of the reflected light with the lamp above it.",
     controls: [range("ripple", "Ripple", 0, 4, 0.25, 1.5), range("tint", "Water tint", 0, 1, 0.05, 0.35)],
     related: ["shockwave", "palette-cycling", "grass-sway"],
   },
@@ -628,17 +631,17 @@ export const TERMS: Term[] = [
   {
     id: "grass-sway",
     name: "Grass that parts around you",
-    problem: "Make grass bend around a passing character",
+    problem: "How does grass know where you stepped?",
     area: "effects",
     game: "Hollow Knight",
     play: "← → to walk, Space to jump",
     aka: ["Interactive grass", "Foliage bending", "Wind sway"],
     kw: "grass sway wind bend foliage interactive vertex shader shear player push",
     short:
-      "Run through the blades and watch them spring back. Each tip follows the wind and the nearest foot while its root stays planted.",
+      "Watch the field move before the masked bird reaches it. Wind moves whole patches, while the character bends the blades nearest its feet.",
     body: "Each blade is a thin shape anchored at its root. Its tip is pushed sideways by a slow wave that travels across the field, so neighbouring blades move together like a gust. When the player is close, the tip is also pushed away from them and springs back after they leave. No blade is animated by hand, yet the whole field reacts.",
     prompt:
-      "Turn the wind off and walk through the field. Then turn the push off. Which one makes the world feel alive?",
+      "Turn Wind off and run left, then right. Watch the blades behind the boots. Disable Bend around player and make the same pass.",
     controls: [toggle("wind", "Wind"), toggle("push", "Bend around player")],
     related: ["water-reflection", "squash-and-stretch"],
   },
@@ -860,7 +863,7 @@ export const TERMS: Term[] = [
       "Watch the pattern of holes as the character passes behind the column. Each pixel stays fully solid until its turn to disappear.",
     body: "Real transparency forces the renderer to sort objects back to front, and every part is blended on its own, so where parts overlap you see them through each other. Instead, each pixel of the blocking object is compared against a small repeating pattern and either drawn solid or skipped. Skip more pixels the more the object covers the player and it seems to fade, with no sorting at all. At normal resolution the pattern reads as a soft fade.",
     prompt:
-      "Switch to real transparency while the runner is behind the pillar. Which parts of the pillar can you see through each other?",
+      "Wait until the courier crosses behind the pillar. Toggle Dithered and compare the holes in the pillar with the edges of the red scarf.",
     hint: "Move horizontally to walk the player behind the pillar.",
     controls: [toggle("dither", "Dithered")],
     related: ["xray-silhouette", "dithered-lighting", "roof-cutaway"],
@@ -876,24 +879,25 @@ export const TERMS: Term[] = [
     short:
       "Follow the outline as the character crosses the masonry. A second pass reveals only the part hidden behind the foreground.",
     body: "The hero is drawn twice. The first pass draws it normally, so walls in front cover it. The second pass draws it again in one flat colour, but only where it is hidden behind something. In a real engine that is a depth test that keeps the hidden pixels instead of the visible ones. You never lose track of your character, and the scene keeps its walls.",
-    prompt: "Turn the silhouette off and follow the hero through the ruins. Where do you lose them?",
+    prompt:
+      "Turn Silhouette off as the hood passes behind the wall. Guess where the rogue will emerge. Turn it back on and follow the hidden steps.",
     controls: [toggle("silhouette", "Silhouette")],
     related: ["dither-fade", "roof-cutaway", "vision-cone"],
   },
   {
     id: "time-rewind",
     name: "Rewinding time",
-    problem: "How to rewind a missed jump",
+    problem: "What has to rewind with the player?",
     area: "platformer",
     game: "Braid",
     play: "← → to run, Space to jump, hold X or Shift to rewind",
     aka: ["Time rewind", "Rewind", "Undo"],
     kw: "rewind time reverse undo replay snapshot history ring buffer Braid Prince of Persia Sands of Time",
     short:
-      "Watch the platform travel backwards with the runner. Restoring both from the same history lets you retry the jump from an earlier moment.",
+      "The rogue can undo a missed jump. Leave the platform on its own clock and the same takeoff can lead to a different landing.",
     body: "Every simulation step, the game saves a snapshot of everything that moves into a long buffer. Holding rewind stops the simulation and restores those snapshots newest first, so the world plays backwards exactly as it happened. Release and time runs forward again from that point, and the abandoned future is simply overwritten. Braid then breaks its own rule. Objects that glow green ignore the rewind and keep their own time, which turns the undo button into a puzzle.",
     prompt:
-      "Fall into the pit, then rewind to just before the jump. Now give the platform a green glow and try again. Why is the second attempt harder?",
+      "Fall into the pit and hold Shift until you reach the near bank. Try again with Platform ignores rewind on. Watch the platform as you move backward.",
     controls: [
       toggle("green", "Platform ignores rewind", false),
       range("speed", "Rewind speed ×", 1, 4, 1, 2),
@@ -903,132 +907,134 @@ export const TERMS: Term[] = [
   {
     id: "coyote-time",
     name: "Coyote time",
-    problem: "How to jump 70 ms after leaving a ledge",
+    problem: "Why a jump 70 ms past the ledge still works",
     area: "platformer",
     game: "Celeste",
     play: RUN_AND_JUMP,
     aka: ["Ledge forgiveness", "Late jump grace"],
     kw: "jump forgiveness grace period ledge edge late input buffer Celeste Super Meat Boy",
     short:
-      "The climber has already stepped into empty space when the replay presses jump. A 100 ms grace period turns that late input into a clean takeoff.",
+      "The climber has already left the snow when the jump button lights up. A 100 ms grace period turns that late press into a clean takeoff.",
     body: "Your eyes are on the gap, not on your feet, so you press jump a few frames after the ground is gone far more often than you would guess. The game remembers when the feet last touched a ledge and accepts a press up to 100 ms later. The green bar above the runner drains through that grace period. A green ring marks a late press that still counted. A red ring marks one that was ignored.",
-    prompt: "Turn coyote time off, then clear the gap by jumping as late as you can. How often do you fall?",
+    prompt:
+      "Watch the ring appear beyond the pink edge. Switch Coyote time off and let the same press replay. Then run right and try jumping just after your boots leave the snow.",
     controls: [toggle("on", "Coyote time")],
     related: ["jump-buffer", "corner-correction", "apex-hang"],
   },
   {
     id: "corner-correction",
     name: "Corner correction",
-    problem: "Turn a head bump into a clean jump",
+    problem: "How many pixels turn a head bump into a clean jump?",
     area: "platformer",
     game: "Celeste",
     play: RUN_AND_JUMP,
     aka: ["Ledge nudge", "Ceiling nudge", "Corner forgiveness"],
     kw: "bonk head ceiling corner clip nudge forgiveness collision Celeste",
     short:
-      "Watch the climber’s hood brush the corner. A small sideways search finds a clear path up when only the edge of the body is blocked.",
+      "The opening is 12 pixels wide and the climber’s collision box is 10. A small sideways nudge can rescue a jump that clips one corner.",
     body: "When the head hits the underside of a block, the game first checks whether shifting the body a few pixels left or right would clear it. If the overlap is that small, it moves the body over and lets the jump carry on. Celeste does this with a tolerance of about four pixels. A green outline and arrow show each nudge, and a red ring marks a bonk. Without correction, a jump that is two pixels off still hits the block and falls straight back down.",
     prompt:
-      "Turn correction off and jump through the gap from a standing start a little to one side. How close do you have to be?",
+      "Set Tolerance to 1 px, then try 4 px. Watch the first attempt between the pink lines. The green outline marks where the climber was before the nudge.",
     controls: [toggle("on", "Corner correction"), range("reach", "Tolerance (px)", 1, 8, 1, 4)],
     related: ["coyote-time", "bullet-hell-hitbox"],
   },
   {
     id: "jump-buffer",
     name: "Jump buffering",
-    problem: "Remember a jump pressed just before landing",
+    problem: "Can you press jump before you land?",
     area: "platformer",
     game: "Celeste",
     play: RUN_AND_JUMP,
     aka: ["Input buffer", "Early jump"],
     kw: "jump early press remember landing input buffer forgiveness Celeste",
     short:
-      "Follow the input light as the climber touches down. A short buffer remembers the press until a jump becomes legal.",
+      "The climber needs to hop again the moment the boots touch snow. A 120 ms buffer saves an early press until the ground can use it.",
     body: "Without a buffer, a press made while the player is still in the air does nothing, and the next jump has to wait for a fresh press. With one, the game stores the time of the press and starts a jump on landing if that press is recent enough. The bar shows how long the stored press stays valid. A gold ring marks the landing that used it.",
     prompt:
-      "Hop across the hurdles by pressing jump just before each landing. Then switch the buffer off and try again.",
+      "Watch the button flash above the first landing. Turn Jump buffer off and follow the next hurdle. Try tapping Space just before touchdown instead of holding it.",
     controls: [toggle("on", "Jump buffer")],
     related: ["coyote-time", "fall-gravity"],
   },
   {
     id: "fall-gravity",
     name: "Fall faster than you rise",
-    problem: "Give a high jump a faster landing",
+    problem: "How to land faster without losing jump height",
     area: "platformer",
     game: "Super Mario Bros.",
     play: "← → to run, hold Space to jump higher",
     aka: ["Variable jump height", "Jump cut", "Fast fall", "Asymmetric gravity"],
     kw: "gravity multiplier jump arc short hop hold release floaty weight Mario Super Meat Boy",
     short:
-      "Compare the two arcs after their peaks. Stronger gravity on the way down shortens the fall while keeping the climb intact.",
+      "Watch the courier tap jump for the low hurdle and hold it for the tall one. The yellow dots mark where the stronger pull takes over.",
     body: "A thrown ball takes as long to fall as it did to rise, and for a player character that feels floaty. Many platformers raise gravity once the character starts to fall. Releasing jump before the peak also switches to the stronger gravity, so a tap gives a short hop and a held press a full jump. The dots trace the last jump, gold where the heavier gravity pulled, and the dashed arc shows the same takeoff under ordinary physics. A released jump falls under the fall gravity, so at 1× letting go early changes nothing.",
     prompt:
-      "Set fall gravity to 1× and make a few jumps. Then set it to 2.5×. Which one lands where you meant it to?",
+      "Set Fall gravity to 2.5. Hold Space through a jump and compare the descent with the dashed arc. Then tap Space and switch Release cuts jump off.",
     controls: [range("fall", "Fall gravity ×", 1, 3, 0.25, 2), toggle("cut", "Release cuts jump")],
     related: ["apex-hang", "air-control", "coyote-time"],
   },
   {
     id: "apex-hang",
     name: "Apex hang",
-    problem: "Give players a moment to aim at the top of a jump",
+    problem: "How half gravity buys you time above a tiny platform",
     area: "platformer",
     game: "Celeste",
     play: RUN_AND_JUMP,
     aka: ["Half gravity at the peak", "Jump apex modifier"],
     kw: "jump peak top float hang time gravity air control Celeste",
     short:
-      "Hold jump through the peak and watch the climber linger. A brief drop in gravity buys time to line up the landing.",
+      "The gold part of the arc marks the top of a held jump. A weaker pull there gives the climber more time to travel sideways.",
     body: "At the top of a jump the vertical speed is close to zero. Celeste halves gravity there as long as jump is held, so the character lingers a little where small adjustments matter most. The gold section of the trail marks the steps where the lighter gravity applied, and the dashed line marks the top of the pillar. Most players never notice it. They only notice that landings feel easier to control.",
     prompt:
-      "Try to land on the narrow pillar with the hang on, then off. Which part of the jump gives you time to correct?",
+      "Hold right and Space from the first ledge. Watch where the feet cross the pink line with Apex hang on, then repeat with it off.",
     controls: [toggle("hang", "Apex hang")],
     related: ["fall-gravity", "air-control"],
   },
   {
     id: "air-control",
     name: "Air control",
-    problem: "How much steering belongs in a jump?",
+    problem: "Can you turn back after takeoff?",
     area: "platformer",
     game: "Super Mario Bros. and Castlevania",
     play: RUN_AND_JUMP,
     aka: ["Air steering", "Committed jumps"],
     kw: "midair steering control Castlevania Mario momentum commit arc",
     short:
-      "Change direction after takeoff and follow the arrow. Air acceleration determines how much of a bad launch you can undo.",
+      "A gull cuts across the gap. The pink arrow shows the courier trying to turn around. Air control decides whether the courier can make it back to shore.",
     body: "Air control sets how strongly the stick can change horizontal speed after takeoff. At full strength, as in most Mario games, you can steer back onto a platform you overshot. At zero, as in the original Castlevania, the arc is fixed at takeoff, so every jump is a commitment. That suits a slow, deliberate game, but the same level becomes much harsher. The arrow over the runner shows the stick, and fades as air control drops.",
     prompt:
-      "Jump toward the gull, and when it comes at you, steer back to the cliff. Now set air control to zero and try again.",
+      "Set Air control to 0 and watch the arrow reverse on the first jump. Try 0.5 and 1. When does the courier get back to the starting cliff?",
     controls: [range("control", "Air control", 0, 1, 0.1, 1)],
     related: ["fall-gravity", "apex-hang"],
   },
   {
     id: "dash-refill",
     name: "Midair dash refill",
-    problem: "Put a second dash halfway across a gap",
+    problem: "How one crystal turns a single dash into two",
     area: "platformer",
     game: "Celeste",
     kw: "crystal jump dash charge resource Celeste",
     short:
-      "Watch the charge meter at the crystal. Spending the first dash gets you to the pickup, and the refill puts the far ledge within reach.",
+      "The first dash spends the charge in the top left. The crystal restores it in midair, just in time for the second dash.",
     body: "The runner spends one charge to cross the first gap. At the crystal, refill restores that charge. The second dash spends it to reach the far ledge. The small meter tracks the available dash, including the reset on landing. In Celeste the dash is a resource with a single charge, so every crystal becomes a checkpoint for decisions in the air.",
-    prompt: "Watch the charge meter during the crossing. Disable the crystal and see which dash disappears.",
+    prompt:
+      "Track the charge box from takeoff to the crystal burst. Turn Refill crystal off. Where is the climber when the second dash should begin?",
     controls: [toggle("refill", "Refill crystal")],
     related: ["wall-jump", "coyote-time", "jump-buffer"],
   },
   {
     id: "dash-trail",
     name: "Dash afterimages",
-    problem: "Leave a readable trail behind a fast dash",
+    problem: "How many afterimages make a dash readable?",
     area: "platformer",
     game: "Celeste",
     play: "← → ↑ ↓ to aim, X or Shift to dash, Space to jump",
     aka: ["Afterimage trail", "Dash trail", "Ghost trail", "Motion trail"],
     kw: "dash afterimage trail ghost silhouette snapshot fade motion trail Celeste",
     short:
-      "Pause halfway across the gap. Each afterimage holds an earlier pose and position, then fades on its own clock.",
+      "A dash can cross a gap faster than the eye can follow. Leave a few fading poses along the path and the player can trace the move.",
     body: "While the dash runs, the game stamps a copy of the character at its current position every few frames. Each copy is a snapshot: it keeps the pose, facing and position from the moment it was taken, and it never moves again. It is drawn as a flat silhouette in one colour, and its opacity falls to zero over a fixed time. Because the dash is fast, the copies end up spaced out along the path, so the eye reads them as speed. Celeste draws its copies as flat single-colour silhouettes like this, so they read as a streak and never as extra characters.",
     prompt:
-      "Dash across the gap, then raise the number of copies. When do they stop looking like separate stamps and start looking like a smear? Turn the tint off and compare.",
+      "Set Afterimages per dash to 3 and Fade time to 0.5 s. Dash diagonally with Shift. Try 8 copies and watch where the silhouette starts to blur.",
     controls: [
       range("count", "Afterimages per dash", 1, 8, 1, 3),
       range("fade", "Fade time (s)", 0.1, 1.2, 0.1, 0.5),
@@ -1039,31 +1045,33 @@ export const TERMS: Term[] = [
   {
     id: "wall-jump",
     name: "Wall jump",
-    problem: "Turn a wall slide into a jump",
+    problem: "How a wall kick reverses a jump",
     area: "platformer",
     game: "Mega Man X",
     aka: ["Wall kick", "Wall rebound"],
     kw: "wall kick rebound climb Mega Man X Celeste Super Meat Boy",
     short:
-      "Watch the second input flash. The kick sends the pilot up and away from the wall in the same step.",
+      "Watch the pilot touch the wall and wait for the second button flash. A wall kick changes horizontal and vertical speed together.",
     body: "The first jump reaches the right wall. At the second button flash, the wall kick sets an upward speed and reverses the horizontal speed in the same step. Games often ignore the stick for a short moment after a kick. Otherwise a player who is still holding toward the wall would steer straight back into it.",
-    prompt: "Follow the second button flash. Which two directions of movement change at once?",
+    prompt:
+      "Follow the pilot’s boots on the second flash. Switch Wall kick off and compare the direction of travel at that instant.",
     controls: [toggle("on", "Wall kick")],
     related: ["dash-refill", "air-control"],
   },
   {
     id: "landing-shadow",
     name: "Landing shadow",
-    problem: "Mark a landing spot with a shadow",
+    problem: "Which island is under your feet?",
     area: "platformer",
     game: "Super Mario 64",
     aka: ["Blob shadow", "Drop shadow", "Contact shadow"],
     kw: "blob shadow 3D platformer depth perception jump landing Mario 64",
     short:
-      "Keep your eyes on the shadow while the jumper rises. Its position on the floor tells you which platform is underneath.",
-    body: "In a 3D view a character in mid-air might be high above the near edge of a platform or low over the far one. The picture alone does not tell you which. Super Mario 64 draws a dark disc straight down onto whatever is below Mario. It uses no lighting, but it answers the question you have in every jump: where will I come down? Switch it off and the same jumps become guesswork.",
-    prompt: "Switch the shadow off and predict which platform each jump lands on. Then switch it back on.",
-    controls: [toggle("shadow", "Landing shadow")],
+      "Follow the dark spot as the jumper crosses the lagoon. It moves from water to grass the instant the feet clear a ledge.",
+    body: "From a low camera angle, a high jump near the camera can look like a low jump far away. A trick used in Super Mario 64 gives you a second point to track. Cast a ray straight down from the character’s feet and draw a dark disc on the first surface it hits. Here the surfaces are flat, so we can test the four platform footprints and take the highest one below the jumper. In a gap the disc falls onto the water. As the jumper rises the disc shrinks, and at the edge of a platform it clips to the grass. It shows where the character is right now. You can still steer past that point in a game with air control.",
+    prompt:
+      "Turn off Landing shadow and rotate the view a quarter turn. Call out when the jumper crosses the next ledge, then switch the shadow back on to check.",
+    controls: [toggle("shadow", "Landing shadow"), range("orbit", "View angle (°)", -180, 180, 1, 0)],
     related: ["fall-gravity", "depth-fog"],
   },
   {
@@ -1307,7 +1315,7 @@ export const TERMS: Term[] = [
       "Compare all three peaks with the dashed line. A shared fixed simulation step keeps the jump consistent across display rates.",
     body: "Multiplying by delta time is not enough. A jump updated with `velocity += gravity × dt; y += velocity × dt` takes bigger steps at low frame rates, and each big step cuts a corner off the true arc, so the 30 fps runner never gets as high as the 144 fps one. Quake III players knew that certain frame rates let them reach ledges that were out of reach at others. The fix is to run the physics at one fixed step and draw as often as you like.",
     prompt:
-      "Compare each peak with the dashed line, then turn the fixed timestep on. Which runner came closest, and why?",
+      "Compare the pilot’s boots with the pink line at 30, 60 and 144 fps. Enable Fixed timestep and compare the three peaks again.",
     controls: [toggle("fixed", "Fixed timestep", false)],
     related: ["lerp", "tunneling"],
   },
@@ -1338,23 +1346,24 @@ export const TERMS: Term[] = [
     short:
       "Watch the climber’s boots on contact. Widening the pose as it flattens keeps the character’s volume convincing.",
     body: "An animation principle borrowed from cartoons. The climber stretches tall as she takes off and flattens for a few frames when she lands, keeping roughly the same area. It costs nothing to draw and makes every jump feel springy. Turn it off and the same bounce looks like a rigid cut-out.",
-    prompt: "Pause at the landing. Toggle the effect and compare the width of the two poses.",
+    prompt:
+      "Pause just as the boots touch the snow. Toggle Squash and stretch and compare the width of the goggles. Move a little past contact and check again.",
     controls: [toggle("on", "Squash and stretch")],
     related: ["hit-stop", "screen-shake", "fall-gravity"],
   },
   {
     id: "pickup-feedback",
     name: "Pickup feedback",
-    problem: "Make one coin feel worth collecting",
+    problem: "How to make a single coin feel worth collecting",
     area: "effects",
     play: RUN_AND_JUMP,
     aka: ["Coin pickup", "Collect effect", "Pickup juice", "Collectible feedback"],
     kw: "coin pickup collect collectible juice feedback pop sparks floating text counter magnet combo pitch Super Mario reward",
     short:
-      "Follow a pickup from contact to the counter. Motion, a flash and a quick response in the display connect the reward to the jump.",
+      "The flash shows where a coin was, the rising note marks a streak and the flight to the counter shows where the reward went.",
     body: "In Super Mario Bros. a coin is a one-line rule, and most of what you feel is everything wrapped around it. Before the grab, the coin bobs and glints, so it reads as wanted, and a magnet that pulls it in over the last few pixels makes the grab feel generous. At the grab, the coin does not vanish. It swells and fades in about a tenth of a second, with a ring and a few sparks. A “+1” floats up from the spot as a receipt. A copy of the coin flies to the counter in the corner, and the counter bumps when it arrives, which teaches the eye where the score lives. Grab several quickly and the pitch of the sound climbs a step each time, the classic trick. This site has no audio, so the staircase in the top corner shows that pitch. Timing matters more than size: the pop takes a tenth of a second and the whole chain is over in half a second, so it never slows you down. Turn every layer off and the coin blinks out while a number changes silently in the corner.",
     prompt:
-      "Switch all four layers off and run through the coins. Did you feel each grab? Then add the layers back one at a time and notice which one tells you the most.",
+      "Set Magnet radius to 0 and switch off the four feedback layers. Collect the first row. Add Fly to counter, then Rising pitch. Which one helps you count without looking up?",
     controls: [
       toggle("pop", "Pop and sparks"),
       toggle("plus", "Floating +1"),
@@ -1389,15 +1398,16 @@ export const TERMS: Term[] = [
   {
     id: "rubber-banding",
     name: "Rubber banding",
-    problem: "How a racing game keeps the last kart in contention",
+    problem: "How do you keep the last kart in the race?",
     area: "motion",
     game: "Mario Kart",
     aka: ["Catch-up", "Dynamic difficulty", "Comeback mechanic"],
     kw: "racing AI catch up rubber band speed boost behind leader comeback blue shell Mario Kart",
     short:
-      "Track the gap between the leaders and the pack. A small speed adjustment based on race position changes how quickly the field spreads out.",
+      "The rightmost dot marks the leader. Follow the trailing kart and watch its exhaust flare as the gap opens.",
     body: "Each rival’s top speed scales with its distance from the leader. Karts far behind get a boost, and the leader gets none. The race stays close, and the player always has someone to overtake. Mario Kart also gives better items to racers further back. The bar along the top shows each kart’s gap to the leader, and a gold flame shows the hidden boost. Set the rubber band to 0 and the field spreads out within a lap.",
-    prompt: "Drag the rubber band to 0 and wait a lap. How far behind is the last kart?",
+    prompt:
+      "Set Rubber band to 0 and watch the dots for one lap. Try 0.6 from the same start. How far left does the last dot get?",
     controls: [range("pull", "Rubber band", 0, 1, 0.1, 0.6)],
     related: ["attack-tokens", "mode-seven"],
   },
@@ -1455,7 +1465,7 @@ export const TERMS: Term[] = [
       "Watch the runner inside the rectangle. The scenery stays still until the runner pushes against an edge.",
     body: "Small movements stay inside the box and the view holds still. The camera scrolls only when the player pushes against an edge. Super Mario World uses a window like this horizontally, so quick turns do not jerk the screen. It keeps the picture calm in games with lots of back-and-forth movement.",
     prompt:
-      "Watch a background landmark while the character moves inside the box. What finally makes the landmark shift?",
+      "Pick a tree beyond the pink box. Follow it while the courier changes direction. Which edge must the courier reach before the tree moves?",
     related: ["camera-look-ahead", "lerp"],
   },
   {
@@ -1487,7 +1497,7 @@ export const TERMS: Term[] = [
       "Follow the horizon after impact. A fast decay gives the first jolt weight without making the next movement hard to read.",
     body: "The camera is nudged by a small offset that quickly dies away. Vlambeer’s games use it on almost every shot, and it is a large part of why they feel so punchy. A little goes a long way: too much is tiring, and good games let players turn it down.",
     prompt:
-      "Set strength to zero for one landing, then raise it. Watch the horizon at the instant the feet touch down.",
+      "Set Strength to 0 and pick a roofline behind the pilot. Try 4 and then 8. Count how long the roof keeps moving after the boots land.",
     controls: [range("strength", "Strength", 0, 8, 1, 4)],
     related: ["hit-stop", "squash-and-stretch"],
   },
@@ -1872,21 +1882,22 @@ export const TERMS: Term[] = [
     short:
       "Follow the swatches as the colours change. The same pose can read as a different character when its shadows, cloth and highlights use another palette.",
     body: "The pixels store colour numbers, not colours. Swapping the table they look up gives a new character without drawing anything new. Mortal Kombat built its ninjas this way, and countless games used it for tougher enemies and second players. It remains the cheapest way to make variants and team colours.",
-    prompt: "Pick a patch of the character’s coat. Follow its colour through all four palettes.",
+    prompt:
+      "Track the brightest fold of the hood across all four palettes. Which swatch on the strip supplies that highlight?",
     related: ["texture-filtering"],
   },
   {
     id: "texture-filtering",
     name: "Texture filtering",
-    problem: "Why enlarged pixel art goes blurry",
+    problem: "Why does one enlarged sprite look blurry?",
     area: "bugs",
     aka: ["Texture filtering", "Nearest neighbour", "Bilinear filtering"],
     kw: "blurry blur smooth crisp sharp scale zoom fuzzy soft pixel art upscale nearest point linear",
     short:
-      "Compare the same sprite at the same size. Nearest sampling preserves hard squares while linear filtering mixes adjacent colours.",
+      "Both climbers use the same run frame. Nearest sampling preserves hard blocks of colour. Linear sampling blends adjacent pixels.",
     body: "Nearest-neighbour filtering copies each pixel into a crisp block, which is what pixel art needs. Linear filtering blends neighbouring pixels, which suits photos but turns pixel art to mush. Engines usually default to linear. If your pixel art looks blurry, this setting is almost always the reason.",
     prompt:
-      "Pause and compare the edge of the same foot on both sides. Where do the intermediate colours appear?",
+      "Pause with a boot out in front. Compare the outline on the left with the same edge on the right, then check the bright rim of the goggles.",
     related: ["palette-swap", "affine-texturing"],
   },
   {
@@ -2243,17 +2254,17 @@ export const TERMS: Term[] = [
   {
     id: "ghost-replay",
     name: "Ghost replay",
-    problem: "Race a ghost that stays on the recorded line",
+    problem: "Can you save a whole lap with just button presses?",
     area: "motion",
     game: "Mario Kart",
     play: "← → to steer, ↑ or X for gas",
     aka: ["Replay ghost", "Time trial ghost", "Input recording", "Deterministic replay", "Demo recording"],
     kw: "time trial ghost replay record playback racing lap best lap input recording deterministic determinism desync drift positions inputs compression Mario Kart",
     short:
-      "Compare a lap saved as positions with one saved as inputs. Even small differences in the simulation can send the second ghost off course.",
-    body: "A ghost is a recorded run played back while you drive a new one. There are two ways to record it. The first stores the car’s position and heading on every step. Playback just puts the ghost car at each stored place, so it can never go wrong, but it is a lot of data: here eight bytes a step. The second stores only the buttons you pressed, one byte a step, and drives the ghost car again with the same physics. That is much smaller, and the ghost files of the Wii Mario Kart, which fans have taken apart, hold controller inputs in this way. It only works because the game is deterministic: the same buttons from the same start must give the same drive, every time. If anything varies from run to run, such as a step that depends on the frame time, an uninitialised number or a random roll, the replayed car takes a slightly different path, and since the buttons never correct for it, the error grows through the lap until the ghost drives into the grass. In the demo the white car is the ghost, with a yellow ring where the recording says it should be. Turn on the inexact simulation and watch the car and the ring part company. Storing positions never drifts. A faster lap of your own becomes the new ghost. Drive with the arrow keys, or leave it alone.",
+      "The gold ring follows the recorded line. The cyan kart tries to reproduce it using one byte of input per step. A tiny change in the physics can split them apart.",
+    body: "You can save a lap by recording a position and heading at every step. That costs eight bytes per step in this example. Or you can save the buttons the driver pressed, then run a second kart from the same starting state. Here that takes just one byte per step. The saving comes with a condition. The simulation has to produce the same result every time. If the physics changes, the recorded driver keeps steering for the original bends and each error carries into the next. The gold ring lets you see the first small error before the paths split. Beat the recorded time to race your own ghost.",
     prompt:
-      "Store inputs with the exact simulation on: the car sits in its ring. Now turn the exact simulation off. What happens by the end of the lap? Then switch to storing positions.",
+      "Leave Store inputs on and switch off Deterministic simulation. Watch the ring through the first bend. Now switch to positions and compare the bars below the track.",
     hint: "Change the simulation to start the lap over. The two bars at the bottom compare what each way of recording stores.",
     controls: [toggle("inputs", "Store inputs, not positions"), toggle("exact", "Deterministic simulation")],
     related: ["rollback-netcode", "time-rewind", "delta-time", "rubber-banding"],
@@ -2395,17 +2406,17 @@ export const TERMS: Term[] = [
   {
     id: "invincibility-frames",
     name: "Invincibility frames",
-    problem: "Give the player room to recover after a hit",
+    problem: "How many hits should one collision cost?",
     area: "motion",
     game: "Mega Man",
     play: "← → to move, Space to jump over the blob",
     aka: ["I-frames", "Invulnerability frames", "Damage flicker", "Hurt blink", "Grace period"],
     kw: "invincibility invulnerable i-frames iframes blink flicker flash hit damage knockback contact damage health grace period mercy Mega Man",
     short:
-      "Watch the pilot blink while touching the hazard. A short immunity timer prevents one collision from draining the whole health bar.",
+      "Watch the pilot’s hearts during contact with the blob. A short recovery window blocks repeated damage, and a flicker tells you when it ends.",
     body: "Contact damage is checked every step. If every step that touches an enemy takes a heart, a blob that overlaps you for a tenth of a second takes all of them. The fix is a timer. When a hit lands, take one point of health, push the player away, and start a short invulnerability timer. While it runs, the damage check is skipped. Mega Man flashes after a hit and cannot be hurt again for a moment, and many action games since do the same. The flicker is only the message: the player is drawn on some frames and skipped on others, so the window is visible. The rule is the timer. Switch the rule off and the same walk into the same blob empties the hearts in a few frames. Switch the flicker off and the rule still works, but it feels unfair, because nothing says why the blob stopped hurting. Keep the window long enough to walk out of the enemy, and short enough that standing in it still costs you.",
     prompt:
-      "Let the knight walk into the blob with the rule on, then off. How many hearts does one touch cost each way? Then shorten the window until the knight is hit twice on the way through.",
+      "Set Window to 1 s. Keep walking into the blob and switch Flicker off. Count lost hearts, then disable Invulnerable after a hit and repeat.",
     controls: [
       toggle("frames", "Invulnerable after a hit"),
       toggle("flicker", "Flicker"),
@@ -2486,7 +2497,7 @@ export const TERMS: Term[] = [
       "Read the percentage before each impact. Accumulated damage changes the next launch speed and the distance back to solid ground.",
     body: "In Super Smash Bros. a fighter does not have health. It has a damage percentage that starts at zero and goes up with every hit, and you lose a stock when a hit sends you past the edge of the stage. The percentage is the link between the two: the higher it is, the further the next hit launches you. The real formula also uses the target’s weight and numbers belonging to each move. This demo keeps the part that matters. When a hit lands, add its damage to the percentage, then give the fighter a launch speed that grows with the new percentage and send it off at a fixed angle. After that it is just a ballistic arc: gravity pulls it down, and it either lands on the platform again or leaves the stage. The white dots show where the next hit would send it, and they turn red when that arc ends outside the stage. The dots left behind are the arcs of the hits before, tinted by the percentage they were hit at. Early hits barely move it, and later hits send it far. This gives a fight a shape without any health bar: a loser is easy to hit and hard to keep on the stage, a winner is rewarded for landing the same hit later, and the person behind can still come back with one big hit. Turn the scaling off and every hit launches the same distance, so the percentage means nothing and nobody can ever be knocked out.",
     prompt:
-      "Watch the white dots as the percentage climbs. At what number do they turn red? Then turn the scaling off and watch the same fight. Set the starting percentage high and see what the first hit does.",
+      "Set Starting percent to 0 and follow the first dotted arc. Try 100 with the same hit. Disable Percent scales knockback and compare the landing points.",
     controls: [
       toggle("scale", "Percent scales knockback"),
       range("percent", "Starting percent", 0, 150, 5, 0),
@@ -2608,7 +2619,7 @@ export const TERMS: Term[] = [
   {
     id: "one-way-platforms",
     name: "One-way platforms",
-    problem: "Jump through a platform and land on the way down",
+    problem: "How to jump through a floor and stand on it",
     area: "platformer",
     play: "← → to run, Space to jump, hold ↓ to drop through",
     aka: [
@@ -2619,26 +2630,26 @@ export const TERMS: Term[] = [
     ],
     kw: "one way platform jump through semisolid semi-solid drop down fall through head bump stuck inside teleport top thin platform ledge collision",
     short:
-      "Follow the feet across the platform surface. A landing counts when they cross from above during a fall.",
+      "The rogue passes through the lower ledge on the way up. On the way down, the game checks where the feet were one step earlier.",
     body: "A normal solid stops you from every side, so a platform over your head blocks the jump. A one-way platform only catches you on the way down, and only if your feet were above its top edge on the previous frame. That one extra test is the whole trick. A body rising through the platform is ignored, and so is one that is already inside it when it starts to fall, so nothing pops you up on top. Holding down skips the check entirely, which lets you fall out through the floor you were standing on. A green ring marks a clean pass through the platform, and a red ring marks a bump or a pop. Turn the rule off and the platform becomes a block that stops your head. Turn off only the last-frame test and the platform throws you up onto its top whenever you fall with it around your body.",
     prompt:
-      "Jump up under each platform with the rule on, then off. Then switch the rule back on and turn off only the last-frame test, and drop down through the high platform. Where does the runner end up?",
+      "Jump up through the first ledge and hold ↓ to drop back through it. Leave One-way rule on and disable Feet were above last frame. Watch for a snap upward.",
     controls: [toggle("on", "One-way rule"), toggle("check", "Feet were above last frame")],
     related: ["coyote-time", "corner-correction", "moving-platforms"],
   },
   {
     id: "moving-platforms",
     name: "Moving platforms",
-    problem: "Carry a rider across a gap without sliding",
+    problem: "Why jumping straight up can leave a moving platform behind",
     area: "platformer",
     play: "← → to run, Space to jump",
     aka: ["Carrying riders", "Platform velocity", "Elevator platforms", "Kinematic platforms"],
     kw: "moving platform ride carry slide off elevator conveyor velocity momentum inherit jump off kinematic rider stick friction",
     short:
-      "Compare the rider with the edge of the moving platform. Apply its displacement before the rider’s own movement and keep the momentum on takeoff.",
+      "Watch the acrobat ride hands-free, then jump. Riding copies the platform’s movement. Takeoff can also carry its speed into the air.",
     body: "A platform that moves is only a collider with a new position each frame. The player stands still in world space, so the platform slides out from under the feet and the player drops off the back. The fix is an order of operations. Move the platform and note how far it went. Then move every body that was standing on it by that same amount, before the bodies do their own movement. Jumping needs a second rule. A runner on a platform moving right is moving right, so the jump should start with the platform's velocity added to its own. Without that, the runner goes straight up in world space, the platform keeps going, and the landing is behind it. The green arrow shows the platform's velocity. A green ring marks a landing on the platform. Turn carrying off to watch the platform leave without its rider. Keep carrying on and lower the inherited speed to watch the hop miss.",
     prompt:
-      "Jump straight up while the platform is moving at full speed. Turn the inherited momentum down to zero and do it again. Where do you come down?",
+      "Keep Carry the rider on and set Inherited speed to 0. Jump without steering as the platform crosses the gap. Repeat at 1 and compare where the feet land.",
     controls: [toggle("carry", "Carry the rider"), range("inherit", "Inherited speed ×", 0, 1, 0.25, 1)],
     related: ["one-way-platforms", "coyote-time", "air-control"],
   },
@@ -2662,34 +2673,34 @@ export const TERMS: Term[] = [
   {
     id: "pogo-bounce",
     name: "Pogo bounce",
-    problem: "Bounce across spikes with a downward strike",
+    problem: "How a downward strike carries you over spikes",
     area: "platformer",
     game: "Hollow Knight",
     play: "← → to run, Space to jump, hold ↓ and press X to strike down",
     aka: ["Downward strike", "Pogo", "Down attack bounce", "Spike bounce", "Nail bounce"],
     kw: "pogo bounce downward strike down attack nail spikes enemy refresh double jump dash air attack rebound platformer Hollow Knight",
     short:
-      "Watch for the white arc beneath the wisp. Contact resets vertical speed and restores the air moves needed for the next crossing.",
+      "A hit cancels the masked bird’s fall and launches the next hop. Chain the rebounds to cross the spike bed.",
     body: "In Hollow Knight, a downward strike that hits an enemy or a spike throws the player upward, and the bounce restores the air jump and dash. That turns the things you must avoid into platforms, and chains of them into routes. This is how you build it. While the body is in the air, a strike action puts a hit box under the feet for a few frames. Each frame, test it against enemies and hazards. On the first overlap, do three things at once. Set the vertical speed to a fixed upward value, so every bounce is the same height. Give the spare jump back. Cancel the strike. The body itself never has to touch the hazard, because the strike box reaches further down than the feet. The dot above the runner is the spare jump, and a gold ring marks a bounce. With the bounce off, the same strike still lands, but nothing happens and the runner falls onto the enemy or the spikes.",
     prompt:
-      "Hold down and press X while falling onto an enemy. Then jump from the bank to the far side using only bounces. Turn the bounce off and try the same thing. What does the strike do now?",
+      "Jump from the left bank. Hold ↓ and tap X just before reaching the first enemy. Turn Bounce on hit off and watch what happens immediately after contact.",
     controls: [toggle("on", "Bounce on hit")],
     related: ["coyote-time", "jump-buffer", "dash-refill"],
   },
   {
     id: "ledge-grab",
     name: "Ledge grab",
-    problem: "Catch a ledge when a jump falls short",
+    problem: "How two points decide whether you can catch a ledge",
     area: "platformer",
     game: "Prince of Persia",
     play: "← → to run, Space to jump, ↑ to climb, ↓ to let go",
     aka: ["Ledge hang", "Edge grab", "Hang and climb", "Mantle", "Ledge climb"],
     kw: "ledge grab hang climb edge mantle probe raycast two raycasts corner wall top hands catch platformer Prince of Persia",
     short:
-      "Watch the hands as the acrobat begins to fall. Crossing the lip within reach turns a miss into a hang and a climb.",
+      "The acrobat is falling beside a wall. A clear upper probe and a blocked lower probe locate the lip within reach.",
     body: "Prince of Persia is known for characters that hang from edges and pull themselves up, and platformers have copied the idea since. This is how you build it. Two probe points sit at the front of the head, one just above the other. Every frame while the body is falling, ask two questions. Is the upper point in open air? Is the lower point inside a block? If both answers are yes, the hands have just passed the top of a ledge, and the character grabs. Snap the body to the wall with the hands level with the ledge, stop all movement and wait. The upper probe stops a grab on a wall that keeps going up, because both probes are then inside it. From the hang, the climb is a short fixed path: up the wall, then over the edge. Green marks a probe in open air and red a probe inside a block, and a gold ring marks the grab. With the grab off, the runner slides down the wall.",
     prompt:
-      "Jump at the wall and watch the two probes. At which moment does the lower one turn red? Turn the grab off and jump at the same place.",
+      "Turn on Show the probes and hold right as you fall beside the wall. Look for green above red. Press ↑ to climb, then try ↓ on the next catch.",
     controls: [toggle("grab", "Ledge grab"), toggle("probes", "Show the probes")],
     related: ["wall-jump", "coyote-time", "corner-correction"],
   },
@@ -3695,7 +3706,7 @@ export const TERMS: Term[] = [
       "Watch the marker approach the contact line. A well-timed press changes the outcome of an attack already in motion.",
     body: "Super Mario RPG brought timed hits to turn-based battles in 1996, and Paper Mario and the Mario and Luigi games kept the idea. Choosing an attack does not end your part in it. The attack plays as an animation, and pressing the button at the right moment makes it stronger. The same press on the enemy's turn can soften or stop the blow. This is how you build it. Give every move a fixed clock and one instant of impact, a number of seconds after the move starts. Put a window just before that instant. When the button goes down, compare the time of the press with the window. Inside it is a good press, before it is too early, after it is too late. At the impact, look at what the press was and add the bonus or the block. Keep the check at the one instant, as in the parry lesson, and keep it fair in three ways. Only the first press of a turn counts, or mashing wins. The animation tells the player when the blow will land: here the attacker runs in, leaps, and comes down. And the window is wide enough for a person. The lane at the bottom is the move laid out on a line. Blue is the run-in, purple is the leap, the red line is the impact and the gold band is the window. The white line is now. Widen the band and every press is good, so the skill goes away. Narrow it and the move needs frame-perfect presses. Switch the timing off and the same fight is a plain turn-based one.",
     prompt:
-      "Let it run once and watch the green press mark land inside the gold band on the good turns. Then take over: press X once per move, just before the red line. How narrow can you make the window before you miss every time? Then switch the timing off and see what the fight loses.",
+      "Leave Timed presses on and set Window to 0.2 s. Compare the green press mark with the gold band. Narrow the window to 0.04 s and try pressing X yourself.",
     hint: "One press per turn counts. Pressing early or late is a miss.",
     controls: [range("window", "Window (s)", 0.04, 0.5, 0.01, 0.2), toggle("timed", "Timed presses")],
     related: ["parry-window", "hit-stop", "atb-gauge", "invincibility-frames"],
@@ -4286,51 +4297,59 @@ export const TERMS: Term[] = [
   {
     id: "drift-boost",
     name: "Drift boost",
-    problem: "Turn a long drift into a burst of speed",
+    problem: "How long should you hold a drift?",
     area: "motion",
     game: "Mario Kart",
     play: "← → steer, hold Space with a direction to drift, let go for the boost",
     aka: ["Mini-turbo", "Drift charge", "Powerslide boost", "Drift sparks", "Kart drift"],
     kw: "drift boost mini turbo mario kart sparks blue orange purple charge stages release kart racer top down powerslide meter",
     short:
-      "Watch the sparks change colour through the bend. The charge stage reached before release determines the boost on the way out.",
-    body: "Mario Kart is known for a drift that pays off. This is how you build the same idea. A drift is a state the kart enters when the drift button is held with a steering direction. While it lasts, the kart turns at its own rate, and steering into the bend tightens it while steering out of it widens it. Every step of the drift adds to a charge number. Pick a few thresholds on that number and call them stages. Each time the charge crosses one, the sparks from the rear wheels change colour, so the player can see how long to hold without looking at a meter. When the button is released, look up the stage reached. Stage zero gives nothing, and each higher stage sets a longer burst timer. While the timer runs, the target speed is raised and the kart eases up to it, then eases back down. The reward grows with the risk, because a longer drift needs a longer corner or a wider line. The autopilot holds the button only through the bends and lets go on the straights, so you can see short bends give the first stage and long ones give the last. Turn the boost off and the same drift still sparks but pays nothing, and the corners feel flat. The exact colours, times and speeds differ between Mario Kart games, so treat the numbers here as a starting point.",
+      "Read the rear wheels as the kart slides. Blue, orange and purple sparks tell you how much speed you can cash in on the next straight.",
+    body: "Each step spent drifting adds time to a charge meter. At the default rate the sparks turn blue after 0.5 seconds, orange after 1.1 and purple after 1.8. Release the drift button and the highest stage you reached sets a boost timer for 0.6, 1.1 or 1.7 seconds. Release before blue and you get no burst. The target speed rises from 76 to 118 while the timer runs. Steering into the turn tightens the line, so the real challenge is holding a slide long enough to earn the next colour without running out of corner. These timings are specific to this example.",
     prompt:
-      "Watch the sparks through the long right-hand curve. When does the colour change, and how long is the burst after letting go? Then turn the boost off and drive the same lap. What is the drift for now?",
-    controls: [toggle("boost", "Mini-turbo"), range("rate", "Charge speed", 0.5, 3, 0.1, 1)],
+      "Set Charge speed to 2. Hold Space and steer into a bend. Release on blue, then try holding until orange. Tilt the camera up to see how much road each burst uses.",
+    controls: [
+      toggle("boost", "Mini-turbo"),
+      range("rate", "Charge speed", 0.5, 3, 0.1, 1),
+      range("pitch", "Camera tilt (°)", 15, 44, 1, 18),
+    ],
     related: ["arcade-drift", "tire-grip", "rubber-banding", "pseudo-3d-road"],
   },
   {
     id: "arcade-drift",
     name: "Arcade powerslide",
-    problem: "Let a car point one way and slide another",
+    problem: "Why can a car slide past the direction it points?",
     area: "motion",
     game: "Ridge Racer",
     play: "← → steer, hold Space to drift",
     aka: ["Powerslide", "Arcade drift", "Drift model", "Slip angle", "Facing and velocity"],
     kw: "powerslide drift ridge racer arcade racing facing velocity heading travel direction slip angle car steering top down figure eight",
     short:
-      "Compare the two arrows through a corner. Separating heading from travel direction lets the nose rotate while momentum carries the car sideways.",
+      "Watch the cyan arrow on the bonnet swing away from the yellow path around each cone. The angle between them measures the slide.",
     body: "Ridge Racer is the game most people name for the arcade powerslide. The game does not publish how it does it, so this is how you build the effect. A car has two angles. Facing is where the nose points. Travel is the direction the car is actually moving. In a simple game they are the same number: steer, and the car goes where it points. For a powerslide, keep both and let travel lag. In normal driving, every step moves travel a large part of the way toward facing, so the two stay together. While the drift button is held, steering no longer turns the car along the path. It sets how far the nose is allowed to swing from the path, and travel is pulled toward the nose only slowly. The car turns at a rate in proportion to that gap, so a bigger swing gives a tighter arc, and because the pull is smooth the path stays a clean curve even while the car looks like it is going sideways. Let go of the button and the pull comes back up. Travel snaps round to the nose in a fraction of a second and the car grips again. The arrows show the two angles and the number is the gap between them. Tyre marks appear whenever the gap is wide. Turn the drift model off and facing is copied into travel every step: the arrows sit on top of each other, the car turns the same bends, and nothing slides.",
     prompt:
-      "Follow the yellow arrow around a cone. How far does the blue arrow get ahead of it? Watch the middle of the eight, where the car lets go of the drift. How fast do they come together? Then turn the drift model off.",
-    controls: [toggle("drift", "Drift model")],
+      "Move Camera follow to 1. Watch the angle as the car crosses the centre of the eight. Switch off Drift model and compare the arrows at the same cone.",
+    controls: [toggle("drift", "Drift model"), range("follow", "Camera follow", 0, 1, 0.01, 0.58)],
     related: ["drift-boost", "tire-grip", "rubber-banding", "pseudo-3d-road"],
   },
   {
     id: "tire-grip",
     name: "Tyre grip",
-    problem: "Make tyres grip without killing forward speed",
+    problem: "How do tyres stop a slide without slowing the car?",
     area: "motion",
     play: "← → steer",
     aka: ["Car on ice", "Sideways friction", "Lateral grip", "Car handling", "Skidding car"],
     kw: "car ice sliding skid grip friction lateral sideways velocity forward steering top down racing handling tire tyre drift",
     short:
-      "Watch the sideways arrow shrink. Splitting velocity into two components lets the tyres resist sliding while the car keeps rolling.",
+      "The pink arrow shows sideways speed on the snowy circuit. Trim that component each step and the white travel arrow swings back toward the nose.",
     body: "A car that only turns its nose and keeps its old velocity slides forever, because nothing ever tells the velocity to follow the nose. Real tyres do that job: they push back against sideways motion. To build it, split the car's velocity into two parts using the car's own axes. The forward part is the velocity dotted with the direction of the nose. The sideways part is the velocity dotted with the direction across the car. The engine and the air drag only work on the forward part. Grip works on the sideways part: every step, multiply it by one minus the grip. Then add the two parts back together to get the new velocity. A grip of zero leaves the sideways part alone, so the car keeps sliding on ice. A grip of one removes it all, and the car runs on rails, always moving exactly where it points. In between you get the handling most games want: a car that slides a little in a hard corner and then bites. The arrows show the forward part in blue, the sideways part in pink and the velocity they add up to in white, and marks are drawn whenever the sideways part is large. The slider is the share of the sideways speed removed each step of a fixed 120 steps per second. Because the loss compounds, small numbers already feel like grip, and the useful range is low.",
     prompt:
-      "Drag the grip down to the first few tenths of a percent. Where does the white arrow end up compared with the nose? Then bring it up and watch the pink arrow shrink. At what value do the marks stop appearing?",
-    controls: [range("grip", "Grip (% per step)", 0.2, 20, 0.2, 3), toggle("vectors", "Show the two parts")],
+      "Try 0.4% grip, then 3%. Follow the car through the hairpin and compare the pink arrow and the length of the skid marks. Turn off Show the two parts to see the result alone.",
+    controls: [
+      range("grip", "Grip (% per step)", 0.2, 20, 0.2, 3),
+      toggle("vectors", "Show the two parts"),
+      range("follow", "Camera follow", 0, 1, 0.01, 0.49),
+    ],
     related: ["arcade-drift", "drift-boost", "slope-momentum", "pseudo-3d-road"],
   },
   {

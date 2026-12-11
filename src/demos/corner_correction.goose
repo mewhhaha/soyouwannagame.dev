@@ -102,6 +102,7 @@ export "corner-correction" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: 
     draw_image("bg/amethyst.webp");
     rect(0, 0, W, H, "rgba(6,9,26,0.2)");
     draw_solids(LEVEL[..], "snow");
+    grad_rect(0, 46, W, 54, "rgba(81,24,128,0)", "rgba(88,19,135,0.31)");
     // The hole's edges, dropped to the floor so you can see how far off the runner stands.
     line(HOLE + 0.5, UPPER + 8, HOLE + 0.5, FLOOR, MAG, 1, 2);
     line(HOLE + 11.5, UPPER + 8, HOLE + 11.5, FLOOR, MAG, 1, 2);

@@ -1,5 +1,6 @@
 namespace ghost_replay_lesson;
 import stage;
+import diorama;
 import kit;
 import std;
 import math;
@@ -18,7 +19,7 @@ let CY = 44.0;
 let MID_A = 54.0;     // the oval down the middle of the road
 let MID_B = 28.0;
 
-struct Car { x: f64 = 80, y: f64 = 72, h: f64 = 3.14159265, v: f64 = 0 }
+struct Car { x: f64 = 80, y: f64 = 72, h: f64 = 3.14159265, v: f64 = 0, roll: f64 = 0 }
 
 // One lap as recorded: the buttons on each step, and where the car actually was.
 struct Run {
@@ -68,6 +69,7 @@ fn drive(c: Car&, steer: f64, gas: bool, grip: f64) {
     let top = if on_road(c.x, c.y) { TOP } else { SLOW };
     let want = if gas { top } else { 0.0 };
     c.v = c.v + (want - c.v) * min(1.0, 1.6 * STEP);
+    c.roll += c.v * STEP;
     c.h = c.h + steer * grip * 3.4 * STEP * clamp(c.v / 20, 0.25, 1.0);
     c.x = c.x + cos(c.h) * c.v * STEP;
     c.y = c.y + sin(c.h) * c.v * STEP;
@@ -177,150 +179,6 @@ fn step(ctrl: Pad, exact: bool) {
     }
 }
 
-// ---- Lush sunlit Mario Kart circuit drawing ----
-
-fn draw_tree(x: f64, y: f64, r: f64) {
-    ell(x + 1.2, y + 1.4, r * 1.08, r * 0.9, "rgba(18,46,20,0.34)");
-    ell(x, y, r, r, "#227a32");
-    ell(x - r * 0.22, y - r * 0.22, r * 0.72, r * 0.72, "#39ad42");
-    ell(x - r * 0.34, y - r * 0.34, r * 0.36, r * 0.36, "#80e662");
-}
-
-fn draw_flower(x: f64, y: f64, petal: const u8[:]) {
-    ell(x, y, 1.05, 1.05, petal);
-    ell(x, y, 0.42, 0.42, "#ffd447");
-}
-
-fn draw_curb_ring(ra: f64, rb: f64, w: f64) {
-    let segs = 64;
-    for k in segs {
-        let a0 = (k as f64) * 2.0 * PI / (segs as f64);
-        let a1 = ((k + 1) as f64) * 2.0 * PI / (segs as f64) + 0.015;
-        let col = if k % 2 == 0 { "#f7f8fc" } else { "#e63946" };
-        quad(
-            CX + ra * cos(a0), CY + rb * sin(a0),
-            CX + (ra + w) * cos(a0), CY + (rb + w) * sin(a0),
-            CX + (ra + w) * cos(a1), CY + (rb + w) * sin(a1),
-            CX + ra * cos(a1), CY + rb * sin(a1),
-            col
-        );
-    }
-}
-
-fn draw_circuit() {
-    // Rich sunlit Mario Kart meadow grass with subtle mowing stripes
-    rect(0, 0, 160, 100, "#439e3c");
-    for s in 14 {
-        let x0 = -40.0 + (s as f64) * 18.0;
-        quad(x0, 0, x0 + 9.0, 0, x0 - 21.0, 100, x0 - 30.0, 100, "#4fb147");
-    }
-
-    // Soft sandy outer verge shoulder
-    ell(CX, CY, 71.2, 44.2, "#c8b382");
-    // Bold red-and-white outer curbs
-    draw_curb_ring(66.8, 39.8, 2.8);
-    // Textured dark asphalt & lighter sunlit mid-track surface
-    ell(CX, CY, 67.0, 40.0, "#333846");
-    ell(CX, CY, 63.0, 36.2, "#3d4354");
-    ell(CX, CY, 45.2, 20.0, "#333846");
-
-    // Bold red-and-white inner curbs + lush sunlit infield meadow
-    draw_curb_ring(41.0, 16.0, 2.6);
-    ell(CX, CY, 41.2, 16.2, "#46a33f");
-    // Subtle mowing band inside infield
-    ell(CX, CY, 34.0, 11.2, "#51b448");
-    // Decorative infield Mario Kart stadium flowerbed & striped timing pavilion
-    round_rect(CX - 14.0, CY - 4.2, 28.0, 8.4, 3.0, "#367e30");
-    round_rect(CX - 9.0, CY - 3.2, 18.0, 6.4, 1.8, "#f7f8fc");
-    for p in 5 {
-        if p % 2 == 0 {
-            rect(CX - 8.5 + (p as f64) * 3.4, CY - 3.0, 3.4, 6.0, "#e63946");
-        }
-    }
-    label("TIME TRIAL", CX, CY - 1.7, "#111524", 3.1, 1);
-
-    // Crisp dashed racing line along the oval centerline
-    for k in 44 {
-        let a0 = (k as f64) * 2.0 * PI / 44.0;
-        let a1 = a0 + 0.068;
-        line_w(
-            CX + MID_A * cos(a0), CY + MID_B * sin(a0),
-            CX + MID_A * cos(a1), CY + MID_B * sin(a1),
-            "rgba(255,244,210,0.42)", 0.65
-        );
-    }
-
-    // Crisp black-and-white checkered Start/Finish line & start gate posts
-    for r in 8 {
-        for c in 2 {
-            rect(CX - 2.0 + 2.0 * (c as f64), 60.0 + 3.0 * (r as f64), 2.0, 3.0, if (r + c) % 2 == 0 { "#f7f8fc" } else { "#151722" });
-        }
-    }
-    ell(CX, 58.6, 1.9, 1.9, "#e63946");
-    ell(CX, 58.6, 1.0, 1.0, "#ffffff");
-    ell(CX, 84.5, 1.9, 1.9, "#e63946");
-    ell(CX, 84.5, 1.0, 1.0, "#ffffff");
-
-    // Scenic Mario Kart trees & wildflowers around the four corners & infield
-    draw_tree(8.5, 12.0, 5.0);
-    draw_tree(16.0, 6.5, 4.0);
-    draw_tree(151.5, 13.0, 5.2);
-    draw_tree(144.0, 7.0, 3.8);
-    draw_tree(9.0, 77.0, 4.8);
-    draw_tree(152.0, 76.0, 4.9);
-
-    draw_flower(22.0, 14.0, "#ffffff");
-    draw_flower(12.0, 26.0, "#ff7aa8");
-    draw_flower(148.0, 27.0, "#ffffff");
-    draw_flower(136.0, 12.0, "#7cd9ff");
-    draw_flower(18.0, 72.0, "#ffffff");
-    draw_flower(141.0, 74.0, "#ff7aa8");
-    draw_flower(CX - 24.0, CY - 2.0, "#ffffff");
-    draw_flower(CX - 20.0, CY + 4.0, "#ff7aa8");
-    draw_flower(CX + 23.0, CY - 3.0, "#ffffff");
-    draw_flower(CX + 21.0, CY + 4.0, "#7cd9ff");
-}
-
-fn draw_ghost_trail(inputs: bool, at: i64, time: f64) {
-    additive(true);
-    if inputs {
-        let count = min(gtrail_n, 28);
-        if count > 2 {
-            for s in 1..count {
-                let i0 = (gtrail_n - count + s - 1) % 64;
-                let i1 = (gtrail_n - count + s) % 64;
-                let u = (s as f64) / (count as f64);
-                opacity(u * 0.55);
-                line_w(gtrail_x[i0], gtrail_y[i0], gtrail_x[i1], gtrail_y[i1], "#6ceeff", 1.2 + u * 2.4);
-                if s % 3 == 0 {
-                    ell(gtrail_x[i1], gtrail_y[i1], 0.7 + u * 0.8, 0.7 + u * 0.8, "#d9fcff");
-                }
-            }
-        }
-    } else {
-        let span = min(at, 84);
-        var prev_x = best.px[at - span];
-        var prev_y = best.py[at - span];
-        for step_k in 1..29 {
-            let idx = at - span + (step_k * span) / 28;
-            let u = (step_k as f64) / 28.0;
-            let nx = best.px[idx];
-            let ny = best.py[idx];
-            if hypot(nx - prev_x, ny - prev_y) < 16.0 {
-                opacity(u * 0.55);
-                line_w(prev_x, prev_y, nx, ny, "#6ceeff", 1.2 + u * 2.4);
-                if step_k % 3 == 0 {
-                    ell(nx, ny, 0.7 + u * 0.8, 0.7 + u * 0.8, "#d9fcff");
-                }
-            }
-            prev_x = nx;
-            prev_y = ny;
-        }
-    }
-    additive(false);
-    opacity(1.0);
-}
-
 export "ghost-replay" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     let inputs = toggle("inputs");
     let exact = toggle("exact");
@@ -339,41 +197,40 @@ export "ghost-replay" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool)
         step(tick(replay()), exact);
     }
 
-    draw_circuit();
-
-    // The Time Trial ghost kart & shimmering cyan ghost trail
-    let kw = 16.8;
-    let kh = kw / 1.4491;
-    if w.gn < best.n {
-        let at = w.gn;
-        draw_ghost_trail(inputs, at, time);
-        let gx = if inputs { w.ghost.x } else { best.px[at] };
-        let gy = if inputs { w.ghost.y } else { best.py[at] };
+    if !diorama::begin(diorama::HARBOUR, "meshes/harbour.png") { return; }
+    diorama::actor_at(w.you.x-CX,w.you.y-CY,w.you.h,0,1.08,w.you.roll,0);
+    // gn counts completed steps. The recording stores the state AFTER each
+    // step, so the corresponding sample lies one slot behind the read head.
+    let at = max(0,w.gn-1);
+    let active = w.gn > 0 && w.gn < best.n;
+    let gx = if inputs { w.ghost.x } else { best.px[at] };
+    let gy = if inputs { w.ghost.y } else { best.py[at] };
+    if active {
         let gh = if inputs { w.ghost.h } else { best.ph[at] };
-
-        if inputs {
-            // Yellow ring shows where the recorded lap says the ghost should be
-            let rx = best.px[at];
-            let ry = best.py[at];
-            let desync = hypot(gx - rx, gy - ry);
-            if desync > 2.5 {
-                line_w(rx, ry, gx, gy, "#ffd447", 0.85, 1.8, 1.4);
-            }
-            ring_w(rx, ry, 6.8, "#ffd447", 1.15);
-        }
-
-        // Shimmering translucent cyan aura + Time Trial ghost kart SVG
-        additive(true);
-        let pulse = 8.5 + 1.2 * sin(time * 7.0);
-        radial_glow(gx, gy, pulse, "rgba(100,235,255,0.42)", "rgba(100,235,255,0.0)");
-        additive(false);
-        opacity(0.86 + 0.1 * sin(time * 9.0));
-        draw_frame("sprites/kart-ghost.webp", 0, 0, 1, 1, gx - kw * 0.5, gy - kh * 0.5, kw, kh, false, gh);
-        opacity(1.0);
+        diorama::actor_at(gx-CX,gy-CY,gh,4,1.12,w.ghost.roll,0);
     }
-
-    // The player's red Mario Kart sprite
-    draw_frame("sprites/kart-red.webp", 0, 0, 1, 1, w.you.x - kw * 0.5, w.you.y - kh * 0.5, kw, kh, false, w.you.h);
+    diorama::render(diorama::HARBOUR,time,0,0,-6,0.12*sin(time*0.68),0.86,161,0.62);
+    if active {
+        let span = if inputs { min(gtrail_n-1,24) } else { min(at/3,24) };
+        for j in span {
+            let i = (gtrail_n-j-1+64)%64;
+            let k = (i+63)%64;
+            let a = at-j*3;
+            let x0 = if inputs { gtrail_x[i] } else { best.px[a] };
+            let y0 = if inputs { gtrail_y[i] } else { best.py[a] };
+            let x1 = if inputs { gtrail_x[k] } else { best.px[a-3] };
+            let y1 = if inputs { gtrail_y[k] } else { best.py[a-3] };
+            let fade = 1.0-j/24.0;
+            diorama::strip(x0-CX,y0-CY,x1-CX,y1-CY,1.75*fade,0.92*fade,1);
+        }
+    }
+    diorama::finish();
+    if active && inputs {
+        let x,y = diorama::project(best.px[at]-CX,best.py[at]-CY,1.2);
+        let x1,y1 = diorama::project(gx-CX,gy-CY,1.2);
+        if hypot(x1-x,y1-y)>2.5 { line_w(x,y,x1,y1,"#ffd447",0.85,1.8,1.4); }
+        ring_w(x,y,6.8,"#ffd447",1.15);
+    }
 
     // Crisp Lap-Time Comparison HUD (top-left) & Simulation badge (top-right)
     round_rect(3.0, 2.5, 45.0, 14.5, 3.0, "rgba(11,14,26,0.84)");

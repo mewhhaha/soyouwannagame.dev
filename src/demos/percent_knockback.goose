@@ -246,7 +246,7 @@ export "percent-knockback" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: 
     opacity(0.35);
     ell(h.x, TOP, 7, 1.5, "#000000");
     opacity(1);
-    let hpose = if w.swing < 0.2 { REACH } else if !h.ground { air_pose(-h.vy) } else if abs(h.vx) > 4 { walk(w.t * abs(h.vx) / 50.0) } else { STAND };
+    let hpose = if w.swing < 0.2 { REACH } else if !h.ground { air_pose(-h.vy) } else if abs(h.vx) > 4 { walk(h.stride / 48.0) } else { STAND };
     actor(h.x, h.y, hpose, 2, "base", "courier-tail", h.facing < 0);
     slash(h, w.swing);
 

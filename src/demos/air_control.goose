@@ -77,13 +77,7 @@ fn step(ctrl: Pad, control: f64) {
 }
 
 fn draw_gull(x: f64, y: f64, t: f64) {
-    let f = 2.5 * sin(t * 16);
-    quad(x - 1, y, x - 4, y - 2 - f, x - 8, y - f, x - 2, y + 1.5, WHITE);
-    quad(x + 1, y, x + 4, y - 2 - f, x + 8, y - f, x + 2, y + 1.5, WHITE);
-    ell(x, y + 0.5, 3.5, 1.6, WHITE);
-    ell(x - 3, y - 0.5, 1.6, 1.4, WHITE);
-    rect(x - 6, y - 0.5, 1.8, 1, SUN);
-    rect(x - 3.6, y - 1.2, 0.8, 0.8, INK);
+    draw_frame("motion/gull.webp", floor(t*20)%8, 0, 8, 1, x-9, y-9, 18, 18);
 }
 
 export "air-control" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
@@ -98,7 +92,11 @@ export "air-control" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) 
     }
 
     draw_image("bg/islands.webp");
+    opacity(0.68);
+    draw_frame("motion/glints.webp", floor(time/0.09)%16, 0, 16, 1, 25, 45, 80, 27);
+    opacity(1);
     draw_solids(LEVEL[..], "turf");
+    grad_rect(0, TOP, W, H-TOP, "rgba(7,51,83,0)", "rgba(12,53,99,0.37)");
     let h = w.hero;
     // A hit runner blinks as it falls.
     if !w.hurt || (w.age * 12) as i64 % 2 == 0 { draw_body(h, "courier-tail"); }

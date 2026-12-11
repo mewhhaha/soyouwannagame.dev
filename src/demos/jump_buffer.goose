@@ -91,6 +91,8 @@ export "jump-buffer" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) 
 
     draw_image("bg/cable.webp");
     draw_solids(LEVEL[..], "snow");
+    grad_rect(0, 35, W, 65, "rgba(45,28,93,0)", "rgba(25,45,91,0.28)");
+    flurries(time);
     let h = w.hero;
     draw_body(h, "climber");
 

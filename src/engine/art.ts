@@ -169,9 +169,8 @@ export function explorer(c: Context, frame: number, size: number, costume: Costu
       else if (frame === 10) pose = 2;
       else if (frame === 11 || frame === 7) pose = 3;
     } else {
-      if (frame < 4) pose = 1 + (Math.floor(frame) % 2);
-      else if (frame === 9 || frame === 10) pose = 1;
-      else if (frame >= 5 && frame <= 7) pose = 3;
+      // scripts/motion.py packs the run GIF followed by STAND through LAND.
+      pose = frame < 4 ? Math.round(frame * 2) % 8 : frame + 4;
     }
     const side = sheet.naturalHeight;
     c.imageSmoothingEnabled = true;

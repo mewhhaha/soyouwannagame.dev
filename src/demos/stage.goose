@@ -339,7 +339,22 @@ fn image(frame: f64, x: f64, y: f64, size: f64, pal: const u8[:] = "base", costu
 }
 fn rise(t: f64, speed: f64, gravity: f64) -> f64 { speed * t - gravity * t * t / 2.0 }
 fn mix_value(a: f64, b: f64, t: f64) -> f64 { a + (b - a) * t }
-// The first four frames sample the walk cycle. Action cells share its hip and foot anchors.
+// A looping GIF split into 16 exposures. Offset layers drift at different depths.
+fn flurries(t: f64) {
+    opacity(0.52);
+    for j in 3 {
+        for i in 4 {
+            draw_frame("motion/flurry.webp", floor(t/0.13+i*3+j*5)%16, 0, 16, 1, i*40, j*40, 40, 40);
+        }
+    }
+    opacity(0.47);
+    for i in 3 {
+        draw_frame("motion/flurry.webp", floor(t/0.13+i*7)%16, 0, 16, 1, i*60, 2, 60, 60);
+    }
+    opacity(1);
+}
+
+// Eight half-frames sample the run cycle. Action cells share its hip and foot anchors.
 let STAND = 4.0;
 let ASCEND = 5.0;
 let TUCK = 6.0;

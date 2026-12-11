@@ -1,5 +1,6 @@
 namespace tire_grip_lesson;
 import stage;
+import diorama;
 import kit;
 import std;
 import math;
@@ -24,7 +25,7 @@ let LENGTH = 2 * 56.0 + 2 * PI * 26.0;
 struct Car {
     x: f64 = 52, y: f64 = 24, heading: f64 = 0, vx: f64 = 40, vy: f64 = 0,
     forward: f64 = 40, sideways: f64 = 0,    // the two parts of the velocity, kept for drawing
-    path: f64 = 6, mark: i64 = 0,
+    path: f64 = 6, mark: i64 = 0, roll: f64 = 0,
 }
 var car = Car {};
 
@@ -85,6 +86,7 @@ fn step(ctrl: Pad, grip: f64) {
     car.vx = fx * forward - fy * sideways;
     car.vy = fy * forward + fx * sideways;
     car.forward = forward;
+    car.roll += forward * STEP;
     car.sideways = sideways;
 
     // Steering turns the nose. It does nothing until the wheels are rolling.
@@ -156,95 +158,6 @@ fn arrow(x: f64, y: f64, dx: f64, dy: f64, colour: const u8[:]) {
     );
 }
 
-fn draw_track() {
-    // Sleek sunlit motorsport circuit meadow with diagonal mowing stripes
-    rect(0, 0, 160, 100, "#3b8f41");
-    for s in 14 {
-        let x0 = -36.0 + (s as f64) * 18.0;
-        quad(x0, 0, x0 + 9.0, 0, x0 - 21.0, 100, x0 - 30.0, 100, "#459e4b");
-    }
-
-    // Gravel runoff traps hugging the outside of both 180-degree hairpins
-    ell(LEFT, MID, OUTER + 5.2, OUTER + 5.2, "#c8bc9d");
-    ell(RIGHT, MID, OUTER + 5.2, OUTER + 5.2, "#c8bc9d");
-    rect(LEFT, MID - OUTER - 2.6, RIGHT - LEFT, (OUTER + 2.6) * 2.0, "#3b8f41");
-
-    // Outer red-and-white striped curbs around the stadium perimeter
-    for side in 2 {
-        let cx = if side == 0 { LEFT } else { RIGHT };
-        let a_start = if side == 0 { PI * 0.5 } else { -PI * 0.5 };
-        for k in 18 {
-            let a0 = a_start + (k as f64) * PI / 18.0;
-            let a1 = a_start + ((k + 1) as f64) * PI / 18.0;
-            arc_stroke(cx, MID, OUTER + 0.9, a0, a1, if k % 2 == 0 { "#f4f6fa" } else { "#e63946" }, 2.1);
-        }
-    }
-    for k in 12 {
-        let x0 = LEFT + (k as f64) * (RIGHT - LEFT) / 12.0;
-        let col = if k % 2 == 0 { "#f4f6fa" } else { "#e63946" };
-        rect(x0, MID - OUTER - 1.9, (RIGHT - LEFT) / 12.0 + 0.3, 2.1, col);
-        rect(x0, MID + OUTER - 0.2, (RIGHT - LEFT) / 12.0 + 0.3, 2.1, col);
-    }
-
-    // Main racing asphalt surface with subtle sunlit mid-lane groove
-    rect(LEFT, MID - OUTER, RIGHT - LEFT, 2 * OUTER, "#313644");
-    ell(LEFT, MID, OUTER, OUTER, "#313644");
-    ell(RIGHT, MID, OUTER, OUTER, "#313644");
-
-    rect(LEFT, MID - (OUTER - 3.5), RIGHT - LEFT, 2 * (OUTER - 3.5), "#3b4152");
-    ell(LEFT, MID, OUTER - 3.5, OUTER - 3.5, "#3b4152");
-    ell(RIGHT, MID, OUTER - 3.5, OUTER - 3.5, "#3b4152");
-
-    rect(LEFT, MID - (INNER + 3.5), RIGHT - LEFT, 2 * (INNER + 3.5), "#313644");
-    ell(LEFT, MID, INNER + 3.5, INNER + 3.5, "#313644");
-    ell(RIGHT, MID, INNER + 3.5, INNER + 3.5, "#313644");
-
-    // Crisp white track limit boundary lines
-    arc_stroke(LEFT, MID, OUTER - 0.6, PI * 0.5, PI * 1.5, "rgba(255,255,255,0.58)", 0.55);
-    arc_stroke(RIGHT, MID, OUTER - 0.6, -PI * 0.5, PI * 0.5, "rgba(255,255,255,0.58)", 0.55);
-    line_w(LEFT, MID - OUTER + 0.6, RIGHT, MID - OUTER + 0.6, "rgba(255,255,255,0.58)", 0.55);
-    line_w(LEFT, MID + OUTER - 0.6, RIGHT, MID + OUTER - 0.6, "rgba(255,255,255,0.58)", 0.55);
-
-    // Textured sunlit motorsport infield grass & red-white inner curbs
-    rect(LEFT, MID - INNER, RIGHT - LEFT, 2 * INNER, "#3b8f41");
-    ell(LEFT, MID, INNER, INNER, "#3b8f41");
-    ell(RIGHT, MID, INNER, INNER, "#3b8f41");
-    // Inner mowing band & motorsport infield turf accent
-    round_rect(LEFT - 8.0, MID - 8.5, RIGHT - LEFT + 16.0, 17.0, 8.5, "#46a04b");
-    round_rect(LEFT + 8.0, MID - 4.5, RIGHT - LEFT - 16.0, 9.0, 3.0, "#2f7436");
-    label("CIRCUIT", (LEFT + RIGHT) * 0.5, MID - 1.8, "rgba(255,255,255,0.55)", 3.5, 1);
-
-    for side in 2 {
-        let cx = if side == 0 { LEFT } else { RIGHT };
-        let a_start = if side == 0 { PI * 0.5 } else { -PI * 0.5 };
-        for k in 10 {
-            let a0 = a_start + (k as f64) * PI / 10.0;
-            let a1 = a_start + ((k + 1) as f64) * PI / 10.0;
-            arc_stroke(cx, MID, INNER - 0.7, a0, a1, if k % 2 == 0 { "#f4f6fa" } else { "#e63946" }, 1.9);
-        }
-    }
-    for k in 10 {
-        let x0 = LEFT + (k as f64) * (RIGHT - LEFT) / 10.0;
-        let col = if k % 2 == 0 { "#f4f6fa" } else { "#e63946" };
-        rect(x0, MID - INNER - 0.2, (RIGHT - LEFT) / 10.0 + 0.3, 1.9, col);
-        rect(x0, MID + INNER - 1.7, (RIGHT - LEFT) / 10.0 + 0.3, 1.9, col);
-    }
-
-    // Subtle dashed racing line along LANE = 26
-    for i in 46 {
-        let u0 = (i as f64) * LENGTH / 46.0;
-        let u1 = u0 + 2.4;
-        line_w(lane_x(u0), lane_y(u0), lane_x(u1), lane_y(u1), "rgba(255,244,210,0.42)", 0.65);
-    }
-
-    // Checkered Start/Finish strip on the top straight
-    for r in 7 {
-        for c in 2 {
-            rect(LEFT - 1.8 + 1.8 * (c as f64), MID - OUTER + 0.8 + (r as f64) * 3.0, 1.8, 3.0, if (r + c) % 2 == 0 { "#f4f6fa" } else { "#141621" });
-        }
-    }
-}
-
 fn draw_marks() {
     for w in 4 {
         for n in 127 {
@@ -252,24 +165,21 @@ fn draw_marks() {
             let b = a + 1;
             let age = sim_time() - mark_born[a];
             if mark_born[a] >= 0 && mark_born[b] >= mark_born[a] && age < 5.0 {
-                opacity(0.8 * (1.0 - age / 5.0));
-                line_w(mark_x[a], mark_y[a], mark_x[b], mark_y[b], "#0f111a", 1.0);
+                diorama::strip(mark_x[a]-80,mark_y[a]-50,mark_x[b]-80,mark_y[b]-50,0.48,0.78*(1.0-age/5.0));
             }
         }
     }
     for i in 32 {
         if puffs[i].life > 0 {
-            opacity((puffs[i].life / 0.45) * 0.34);
-            ell(puffs[i].x, puffs[i].y, puffs[i].r, puffs[i].r, "#edf2ff");
+            diorama::puff(puffs[i].x-80,puffs[i].y-50,1.3,puffs[i].r,0.68*puffs[i].life/0.45);
         }
     }
-    opacity(1.0);
 }
 
-fn draw_car() {
-    let cw = 18.6;
-    let ch = cw / 2.1099;
-    draw_frame("sprites/sportscar.webp", 0, 0, 1, 1, car.x - cw * 0.5, car.y - ch * 0.5, cw, ch, false, car.heading);
+fn vector(x: f64,z: f64,dx: f64,dz: f64,colour: const u8[:]) {
+    let a,b = diorama::project(x,z,3.8);
+    let c,d = diorama::project(x+dx,z+dz,3.8);
+    arrow(a,b,c-a,d-b,colour);
 }
 
 fn draw_friction_circle() {
@@ -320,16 +230,22 @@ export "tire-grip" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
         step(tick(autopilot()), grip);
     }
 
-    draw_track();
+    if !diorama::begin(diorama::ALPINE,"meshes/alpine.png") { return; }
+    let x = car.x-80;
+    let z = car.y-50;
+    let zoom = number_control("follow",0.49);
+    diorama::actor_at(x,z,car.heading,0,1.02,car.roll,
+                      clamp(car.sideways/25,-0.52,0.52));
+    diorama::render(diorama::ALPINE,time,x*zoom,0,z*zoom,-0.14,0.94,167-97*zoom,0.62);
     draw_marks();
-    draw_car();
+    diorama::finish();
     if vectors {
         let fx = cos(car.heading);
         let fy = sin(car.heading);
         // Forward part along the nose, sideways part across it, and the velocity they add up to.
-        arrow(car.x, car.y, fx * car.forward * 0.45, fy * car.forward * 0.45, "#5ad1ff");
-        arrow(car.x, car.y, -fy * car.sideways * 1.3, fx * car.sideways * 1.3, "#ff769d");
-        arrow(car.x, car.y, car.vx * 0.45, car.vy * 0.45, "#f3f4ff");
+        vector(x,z, fx * car.forward * 0.45, fy * car.forward * 0.45, "#5ad1ff");
+        vector(x,z, -fy * car.sideways * 1.3, fx * car.sideways * 1.3, "#ff769d");
+        vector(x,z, car.vx * 0.45, car.vy * 0.45, "#f3f4ff");
     }
 
     draw_friction_circle();

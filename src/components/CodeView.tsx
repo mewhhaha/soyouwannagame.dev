@@ -55,6 +55,18 @@ export function CodeView(props: { demo: string; initialHtml?: string }) {
         <div class="code-body" innerHTML={props.initialHtml!} />
       </Show>
       <p class="code-note">
+        {[
+          "drift-boost",
+          "tire-grip",
+          "arcade-drift",
+          "ghost-replay",
+          "rubber-banding",
+          "landing-shadow",
+        ].includes(props.demo) && (
+          <>
+            <a href={blob("src/demos/diorama.goose")}>3D renderer</a> ·{" "}
+          </>
+        )}
         <a href={blob("src/demos/stage.goose")}>Stage drawing helpers</a> ·{" "}
         <a href={`${REPO}/tree/main/src/demos`}>
           All demos on GitHub <ExternalIcon />

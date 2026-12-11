@@ -1,5 +1,6 @@
 namespace drift_boost_lesson;
 import stage;
+import diorama;
 import kit;
 import std;
 import math;
@@ -9,7 +10,6 @@ import math;
 // reached. Letting go gives a burst of speed that is longer for a higher stage.
 
 let LOOP = 22.0;
-let VIEW = 2.3;          // zoom of the follow camera
 let HALF = 13.0;         // half the road width
 let CRUISE = 76.0;
 let BOOSTED = 118.0;
@@ -21,8 +21,6 @@ let STAGE_AT = [0.0, 0.5, 1.1, 1.8];
 // How long the burst lasts after releasing at each stage.
 let BURST = [0.0, 0.6, 1.1, 1.7];
 let SPARK_COLOUR = ["#fff4cc", "#38b6ff", "#ff8c1a", "#d252ff"];
-let SPARK_GLOW = ["rgba(255,244,200,0.45)", "rgba(56,182,255,0.65)", "rgba(255,140,26,0.72)", "rgba(210,82,255,0.78)"];
-
 // The track: a closed loop through these points, smoothed with a Catmull-Rom curve.
 let CORNERS = [
     -2.0, 0.0, 100.0, -10.0, 190.0, 10.0, 232.0, 70.0, 190.0, 130.0, 112.0, 138.0, 82.0, 178.0,
@@ -30,14 +28,7 @@ let CORNERS = [
 ];
 var track_x: f64[143] = [0.0; 143];
 var track_y: f64[143] = [0.0; 143];
-var norm_x: f64[143] = [0.0; 143];   // which way is sideways at each point, length 1
-var norm_y: f64[143] = [0.0; 143];
 var built = false;
-
-// Precomputed scenic wildflowers & cozy Mario Kart trees guaranteed outside the road.
-struct Prop { x: f64 = 0, y: f64 = 0, r: f64 = 0, kind: i64 = 0 }
-var props: Prop[96] = [Prop {}; 96];
-var prop_n = 0;
 
 struct Kart {
     x: f64 = 0, y: f64 = 0, heading: f64 = 0, speed: f64 = 70,
@@ -45,7 +36,7 @@ struct Kart {
     charge: f64 = 0,         // seconds of drifting, scaled by charge speed
     burst: f64 = 0,          // seconds of boost left
     spin: f64 = 0,           // how far the body is turned out of line with the path
-    spawn: i64 = 0,
+    spawn: i64 = 0, roll: f64 = 0,
 }
 var k = Kart {};
 var near = 0;                // index of the closest track point
@@ -68,15 +59,6 @@ fn catmull(a: f64, b: f64, c: f64, d: f64, t: f64) -> f64 {
     return 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
 }
 
-fn min_track_dist(x: f64, y: f64) -> f64 {
-    var best = 1.0e9;
-    for i in N {
-        let d = hypot(track_x[i] - x, track_y[i] - y);
-        if d < best { best = d; }
-    }
-    return best;
-}
-
 fn build_track() {
     let corners = 13;
     var n = 0;
@@ -92,30 +74,6 @@ fn build_track() {
                 track_y[n] = catmull(CORNERS[p0 * 2 + 1], CORNERS[p1 * 2 + 1], CORNERS[p2 * 2 + 1], CORNERS[p3 * 2 + 1], t);
                 n += 1;
             }
-        }
-    }
-    // Sideways at each point comes from its two neighbours, so the road has no gaps in a bend.
-    for i in N {
-        let dx = track_x[(i + 1) % N] - track_x[(i + N - 1) % N];
-        let dy = track_y[(i + 1) % N] - track_y[(i + N - 1) % N];
-        let len = hypot(dx, dy);
-        norm_x[i] = -dy / len;
-        norm_y[i] = dx / len;
-    }
-    // Scatter sunlit Mario Kart wildflowers & trees safely away from the circuit curbs
-    prop_n = 0;
-    for idx in 220 {
-        if prop_n >= 96 { break; }
-        let px = -85.0 + noise(idx * 7 + 1) * 355.0;
-        let py = -45.0 + noise(idx * 7 + 2) * 345.0;
-        let d = min_track_dist(px, py);
-        let is_tree = idx % 4 == 0;
-        if is_tree && d > HALF + 10.5 {
-            props[prop_n] = Prop { px, py, 4.2 + noise(idx * 7 + 3) * 2.4, 0 };
-            prop_n += 1;
-        } else if !is_tree && d > HALF + 4.8 {
-            props[prop_n] = Prop { px, py, 1.0 + noise(idx * 7 + 4) * 0.6, 1 + (idx % 3) };
-            prop_n += 1;
         }
     }
     built = true;
@@ -198,6 +156,7 @@ fn step(ctrl: Pad, boost_on: bool, rate: f64) {
         k.burst -= STEP;
     }
     k.speed = approach(k.speed, want, (if want > k.speed { 150.0 } else { 40.0 }) * STEP);
+    k.roll += k.speed * STEP;
     k.x += cos(k.heading) * k.speed * STEP;
     k.y += sin(k.heading) * k.speed * STEP;
 
@@ -265,107 +224,6 @@ fn step(ctrl: Pad, boost_on: bool, rate: f64) {
     }
 }
 
-fn draw_meadow(cx: f64, cy: f64) {
-    // World-space mowed sunlit Mario Kart lawn stripes
-    let band = 14.0;
-    let base_s = floor((cx + cy) / (band * 2.0)) * (band * 2.0);
-    for m in -6..7 {
-        let off = base_s + (m as f64) * band * 2.0;
-        let x0 = cx - 90.0;
-        let x1 = cx + 90.0;
-        let y0 = off - x0;
-        let y1 = off - x1;
-        quad(x0, y0, x1, y1, x1, y1 + band, x0, y0 + band, "#56bd4b");
-    }
-
-    // Wildflowers & stylized Mario Kart trees outside the circuit
-    for i in prop_n {
-        let p = props[i];
-        if abs(p.x - cx) < 60.0 && abs(p.y - cy) < 42.0 {
-            if p.kind == 0 {
-                // Cozy round sunlit Mario Kart tree with soft shadow
-                ell(p.x + 1.4, p.y + 1.6, p.r * 1.05, p.r * 0.92, "rgba(22,52,24,0.32)");
-                ell(p.x, p.y, p.r, p.r, "#1f7530");
-                ell(p.x - p.r * 0.22, p.y - p.r * 0.22, p.r * 0.72, p.r * 0.72, "#39a841");
-                ell(p.x - p.r * 0.34, p.y - p.r * 0.34, p.r * 0.38, p.r * 0.38, "#7ce05e");
-            } else {
-                // Vibrant wildflower cluster
-                let petal = if p.kind == 1 { "#fffdf5" } else if p.kind == 2 { "#ffd647" } else { "#ff7aa8" };
-                ell(p.x, p.y, p.r * 1.15, p.r * 1.15, petal);
-                ell(p.x, p.y, p.r * 0.45, p.r * 0.45, if p.kind == 2 { "#ff7b24" } else { "#ffd447" });
-            }
-        }
-    }
-}
-
-fn draw_road(cx: f64, cy: f64) {
-    // Pass 1: warm gravel/dirt verge shoulder beneath the curbs
-    for i in N {
-        let j = (i + 1) % N;
-        if abs(track_x[i] - cx) < 90 && abs(track_y[i] - cy) < 60 {
-            let ax = track_x[i]; let ay = track_y[i];
-            let bx = track_x[j]; let by = track_y[j];
-            let sx = norm_x[i] * (HALF + 1.6); let sy = norm_y[i] * (HALF + 1.6);
-            let tx = norm_x[j] * (HALF + 1.6); let ty = norm_y[j] * (HALF + 1.6);
-            quad(ax - sx, ay - sy, ax + sx, ay + sy, bx + tx, by + ty, bx - tx, by - ty, "#c9b382");
-        }
-    }
-    // Pass 2: textured dark asphalt, subtle sunlit center sheen, bold red/white curbs & dashed lane line
-    for i in N {
-        let j = (i + 1) % N;
-        if abs(track_x[i] - cx) < 90 && abs(track_y[i] - cy) < 60 {
-            let ax = track_x[i]; let ay = track_y[i];
-            let bx = track_x[j]; let by = track_y[j];
-            let nx = norm_x[i] * HALF; let ny = norm_y[i] * HALF;
-            let mx2 = norm_x[j] * HALF; let my2 = norm_y[j] * HALF;
-            let inx = norm_x[i] * (HALF - 3.6); let iny = norm_y[i] * (HALF - 3.6);
-            let imx = norm_x[j] * (HALF - 3.6); let imy = norm_y[j] * (HALF - 3.6);
-            let ex = norm_x[i] * 2.3; let ey = norm_y[i] * 2.3;
-            let fx = norm_x[j] * 2.3; let fy = norm_y[j] * 2.3;
-
-            // Main dark textured asphalt
-            quad(ax - nx, ay - ny, ax + nx, ay + ny, bx + mx2, by + my2, bx - mx2, by - my2, "#323745");
-            // Subtle sunlit mid-track asphalt sheen
-            quad(ax - inx, ay - iny, ax + inx, ay + iny, bx + imx, by + imy, bx - imx, by - imy, "#3d4354");
-            // Bold Mario Kart red-and-white striped curbs
-            let kerb = if i % 2 == 0 { "#f7f8fc" } else { "#e63946" };
-            quad(ax + nx, ay + ny, ax + nx - ex, ay + ny - ey, bx + mx2 - fx, by + my2 - fy, bx + mx2, by + my2, kerb);
-            quad(ax - nx, ay - ny, ax - nx + ex, ay - ny + ey, bx - mx2 + fx, by - my2 + fy, bx - mx2, by - my2, kerb);
-            // Crisp white track-limit pinstripes inside the curbs
-            line_w(ax + nx - ex, ay + ny - ey, bx + mx2 - fx, by + my2 - fy, "rgba(255,255,255,0.62)", 0.45);
-            line_w(ax - nx + ex, ay - ny + ey, bx - mx2 + fx, by - my2 + fy, "rgba(255,255,255,0.62)", 0.45);
-            // Dashed center markings
-            if i % 3 == 0 {
-                line_w(ax, ay, (ax + bx) * 0.5, (ay + by) * 0.5, "rgba(255,244,210,0.45)", 0.65);
-            }
-        }
-    }
-    // Checkered Start/Finish line at segment 0
-    if abs(track_x[0] - cx) < 85 && abs(track_y[0] - cy) < 55 {
-        let ax = track_x[0]; let ay = track_y[0];
-        let tx = track_x[1] - ax; let ty = track_y[1] - ay;
-        let tl = max(hypot(tx, ty), 0.001);
-        let fx = tx / tl; let fy = ty / tl;
-        let nx = norm_x[0]; let ny = norm_y[0];
-        for r in 10 {
-            let s0 = -HALF + 2.3 + (r as f64) * ((HALF - 2.3) * 2.0 / 10.0);
-            let s1 = s0 + ((HALF - 2.3) * 2.0 / 10.0);
-            for c in 2 {
-                let f0 = (c as f64) * 1.8 - 1.8;
-                let f1 = f0 + 1.8;
-                let col = if (r + c) % 2 == 0 { "#f7f8fc" } else { "#171923" };
-                quad(
-                    ax + nx * s0 + fx * f0, ay + ny * s0 + fy * f0,
-                    ax + nx * s1 + fx * f0, ay + ny * s1 + fy * f0,
-                    ax + nx * s1 + fx * f1, ay + ny * s1 + fy * f1,
-                    ax + nx * s0 + fx * f1, ay + ny * s0 + fy * f1,
-                    col
-                );
-            }
-        }
-    }
-}
-
 fn draw_skids() {
     for side in 2 {
         for n in 127 {
@@ -373,57 +231,10 @@ fn draw_skids() {
             let b = a + 1;
             let age = sim_time() - skid_born[a];
             if skid_born[a] >= 0 && skid_born[b] >= skid_born[a] && age < 4.5 {
-                opacity(0.68 * (1.0 - age / 4.5));
-                line_w(skid_x[a], skid_y[a], skid_x[b], skid_y[b], "#14161f", 1.15);
+                diorama::strip(skid_x[a]-80,skid_y[a]-120,skid_x[b]-80,skid_y[b]-120,
+                               0.53,0.74*(1.0-age/4.5));
             }
         }
-    }
-    opacity(1.0);
-}
-
-fn draw_kart() {
-    let ang = k.heading + k.spin;
-    let kw = 15.2;
-    let kh = kw / 1.4491;
-
-    // Blazing twin exhaust turbo jet plume during mini-turbo burst
-    if k.burst > 0 {
-        let bx = -cos(ang);
-        let by = -sin(ang);
-        let nx = -by;
-        let ny = bx;
-        let flick = 4.5 + 2.4 * sin(sim_time() * 48.0);
-        additive(true);
-        for side in 2 {
-            let s = if side == 0 { -1.25 } else { 1.25 };
-            let px = k.x + bx * 4.8 + nx * s;
-            let py = k.y + by * 4.8 + ny * s;
-            radial_glow(px + bx * 1.5, py + by * 1.5, 4.6, "rgba(255,175,45,0.8)", "rgba(255,90,10,0.0)");
-            tri(px - nx * 0.9, py - ny * 0.9, px + nx * 0.9, py + ny * 0.9, px + bx * flick, py + by * flick, "#ff9a2e");
-            tri(px - nx * 0.45, py - ny * 0.45, px + nx * 0.45, py + ny * 0.45, px + bx * (flick * 0.6), py + by * (flick * 0.6), "#fff8c4");
-        }
-        additive(false);
-    }
-
-    // Iconic red Mario Kart sprite rotating cleanly into the drift lean
-    draw_frame("sprites/kart-red.webp", 0, 0, 1, 1, k.x - kw * 0.5, k.y - kh * 0.5, kw, kh, false, ang);
-
-    // Vivid glowing rear-tire spark halo while charging a drift
-    if k.drift != 0 {
-        let got = stage_of(k.charge);
-        let bx = -cos(ang);
-        let by = -sin(ang);
-        let nx = -by;
-        let ny = bx;
-        additive(true);
-        for side in 2 {
-            let s = if side == 0 { -2.5 } else { 2.5 };
-            let wx = k.x + bx * 3.1 + nx * s;
-            let wy = k.y + by * 3.1 + ny * s;
-            let rad = 2.6 + (got as f64) * 1.2 + 0.5 * sin(sim_time() * 35.0);
-            radial_glow(wx, wy, rad, SPARK_GLOW[got], "rgba(0,0,0,0)");
-        }
-        additive(false);
     }
 }
 
@@ -437,39 +248,25 @@ export "drift-boost" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) 
         step(tick(autopilot()), boost_on, rate);
     }
 
-    // Lush sunlit meadow grass, then the world seen by the follow camera
-    rect(0, 0, 160, 100, "#49ad40");
-    let cx = k.x + cos(k.heading) * 10;
-    let cy = k.y + sin(k.heading) * 10;
-    save();
-    translate(80, 50);
-    scale(VIEW, VIEW);
-    translate(-cx, -cy);
-    draw_meadow(cx, cy);
-    draw_road(cx, cy);
+    if !diorama::begin(diorama::ORCHARD, "meshes/orchard.png") { return; }
+    let x = k.x-80;
+    let z = k.y-120;
+    diorama::actor_at(x,z,k.heading+k.spin,0,1.0,k.roll,k.spin);
+    // Follow the velocity, so the body can swing out while the road stays in view.
+    let pitch = number_control("pitch", 18.0)*PI/180;
+    let look = 9.2-10.0*max(0.0,pitch-0.32);
+    let speed = clamp((k.speed-CRUISE)/(BOOSTED-CRUISE),0.0,1.0);
+    diorama::render(diorama::ORCHARD,time,x+look*cos(k.heading),0,z+look*sin(k.heading),
+                     -PI*0.5-k.heading,pitch,27.5,0.96+0.18*speed);
     draw_skids();
-    draw_kart();
-
-    // Vivid glowing blue -> orange -> purple mini-turbo spark fountains
-    additive(true);
-    for i in 72 {
-        let p = sparks[i];
-        if p.life > 0 {
-            let a = min(1.0, p.life * 4.5);
-            opacity(a);
-            let is_flame = p.colour == 4;
-            let col = if is_flame { "#ff8a2a" } else { SPARK_COLOUR[p.colour] };
-            let glow_col = if is_flame { "rgba(255,140,40,0.7)" } else { SPARK_GLOW[p.colour] };
-            let r = if is_flame { 2.3 } else { 1.4 + 0.48 * (p.colour as f64) };
-            radial_glow(p.x, p.y, r * 2.0, glow_col, "rgba(0,0,0,0)");
-            // Dynamic streaking spark tail
-            line_w(p.x, p.y, p.x - p.vx * 0.045, p.y - p.vy * 0.045, col, r * 0.65);
-            ell(p.x, p.y, r * 0.42, r * 0.42, "#ffffff");
-        }
+    for p in sparks {
+        if p.life <= 0 { continue; }
+        let hot = p.colour == 4;
+        let size = if hot { 1.8 } else { 0.68+0.19*p.colour };
+        let height = if hot { 1.6 } else { 0.41+abs(sin(p.life*8.0))*1.91 };
+        diorama::puff(p.x-80,p.y-120,height,size,min(1.0,p.life*6.0),3+p.colour);
     }
-    additive(false);
-    opacity(1.0);
-    restore();
+    diorama::finish();
 
     // Sleek Mario Kart mini-turbo drift charge gauge HUD
     let got = stage_of(k.charge);

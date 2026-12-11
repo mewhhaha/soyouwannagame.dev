@@ -1,5 +1,6 @@
 namespace arcade_drift_lesson;
 import stage;
+import diorama;
 import kit;
 import std;
 import math;
@@ -15,9 +16,6 @@ let TURN = 3.4;          // how fast the nose turns when not drifting (radians p
 let SLIP_MAX = 1.1;      // the furthest the nose may swing from the path while drifting
 let PULL_GRIP = 16.0;    // how hard travel is pulled onto facing in normal driving
 let PULL_DRIFT = 2.6;    // and while drifting
-let CONE_A = [50.0, 50.0];
-let CONE_B = [110.0, 50.0];
-
 struct Car {
     x: f64 = 80, y: f64 = 50, facing: f64 = 0, travel: f64 = 0, drifting: bool = false,
     path: f64 = 0,           // how far round the figure of eight the autopilot is aiming
@@ -130,108 +128,6 @@ fn step(ctrl: Pad, drift_model: bool) {
     }
 }
 
-// ---- Ridge Racer coastal twilight asphalt hairpin rendering ----
-
-fn draw_coastal_arena(time: f64) {
-    // Dramatic Ridge Racer coastal twilight bay backdrop
-    grad_rect(0, 0, 160, 100, "#161938", "#3a2552");
-    // Warm sunset horizon sheen along the top coast
-    grad_rect(0, 0, 160, 24, "rgba(255,112,92,0.34)", "rgba(58,37,82,0.0)");
-    // Shimmering twilight bay water ripples near the outer corners
-    additive(true);
-    for k in 14 {
-        let kf = k as f64;
-        let rx = 6.0 + ((kf * 23.0 + time * 3.2) % 148.0);
-        let ry = if k % 2 == 0 { 4.0 + (kf % 3.0) * 2.4 } else { 92.0 + (kf % 3.0) * 2.0 };
-        opacity(0.24 + 0.14 * sin(time * 2.5 + kf));
-        line_w(rx, ry, rx + 7.5, ry, "#ff9e7a", 0.7);
-    }
-    additive(false);
-    opacity(1.0);
-
-    // Sweeping coastal hairpin asphalt circuit (stadium envelope embracing the full figure-8)
-    let r_out = 40.2;
-    // Outer red-and-white coastal hairpin curb border
-    ell(CONE_A[0], CONE_A[1], r_out + 2.4, r_out + 2.4, "#242838");
-    ell(CONE_B[0], CONE_B[1], r_out + 2.4, r_out + 2.4, "#242838");
-    rect(CONE_A[0], CONE_A[1] - r_out - 2.4, CONE_B[0] - CONE_A[0], (r_out + 2.4) * 2.0, "#242838");
-
-    // Segmented red-and-white curbs around the left & right coastal hairpins
-    for side in 2 {
-        let cx = if side == 0 { CONE_A[0] } else { CONE_B[0] };
-        let start_a = if side == 0 { PI * 0.5 } else { -PI * 0.5 };
-        for s in 18 {
-            let a0 = start_a + (s as f64) * PI / 18.0;
-            let a1 = start_a + ((s + 1) as f64) * PI / 18.0;
-            let col = if s % 2 == 0 { "#f2f4fa" } else { "#e63946" };
-            arc_stroke(cx, 50.0, r_out + 0.9, a0, a1, col, 2.3);
-        }
-    }
-    // Red-and-white straight coastal edge curbs along top and bottom
-    for s in 12 {
-        let x0 = CONE_A[0] + (s as f64) * 5.0;
-        let col = if s % 2 == 0 { "#f2f4fa" } else { "#e63946" };
-        rect(x0, 50.0 - r_out - 2.0, 5.0, 2.2, col);
-        rect(x0, 50.0 + r_out - 0.2, 5.0, 2.2, col);
-    }
-
-    // Main twilight coastal asphalt tarmac
-    ell(CONE_A[0], CONE_A[1], r_out - 0.3, r_out - 0.3, "#2a2e3e");
-    ell(CONE_B[0], CONE_B[1], r_out - 0.3, r_out - 0.3, "#2a2e3e");
-    rect(CONE_A[0], CONE_A[1] - r_out + 0.3, CONE_B[0] - CONE_A[0], (r_out - 0.3) * 2.0, "#2a2e3e");
-    // Subtle lighter asphalt driving surface sheen
-    ell(CONE_A[0], CONE_A[1], r_out - 4.0, r_out - 4.0, "#32374a");
-    ell(CONE_B[0], CONE_B[1], r_out - 4.0, r_out - 4.0, "#32374a");
-    rect(CONE_A[0], CONE_A[1] - r_out + 4.0, CONE_B[0] - CONE_A[0], (r_out - 4.0) * 2.0, "#32374a");
-
-    // Crisp white trackside boundary lines
-    arc_stroke(CONE_A[0], 50.0, r_out - 0.6, PI * 0.5, PI * 1.5, "rgba(255,255,255,0.45)", 0.6);
-    arc_stroke(CONE_B[0], 50.0, r_out - 0.6, -PI * 0.5, PI * 0.5, "rgba(255,255,255,0.45)", 0.6);
-    line_w(CONE_A[0], 50.0 - r_out + 0.6, CONE_B[0], 50.0 - r_out + 0.6, "rgba(255,255,255,0.45)", 0.6);
-    line_w(CONE_A[0], 50.0 + r_out - 0.6, CONE_B[0], 50.0 + r_out - 0.6, "rgba(255,255,255,0.45)", 0.6);
-
-    // Subtle crisp dashed white figure-8 racing line & apex directional markers
-    for i in 48 {
-        let s0 = (i as f64) * 2.0 * PI / 48.0;
-        let s1 = s0 + 0.065;
-        line_w(path_x(s0), path_y(s0), path_x(s1), path_y(s1), "rgba(220,232,255,0.28)", 0.75);
-    }
-
-    // Two dramatic red-and-white apex hairpin islands with white racing apex chevrons
-    for side in 2 {
-        let cx = if side == 0 { CONE_A[0] } else { CONE_B[0] };
-        let cy = 50.0;
-        // White apex corner chevron markers painted on the asphalt outside the curb
-        for c in 3 {
-            let ca = if side == 0 { PI * 0.72 + (c as f64) * 0.28 } else { -0.28 + (c as f64) * 0.28 };
-            let ax = cx + cos(ca) * 14.2;
-            let ay = cy + sin(ca) * 14.2;
-            let tx = -sin(ca);
-            let ty = cos(ca);
-            let dir = if side == 0 { -1.0 } else { 1.0 };
-            opacity(0.62);
-            line_w(ax - cos(ca) * 1.4 - tx * dir * 1.2, ay - sin(ca) * 1.4 - ty * dir * 1.2, ax + tx * dir * 1.4, ay + ty * dir * 1.4, "#ffffff", 0.9);
-            line_w(ax + cos(ca) * 1.4 - tx * dir * 1.2, ay + sin(ca) * 1.4 - ty * dir * 1.2, ax + tx * dir * 1.4, ay + ty * dir * 1.4, "#ffffff", 0.9);
-        }
-        opacity(1.0);
-
-        // Red-and-white striped inner hairpin curb ring
-        for s in 12 {
-            let a0 = (s as f64) * 2.0 * PI / 12.0;
-            let a1 = ((s + 1) as f64) * 2.0 * PI / 12.0;
-            let col = if s % 2 == 0 { "#f2f4fa" } else { "#e63946" };
-            arc_stroke(cx, cy, 9.6, a0, a1, col, 2.0);
-        }
-        ell(cx, cy, 8.6, 8.6, "#1f2333");
-        ring_w(cx, cy, 8.5, "rgba(255,255,255,0.22)", 0.5);
-        // Glowing Ridge Racer apex pylon cone at the exact cone center
-        ell(cx + 0.6, cy + 0.9, 3.8, 3.6, "rgba(0,0,0,0.45)");
-        ell(cx, cy, 3.1, 3.1, "#ff7b1c");
-        ell(cx, cy, 2.0, 2.0, "#fff4e6");
-        ell(cx, cy, 1.0, 1.0, "#ff5126");
-    }
-}
-
 fn draw_marks() {
     for side in 2 {
         for n in 255 {
@@ -239,61 +135,16 @@ fn draw_marks() {
             let b = a + 1;
             let age = sim_time() - mark_born[a];
             if mark_born[a] >= 0 && mark_born[b] >= mark_born[a] && age < 4.2 {
-                opacity(0.78 * (1.0 - age / 4.2));
-                line_w(mark_x[a], mark_y[a], mark_x[b], mark_y[b], "#0c0e17", 1.25);
+                diorama::strip(mark_x[a]-80,mark_y[a]-50,mark_x[b]-80,mark_y[b]-50,0.62,0.84*(1.0-age/4.2));
             }
         }
     }
-    opacity(1.0);
-}
-
-fn draw_smoke() {
-    for i in 56 {
-        let p = puffs[i];
+    for p in puffs {
         if p.life > 0 {
-            let u = p.life / p.max_life;
-            opacity(u * 0.42);
-            radial_glow(p.x, p.y, p.r * 1.6, "rgba(242,246,255,0.85)", "rgba(210,224,250,0.0)");
-            opacity(u * 0.28);
-            ell(p.x, p.y, p.r * 0.85, p.r * 0.85, "#eef3ff");
+            let f = p.life/p.max_life;
+            diorama::puff(p.x-80,p.y-50,1.2+3.0*(1-f),p.r*1.25,0.63*f);
         }
     }
-    opacity(1.0);
-}
-
-fn draw_car() {
-    let fx = cos(car.facing);
-    let fy = sin(car.facing);
-    let nx = -fy;
-    let ny = fx;
-
-    // Warm twilight headlight cones sweeping out ahead of the sports car
-    additive(true);
-    for side in 2 {
-        let s = if side == 0 { -2.1 } else { 2.1 };
-        let hx = car.x + fx * 6.0 + nx * s;
-        let hy = car.y + fy * 6.0 + ny * s;
-        opacity(0.24);
-        tri(
-            hx, hy,
-            hx + fx * 22.0 + nx * (s * 2.2 - 3.0), hy + fy * 22.0 + ny * (s * 2.2 - 3.0),
-            hx + fx * 22.0 + nx * (s * 2.2 + 3.0), hy + fy * 22.0 + ny * (s * 2.2 + 3.0),
-            "#fff1b8"
-        );
-    }
-    // Ruby twilight taillight glow
-    let tx = car.x - fx * 6.4;
-    let ty = car.y - fy * 6.4;
-    opacity(0.65);
-    radial_glow(tx + nx * 2.0, ty + ny * 2.0, 3.6, "rgba(255,48,72,0.9)", "rgba(255,40,60,0.0)");
-    radial_glow(tx - nx * 2.0, ty - ny * 2.0, 3.6, "rgba(255,48,72,0.9)", "rgba(255,40,60,0.0)");
-    additive(false);
-    opacity(1.0);
-
-    // Ridge Racer sports car sprite powersliding sideways (natural aspect 2.1099)
-    let cw = 20.5;
-    let ch = cw / 2.1099;
-    draw_frame("sprites/sportscar.webp", 0, 0, 1, 1, car.x - cw * 0.5, car.y - ch * 0.5, cw, ch, false, car.facing);
 }
 
 fn arrow(x: f64, y: f64, angle: f64, length: f64, colour: const u8[:]) {
@@ -320,27 +171,34 @@ export "arcade-drift" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool)
         step(tick(autopilot(drift_model)), drift_model);
     }
 
-    draw_coastal_arena(time);
+    if !diorama::begin(diorama::QUAY,"meshes/quay.png") { return; }
+    let diff = angle_delta(car.travel,car.facing);
+    let x = car.x-80;
+    let z = car.y-50;
+    diorama::actor_at(x,z,car.facing,0,1.18,sim_time()*SPEED,diff);
+    let zoom = number_control("follow",0.58);
+    diorama::render(diorama::QUAY,time,x*zoom,0,z*zoom,0.22,0.89,176-109*zoom,0.61);
     draw_marks();
-    draw_smoke();
+    diorama::finish();
 
-    // Subtle shaded slip-angle wedge between travel & facing while powersliding
-    let diff = angle_delta(car.travel, car.facing);
-    if abs(diff) > 0.08 {
-        let a0 = if diff > 0 { car.travel } else { car.facing };
-        let a1 = if diff > 0 { car.facing } else { car.travel };
+    // Project the tips as well as the centre. The readout is the true angle on
+    // the ground, independent of how much the lens foreshortens either vector.
+    let sx,sy = diorama::project(x,z,3);
+    let fx,fy = diorama::project(x+cos(car.facing)*18,z+sin(car.facing)*18,3);
+    let tx,ty = diorama::project(x+cos(car.travel)*18,z+sin(car.travel)*18,3);
+    let facing = atan2(fy-sy,fx-sx);
+    let travel = atan2(ty-sy,tx-sx);
+    let arc = angle_delta(travel,facing);
+    if abs(diff)>0.08 {
+        let start = min(travel,travel+arc);
         opacity(0.24);
-        arc_fill(car.x, car.y, 17.5, a0, a1, "#5ad1ff");
+        arc_fill(sx,sy,15,start,start+abs(arc),"#5ad1ff");
         opacity(0.65);
-        arc_stroke(car.x, car.y, 17.5, a0, a1, "#ffffff", 0.75);
+        arc_stroke(sx,sy,15,start,start+abs(arc),"#ffffff",0.75);
         opacity(1.0);
     }
-
-    draw_car();
-
-    // Crisp anti-aliased facing vs travel velocity arrows
-    arrow(car.x, car.y, car.facing, 21.0, "#5ad1ff");
-    arrow(car.x, car.y, car.travel, 21.0, "#ffd447");
+    arrow(sx,sy,facing,21,"#5ad1ff");
+    arrow(sx,sy,travel,21,"#ffd447");
 
     // Sleek dark translucent drift-angle telemetry HUD pills
     round_rect(3.0, 81.5, 42.0, 16.0, 3.0, "rgba(10,12,24,0.84)");

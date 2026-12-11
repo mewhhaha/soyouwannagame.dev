@@ -89,6 +89,8 @@ export "apex-hang" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     draw_image("bg/belfry.webp");
     rect(0, 0, W, H, "rgba(6,9,26,0.2)");
     draw_solids(LEVEL[..], "snow");
+    grad_rect(0, 35, W, 65, "rgba(45,28,93,0)", "rgba(97,36,101,0.27)");
+    flurries(time);
     // The pillar's top edge, the height the jump has to stay above.
     line(PILLAR - 30, TOP - 19.5, PILLAR, TOP - 19.5, MAG, 2, 2);
     for i in w.count {
