@@ -12,7 +12,7 @@ let GX = 80.0;          // the generator
 let GY = 50.0;
 let PEOPLE = 16;
 let NODES = 11;
-let SNOWH = 5.0;        // a snow depth of 1 is this many cells tall
+let SNOWH = 3.65;        // a snow depth of 1 is this many cells tall
 let TILT = 1.0;         // the camera looks from the south: one cell of height lifts a point this far up the screen
 let WALL = 10.0;        // house walls are this tall, and the roof ridge rises RIDGE above them
 let RIDGE = 2.0;
@@ -27,7 +27,7 @@ let SNOW = embed_shader("frag", """
     layout(location = 0) in vec2 uv;
     layout(location = 0) out vec4 color;
     layout(set = 3, binding = 0) uniform Numbers {
-        vec4 scn;        // time, simulation tick, depth and shadows on, snow on the roof of building 4
+        vec4 scn;        // time, generator heat, depth and shadows on, snow on the roof of building 4
         vec4 roofs4;     // snow on the roofs of buildings 0 to 3
         vec4 crowd[16];  // each person: feet x, feet y, height of the snow round them, walking phase (0 = standing)
         vec4 crowd2[16]; // each person: heading cos, heading sin, how hard they push through snow (0 to 1), coat and tool
@@ -35,31 +35,25 @@ let SNOW = embed_shader("frag", """
     // The depth map. The CPU keeps it and uploads it every frame. The graphics card blends the
     // four nearest cells for us, so the snow surface is smooth instead of square.
     layout(set = 2, binding = 0) uniform sampler2D depth_map;
-    // Buildings, the generator and the piles never change, so they sit in a second height map that
-    // is made once. Red is the height, green says what it is. Both are bound twice: blended, to
-    // march through, and unblended, to read what the thing is.
+    // Relief for the shadow pass and two paintings for the settlement.
     layout(set = 2, binding = 1) uniform sampler2D built_map;
-    layout(set = 2, binding = 2) uniform sampler2D kind_map;
+    layout(set = 2, binding = 2) uniform sampler2D basin;
+    layout(set = 2, binding = 3) uniform sampler2D works;
 
     // Everything works in map cells, (0, 0) top left to (160, 100) bottom right. Height is in cells too.
     const vec2 GEN = vec2(80.0, 50.0);  // the generator
-    const float SNOWH = 5.0;    // a snow depth of 1 is this many cells tall
+    const float SNOWH = 3.65;    // a snow depth of 1 is this many cells tall
     const float TILT = 1.0;     // the camera looks from the south: one cell of height lifts a point this far up the screen
-    const float TOP = 21.0;     // the tallest thing in the scene
-    const float WALL = 10.0;
-    const float RIDGE = 2.0;
-    const float PS = 1.35;     // how much bigger than a unit person the people are drawn
-    // The sun is low in the south west: it sits in the direction TOSUN on the ground, and climbs
-    // half a cell for every cell you walk toward it. SUN is the same direction as a unit vector.
-    const vec2 TOSUN = vec2(-0.8, 0.6);
-    const vec3 SUN = vec3(-0.716, 0.537, 0.447);
-    const vec3 SUNCOL = vec3(1.0, 0.8, 0.62) * 1.35;
-    const vec3 SKY = vec3(0.15, 0.22, 0.43);
+    const float TOP = 4.5;      // maximum snow height, with a small margin
+    const float PS = 0.72;      // scale of the workers
+    const vec2 TOSUN = vec2(-0.8, -0.6);
+    const vec3 SUN = vec3(-0.716, -0.537, 0.447);
     // The five buildings: x, north edge, width and depth of the footprint on the ground.
     const vec4 HOUSE[5] = vec4[5](
-        vec4(22.0, 28.0, 22.0, 9.0), vec4(112.0, 26.0, 24.0, 9.0), vec4(22.0, 67.0, 20.0, 9.0),
-        vec4(116.0, 67.0, 22.0, 9.0), vec4(66.0, 18.0, 18.0, 9.0));
-    const vec3 COAT[4] = vec3[4](vec3(0.17, 0.2, 0.34), vec3(0.5, 0.22, 0.16), vec3(0.2, 0.32, 0.4), vec3(0.34, 0.22, 0.36));
+        vec4(31, 25, 20, 9), vec4(109, 25, 20, 9), vec4(31, 63, 20, 9),
+        vec4(109, 63, 20, 9), vec4(72, 11, 16, 9));
+    const vec2 CAMP[4] = vec2[4](vec2(21, 49), vec2(139, 49), vec2(64, 80), vec2(96, 80));
+    const vec3 COAT[4] = vec3[4](vec3(0.09, 0.14, 0.19), vec3(0.28, 0.17, 0.1), vec3(0.17, 0.22, 0.25), vec3(0.23, 0.16, 0.15));
 
     // A random number for a grid cell.
     float hash(vec2 p) {
@@ -94,14 +88,10 @@ let SNOW = embed_shader("frag", """
     float snow_h(vec2 p) {
         return depth_of(map_at(p)) * SNOWH;
     }
-    // How tall the buildings, generator and piles stand there (0 on open ground), and which one it is.
+    // How tall the buildings, generator and piles stand there (0 on open ground), used for shadows.
     float built_h(vec2 p) {
         return textureLod(built_map, p / vec2(160.0, 100.0), 0.0).r * 24.0;
     }
-    int kind_at(vec2 p) {
-        return int(textureLod(kind_map, p / vec2(160.0, 100.0), 0.0).g * 255.0 / 16.0 + 0.5);
-    }  // 0 nothing, 1 to 5 a house, 6 the generator, 7 a chimney, 8 to 11 a pile
-
     // The height of everything at p: whichever is taller, the snow or the thing standing in it.
     float world_h(vec2 p) {
         return max(snow_h(p), built_h(p));
@@ -113,7 +103,7 @@ let SNOW = embed_shader("frag", """
         float ripple = 0.5 + 0.25 * sin(p.x * 0.11 + 2.0 * sin(p.y * 0.07)) + 0.25 * sin(p.y * 0.19 + p.x * 0.05 + 1.0);
         // Fine wind ripples, a shading detail only: little ridges across the wind, 3 cells apart.
         float fine = 0.035 * sin(p.x * 1.7 + 4.0 * vnoise(p * 0.25));
-        return max(d * SNOWH + (clamp(ripple, 0.0, 1.0) - 0.5) * 0.25 * min(d * 4.0, 1.0) + fine * min(d * 4.0, 1.0), built_h(p));
+        return d * SNOWH + ((ripple - 0.5) * 0.25 + fine) * min(d * 4.0, 1.0);
     }
 
     // Which way the surface faces: compare the height a little to each side of the point.
@@ -128,18 +118,18 @@ let SNOW = embed_shader("frag", """
 
     // A pixel at screen spot s looks at the ground at s.y plus the height times TILT: the higher a
     // point is, the further up the screen it appears. So walk down the line of sight from the top,
-    // 72 steps. At each height ask where the ground would be, and stop at the first step that is
+    // 24 steps. At each height ask where the ground would be, and stop at the first step that is
     // below the surface. Four halvings then pin the hit down. Near banks hide what is behind them,
-    // trench walls show their faces, and buildings get real walls. Returns ground x, ground y, height.
+    // trench walls show their faces, and trenches remain visible. Returns ground x, ground y, height.
     vec3 march(vec2 s) {
         float hr_prev = TOP;
-        for (int i = 1; i <= 72; i++) {
-            float hr = TOP * (1.0 - float(i) / 72.0);
-            if (hr - world_h(vec2(s.x, s.y + hr * TILT)) <= 0.0) {
+        for (int i = 1; i <= 24; i++) {
+            float hr = TOP * (1.0 - float(i) / 24.0);
+            if (hr - snow_h(vec2(s.x, s.y + hr * TILT)) <= 0.0) {
                 float hi = hr_prev, lo = hr;
                 for (int k = 0; k < 4; k++) {
                     float mid = 0.5 * (hi + lo);
-                    if (mid - world_h(vec2(s.x, s.y + mid * TILT)) > 0.0) hi = mid; else lo = mid;
+                    if (mid - snow_h(vec2(s.x, s.y + mid * TILT)) > 0.0) hi = mid; else lo = mid;
                 }
                 float hh = 0.5 * (hi + lo);
                 return vec3(s.x, s.y + hh * TILT, hh);
@@ -160,7 +150,7 @@ let SNOW = embed_shader("frag", """
         for (int i = 0; i < 32; i++) {
             float t = 0.3 + float(i) * 0.35 + float(i * i) * 0.022 + jitter * (0.35 + 0.044 * float(i));
             float above = h + 0.5 * t - world_h(p + TOSUN * t);
-            lit = min(lit, clamp(0.5 + 0.5 * above / (0.5 + 0.1 * t), 0.0, 1.0));
+            lit = min(lit, clamp(0.5 + 0.5 * above / (0.5 + 0.19 * t), 0.0, 1.0));
             if (lit < 0.02) break;
         }
         return lit;
@@ -178,39 +168,16 @@ let SNOW = embed_shader("frag", """
         return s;
     }
 
+    float fire() {
+        return smoothstep(0.0, 20.0, scn.y);
+    }
+
     // Lamplight from the generator and from the windows of every building.
     float lamps(vec2 p, float time) {
         float flick = 0.88 + 0.12 * sin(time * 9.0) * sin(time * 5.3 + 1.0) + 0.04 * sin(time * 23.0);
         float windows = 0.0;
         for (int i = 0; i < 5; i++) windows = max(windows, light_at(p, HOUSE[i].xy + vec2(HOUSE[i].z * 0.5, HOUSE[i].w + 3.0), 17.0));
-        return light_at(p, GEN, 50.0) * flick * 0.9 + windows * 0.8;
-    }
-
-    // ---- Things people built ----
-
-    // A roof: shingles, with snow that thins toward the eaves and where the generator warms it.
-    vec3 roof_albedo(vec2 g, int k, vec3 n) {
-        vec4 h = HOUSE[k];
-        vec2 q = g - h.xy;
-        float amount = k < 4 ? roofs4[k] : scn.w;
-        float blob = 0.5 + 0.5 * sin(g.x * 0.7 + 3.0 * sin(g.y * 0.5));
-        float clump = clamp((vnoise(g * 1.2 + vec2(3.0, 7.0)) - 0.5) * 1.6 + 0.5, 0.0, 1.0);
-        float cover = amount * 1.25 - (0.6 * clump + 0.4 * blob) * 0.85;
-        if (q.x < 1.0 || q.x > h.z - 1.0 || q.y < 0.7 || q.y > h.w - 0.7) cover -= 0.5;
-        vec3 shingle = (q.y < h.w * 0.5 ? vec3(0.42, 0.3, 0.27) : vec3(0.25, 0.17, 0.2)) * (0.85 + 0.15 * sin(q.y * 3.0));
-        return mix(shingle, vec3(0.92, 0.95, 1.0) * (0.9 + 0.1 * vnoise(g * 2.3)), smoothstep(0.15, 0.4, cover));
-    }
-
-    // A front wall: planks, two lit windows and a door in the middle. u is across the wall, v is up it.
-    // Returns the colour; the windows also give out light (glow).
-    vec3 wall_albedo(float u, float v, float w, out vec3 glow) {
-        glow = vec3(0.0);
-        bool door = abs(u - w * 0.5) < 1.6 && v < 6.2;
-        bool window = (abs(u - 4.0) < 1.5 || abs(u - (w - 4.0)) < 1.5) && v > 5.2 && v < 7.8;
-        if (window) { glow = vec3(1.0, 0.7, 0.32); return vec3(0.1); }
-        if (door) return vec3(0.04, 0.03, 0.045);
-        float plank = 0.8 + 0.2 * sin(u * 4.0 + sin(v * 0.7) * 2.0);
-        return v > 8.6 ? vec3(0.1, 0.075, 0.09) : vec3(0.23, 0.17, 0.2) * plank;
+        return light_at(p, GEN, 23.0 + 0.7 * scn.y) * flick * (0.18 + fire()) + windows * 0.51;
     }
 
     // ---- People ----
@@ -254,11 +221,11 @@ let SNOW = embed_shader("frag", """
         c = paint(c, coat * 0.75, max(cover_of(seg(q, vec2(-1.1, 4.5), hand_l, 0.3)), cover_of(seg(q, vec2(1.1, 4.5), hand_r, 0.3))));
         c = paint(c, vec3(0.12, 0.1, 0.1), max(cover_of(length(q - hand_l) - 0.36), cover_of(length(q - hand_r) - 0.36)));
         // A scarf, a hood with a pale fur rim, and the face looking out of it.
-        c = paint(c, vec3(0.78, 0.3, 0.24) * (0.8 + 0.1 * float(style)), cover_of(box(q - vec2(0.0, 4.95), vec2(0.8, 0.28), 0.22)));
+        c = paint(c, vec3(0.34, 0.18, 0.1) * (0.8 + 0.1 * float(style)), cover_of(box(q - vec2(0.0, 4.95), vec2(0.8, 0.28), 0.22)));
         float hood = cover_of(length(q - vec2(0.0, 5.75)) - 0.92);
-        c = paint(c, vec3(0.86, 0.8, 0.72), hood);
+        c = paint(c, vec3(0.54, 0.47, 0.38), hood);
         c = paint(c, coat * 0.85, cover_of(length(q - vec2(0.0, 5.7)) - 0.74));
-        c = paint(c, vec3(0.9, 0.72, 0.6), cover_of(length(q - vec2(0.0, 5.55)) - 0.5));
+        c = paint(c, vec3(0.17, 0.12, 0.10), cover_of(length(q - vec2(0.0, 5.55)) - 0.5));
         c = paint(c, vec3(0.2, 0.14, 0.12), cover_of(box(q - vec2(0.0, 5.7), vec2(0.4, 0.08), 0.05)));  // the eyes, a dark line
         if (style == 0) {
             // Shovel: a wooden handle with a blade on top, held in the right hand.
@@ -289,208 +256,179 @@ let SNOW = embed_shader("frag", """
         return a * smoothstep(0.35, 0.7, push);
     }
 
-    // ---- Depth and shadows on: the oblique view ----
-
-    // Light and colour for the spot a line of sight hit. s is the screen spot, hit its march result.
-    vec3 relief_shade(vec2 s, vec3 hit, float amb) {
-        vec2 g = hit.xy;
-        float hh = hit.z;
-        float time = scn.x;
-        float pulse = 0.85 + 0.15 * sin(time * 6.0) * sin(time * 3.7);
-
-        // What did the line of sight hit? Terrain, or a thing people built, and for a house, wall or roof?
-        int kind = 0;
-        vec2 probe = g + vec2(0.0, -0.4);
-        if (hh > snow_h(g) + 0.3) {
-            kind = kind_at(g);
-            if (kind == 0) kind = kind_at(probe);
-        }
-        float top = max(built_h(g), built_h(probe));
-        bool wall = kind > 0 && kind < 8 && hh < top - 0.45;
-        vec3 n = normal_at(g);
-        if (wall) n = kind == 6 ? vec3(normalize(g - GEN), 0.0) : vec3(0.0, 1.0, 0.0);
-
-        // Colour of the surface (albedo) and light it gives out (glow).
-        float d = depth_of(map_at(g));
-        vec3 albedo;
-        vec3 glow = vec3(0.0);
-        bool snowy = false;
-        float wet = 0.0;
-        if (kind == 0) {
-            // Bare ground is wet trodden mud; a little snow turns it to grey slush; deeper snow is white.
-            float clump = vnoise(g * 3.1 + 7.0);
-            vec3 mud = mix(vec3(0.19, 0.155, 0.15), vec3(0.15, 0.13, 0.145), vnoise(g * 0.7)) * (0.92 + 0.16 * clump);
-            vec3 slush = vec3(0.5, 0.52, 0.6) * (0.8 + 0.4 * clump);
-            vec3 white = vec3(0.93, 0.96, 1.0) * (0.95 + 0.07 * hash(floor(g * 5.0)));
-            albedo = mix(mix(mud, slush, smoothstep(0.0, 0.08, d)), white, smoothstep(0.12, 0.45, d));
-            snowy = d > 0.3;
-            // Puddles lie in the hollows of the bare ground and mirror the fire.
-            wet = (1.0 - smoothstep(0.0, 0.3, d)) * smoothstep(0.6, 0.8, vnoise(g * 0.9 + 3.0));
-        } else if (kind <= 5) {
-            if (wall) albedo = wall_albedo(g.x - HOUSE[kind - 1].x, hh, HOUSE[kind - 1].z, glow);
-            else albedo = roof_albedo(g, kind - 1, n);
-        } else if (kind == 6) {
-            // The furnace tower. Steps: a wide foot, a waist with glowing vents, a top ring round a fire pit.
-            vec2 rv = g - GEN;
-            float r = length(rv);
-            float ang = atan(rv.y, rv.x);
-            float spokes = 0.85 + 0.15 * smoothstep(-0.2, 0.2, sin(ang * 12.0));
-            if (wall) {
-                float rib = 0.78 + 0.22 * smoothstep(-0.3, 0.3, sin(ang * 18.0));   // vertical ribs
-                float course = smoothstep(0.38, 0.48, abs(fract(hh * 0.85) - 0.5)); // iron bands
-                albedo = (hh < 3.7 ? vec3(0.34, 0.21, 0.19) : vec3(0.25, 0.23, 0.29)) * rib * (1.0 - 0.5 * course);
-                float vent = smoothstep(0.55, 0.75, sin(ang * 7.0)) * smoothstep(4.6, 4.9, hh) * (1.0 - smoothstep(5.9, 6.2, hh));
-                float door = (1.0 - smoothstep(0.25, 0.32, abs(ang - 1.5708))) * (1.0 - smoothstep(2.0, 2.6, hh)) * float(r > 6.0);
-                glow = vec3(1.0, 0.5, 0.14) * vent * pulse * 1.7 + vec3(1.0, 0.62, 0.22) * door * pulse * 2.0;
-                if (door > 0.5) albedo = vec3(0.05, 0.03, 0.03);
-            } else if (r < 2.4) {
-                albedo = vec3(0.1, 0.05, 0.03);
-                glow = mix(vec3(1.0, 0.45, 0.12), vec3(1.0, 0.92, 0.6), 1.0 - r / 2.4) * pulse * 1.7;
-            } else {
-                albedo = (r < 3.0 ? vec3(0.08, 0.07, 0.09) : r < 4.4 ? vec3(0.32, 0.3, 0.36) : r < 6.2 ? vec3(0.28, 0.26, 0.33) : vec3(0.24, 0.2, 0.22)) * spokes;
-                glow = vec3(1.0, 0.45, 0.12) * pulse * 0.5 * (1.0 - smoothstep(2.4, 3.4, r));
-            }
-        } else if (kind == 7) {
-            // Chimneys and stacks: brick courses, a lighter lip and a sooty mouth.
-            float course = smoothstep(0.4, 0.48, abs(fract(hh * 1.1) - 0.5));
-            albedo = vec3(0.38, 0.22, 0.2) * (1.0 - 0.4 * course);
-            if (!wall) albedo = hh > top - 0.1 && length(fract(g * 0.5) - 0.5) < 0.5 ? vec3(0.07, 0.07, 0.09) : vec3(0.5, 0.45, 0.48);
-        } else {
-            // Piles: coal, timber and scrap, with a little snow settled on top.
-            vec3 base = kind == 9 ? vec3(0.34, 0.24, 0.17) : kind == 10 ? vec3(0.26, 0.27, 0.34) : vec3(0.08, 0.075, 0.1);
-            base *= 0.7 + 0.5 * vnoise(g * 1.6);
-            if (kind == 9) base *= 0.8 + 0.2 * sin(g.x * 5.0);
-            albedo = mix(base, vec3(0.9, 0.94, 1.0), smoothstep(0.7, 0.95, n.z) * (0.4 + 0.6 * vnoise(g * 2.1 + 5.0)));
-        }
-
-        // Light: the sun where it reaches, the blue sky everywhere, and less sky inside a trench.
-        float ndl = max(dot(n, SUN), 0.0);
-        float shadow = 1.0;
-        if (ndl > 0.0) shadow = sun_shadow(g + n.xy * 0.3, hh + 0.12 + n.z * 0.1);
-        float ao = 1.0;
-        float crest = 0.0;
-        if (!wall && (kind == 0 || kind >= 8)) {
-            // Compare the height a couple of cells away with this height. Lower here: a trench, less sky.
-            // Higher here: a ridge, which catches a rim of light on the side toward the sun.
-            float ring = 0.25 * (world_h(g + vec2(2.0, 0.0)) + world_h(g - vec2(2.0, 0.0)) + world_h(g + vec2(0.0, 2.0)) + world_h(g - vec2(0.0, 2.0)));
-            ao = 1.0 - 0.75 * clamp((ring - hh) * 0.5, 0.0, 1.0);
-            crest = clamp((hh - ring) * 0.9, 0.0, 1.0);
-        }
-        if (kind == 0) shadow *= 1.0 - 0.55 * people_shadow(g);
-        vec3 lit = SUNCOL * ndl * shadow * (1.0 + 0.5 * crest) + SKY * ao * (0.55 + 0.45 * n.z);
-        vec3 col = albedo * lit + glow;
-
-        // Lamplight tints the surface orange, strongest where it faces the lamp. Wet ground also
-        // mirrors the fire in its puddles.
-        float warm = lamps(g, time);
-        vec3 to_lamp = normalize(vec3(GEN - g, 4.0));
-        col += albedo * vec3(0.75, 0.32, 0.1) * warm * (0.4 + 0.6 * max(dot(n, to_lamp), 0.0));
-        col += vec3(0.1, 0.045, 0.0) * warm * (1.0 - float(snowy));
-        col += wet * (vec3(1.0, 0.5, 0.16) * warm * pulse * 0.14 + vec3(0.03, 0.05, 0.09));
-        // The furnace lights its own walls from the fire pit: stronger the higher up you look.
-        if (kind == 6 || kind == 7) col += albedo * vec3(1.0, 0.5, 0.16) * pulse * (kind == 6 ? 1.3 : 0.3) * exp(-(9.5 - min(hh, 9.5)) * 0.2);
-        col *= amb;
-
-        // A few crystals catch the sun, each twinkling on its own beat.
-        if (snowy && !wall) {
-            float seed = hash(floor(g * 2.0) + vec2(9.0, 4.0));
-            if (seed > 0.965 && ndl * shadow > 0.3 && fract(seed * 94.0 + floor(time * 4.0) * 0.618) > 0.6)
-                col += 0.35 * smoothstep(0.5, 0.15, length(fract(g * 2.0) - 0.5));
-        }
-
-        // People stand upright at their feet. Where does this line of sight pass through a person's
-        // flat cut-out? If that is nearer than the snow it hit, we see them. Snow in front hides
-        // them, and snow round their waist hides their legs.
-        float nearest = hh + 0.02;
-        for (int i = 0; i < 16; i++) {
-            vec4 f = crowd[i];
-            float dx = s.x - f.x;
-            if (abs(dx) > 3.4) continue;
-            float cut_h = (f.y - s.y) / TILT;
-            // They sink in: their feet are on the packed snow low down, not on the loose top layer.
-            float feet = 0.25 * snow_h(f.xy);
-            // Waist-deep: they sink to the larger of 65 percent of the snow they push through and 30 percent of the tallest snow within two cells of them.
-            float around = max(max(snow_h(f.xy + vec2(2.4, 0.0)), snow_h(f.xy - vec2(2.4, 0.0))), max(snow_h(f.xy + vec2(0.0, 2.4)), snow_h(f.xy - vec2(0.0, 2.4))));
-            float wade = max(max(0.65 * f.z, 0.3 * around) + 0.3 * (vnoise(vec2(dx * 3.0, cut_h * 2.0) + float(i)) - 0.5), feet);
-            if (cut_h <= nearest || cut_h < wade || cut_h > feet + 10.0) continue;
-            vec4 f2 = crowd2[i];
-            vec2 q = vec2(dx, cut_h - feet) / PS;
-            vec4 p = person(q, int(f2.w + 0.5), f.w, f2.xy, f2.z);
-            float puff_shade;
-            float puff = plume(q, f2.xy, f2.z, f.w, (wade - feet) / PS, puff_shade);
-            if (p.a <= 0.0 && puff <= 0.0) continue;
-            nearest = cut_h;
-            float sunlit = sun_shadow(f.xy + TOSUN * 0.5, feet + 3.5);
-            vec3 pc = p.rgb * (SUNCOL * 0.5 * sunlit + SKY * 1.2) + p.rgb * vec3(1.2, 0.5, 0.15) * lamps(f.xy, time);
-            // Snow clings to the coat just above the line where they sink in.
-            pc = mix(pc, vec3(0.7, 0.78, 0.95) * (0.6 + 0.4 * sunlit), 0.8 * (1.0 - smoothstep(wade, wade + 0.9, cut_h)));
-            vec3 snowc = mix(vec3(0.5, 0.58, 0.82), vec3(1.0, 0.95, 0.88), puff_shade) * (0.6 + 0.5 * sunlit);
-            col = mix(col, pc * amb, p.a);
-            col = mix(col, snowc * amb * 1.15, 0.95 * puff);
-        }
-        return col;
+    // The snow is a real height field. Beneath it lies a ring of riveted plates
+    // and service ducts, visible only where heat or traffic has cleared the snow.
+    vec3 pavement(vec2 p, float heat) {
+        vec2 d = p - GEN;
+        float r = length(d);
+        float angle = atan(d.y, d.x);
+        float seams = abs(fract(r * 0.39) - 0.5);
+        float spoke = abs(sin(12.0 * angle)) * r / 12.0;
+        float rust = vnoise(p * 1.8) * 0.42 + hash(floor(p * 5.0)) * 0.25;
+        vec3 iron = vec3(0.13, 0.16, 0.19) * (0.62 + rust);
+        iron *= 0.55 + 0.45 * smoothstep(0.0, 0.09, min(seams, spoke));
+        float rail = min(abs(r - 11.6), abs(r - 15.6));
+        iron += vec3(0.28, 0.24, 0.21) * (1.0 - smoothstep(0.1, 0.4, rail));
+        float slits = smoothstep(0.1, 0.85, sin(64.0 * angle)) * (1.0 - smoothstep(0.2, 0.4, abs(r - 13.7)));
+        return iron + heat * vec3(1.0, 0.44, 0.09) * (slits + 0.29 * rust);
     }
 
-    // ---- Depth and shadows off: the flat top-down map ----
+    // Surfaces facing away from the sky turn cold blue. A second height
+    // comparison picks out the darker channel at the bottom of a footpath.
+    vec3 ground(vec3 hit, bool relief) {
+        vec2 g = hit.xy;
+        float h = hit.z;
+        float warm = lamps(g, scn.x);
+        vec4 layer = map_at(g);
+        float snow = smoothstep(0.018, 0.19, depth_of(layer)) * layer.b;
+        vec3 ice = vec3(0.72, 0.81, 0.91);
+        if (relief) {
+            vec3 n = normal_at(g);
+            float light = max(dot(n, SUN), 0.0) * sun_shadow(g + n.xy * 0.3, h + 0.18);
+            float rim = 0.25 * (snow_h(g + vec2(1.7, 0)) + snow_h(g - vec2(1.7, 0))
+                              + snow_h(g + vec2(0, 1.7)) + snow_h(g - vec2(0, 1.7)));
+            float trench = clamp((rim - h) * 0.46, 0.0, 0.8);
+            ice = vec3(0.32, 0.43, 0.54) * (0.6 + 0.4 * n.z) * (1.0 - trench);
+            ice += vec3(0.63, 0.65, 0.67) * sqrt(light) * (1.0 - 0.72 * trench);
+            ice *= 0.88 + 0.13 * vnoise(g * 0.44) + 0.10 * vnoise(g * 2.1) + 0.05 * hash(gl_FragCoord.xy);
+        }
+        vec3 col = mix(pavement(g, warm), ice, snow);
+        col += vec3(0.66, 0.23, 0.017) * warm * (0.5 + 0.5 * snow);
+        return col * (1.0 - 0.46 * people_shadow(g));
+    }
 
-    vec3 flat_view(vec2 p, float amb) {
-        vec4 m = map_at(p);
-        float time = scn.x;
-        // Without lighting the snow is all or nothing. Draw its edge where the blended snow flag
-        // crosses one half: a clean line, not a staircase of cells.
-        float edge = max(fwidth(m.b), 0.0005);
-        float cover = smoothstep(0.5 - edge, 0.5 + edge, m.b);
-        float gr = hash(floor(p * 3.0));
-        float warm = lamps(p, time);
-        vec3 ground = vec3(0.09 + 0.03 * gr, 0.09 + 0.03 * gr, 0.13 + 0.03 * gr) * amb + vec3(0.47 * (0.75 + gr * 0.25), 0.24 * (0.75 + gr * 0.25), 0.08) * warm;
-        vec3 col = mix(ground, vec3(0.66, 0.71, 0.83) * amb + vec3(0.47, 0.19, 0.0) * warm, cover);
-        int kind = kind_at(p);
-        if (kind >= 1 && kind <= 5) {
-            vec4 h = HOUSE[kind - 1];
-            float amount = kind < 5 ? roofs4[kind - 1] : scn.w;
-            col = amount > 0.35 ? vec3(0.78, 0.82, 0.91) * amb : vec3(0.44, 0.31, 0.3) * amb;
-            if (p.y > h.y + h.w - 1.2) col *= 0.7;
-        } else if (kind == 6 || kind == 7) {
-            col = (kind == 6 && length(p - GEN) < 2.4 ? vec3(1.0, 0.55, 0.2) : vec3(0.22, 0.2, 0.27)) * (0.6 + 0.4 * amb);
-        } else if (kind >= 8) {
-            col = (kind == 9 ? vec3(0.34, 0.24, 0.17) : kind == 10 ? vec3(0.28, 0.29, 0.36) : vec3(0.1, 0.09, 0.12)) * amb;
+    // The four cutouts share one atlas. Each is anchored at the door, in
+    // the same coordinates used for pathfinding. A worker can pass behind it.
+    vec4 building(vec2 p, vec2 door, vec2 size, int kind, float roof) {
+        vec2 q = (p - door) / size + vec2(0.5, 1.0);
+        if (min(q.x, q.y) < 0.0 || max(q.x, q.y) > 1.0) return vec4(0.0);
+        vec4 bounds = vec4(79, 0, 548, 617);
+        if (kind == 1) bounds = vec4(642, 122, 1237, 581);
+        if (kind == 2) bounds = vec4(20, 625, 606, 1227);
+        if (kind == 3) bounds = vec4(637, 701, 1241, 1181);
+        vec4 art = textureLod(works, mix(bounds.xy, bounds.zw, q) / 1254.0, 0.0);
+        if (kind == 0) {
+            float hot = max(0.0, art.r - art.b);
+            art.rgb -= vec3(0.84, 0.36, 0.02) * hot * (1.0 - smoothstep(0.0, 12.0, scn.y));
+        } else {
+            float frost = smoothstep(0.48, 0.8, art.b) * (1.0 - smoothstep(0.54, 0.78, q.y));
+            art.rgb *= 1.0 - (1.0 - clamp(roof, 0.0, 1.0)) * 0.75 * frost;
         }
-        for (int i = 0; i < 16; i++) {
-            vec2 d = p - crowd[i].xy;
-            float disc = 1.0 - smoothstep(1.0, 1.4, length(d));
-            col = mix(col, COAT[i % 4] * 1.6, disc);
-        }
-        return col;
+        return art;
+    }
+
+    // Steam is advected up the flue and carried to the right by the wind.
+    float smoke(vec2 p, vec2 stack, float scale) {
+        vec2 q = (p - stack) / scale;
+        float rise = -q.y;
+        if (rise < 0.0 || rise > 32.0) return 0.0;
+        q.x -= rise * (0.79 + 0.1 * sin(scn.x * 0.5));
+        float width = 2.1 + rise * 0.37;
+        if (abs(q.x) > width * 2.0) return 0.0;
+        vec2 advect = vec2(q.x, q.y + scn.x * 7.0) * 0.19;
+        float f = vnoise(advect) * 0.57 + vnoise(advect * 2.8) * 0.29 + vnoise(advect * 6.8) * 0.14;
+        return smoothstep(0.05, 0.76, f - abs(q.x) / width * 0.41) *
+               smoothstep(0.0, 2.5, rise) * (1.0 - smoothstep(7.0, 32.0, rise));
     }
 
     void main() {
         vec2 p = uv * vec2(160.0, 100.0);
-        // Darker toward the crater rim.
-        vec2 v = (p - vec2(80.0, 50.0)) / vec2(84.0, 56.0);
-        float amb = 1.0 - 0.55 * clamp((dot(v, v) - 0.5) / 0.7, 0.0, 1.0);
-        vec3 col;
-        if (scn.z > 0.5) {
-            vec3 hit = march(p);
-            col = relief_shade(p, hit, amb);
-            // There is no multisampling, so smooth the edges ourselves. Where the hit height jumps
-            // between neighbouring pixels (the rim of a roof, the crest of a bank), or the brightness
-            // jumps (a shadow edge, a window), look along four more sight lines spread inside the
-            // pixel and average all five. Only edge pixels pay for the extra lines.
-            float jump = fwidth(hit.z);
-            float edge = fwidth(dot(col, vec3(0.3, 0.6, 0.1)));
-            float px = fwidth(p.x);  // one pixel in cells (taken out here: derivatives need every pixel to take part)
-            if (jump > 0.8 || edge > 0.14) {
-                for (int k = 0; k < 4; k++) {
-                    vec2 o = (k == 0 ? vec2(-0.375, -0.125) : k == 1 ? vec2(0.125, -0.375) : k == 2 ? vec2(0.375, 0.125) : vec2(-0.125, 0.375)) * px;
-                    col += relief_shade(p + o, march(p + o), amb);
-                }
-                col /= 5.0;
-            }
-        } else {
-            col = flat_view(p, amb);
+        bool relief = scn.z > 0.5;
+        vec3 city = texture(basin, uv).rgb;
+        float edge = length((p - vec2(80, 48)) / vec2(69, 36));
+        float yard = 1.0 - smoothstep(0.81, 1.015, edge);
+        vec3 hit = vec3(p, 0);
+        vec3 col = city;
+        if (yard > 0.0) {
+            if (relief) hit = march(p);
+            vec3 surface = ground(hit, relief);
+            // Keep the wind-scoured texture of the glacier under the lighting.
+            surface *= 0.76 + 0.31 * city;
+            col = mix(city, surface, yard);
         }
-        // A touch of noise hides banding in the dark gradients.
-        color = vec4(col + (hash(gl_FragCoord.xy) - 0.5) / 255.0, 1.0);
+
+        // Draw the buildings in ground order. The silhouette stores the
+        // nearest occupied row so the snow and crowd can occlude each other.
+        float front = p.y;
+        for (int i = 0; i < 10; i++) {
+            vec2 door, size;
+            int kind;
+            float roof = 1.0;
+            if (i < 5) {
+                vec4 h = HOUSE[i];
+                door = h.xy + vec2(0.5 * h.z, h.w);
+                kind = i == 1 || i == 2 ? 2 : 1;
+                size = vec2(h.z * 1.09, h.z * (kind == 2 ? 0.96 : 0.76));
+                roof = i == 4 ? scn.w : roofs4[i];
+            } else if (i == 5) {
+                door = GEN + vec2(0.0, 8.6);
+                size = vec2(24, 33);
+                kind = 0;
+            } else {
+                door = CAMP[i - 6] + vec2(0.0, 4.0);
+                size = vec2(17, 12);
+                kind = 3;
+            }
+            vec2 contact = (p - door + vec2(0.0, 2.0)) / (size * vec2(0.40, 0.17));
+            if (abs(p.x - door.x) > size.x) continue;
+            col *= 1.0 - 0.78 * exp(-dot(contact, contact));
+            col += vec3(0.39, 0.13, 0.015) * light_at(p, door + vec2(0, 0.5), 4.5);
+            if (door.y < front) continue;
+            vec4 b = building(p, door, size, kind, roof);
+            if (b.a > 0.5) front = door.y;
+            col = mix(col, b.rgb, b.a);
+            col += vec3(0.49, 0.18, 0.025) * light_at(p, door - vec2(0, 2), 6.0);
+        }
+
+        for (int i = 0; i < 16; i++) {
+            vec4 f = crowd[i];
+            float dx = p.x - f.x;
+            float height = f.y - p.y;
+            if (abs(dx) > 2.3 || f.y <= max(front, hit.y) || height > 8.0) continue;
+            float feet = relief ? 0.25 * snow_h(f.xy) : 0.0;
+            float wade = relief ? max(0.56 * f.z, feet) : 0.0;
+            if (height < wade) continue;
+            vec4 move = crowd2[i];
+            vec2 q = vec2(dx, height - feet) / PS;
+            vec4 worker = person(q, int(move.w + 0.5), f.w, move.xy, move.z);
+            float shade;
+            float puff = plume(q, move.xy, move.z, f.w, (wade - feet) / PS, shade);
+            if (worker.a > 0.5) front = f.y;
+            col = mix(col, worker.rgb * vec3(0.84, 0.92, 1.0), worker.a);
+            col = mix(col, mix(vec3(0.5, 0.62, 0.77), vec3(0.93, 0.97, 1.0), shade), 0.74 * puff);
+            // Small moving lanterns keep the workers legible in a dark trench.
+            if (i % 3 == 0) {
+                float lamp = length(q - vec2(-1.3, 2.8));
+                col += vec3(1.0, 0.59, 0.15) * (exp(-lamp * 1.5) + 0.7 * exp(-lamp * 4.0));
+            }
+        }
+
+        // A ring of gas lamps marks the road around the furnace.
+        for (int j = 0; j < 8; j++) {
+            float a = (float(j) + 0.5) * 0.785398;
+            vec2 base = GEN + 15.6 * vec2(cos(a), sin(a));
+            vec2 d = p - base;
+            if (abs(d.x) > 6.0 || abs(d.y) > 10.0 || (front > p.y && base.y < front)) continue;
+            float iron = cover_of(box(d + vec2(0, 1.95), vec2(0.19, 2.15), 0.1));
+            col = mix(col, vec3(0.10, 0.11, 0.14), iron);
+            float lamp = length(d + vec2(0, 4.0));
+            col += vec3(1.0, 0.54, 0.15) * (1.35 * exp(-lamp * lamp * 3.2) + 0.65 * exp(-lamp * 0.56));
+        }
+
+        float steam = fire() * smoke(p, vec2(80, 29), 1.34)
+                    + smoke(p, vec2(122, 15), 0.83) + smoke(p, vec2(44, 53), 0.83);
+        col = mix(col, vec3(0.12, 0.17, 0.22), clamp(steam * 0.92, 0.0, 0.88));
+        float flick = 0.91 + 0.09 * sin(scn.x * 6.7) * sin(scn.x * 3.4);
+        col += vec3(0.66, 0.24, 0.023) * flick * (1.3 * fire()) * (light_at(p, vec2(80, 29.5), 10.0)
+             + light_at(p, vec2(80, 41), 14.0) * 0.68);
+        // Spindrift sweeps over the outer ring in the same wind as the falling flakes.
+        vec2 drift = p * vec2(0.047, 0.12) - scn.x * vec2(0.24, 0.07);
+        float gust = vnoise(drift) * 0.66 + vnoise(drift * 2.34) * 0.34;
+        float mist = smoothstep(0.3, 0.93, gust) * smoothstep(0.55, 1.48, edge);
+        col = mix(col, vec3(0.65, 0.78, 0.86), 0.45 * mist);
+        col *= 1.0 - 0.39 * smoothstep(0.94, 1.63, edge);
+        col = max(vec3(0.0), (col - 0.14) * 1.09 + 0.13);
+        color = vec4(col, 1.0);
     }
     """);
 
@@ -500,7 +438,10 @@ var effect = gfx::Pipeline { 0 };
 var depth_map = gfx::Texture { 0 };
 var built_map = gfx::Texture { 0 };
 var linear_sampler = gfx::Sampler { 0 };
-var nearest_sampler = gfx::Sampler { 0 };
+var basin = gfx::Texture { 0 };
+var works = gfx::Texture { 0 };
+var basin_ready = false;
+var works_ready = false;
 
 // The map: one number per ground cell. 0 is bare ground, 1 is a full layer of snow.
 var snow: f32[16000] = [0.0; 16000];
@@ -551,30 +492,20 @@ fn hash2(x: f64, y: f64) -> f64 {
 
 // Where a trip can start or end: building doors, the generator's two doors, and a spot beside each pile.
 fn node_x(n: i64) -> f64 {
-    let xs = [33.0, 124.0, 32.0, 127.0, 75.0, 71.0, 89.0, 24.0, 137.0, 58.0, 104.0];
+    let xs = [41.0, 119.0, 41.0, 119.0, 80.0, 71.0, 89.0, 31.0, 129.0, 64.0, 96.0];
     return xs[n];
 }
 fn node_y(n: i64) -> f64 {
-    let ys = [38.0, 36.0, 78.0, 78.0, 28.0, 62.0, 62.0, 47.0, 46.0, 83.0, 83.0];
+    let ys = [36.0, 36.0, 74.0, 74.0, 22.0, 61.0, 61.0, 49.0, 49.0, 73.0, 73.0];
     return ys[n];
 }
 
-// What stands at a point on the ground. This mirrors the shader: 0 nothing, 1 to 5 a house,
-// 6 the generator, 7 a chimney, 8 to 11 a pile.
-fn house_x(b: i64) -> f64 { let v = [22.0, 112.0, 22.0, 116.0, 66.0]; return v[b]; }
-fn house_y(b: i64) -> f64 { let v = [28.0, 26.0, 67.0, 67.0, 18.0]; return v[b]; }
-fn house_w(b: i64) -> f64 { let v = [22.0, 24.0, 20.0, 22.0, 18.0]; return v[b]; }
-fn pile_x(n: i64) -> f64 { let v = [14.0, 147.0, 58.0, 104.0]; return v[n]; }
-fn pile_y(n: i64) -> f64 { let v = [46.0, 44.0, 91.0, 91.0]; return v[n]; }
-
-// The generator is a stepped furnace tower 8 cells wide at the foot. Four pipes stand on it: two tall
-// chimneys at the back and a short stack on each side.
-fn pipe_at(x: f64, y: f64) -> bool {
-    let a = x >= GX - 5.2 && x <= GX - 2.4 && y >= GY - 6.2 && y <= GY - 3.4;
-    let b = x >= GX + 3.4 && x <= GX + 6.2 && y >= GY - 7.2 && y <= GY - 4.4;
-    let c = y >= GY - 0.9 && y <= GY + 0.9 && ((x >= GX - 7.4 && x <= GX - 5.6) || (x >= GX + 5.6 && x <= GX + 7.4));
-    return a || b || c;
-}
+// Collision footprints and stockpiles below the tents.
+fn house_x(b: i64) -> f64 { let v = [31.0, 109.0, 31.0, 109.0, 72.0]; return v[b]; }
+fn house_y(b: i64) -> f64 { let v = [25.0, 25.0, 63.0, 63.0, 11.0]; return v[b]; }
+fn house_w(b: i64) -> f64 { return if b == 4 { 16.0 } else { 20.0 }; }
+fn pile_x(n: i64) -> f64 { let v = [21.0, 139.0, 64.0, 96.0]; return v[n]; }
+fn pile_y(n: i64) -> f64 { return if n < 2 { 49.0 } else { 80.0 }; }
 
 fn kind_at(x: f64, y: f64) -> i64 {
     var k = 0;
@@ -584,11 +515,10 @@ fn kind_at(x: f64, y: f64) -> i64 {
         if qx >= 0 && qx <= house_w(b) && qy >= 0 && qy <= 9 { k = 1 + b; }
     }
     if hypot(x - GX, y - GY) < 8 { k = 6; }
-    if pipe_at(x, y) { k = 7; }
     for n in 4 {
         let dx = (x - pile_x(n)) / 6.5;
         let dy = (y - pile_y(n)) / 4.0;
-        if dx * dx + dy * dy < 1 { k = 8 + n; }
+        if dx * dx + dy * dy < 1 { k = 7 + n; }
     }
     return k;
 }
@@ -596,9 +526,9 @@ fn kind_at(x: f64, y: f64) -> i64 {
 // Snow only keeps out of the core of a pile. Its sloping edge is buried, so the heap pokes out of the snow.
 fn standing_at(x: f64, y: f64) -> bool {
     let k = kind_at(x, y);
-    if k < 8 { return k > 0; }
-    let dx = (x - pile_x(k - 8)) / 6.5;
-    let dy = (y - pile_y(k - 8)) / 4.0;
+    if k < 7 { return k > 0; }
+    let dx = (x - pile_x(k - 7)) / 6.5;
+    let dy = (y - pile_y(k - 7)) / 4.0;
     return dx * dx + dy * dy < 0.6;
 }
 
@@ -609,13 +539,12 @@ fn built_height(k: i64, x: f64, y: f64) -> f64 {
         return WALL + RIDGE * (1 - abs(q));
     }
     if k == 6 {
-        // Steps up toward the middle: foot, waist, top, and a sunken fire pit.
+        // The narrow chimney rises from the two concentric tiers of the furnace.
         let r = hypot(x - GX, y - GY);
-        return if r < 2.4 { 9.2 } else if r < 4.4 { 10.5 } else if r < 6.2 { 7.5 } else { 3.5 };
+        return if r < 3.2 { 23.0 } else if r < 6.2 { 8.5 } else { 4.0 };
     }
-    if k == 7 { return if y > GY - 2 { 6.2 } else if x < GX { 17.0 } else { 19.5 }; }
-    let dx = (x - pile_x(k - 8)) / 6.5;
-    let dy = (y - pile_y(k - 8)) / 4.0;
+    let dx = (x - pile_x(k - 7)) / 6.5;
+    let dy = (y - pile_y(k - 7)) / 4.0;
     return 8.5 * sqrt(max(1 - dx * dx - dy * dy, 0.0));
 }
 
@@ -656,7 +585,7 @@ fn build_statics() {
             let k = kind_at(x, y);
             let i = (ty * 640 + tx) * 4;
             built_px[i] = clamp(built_height(k, x, y) / 24.0 * 255.0 + 0.5, 0.0, 255.0) as u8;
-            built_px[i + 1] = (k * 16) as u8;
+            built_px[i + 1] = 0;
             built_px[i + 2] = 0;
             built_px[i + 3] = 255;
         }
@@ -737,7 +666,7 @@ fn snow_at(x: f64, y: f64) -> f64 {
 fn blocked_at(x: f64, y: f64) -> bool {
     let cx = floor(x) as i64;
     let cy = floor(y) as i64;
-    if cx < 1 || cx > 158 || cy < 1 || cy > 98 { return true; }
+    if hypot((x - GX) / 67.0, (y - 48.0) / 35.0) > 1.0 { return true; }
     return near[cy * 160 + cx] > 0;
 }
 
@@ -900,7 +829,7 @@ fn walk(i: i64, follow: f64) {
     wphase[i] = (wphase[i] + speed * STEP * 3.9) % TAU;
     // How deep the snow they are pushing through is (before they plough it), for the picture.
     wade[i] = wade[i] + (snow_at(wx[i] + hx * 2.5, wy[i] + hy * 2.5) - wade[i]) * 0.2;
-    plough(wx[i], wy[i], hx, hy, 1.8, 0.4 * speed * STEP);
+    plough(wx[i], wy[i], hx, hy, 1.44, 0.44 * speed * STEP);
 }
 
 // ---- Snapshots ----
@@ -1080,34 +1009,13 @@ fn pick_ground(sx: f64, sy: f64) {
     }
 }
 
-fn draw_generator(time: f64, wind: f64, rise: f64) {
-    // The generator itself is in the shader. Here is a faint haze over its fire pit, and the steam:
-    // puffs rise from the chimneys and the fire pit, grow and thin out as they go, and lean with the wind.
-    additive(true);
-    let pulse = 0.85 + 0.15 * sin(time * 6.0) * sin(time * 3.7);
-    glow(GX, GY - 9.2 * rise, 8 * pulse, 110, 50, 12);
-    additive(false);
-    for n in 9 {
-        // Chimney tops: where they stand on the ground, minus their height, which lifts them up the screen.
-        var cx = GX - 3.8;
-        var top = GY - 4.8 - 17.0 * rise;
-        if n % 3 == 1 { cx = GX + 4.8; top = GY - 5.8 - 19.5 * rise; }
-        if n % 3 == 2 { cx = GX; top = GY - 9.2 * rise; }
-        let u = ((time * 0.3 + n * 0.37) % 1.0);
-        save();
-        opacity((1 - u) * (1 - u) * (if n % 3 == 2 { 0.25 } else { 0.5 }));
-        ell(cx + wind * u * 2.2 + 1.6 * sin(n * 2.1 + time * 1.3), top - u * 26, 1.8 + u * 4.6, 1.5 + u * 3.6, "#c4cee6");
-        restore();
-    }
-}
-
 // Flakes: three layers drifting down and sideways on the wind. Nearer layers are bigger and faster.
 fn draw_flakes(time: f64, wind: f64, amount: f64) {
-    let count = clamp(18 + 120 * amount, 0.0, 190.0) as i64;
+    let count = clamp(195 * amount, 0.0, 380.0) as i64;
     for n in count {
         let layer = n % 3;
         let speed = 9 + 7 * layer;
-        let size = 0.5 + 0.3 * layer;
+        let size = 0.14 + 0.07 * layer;
         let hx = hash2(n * 1.3, 4.1);
         let hy = hash2(n * 2.9, 8.3);
         let sway = 2.5 * sin(time * (0.8 + hx) + n);
@@ -1115,7 +1023,7 @@ fn draw_flakes(time: f64, wind: f64, amount: f64) {
         let y = (hy * 100 + speed * time) % 100.0;
         save();
         opacity(0.3 + 0.15 * layer);
-        rect(x, y, size, size, "#eef4ff");
+        line_w(x, y, x + size * wind * 0.34, y + size * 2.6, "#eef4ff", size);
         restore();
     }
 }
@@ -1132,11 +1040,15 @@ export "snow-depth" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
         depth_map = gfx::texture2d(160, 100);
         built_map = gfx::texture2d(640, 400);
         linear_sampler = gfx::sampler(gfx::LINEAR, gfx::CLAMP);
-        nearest_sampler = gfx::sampler(gfx::NEAREST, gfx::CLAMP);
+        basin = gfx::texture2d(1536, 1024);
+        works = gfx::texture2d(1254, 1254);
         build_statics();
         ready = true;
         heat_radius = -1;
     }
+    if !basin_ready { basin_ready = gpu_upload_art(basin.id, "bg/winter-basin.webp"); }
+    if !works_ready { works_ready = gpu_upload_art(works.id, "sprites/ironworks.webp"); }
+    if !basin_ready || !works_ready { return; }
     if abs(radius - heat_radius) > 0.01 { build_heat(radius); }
 
     // The pointer plough: find the ground under the pointer, and which way it is moving.
@@ -1195,9 +1107,10 @@ export "snow-depth" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     gfx::bind(effect);
     gfx::bind_texture(gfx::FRAGMENT, 0, depth_map, linear_sampler);
     gfx::bind_texture(gfx::FRAGMENT, 1, built_map, linear_sampler);
-    gfx::bind_texture(gfx::FRAGMENT, 2, built_map, nearest_sampler);
+    gfx::bind_texture(gfx::FRAGMENT, 2, basin, linear_sampler);
+    gfx::bind_texture(gfx::FRAGMENT, 3, works, linear_sampler);
     gfx::uniforms(gfx::FRAGMENT, 0, Numbers {
-        float4 { time as f32, tick as f32, if sloped { 1.0 } else { 0.0 }, roof_snow[4] as f32 },
+        float4 { time as f32, radius as f32, if sloped { 1.0 } else { 0.0 }, roof_snow[4] as f32 },
         float4 { roof_snow[0] as f32, roof_snow[1] as f32, roof_snow[2] as f32, roof_snow[3] as f32 },
         crowd,
         crowd2,
@@ -1206,8 +1119,7 @@ export "snow-depth" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     gfx::end_pass();
     gpu_present();
 
-    let wind = 5 + 3 * sin(time * 0.4);
-    draw_generator(time, wind, if sloped { TILT } else { 0.0 });
+    let wind = 8.0;
     if hover {
         // A soft ring where the plough is.
         additive(true);

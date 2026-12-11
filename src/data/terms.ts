@@ -239,16 +239,16 @@ export const TERMS: Term[] = [
   {
     id: "water-shading",
     name: "Water shading",
-    problem: "Give shallow water a visible bottom",
+    problem: "Why you see the reef up close and the sky farther out",
     area: "bugs",
     aka: ["Realistic water", "Water shader", "Refraction", "Depth absorption"],
     kw: "water shader realistic lake ocean sea lagoon pond blue transparent plastic refraction absorption depth fade caustics reflection fresnel sun glint specular sparkle normal map ripples scrolling flat blue plane",
     short:
-      "Follow the shoreline into deeper water. Transparency, colour and reflected sky each tell you something about the depth.",
-    body: "A flat blue transparent plane has none of what makes water look like water. Three things are mixed per pixel. First, what is under the surface. The ripples bend the lookup, so the bed wobbles, and the light is eaten on the way: red goes first, then green, so shallows stay clear and turquoise and deep water goes dark blue-green. In an engine you get that distance from the depth buffer. Second, the sky and the far shore reflected in the surface. That is weak looking straight down and close to a mirror at a grazing angle, which is Fresnel. Third, the sun's glint: a tight highlight that small ripple normals break into sparkles. The ripples themselves come from two small normal maps scrolling in different directions, so the pattern never visibly repeats. Switch the layers off one at a time and the last state is the plastic sheet.",
+      "Follow the orange sail down into its reflection. A few ripples break it into ribbons of colour while sunlight dances across the reef below.",
+    body: "Look at the sand near the bottom of the frame. Light travels through a short stretch of water here, so you can still pick out individual stones. Farther into the bay the seabed drops away. The longer the journey through water, the more light gets absorbed, especially red light. The reef fades into blue. Now look at the arch on the left. At a shallow viewing angle more of the light reaching you comes from the reflected coast. This change in reflectivity with angle is the Fresnel effect. The shader adds waves travelling in several directions and uses their combined slope to bend both views. A ripple tilted just right sends sunlight straight to your eye, giving you a flash of white. The moving bright lines on the sand are called caustics. Here a separate animated pattern imitates the way waves focus sunlight on the bottom.",
     prompt:
-      "Switch all three layers off, then turn them on one at a time. Which one makes the shallows look like water, and which one makes the far side look like a lake?",
-    hint: "Move the pointer to move the sun.",
+      "Turn off Ripples and glint, then switch Reflection off and on. Where does the arch appear? Leave Reflection on and try Depth colour. What changes around the fish?",
+    hint: "Move the pointer across the sky to steer the sun and its glitter.",
     controls: [
       toggle("depth", "Depth colour"),
       toggle("mirror", "Reflection"),
@@ -796,17 +796,17 @@ export const TERMS: Term[] = [
   {
     id: "snow-depth",
     name: "Snow depth map",
-    problem: "Make snow collect around a warm city",
+    problem: "How Frostpunk’s workers carve roads through snow",
     area: "effects",
     game: "Frostpunk",
     aka: ["Deformable snow", "Snow trails", "Snow accumulation"],
     kw: "snow deformable trails footprints trench accumulation melt heat render texture depth map height map tessellation Frostpunk God of War Red Dead snowfall refill workers paths",
     short:
-      "Compare the snow beside the buildings with the open ground. A depth field lets accumulation and melting vary across the settlement.",
-    body: "Keep a map with one number per ground cell: how deep the snow is there. In an engine this is a render texture that a camera looks straight down on. Snow starts as a landscape: long low ridges across the wind, drifts piled against the windward side of every building and heap, and a scoured hollow in their lee. Three things then write to the map. Snowfall adds a little everywhere, back up to that drifted surface. Anything walking presses the snow down under its feet, but not all the way, and pushes most of what it moved up into banks along both sides and a little ahead. A heat source subtracts depth around it, fastest right next to it, so the snow thins to slush and then to wet bare ground. Steep banks slump a little so they stay soft. Nothing else is scripted. Each person walks to a goal and chooses their way a few steps at a time: look ahead in several directions, and prefer the one with less snow in it that still points toward the goal. So people follow each other\u2019s trenches, trenches merge into shared paths and branch near the doors, and a fresh shortcut appears when someone crosses untouched snow. Walking slows down in deep snow, so a trench is also the quick way. A path walked often gets deep, because each pass digs again before the snow can refill it. A path walked once is shallow and fills back in. A path nobody uses disappears. To draw it, treat the map as a landscape and look at it from the south. Each pixel marches down its line of sight until it hits the snow, so near banks hide what is behind them and trench walls show their faces. From that spot a second march toward a low sun finds out whether anything taller is in the way, which is where the long shadows and the dark trenches come from. Workers are drawn standing in the snow and hidden below the snow line, so one cutting a fresh path is buried to the waist and kicks up a plume of snow, and one in an old trench shows to the feet. In a 3D engine the same map also pushes vertices up, through tessellation or a dense mesh, and roofs collect snow wherever their surface faces up. Frostpunk shows this: its city sits in deep snow, workers plough visible trenches on their way to work, the trenches slowly fill back in, and the ground is bare around the generator. Compare sand trails, which is one character\u2019s wake. Here the map belongs to the world, many walkers write to it, and it keeps changing on its own.",
+      "Watch the first worker struggle through a drift. The next one has an easier trip, and soon a whole shift is walking in the same trench.",
+    body: "A path can form without anyone planning a road. In this Frostpunk-inspired settlement, each patch of ground stores one number, the depth of the snow. A worker presses it down underfoot and pushes loose snow into banks on either side. When the next worker looks for a route to the furnace, a small detour through that trench can be faster than a straight line through a fresh drift. Each trip makes that choice a little more attractive. Snowfall slowly fills abandoned paths, and heat from the generator melts the snow all the way down to the iron plates. The same map that guides the workers also gives the snow its shape. For each pixel, the shader looks along the sightline until it hits the surface. It compares nearby heights to find the slope, then checks whether a bank or building blocks the sunlight. That dark line down the middle of a busy path is a shadow you can walk into.",
     prompt:
-      "Turn off Depth and shadows. The depth map is still the same, so where did the trenches go? Then set Trail following to zero and watch people cut straight lines through fresh snow instead of sharing paths.",
-    hint: "Move the pointer over the settlement to plough your own trench.",
+      "Plough a shortcut between a workshop and the furnace. Do the workers take it? Set Trail following to zero, then try again.",
+    hint: "Move the pointer through the snow to cut a path.",
     controls: [
       range("snowfall", "Snowfall", 0, 2, 0.05, 1),
       range("heat", "Generator heat", 0, 36, 1, 13),

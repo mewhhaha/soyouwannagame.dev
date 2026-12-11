@@ -5,222 +5,103 @@ import math;
 import vec;
 import gfx;
 
-// A lagoon seen from above and a little to the side. Nothing here is "blue".
-// Each water pixel is a mix of three things: the bed seen through the surface,
-// the sky reflected in it, and a glint of the sun.
-// All of it is one fragment shader: the graphics card runs main() below once per pixel.
-
+// The atlas holds two dry paintings. The top is the view across the bay.
+// The bottom is the reef. Everything between the viewer and the reef is shaded here.
 let LAGOON = embed_shader("frag", """
     #version 450
     layout(location = 0) in vec2 uv;
     layout(location = 0) out vec4 color;
+    layout(set = 2, binding = 0) uniform sampler2D cove;
+    layout(set = 2, binding = 1) uniform sampler2D sail;
     layout(set = 3, binding = 0) uniform Numbers {
-        vec4 frame;   // time, sun x, sun y (in stage pixels)
-        vec4 layer;   // depth colour on, reflection on, ripples and glint on
+        vec4 frame;  // seconds, sun centre in screen UV
+        vec4 layer;  // depth colour, reflection, ripples and glint
     };
 
-    // The picture is laid out on the old 160 by 100 stage, so every position below is in stage pixels.
-    const float F = 84.0;      // focal length in pixels
-    const float CP = 0.9553;   // camera pitched down 17 degrees: cos and sin
-    const float SP = 0.2955;
-    const float EYE = 3.0;     // camera height above the water, in metres
-    const float YH = 24.0;     // screen row of the horizon
-    const float TAU = 6.2831853;
+    const float horizon = 0.39;
+    const vec2 aspect = vec2(1.6, 1.0);
 
-    // Colours written as 0 to 255.
-    vec3 rgb(float r, float g, float b) {
-        return vec3(r, g, b) / 255.0;
+    // Independent travelling waves. Fade each wave as its crests approach
+    // the width of a pixel so the horizon stays still instead of flickering.
+    vec2 wave(vec2 p, vec2 k, float speed) {
+        float phase = dot(p, k) + frame.x * speed;
+        float keep = 1.0 - smoothstep(0.55, 2.5, fwidth(phase));
+        return normalize(k) * cos(phase) * keep;
+    }
+    vec2 slopes(vec2 p) {
+        p += 0.045 * sin(p.yx * vec2(6.7, 4.1) + frame.x * 0.71);
+        vec2 a = wave(p, vec2(4, 17), 1.7)
+               + wave(p, vec2(-13, 9), -1.32)
+               + wave(p, vec2(15, 25), 2.23) * 0.72;
+        p += a * 0.012;
+        vec2 b = wave(p, vec2(-29, 47), 2.85)
+               + wave(p, vec2(43, 26), -3.1)
+               + wave(p, vec2(33, 71), 3.75)
+               + wave(p, vec2(-66, 91), -4.15) * 0.65;
+        return a * 0.32 + b * 0.22;
     }
 
-    // A random number for a grid point, and smooth noise between grid points.
-    float hash(vec2 p) {
-        p = fract(p * vec2(0.1031, 0.1030));
-        p += dot(p, p.yx + 33.33);
-        return fract((p.x + p.y) * p.x);
+    // Focus sunlight into thin moving seams between neighbouring patches.
+    vec2 seed(vec2 p) {
+        vec3 a = fract(p.xyx * vec3(0.1031, 0.1030, 0.0973));
+        a += dot(a, a.yzx + 33.33);
+        return fract((a.xx + a.yz) * a.zy);
     }
-    float noise(vec2 p) {
-        vec2 i = floor(p);
+    float caustics(vec2 p) {
+        p += 0.24 * sin(2.4 * p.yx + frame.x * vec2(0.55, -0.61));
+        vec2 cell = floor(p);
         vec2 f = fract(p);
-        vec2 u = f * f * (3.0 - 2.0 * f);
-        return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
-                   mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
-    }
-    // Soft clouds, and the speckle on sand.
-    float cloud(vec2 p) {
-        return 0.6 * noise(p * 8.0 + 3.0) + 0.4 * noise(p * 16.0 + 17.0);
-    }
-    float grain(vec2 p) {
-        return 0.55 * noise(p * 1.7) + 0.45 * noise(p * 4.1 + 9.0);
-    }
-
-    // ---- the ripples ----
-    // Nine waves cross in one tile that repeats every 1.0. Each has a direction and a phase.
-    const vec2 WAVE[9] = vec2[9](vec2(3.0, 1.0), vec2(-2.0, 4.0), vec2(5.0, -2.0), vec2(1.0, -5.0), vec2(6.0, 3.0),
-                                 vec2(-4.0, -3.0), vec2(7.0, -1.0), vec2(2.0, 6.0), vec2(-6.0, 2.0));
-    const float WAVE_A[9] = float[9](1.0, 0.8, 0.6, 0.7, 0.4, 0.55, 0.3, 0.35, 0.4);
-    const float WAVE_P[9] = float[9](0.3, 1.7, 2.9, 4.1, 0.9, 5.2, 3.3, 1.1, 2.2);
-
-    // The slope of the surface at a point of the tile. A wave that changes faster than one pixel
-    // can show only turns into noise, so it fades out. That keeps the far water calm.
-    vec2 tile_slope(vec2 p, vec4 rate) {
-        vec2 g = vec2(0.0);
-        for (int k = 0; k < 9; k++) {
-            vec2 w = WAVE[k];
-            float per_pixel = TAU * max(abs(dot(w, rate.xy)), abs(dot(w, rate.zw)));
-            float keep = 1.0 - smoothstep(0.3, 1.0, per_pixel);
-            g += WAVE_A[k] * cos(TAU * dot(w, p) + WAVE_P[k]) * normalize(w) * keep;
-        }
-        return g * 0.32;
-    }
-
-    // Bright network of sunlight on the bed: lines where several waves cancel out.
-    float web(vec2 p) {
-        float s = (sin(TAU * (3.0 * p.x + 2.0 * p.y) + 0.4) + sin(TAU * (-2.0 * p.x + 4.0 * p.y) + 1.3)
-            + sin(TAU * (5.0 * p.x - p.y) + 2.6) + sin(TAU * (p.x + 5.0 * p.y) + 4.0)) / 4.0;
-        float w = clamp(1.0 - abs(s) * 3.5, 0.0, 1.0);
-        return w * w;
-    }
-
-    // ---- the sky and the far shore ----
-    // Used for what you see above the horizon, and again for what the water reflects.
-    vec3 far(vec2 s, bool disc) {
-        float time = frame.x;
-        float sy = clamp(s.y, 0.0, 23.9);
-        float sx = clamp(s.x, 0.0, 159.99);
-        float h = sy / YH;
-        float k = 0.35 * h + 0.65 * h * h;
-        vec3 col = mix(rgb(44.0, 110.0, 214.0), rgb(184.0, 224.0, 244.0), k);
-        // Clouds.
-        float c = cloud(vec2(s.x * 0.009 + time * 0.004, s.y * 0.04 + 0.3));
-        float cl = smoothstep(0.46, 0.68, c) * (1.0 - 0.55 * h);
-        col = mix(col, rgb(252.0, 250.0, 252.0), cl * 0.85);
-        // The sun: a hot disc and a warm glow around it.
-        vec2 ds = s - frame.yz;
-        float r2 = dot(ds, ds);
-        col += rgb(90.0, 60.0, 20.0) / (1.0 + r2 * 0.03);
-        if (disc) col = mix(col, rgb(255.0, 250.0, 225.0), 1.0 - smoothstep(9.2, 10.8, r2));
-        // Pale hills, then the tree line, then a cliff in front.
-        float hill = 14.0 + 3.5 * sin(sx * 0.035 + 2.0) + 2.0 * sin(sx * 0.09);
-        if (sy >= hill) {
-            col = mix(rgb(112.0, 154.0, 170.0), rgb(152.0, 192.0, 198.0), (sy - hill) / (YH - hill));
-        }
-        float top = 19.5 - 2.5 * sin(sx * 0.07 + 0.5) - 1.5 * sin(sx * 0.21)
-            - 1.6 * (0.7 * noise(vec2(sx * 0.7, 2.0)) + 0.3 * noise(vec2(sx * 1.9, 6.0)));
-        if (sy >= top) {
-            float t = (sy - top) / (YH - top);
-            float gr = grain(vec2(sx, sy) * 2.0);
-            col = rgb(mix(52.0, 22.0, t) + 12.0 * gr, mix(122.0, 74.0, t) + 14.0 * gr, mix(88.0, 60.0, t));
-        }
-        float d = sx < 134.0 ? (134.0 - sx) * 1.5 : sx - 134.0;
-        float cliff = d < 18.0 ? 8.5 + 11.0 * (d / 18.0) * (d / 18.0) + 1.6 * hash(vec2(floor(sx * 2.0), 4.0)) : 99.0;
-        if (sy >= cliff) {
-            if (sy < cliff + 2.0) {
-                col = rgb(58.0, 118.0, 70.0);
-            } else {
-                float streak = 0.88 + 0.2 * hash(vec2(floor(sx * 2.0), 8.0));
-                col = rgb(196.0, 166.0, 128.0) * streak * (1.05 - 0.3 * (sy - cliff) / 12.0);
+        float first = 5.0, second = 5.0;
+        for (int j = -1; j <= 1; j++) {
+            for (int i = -1; i <= 1; i++) {
+                vec2 offset = vec2(i, j);
+                vec2 centre = 0.5 + 0.38 * sin(seed(cell + offset) * 6.283 + frame.x * 0.82);
+                vec2 d = offset + centre - f;
+                float r = dot(d, d);
+                second = min(second, max(r, first));
+                first = min(first, r);
             }
         }
-        // Haze where the land meets the horizon.
-        return mix(col, rgb(188.0, 226.0, 240.0), smoothstep(20.0, 24.0, sy) * 0.55);
+        float edge = sqrt(second) - sqrt(first);
+        return 0.48 * exp(-edge * 9.0) + 0.52 * exp(-edge * 42.0);
     }
 
-    // ---- the shore and the bed under the water ----
-    float shore_x(float y) {
-        return 14.0 + (y - 24.0) * 0.35 + 3.0 * sin(y * 0.21);
+    vec3 coast(vec2 p) {
+        // Stop just inside the skyline painting, before the sand texture.
+        vec3 sky = texture(cove, vec2(p.x, clamp(0.481 + p.y - horizon, 0.002, 0.481))).rgb;
+        float radius = length((p - frame.yz) * aspect);
+        float glow = 0.53 * exp(-radius * 10.0) + 0.55 * exp(-radius * 28.0);
+        sky += glow * vec3(1.0, 0.76, 0.38);
+        return mix(sky, vec3(1.0, 1.0, 0.93), 1.0 - smoothstep(0.027, 0.029, radius));
     }
 
-    // Depth in metres. Zero or less means dry land.
-    float depth_base(vec2 s) {
-        float q = s.x - shore_x(clamp(s.y, 0.0, 100.0));
-        if (q <= 0.0) return q - 0.001;
-        vec2 e = (s - vec2(132.0, 72.0)) / vec2(34.0, 26.0);
-        float hole = 1.8 * max(0.0, 1.0 - dot(e, e));
-        return 0.03 + 5.0 * q / (q + 70.0) + hole;
+    // Use the same point on the hull as the pivot for the boat and its mirror image.
+    vec4 boat(vec2 delta) {
+        vec2 p = delta * aspect / 0.225;
+        p.x += p.y * sin(frame.x * 1.55) * 0.032;
+        p += vec2(0.5, 0.971);
+        if (min(p.x, p.y) < 0.0 || max(p.x, p.y) > 1.0) return vec4(0.0);
+        return texture(sail, p);
     }
 
-    // x, y, radius x, radius y, and height of each rock.
-    const vec4 ROCK[7] = vec4[7](vec4(74.0, 60.0, 8.0, 5.0), vec4(97.0, 44.0, 6.0, 3.5), vec4(66.0, 89.0, 11.0, 6.0),
-                                 vec4(118.0, 86.0, 9.0, 6.0), vec4(148.0, 58.0, 6.0, 4.0), vec4(41.0, 77.0, 5.0, 3.0),
-                                 vec4(88.0, 77.0, 4.0, 2.5));
-    const float ROCK_H[7] = float[7](0.6, 0.5, 0.9, 1.3, 0.9, 0.4, 0.4);
-    // centre x, centre y, swing x, swing y; then speed, phase, size.
-    const vec4 FISH_A[4] = vec4[4](vec4(66.0, 50.0, 16.0, 4.0), vec4(71.0, 54.0, 16.0, 4.0),
-                                   vec4(92.0, 68.0, 18.0, 6.0), vec4(46.0, 88.0, 12.0, 3.0));
-    const vec3 FISH_B[4] = vec3[4](vec3(0.50, 0.0, 1.0), vec3(0.50, 0.45, 0.8), vec3(0.35, 2.0, 1.2), vec3(0.40, 4.0, 0.9));
-
-    // Sand, rocks, a chest and fish shadows, in their own colours. Also gives the depth there.
-    void bed(vec2 s, out vec3 col, out float depth) {
-        float time = frame.x;
-        float d = max(0.03, depth_base(s));
-        float gr = grain(s);
-        col = rgb(214.0, 192.0, 140.0) * (0.8 + 0.4 * gr);
-        // Light focused by the ripples dances on the bed, fading with depth.
-        float wt = clamp(1.0 - d / 2.4, 0.0, 1.0);
-        float caus = web(s * vec2(0.03, 0.05) + vec2(time * 0.02, -time * 0.015))
-            * web(s * vec2(0.047, 0.07) + vec2(-time * 0.017, time * 0.02));
-        col *= 1.0 + 3.2 * caus * wt;
-        // Rocks: a soft shadow around each one, then the rock itself. They are shallower on top.
-        for (int i = 0; i < 7; i++) {
-            vec2 e = (s - ROCK[i].xy) / ROCK[i].zw;
-            float q2 = dot(e, e);
-            if (q2 < 1.7) {
-                col *= 1.0 - 0.3 * (1.7 - q2);
-                float shade = clamp(0.72 + 0.28 * e.x - 0.38 * e.y, 0.35, 1.2) * (0.7 + 0.6 * gr);
-                float inside = clamp((1.0 - sqrt(q2)) * min(ROCK[i].z, ROCK[i].w) * 4.0, 0.0, 1.0);
-                col = mix(col, rgb(104.0, 96.0, 88.0) * shade, inside);
-                if (q2 < 1.0) d = max(0.03, d - sqrt(1.0 - q2) * ROCK_H[i]);
-            }
+    // A small shoal sits above the sand. Its shadow moves on the bottom,
+    // but the fish themselves are only seen through the top layer of water.
+    float shoal(vec2 p) {
+        float mask = 0.0;
+        for (int i = 0; i < 6; i++) {
+            float k = float(i);
+            float phase = frame.x * 0.21 + 0.22 * k;
+            vec2 centre = vec2(0.48 + 0.23 * sin(phase), 0.75 + 0.065 * sin(phase * 2.0 + k * 2.2));
+            vec2 d = (p - centre) * aspect;
+            if (abs(d.x) + abs(d.y) > 0.051) continue;
+            vec2 dir = normalize(vec2(0.37 * cos(phase), 0.13 * cos(phase * 2.0 + k * 2.2)));
+            vec2 q = vec2(dot(d, dir), dot(d, vec2(-dir.y, dir.x))) * (49.0 + mod(k, 3.0) * 6.0);
+            q.y += 0.15 * sin(frame.x * 7.5 + 2.0 * q.x + k) * max(0.0, -q.x);
+            float shape = length(q * vec2(1.0, 3.0));
+            float tail = max(abs(q.x + 1.07) * 3.0, abs(q.y) * 3.4 + (q.x + 1.36) * 1.5);
+            mask = max(mask, 1.0 - smoothstep(0.82, 1.1, min(shape, tail)));
         }
-        // A sunken chest.
-        vec2 c = s - vec2(40.0, 68.0);
-        if (c.x > -7.0 && c.x < 7.0 && c.y > -4.0 && c.y < 3.0) {
-            float plank = mod(c.x + 7.0, 3.0) < 0.8 ? 0.78 : 1.0;
-            float wood = (c.y < -1.0 ? 1.15 : 0.9) * plank;
-            bool band = abs(c.x) < 1.0 || abs(abs(c.x) - 5.0) < 0.5;
-            col = band ? rgb(232.0, 186.0, 64.0) : rgb(128.0, 80.0, 40.0) * wood;
-            d = max(0.03, d - 0.3);
-        } else if (c.x > -8.0 && c.x < 9.0 && c.y > -5.0 && c.y < 5.0) {
-            col *= 0.78;
-        }
-        // Fish shadows swim over the sand.
-        for (int i = 0; i < 4; i++) {
-            float a = time * FISH_B[i].x + FISH_B[i].y;
-            vec2 pos = FISH_A[i].xy + FISH_A[i].zw * vec2(sin(a), cos(a * 0.7));
-            float dir = cos(a) >= 0.0 ? 1.0 : -1.0;
-            float z = FISH_B[i].z;
-            vec2 body = (s - pos) / (vec2(4.4, 1.6) * z);
-            vec2 tail = (s - (pos + vec2(-dir * 5.0 * z, sin(time * 9.0 + FISH_B[i].y) * 0.8))) / (vec2(2.0, 1.3) * z);
-            float e = min(dot(body, body), dot(tail, tail));
-            col *= 1.0 - 0.55 * clamp((1.0 - e) * 3.0, 0.0, 1.0);
-        }
-        depth = d;
-    }
-
-    // x, y, radius of the trees on the dry sand.
-    const vec3 TREE[3] = vec3[3](vec3(8.0, 38.0, 8.0), vec3(17.0, 64.0, 9.0), vec3(7.0, 88.0, 8.0));
-
-    // Dry sand, grass and a few trees on the left.
-    vec3 land(vec2 s) {
-        float q = s.x - shore_x(clamp(s.y, 0.0, 100.0));
-        float gr = grain(s);
-        vec3 col = rgb(228.0, 208.0, 152.0) * (0.86 + 0.28 * gr);
-        // Wet sand along the water's edge.
-        float wet = smoothstep(-4.0, 0.0, q) * 0.3;
-        col *= vec3(1.0 - wet * 1.2, 1.0 - wet * 1.3, 1.0 - wet * 1.3);
-        float low = cloud(s * 0.02);
-        float grass = 1.0 - smoothstep(-0.3, 0.3, q + 18.0 + 12.0 * low);
-        col = mix(col, rgb(92.0, 146.0, 66.0) + vec3(30.0, 26.0, 12.0) * gr / 255.0, grass);
-        for (int i = 0; i < 3; i++) {
-            vec2 e = (s - TREE[i].xy) / vec2(TREE[i].z, TREE[i].z * 0.9);
-            vec2 sh = (s - TREE[i].xy - vec2(-4.0, TREE[i].z * 0.8)) / vec2(TREE[i].z, TREE[i].z * 0.5);
-            // The shadow goes on first, then the crown over it.
-            if (dot(sh, sh) < 1.0) col *= 0.7;
-            float lit = clamp(0.8 + 0.4 * e.x - 0.45 * e.y, 0.5, 1.3) * (0.7 + 0.6 * gr);
-            float inside = clamp((1.0 - length(e)) * TREE[i].z * 4.0, 0.0, 1.0);
-            col = mix(col, rgb(40.0, 110.0, 62.0) * lit, inside);
-        }
-        return col;
+        return mask;
     }
 
     void main() {
@@ -228,96 +109,87 @@ let LAGOON = embed_shader("frag", """
         bool depth_on = layer.x > 0.5;
         bool mirror_on = layer.y > 0.5;
         bool ripples_on = layer.z > 0.5;
-        vec2 s = uv * vec2(160.0, 100.0);
+        float y = uv.y - horizon;
+        float near_bank = max(0.0, y) / (1.0 - horizon);
+        vec2 anchor = vec2(0.64 + 0.045 * sin(time * 0.17), 0.498 + 0.0025 * sin(time * 2.1));
+        vec2 hull = uv - anchor;
 
-        // The view ray through this pixel, tilted down by the camera pitch.
-        float dyc = (50.0 - s.y) / F;
-        float dx = (s.x - 80.0) / F;
-        float dy = dyc * CP - SP;
-        float dz = dyc * SP + CP;
-        vec3 v = normalize(vec3(dx, dy, dz));
-
-        // Where the ray meets the water, in metres. Squash the far distance so the ripples do not
-        // shrink to noise. Two ripple layers read the tile, moving in different directions.
-        float t = min(EYE / max(-dy, 0.0006), 300.0);
-        vec2 wp = vec2(dx, dz) * t;
-        if (wp.y > 14.0) wp *= (14.0 + (wp.y - 14.0) * 0.25) / wp.y;
-        vec2 p1 = wp * 0.45 + vec2(time * 0.05, time * 0.02);
-        vec2 p2 = vec2(wp.x * 0.8 + wp.y * 0.6, wp.y * 0.8 - wp.x * 0.6) * 0.2 + vec2(-time * 0.02, time * 0.015);
-        // How fast each moves across the screen. This needs every pixel, so it comes before any return.
-        vec4 rate1 = vec4(dFdx(p1), dFdy(p1));
-        vec4 rate2 = vec4(dFdx(p2), dFdy(p2));
-
-        if (s.y < YH) {
-            color = vec4(far(s, true), 1.0);
-            return;
-        }
-        float base = depth_base(s);
-        if (base <= 0.0) {
-            color = vec4(land(s), 1.0);
-            return;
-        }
-
-        // The surface slope, from the two ripple layers. Weaker in the distance.
-        vec2 slope = vec2(0.0);
-        if (ripples_on) {
-            slope = tile_slope(p1, rate1) * 0.32 * clamp(1.2 - wp.y * 0.06, 0.05, 1.0)
-                + tile_slope(p2, rate2) * 0.3 * clamp(1.4 - wp.y * 0.02, 0.4, 1.0);
-        }
-        // Right at the horizon the water is too far away to ripple at all.
-        slope *= smoothstep(0.004, 0.035, -dy);
-        float nl = 1.0 / sqrt(1.0 + dot(slope, slope));
-        vec3 n = vec3(-slope.x * nl, nl, -slope.y * nl);
-        float vn = dot(v, n);
-        float cosv = clamp(-vn, 0.02, 1.0);
-
-        // 1. Look through the surface. The ripples bend the lookup, more where it is deeper.
+        // Perspective compresses the ripples toward the horizon. Derivatives
+        // are evaluated before branching between sky and sea.
+        vec2 plane = vec2((uv.x - 0.5) * 1.6, 0.93) / (max(y, 0.0) + 0.18);
+        vec2 tilt = ripples_on ? slopes(plane) : vec2(0.0);
         vec3 col;
-        float bed_depth;
-        bed(s + slope * vec2(9.0, 5.0) * base, col, bed_depth);
-        if (depth_on) {
-            // Light is eaten on the way down and back: red first, then green, blue last.
-            float lp = bed_depth / (0.3 + 0.7 * cosv);
-            vec3 left = exp(-vec3(0.7, 0.26, 0.15) * min(lp, 6.0));
-            float deep = smoothstep(0.2, 3.2, lp);
-            float murk = (1.0 - left.g) * 1.3;
-            col = col * left + mix(rgb(86.0, 214.0, 186.0), rgb(8.0, 66.0, 100.0), deep) * murk;
+        if (y <= 0.0) {
+            col = coast(uv);
         } else {
-            // A flat sheet of blue glass over everything.
-            col = col * 0.32 + rgb(40.0, 108.0, 226.0) * 0.68;
-        }
-
-        // The reflected ray, bent by the same ripples.
-        vec3 r = v - 2.0 * vn * n;
-        r.y = max(r.y, 0.004);
-
-        // 2. Reflect the sky. Fresnel: little head-on, nearly a mirror at a grazing angle.
-        if (mirror_on) {
-            float m = 1.0 - cosv;
-            float fres = 0.02 + 0.98 * m * m * m * m * m;
-            float zc = max(-r.y * SP + r.z * CP, 0.05);
-            vec2 sky = vec2(80.0 + F * r.x / zc, 50.0 - F * (r.y * CP + r.z * SP) / zc);
-            col = mix(col, far(sky, !ripples_on) * 0.94, fres);
-        }
-
-        // 3. The sun glint: a tight highlight that the small ripples break into sparkles.
-        if (ripples_on) {
-            vec2 sd = vec2((frame.y - 80.0) / F, (50.0 - frame.z) / F);
-            vec3 sun = normalize(vec3(sd.x, sd.y * CP - SP, sd.y * SP + CP));
-            float d = dot(r, sun);
-            if (d > 0.99) {
-                for (int i = 0; i < 9; i++) d *= d;
-                col += rgb(255.0, 236.0, 190.0) * d * 2.2;
+            // 1. Look through the water. Displace the reef, then attenuate
+            // each channel along a longer path as the sand shelf drops away.
+            float shelf = near_bank + 0.07 * sin(uv.x * 7.0 + 1.8) + 0.028 * cos(uv.x * 17.0);
+            float depth = 0.24 + 6.0 * pow(clamp(1.05 - shelf, 0.0, 1.0), 2.3);
+            vec2 floor_uv = vec2(uv.x, near_bank) + tilt * vec2(0.008, 0.013) * min(depth, 1.5);
+            vec3 sand = texture(cove, vec2(floor_uv.x, 0.506 + 0.493 * clamp(floor_uv.y, 0.0, 1.0))).rgb;
+            float view_cos = clamp(y * 1.34 + tilt.y * 0.13, 0.0, 1.0);
+            float distance_in_water = depth / (0.53 + 0.47 * view_cos);
+            if (ripples_on && near_bank > 0.22) {
+                vec2 bed = floor_uv * vec2(15.0, 9.0);
+                float focus = caustics(bed) * smoothstep(0.22, 0.62, near_bank);
+                sand *= 0.96 + focus * (0.50 + 0.26 * sin(bed.x * 2.0 + bed.y + time));
             }
+            if (depth_on) {
+                vec3 transmission = exp(-vec3(1.67, 0.73, 0.52) * distance_in_water);
+                vec3 water = mix(vec3(0.045, 0.78, 0.89), vec3(0.012, 0.24, 0.47),
+                                 smoothstep(0.1, 6.9, distance_in_water));
+                col = mix(water, sand, transmission);
+            } else {
+                col = mix(sand, vec3(0.08, 0.42, 0.85), 0.63);
+            }
+
+            if (near_bank > 0.58 && near_bank < 0.91) {
+                col *= 1.0 - 0.26 * shoal(floor_uv - vec2(0.012, 0.021));
+                float fish = shoal(floor_uv);
+                col = mix(col, vec3(0.012, 0.21, 0.25), 0.83 * fish);
+            }
+
+            // 2. Mirror the coast at the horizon, and the sails at the hull.
+            // Fresnel raises the reflected share at shallow viewing angles.
+            vec2 bend = tilt * vec2(0.038, 0.098) * smoothstep(0.0, 0.15, y);
+            if (mirror_on) {
+                float fresnel = 0.025 + 0.975 * pow(1.0 - view_cos, 5.0);
+                vec2 reflected = vec2(uv.x, horizon - y) + bend;
+                vec3 sky = coast(reflected) * vec3(0.78, 0.91, 1.0);
+                col = mix(col, sky, fresnel * 0.88);
+                if (hull.y > 0.0) {
+                    vec2 offset = bend * smoothstep(0.0, 0.13, hull.y);
+                    vec4 image = boat(vec2(hull.x, -hull.y * 1.15) + offset);
+                    float fade = 1.0 - smoothstep(0.03, 0.21, hull.y);
+                    col = mix(col, image.rgb, image.a * fade * 0.76);
+                }
+            }
+
+            // 3. A narrow lobe of direct sunlight on facets facing the sun.
+            // The same slopes control the sand, the reflection and the glitter.
+            if (ripples_on) {
+                vec2 error = (vec2(uv.x, horizon - y) - frame.yz) * aspect;
+                error += tilt * vec2(0.19, 0.34);
+                float glint = exp(-dot(error, error) * 920.0);
+                col += vec3(1.0, 0.89, 0.60) * glint * 1.9;
+                col += vec3(0.32, 0.18, 0.07) * exp(-dot(error, error) * 62.0);
+            }
+            vec2 contact = hull / vec2(0.063, 0.008);
+            col *= 1.0 - 0.57 * exp(-dot(contact, contact));
         }
-        color = vec4(col, 1.0);
+        vec4 canvas = boat(hull);
+        color = vec4(mix(col, canvas.rgb, canvas.a), 1.0);
     }
     """);
 
 struct Numbers { frame: float4, layer: float4 }
-
 var effect = gfx::Pipeline { 0 };
-var built = false;
+var atlas = gfx::Texture { 0 };
+var boat_tex = gfx::Texture { 0 };
+var linear = gfx::Sampler { 0 };
+var coast_ready = false;
+var boat_ready = false;
 
 fn flag(name: const u8[:]) -> f32 {
     return if toggle(name) { 1.0 } else { 0.0 };
@@ -325,19 +197,27 @@ fn flag(name: const u8[:]) -> f32 {
 
 export "water-shading" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     if !gpu_ready() { return; }
-    if !built {
+    if effect.id == 0 {
         effect = screen_shader(LAGOON);
-        built = true;
+        atlas = gfx::texture2d(1536, 1024);
+        boat_tex = gfx::texture2d(384, 384);
+        linear = gfx::sampler(gfx::LINEAR, gfx::CLAMP);
     }
-    // The sun drifts a little, or follows the pointer.
-    var sun_x = 108.0 + 9.0 * sin(time * 0.1);
-    var sun_y = 8.0;
-    if hover {
-        sun_x = clamp(px, 6.0, 154.0);
-        sun_y = clamp(py, 3.0, 19.0);
-    }
-    fill_screen(effect, Numbers {
+    if !coast_ready { coast_ready = gpu_upload_art(atlas.id, "bg/limestone-cove.webp"); }
+    if !boat_ready { boat_ready = gpu_upload_art(boat_tex.id, "sprites/lateen.svg"); }
+    if !coast_ready || !boat_ready { return; }
+
+    let sun_x = if hover { clamp(px / W, 0.39, 0.85) } else { 0.52 + 0.035 * sin(time * 0.16) };
+    let sun_y = if hover { clamp(py / H, 0.04, 0.19) } else { 0.135 };
+    gfx::begin_screen(float4 { 0.0, 0.0, 0.0, 1.0 });
+    gfx::bind(effect);
+    gfx::bind_texture(gfx::FRAGMENT, 0, atlas, linear);
+    gfx::bind_texture(gfx::FRAGMENT, 1, boat_tex, linear);
+    gfx::uniforms(gfx::FRAGMENT, 0, Numbers {
         float4 { time as f32, sun_x as f32, sun_y as f32, 0.0 },
         float4 { flag("depth"), flag("mirror"), flag("ripples"), 0.0 },
     });
+    gfx::draw(3);
+    gfx::end_pass();
+    gpu_present();
 }
