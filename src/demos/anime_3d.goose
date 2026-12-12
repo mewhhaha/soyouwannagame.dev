@@ -18,10 +18,10 @@ let MESH_H = 73;
 let VERTEX_BYTES = 913896;
 let CAMERA_OFFSET = 1488402;
 let MODEL_BYTES = 1495026;
-let FACE_RANGE = Range { 0, 13332, 14133, 14400, 16320 };
-let CURL_RANGE = Range { 32640, 31587, 35394, 36372, 54588 };
-let CEL_RANGE = Range { 141816, 34017, 47127, 63576, 83607 };
-let INK_RANGE = Range { 309030, 63627, 78243, 93708, 132738 };
+let FACE_RANGE = Range { 0, 13173, 14148, 14385, 16320 };
+let CURL_RANGE = Range { 32640, 31293, 35355, 36354, 54588 };
+let CEL_RANGE = Range { 141816, 33915, 47124, 63567, 83607 };
+let INK_RANGE = Range { 309030, 63237, 78237, 93774, 132738 };
 // End export
 let SS_W = 1440;
 let SS_H = 900;
@@ -81,7 +81,14 @@ let MODEL = embed_shader("vert", """
         vec3 world=rot*local+columnBetween(start+3,a,b);
         viewDir=normalize(eye.xyz-world);
         worldPos=world;
-        normal=normalize(rot*(cleanAO.rgb*2.-1.));
+        if(mat==0 || (mat>=23 && mat<=27) || (mat>=50 && mat<=53)){
+            // The face uses two high-precision slopes in head space.
+            // The last low byte fits beside the joint weights.
+            vec2 slope=(cleanAO.xy*256.+vec2(cleanAO.z,weights.w))*(4./257.)-2.;
+            normal=rot*vec3(slope,1.);
+        }else{
+            normal=normalize(rot*(cleanAO.rgb*2.-1.));
+        }
         visibility=vec2(cleanAO.a,shellRim.a);
         paint=data(mat,textureSize(mesh,0).y-1);
         tex=vec3(float(mat)+(joint>=11&&joint<=13?128.:0.),(atlas.xy*256.+atlas.zw)/257.);
@@ -198,7 +205,8 @@ let FACE = embed_shader("frag", """
                     lid=mix(lid,vec3(.13,.027,.059),lash);
                     float cover=1.-smoothstep(width-.2,width+.75,line);
                     cover=max(cover,smoothstep(.68,.95,close));
-                    float closed=cover*smoothstep(.0,.18,options.z);
+                    // Keep the tip of each painted lash in a half-lidded smile.
+                    float closed=cover*smoothstep(.06,.32,options.z);
                     face=mix(face,lid,closed);
                     eyeLight*=1.-closed;
                 }
@@ -214,7 +222,7 @@ let FACE = embed_shader("frag", """
             float crown=smoothstep(-.24,.25,crest);
             // The broad face normal stops at the lower edge of the jaw.
             // Trace that boundary in head space, even from below the chin.
-            float chin=p.y+.485*p.z+28.75-.125*abs(p.x);
+            float chin=p.y+.49*p.z+29.9-.18*abs(p.x)-.010*p.x*p.x;
             if(cel) shade*=1.-.49*max(under,max(lock,crown));
             if(mat==27)shade*=.84;
             // Keep the eye colour visible in shadow. Catch light on the

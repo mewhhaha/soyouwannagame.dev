@@ -273,12 +273,12 @@ def material(m, i, key):
     ambient.layer_name = "Occlusion"
     colour = multiply(tree, shaded, ambient.outputs["Color"], -8, 295)
     if i == 0:
-        plane = node(tree, "Attribute", -246, -225)
-        plane.attribute_name = "Jaw plane"
+        contour = node(tree, "Attribute", -246, -225)
+        contour.attribute_name = "Jaw contour"
         shadow = node(tree, "Math", -8, -190, "Under the chin")
         shadow.operation = "LESS_THAN"
         shadow.inputs[1].default_value = 0
-        link(plane.outputs["Fac"], shadow.inputs[0])
+        link(contour.outputs["Fac"], shadow.inputs[0])
         jaw = node(tree, "MixRGB", 200, 295, "Jaw shadow")
         jaw.blend_type = "MULTIPLY"
         link(shadow.outputs[0], jaw.inputs[0])
@@ -383,12 +383,14 @@ def framing(i):
         catch = ease((i - 17) / 6)
         span = 0.895 - 0.453 * push - 0.211 * snap + 0.068 * catch
         focus = (
-            0.089 - 0.038 * push - 0.044 * snap,
-            0.567 + 0.065 * push + 0.033 * snap,
+            0.089 - 0.038 * push - 0.038 * snap,
+            0.567 + 0.065 * push + 0.028 * snap,
             -0.09 + 0.056 * snap,
         )
-        arc = -0.31 + 0.31 * push + 0.34 * snap + 0.028 * catch
-        tilt = 0.056 - 0.062 * push - 0.117 * snap
+        # Leave the sharp chin lift at the start of the line. Settle
+        # just under eye level on the smirk, with room for the subtitle.
+        arc = -0.31 + 0.31 * push + 0.252 * snap + 0.028 * catch
+        tilt = 0.056 - 0.062 * push - 0.037 * snap
         roll = -0.094 + 0.094 * push + 0.151 * snap - 0.082 * catch
         dist = 3.65 + 1.65 * push - 3.15 * snap
     elif i < 52:

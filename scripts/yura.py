@@ -166,7 +166,7 @@ head = pivot("Head", (0, 653, -4), rib)
 fringe = pivot("Side locks", (0, 712, 15), head)
 tail = pivot("Ponytail", tie_socket, head)
 stream = pivot("Silk streamers", tie_socket, head)
-ears = [pivot("Pendant", (s * 38, 648, 11), head) for s in (-1, 1)]
+ears = [pivot("Pendant", (s * 34, 655, 9.5), head) for s in (-1, 1)]
 arm = pivot("Sleeve", mark(373, 181, -63), rib)
 wrist = pivot("Forearm", mark(439, 287, -67), arm)
 palm = pivot("Palm", mark(500, 169, -16), wrist)
@@ -293,11 +293,16 @@ def tree(me, j):
 # silhouette is printed on the face. The two eyes share the near-eye island.
 def makeup(name, skin, rows, material, mirror=False, cols=8):
     verts, faces, coords = [], [], []
+    # Match the spacing of the eyes in the head's frame. Transform both
+    # the origin and direction of the ray so the ink stays on the sculpt.
+    projection = Matrix.Diagonal((0.916, 1, 1))
+    ray = projection @ -hero.row[2]
     for i, (left, right, y) in enumerate(rows):
         for j in range(cols + 1):
             t = j / cols
             x = left + (right - left) * t
-            hit, n, _, _ = skin.ray_cast(from_sheet(x, y, 120), -hero.row[2])
+            start = origin + projection @ (from_sheet(x, y, 120) - origin)
+            hit, n, _, _ = skin.ray_cast(start, ray)
             if hit is None:
                 raise ValueError(f"{name} outside the sculpt at {x},{y}")
             hit += n * 0.18
@@ -390,7 +395,7 @@ def mouth(skin):
             t = (i - 9) / 9
             edge_weight = 1 - abs(t) ** 1.56
             corner = max(0, -t) ** 1.9 + 0.43 * max(0, t) ** 2
-            x = t * 11.87 * (1 - 0.39 * rounding + 0.11 * lift)
+            x = t * 10.1 * (1 - 0.39 * rounding + 0.075 * lift)
             spread = edge_weight**0.79 * opening
             tooth = min(1.0, max(0.0, (0.63 - abs(t)) * 6))
             rise = 3.65 * lift * corner + 0.32 * lift
@@ -479,31 +484,31 @@ def portrait():
     # before the contour rises towards the ears.
     # height, half-width, front, side, back, nose projection, nose radius
     contours = [
-        (627.5, 1.7, 33, 32, 31, 0, 4),
-        (628.1, 3.8, 34.5, 30, 27, 0, 4),
-        (629.4, 6.4, 35.8, 26, 22, 0, 4),
-        (632.7, 11.6, 37, 20, 14, 0, 4),
-        (636.5, 16.3, 37.6, 15, 7, 0, 4),
-        (641, 21.4, 38, 10, 0, 0, 4),
-        (644, 25.3, 39.3, 6, -6.5, 0, 4),
-        (646, 27.5, 39.6, 3, -12, 0, 4),
-        (648, 29.7, 39.7, 1, -18, 0, 4),
-        (650, 31.7, 39.8, 0, -23, 0, 4),
-        (654, 34.6, 39.5, -1, -31, 0.75, 4),
-        (656, 35.5, 39.7, -1.5, -34, 2.4, 4.5),
-        (658.2, 36.3, 39.85, -2, -36, 7.6, 5.3),
-        (659, 36.5, 39.9, -2, -37, 8, 5.3),
-        (661, 37.3, 40, -2, -39, 6.7, 5.2),
-        (665, 38.6, 40, -2, -42, 4.2, 5.1),
-        (670, 39.5, 39.6, -2, -44, 2.4, 4.9),
-        (675, 39.6, 39.3, -2, -46, 1.2, 5),
-        (679, 39.4, 40, -2, -46, 0.5, 5.8),
-        (684, 39.3, 41.4, -2, -46, 0, 6),
-        (689, 39.1, 42, -2, -46, 0, 6),
-        (695, 38.5, 41, -2, -45, 0, 6),
-        (702, 36.6, 38, -2, -43, 0, 6),
-        (710, 33.3, 34, -2, -39, 0, 6),
-        (717, 28.5, 29, -2, -34, 0, 6),
+        (626.7, 1.85, 33.25, 32, 31, 0, 4),
+        (627.3, 3.7, 34.5, 30, 27, 0, 4),
+        (628.8, 6, 35.5, 26, 22, 0, 4),
+        (632.3, 9.9, 36.6, 20, 14, 0, 4),
+        (636.5, 14.3, 37.4, 15, 7, 0, 4),
+        (641, 18.7, 38, 10, 0, 0, 4),
+        (644, 21.5, 39.3, 6, -6.5, 0, 4),
+        (646, 23.2, 39.6, 3, -12, 0, 4),
+        (648, 24.9, 39.7, 1, -18, 0, 4),
+        (650, 26.6, 39.8, 0, -23, 0, 4),
+        (654, 29.6, 39.5, -1, -31, 0.75, 4),
+        (656, 30.9, 39.7, -1.5, -34, 2.4, 4.5),
+        (658.2, 32.2, 39.85, -2, -36, 7.6, 5.3),
+        (659, 32.6, 39.9, -2, -37, 8, 5.3),
+        (661, 33.5, 40, -2, -39, 6.7, 5.2),
+        (665, 34.9, 40, -2, -42, 4.2, 5.1),
+        (670, 35.9, 39.6, -2, -44, 2.4, 4.9),
+        (675, 36.3, 39.3, -2, -46, 1.2, 5),
+        (679, 36.5, 40, -2, -46, 0.5, 5.8),
+        (684, 36.6, 41.4, -2, -46, 0, 6),
+        (689, 36.7, 42, -2, -46, 0, 6),
+        (695, 36.4, 41, -2, -45, 0, 6),
+        (702, 35.3, 38, -2, -43, 0, 6),
+        (710, 32.3, 34, -2, -39, 0, 6),
+        (717, 28, 29, -2, -34, 0, 6),
         (723, 22.2, 22, -2, -27, 0, 6),
         (728, 14, 13, -2, -18, 0, 6),
         (730, 8, 6, -2, -11, 0, 6),
@@ -532,11 +537,11 @@ def portrait():
     me = surface(
         "Portrait • cheek and jaw", pts, grid(n, len(contours)), [0] * ((len(contours) - 1) * n + 2), head
     )
+    # Raise the shadow towards the ears so the chin still tapers from below.
     # Interpolate distance before cutting the shadow, as in the FACE shader.
-    # Painting dark vertices here would imprint the triangle edges on her chin.
-    plane = me.attributes.new("Jaw plane", "FLOAT", "POINT")
-    for datum, (x, y, z) in zip(plane.data, pts):
-        datum.value = y - 674 + 0.485 * z + 28.75 - 0.125 * abs(x)
+    jaw = me.attributes.new("Jaw contour", "FLOAT", "POINT")
+    for datum, (x, y, z) in zip(jaw.data, pts):
+        datum.value = y - 674 + 0.49 * z + 29.9 - 0.18 * abs(x) - 0.01 * x * x
     skin = tree(me, head)
     for r in (False, True):
         makeup(
@@ -627,6 +632,10 @@ def ear(side):
         (386, 348, 39),
     ]
     centre = V((427, 336, 37))
+    # Turn the rim back from the lobe so that the ear follows the temple.
+    lobe = from_sheet(439, 372, 39)
+    anchor = joints[ears[int(side > 0)]][1]
+    bend = rotation(-0.64)
     pts, uv, fs, m = [], [], [], []
     n = len(rim)
     for i, (r, h) in enumerate(
@@ -634,9 +643,9 @@ def ear(side):
     ):
         for j, q in enumerate(rim):
             u, v, d = centre.lerp(V(q), r)
-            p = from_sheet(u, v, d + h)
+            p = bend @ (from_sheet(u, v, d + h) - lobe)
             p.x *= -side
-            pts.append(p)
+            pts.append(anchor + p - Z)
             uv.append(bake_uv(u, v))
             if i:
                 a = (i - 1) * n + j
@@ -949,15 +958,15 @@ sheet_lock(
     map_to=plume,
     n=6,
 )
-sheet_lock(
+lock(
     "Cheek • hook",
-    [(542, 155, 29, 5), (506, 210, 36, 9), (520, 293, 45, 7), (552, 354, 53, 2.4), (589, 385, 56, 0)],
+    [(-30, 690, 30, 1), (-31, 677, 29, 2), (-29, 659, 30, 1.4), (-24, 645, 35, 0.6), (-18, 638, 38, 0)],
     head,
     map_to=plume,
 )
-sheet_lock(
+lock(
     "Cheek • blade",
-    [(522, 185, 32, 4), (488, 234, 43, 14), (480, 299, 48, 16), (485, 370, 52, 10), (478, 454, 56, 0)],
+    [(-33, 683, 27, 1), (-36, 670, 28, 2.6), (-35, 656, 26, 3), (-32, 642, 24, 1.8), (-33, 625, 19, 0)],
     fringe,
     map_to=silk,
 )
@@ -969,14 +978,14 @@ sheet_lock(
 )
 lock(
     "Cheek • jade",
-    [(-36, 675, 23, 1.9), (-36, 652, 22, 3.7), (-32, 628, 22, 3.4), (-35, 609, 14, 1.9), (-46, 595, 8, 0)],
+    [(-34, 688, 21, 1.6), (-32, 652, 22, 3.7), (-29, 628, 22, 3.4), (-35, 609, 14, 1.9), (-46, 595, 8, 0)],
     fringe,
     5,
     guide=(-0.65, 0.0, 0.76),
 )
 lock(
     "Cheek • curl",
-    [(-35, 663, 20, 1), (-33, 647, 24, 2), (-33, 627, 26, 1.5), (-37, 615, 21, 0.9), (-43, 606, 11, 0)],
+    [(-32, 663, 20, 1), (-30, 647, 24, 2), (-30, 627, 26, 1.5), (-37, 615, 21, 0.9), (-43, 606, 11, 0)],
     fringe,
     5,
 )
@@ -991,21 +1000,21 @@ sheet_lock(
 )
 lock(
     "Temple • right",
-    [(32, 695, 26, 7.6), (40, 673, 19, 7.2), (40, 650, 16, 5.9), (45, 628, 17, 3.4), (50, 614, 23, 0)],
+    [(31, 695, 26, 7.6), (36, 673, 19, 7.2), (36, 650, 16, 5.9), (43, 628, 17, 3.4), (50, 614, 23, 0)],
     fringe,
     map_to=silk,
     guide=(0.95, 0, 0.4),
 )
 lock(
     "Right curl",
-    [(33, 683, 24, 2.2), (37, 657, 22, 3.2), (35, 642, 23, 1.7), (29, 637, 23, 0)],
+    [(32, 694, 28, 2.5), (31, 660, 28, 3.1), (29, 645, 29, 1.7), (24, 636, 30, 0)],
     fringe,
     5,
     guide=(0.7, 0.0, 0.8),
 )
 lock(
     "Ocean sweep",
-    [(36, 681, 20, 3.4), (37, 657, 20, 5.6), (37, 636, 26, 4.1), (41, 620, 31, 2.3), (49, 611, 29, 0)],
+    [(35, 683, 20, 3.4), (35, 657, 20, 5.6), (35, 636, 25, 4.1), (41, 620, 31, 2.3), (49, 611, 29, 0)],
     fringe,
     5,
     guide=(0.58, 0, 0.8),
@@ -3369,7 +3378,7 @@ for i in range(frames + 1):
         elif j in ears:
             rot = gaze.transposed() @ rotation(
                 0.19 * sin(a * 2),
-                0.12 * sin(a * 3 + j) - 0.22,
+                0.12 * sin(a * 3 + j) - (0.54 if j == ears[1] else 0.22),
                 0.124 * sin(a * 3 + j) - (0.118 if j == ears[1] else 0.031),
             )
         elif j == arm:
@@ -3626,9 +3635,13 @@ for ob, j in parts:
             raw = C.transposed() @ tri.normal
             hull = C.transposed() @ vert.normal
             clean = hull.copy()
-            if mat == 0 or 23 <= mat <= 27 or 50 <= mat <= 53:
-                # Broad cheek planes, independent of the tiny modeled nose.
-                clean = V((bind.x * 0.017, (bind.y - 673) * 0.008, 1)).normalized()
+            portrait_ink = mat == 0 or 23 <= mat <= 27 or 50 <= mat <= 53
+            if portrait_ink:
+                # Light the cheek as one broad curve across the sculpt and makeup.
+                # Store both slopes at 16 bits. Interpolating rounded 8-bit normals
+                # made the hard shadow wobble across the cheek in the close-up.
+                cheek_normal = V((bind.x * 0.0185, (bind.y - 673) * 0.008, 1))
+                clean = cheek_normal.normalized()
             elif j in (head, fringe) and mat in (3, 4, 5, 16):
                 cap = (bind - V((0, 681, 0))).normalized()
                 clean = (cap * 0.79 + hull * 0.21).normalized()
@@ -3666,7 +3679,7 @@ for ob, j in parts:
             widths[vert.index] = weight
             # The Blender preview stores the contact tint alongside the
             # hand-shaped lighting normals on the original editable mesh.
-            if mat == 0 or 23 <= mat <= 27 or 50 <= mat <= 53:
+            if portrait_ink:
                 cheek = math.exp(-(((abs(bind.x) - 18) / 16) ** 2) - ((bind.y - 666) / 9) ** 2)
                 shade = (1, 1 - 0.21 * cheek, 1 - 0.12 * cheek, 1)
             elif mat in (6, 15, 38) or ob.name.startswith("Stitch") or j in (bird, *wings, pad):
@@ -3686,6 +3699,12 @@ for ob, j in parts:
                 if ob == lips
                 else (tip.get(j, 0), unit(tip_weight(j, vert)))
             )
+            if portrait_ink:
+                hi, lo = split(cheek_normal.xy)
+                direction = (*hi, lo[0])
+                extra = lo[1]  # unused fourth byte of the weight attribute
+            else:
+                direction, extra = pack(clean), 0
             geometry.add(
                 bytes(
                     (
@@ -3693,7 +3712,7 @@ for ob, j in parts:
                         mat,
                         *low,
                         j,
-                        *pack(clean),
+                        *direction,
                         unit(ambient),
                         *pack(hull),
                         unit(rim),
@@ -3703,7 +3722,7 @@ for ob, j in parts:
                         v & 255,
                         unit(weight),
                         *bend,
-                        0,
+                        extra,
                     )
                 )
             )
