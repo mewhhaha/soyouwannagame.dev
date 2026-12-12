@@ -4,7 +4,7 @@ import struct
 import zlib
 
 import numpy as np
-from yura_studio import cues, framing
+from yura_studio import blink, cues, framing
 
 # Keep in sync with columnBetween in anime_3d.goose. A transform uses
 # eight RGB texels, with the remaining columns reserved for lip shapes.
@@ -34,7 +34,7 @@ class Geometry:
         # four views can draw prefixes of the same four index ranges.
         data = bytearray(vertices)
         paint = np.frombuffer(vertices, dtype=np.uint8).reshape(-1, 24)[indices[:, 0], 3]
-        portrait = (paint < 2) | ((paint >= 23) & (paint <= 27)) | ((paint >= 50) & (paint <= 53))
+        portrait = (paint < 2) | ((paint >= 23) & (paint <= 29)) | ((paint >= 50) & (paint <= 53))
         curls = np.isin(paint, [3, 5, 16, 20, 30, 32, 33, 34, 35])
         labels = ["FACE", "CURL", "CEL", "INK"]
         counts = np.zeros((len(visible), 4), int)
@@ -90,7 +90,7 @@ def transforms(pose):
     return sample(pose, 8 * np.arange(LIP_START // 8)[:, None] + np.arange(4)[None, :])
 
 
-def world_vertices(v, pose):
+def world_vertices(v, pose, blink_weight=0):
     # Decode the *packed* rest data and animation so the visibility check
     # sees the same rounding, hooks and lip shapes as the shader.
     matrices = transforms(pose)
@@ -99,10 +99,14 @@ def world_vertices(v, pose):
     local[mats >= 54] *= 3
     mouth = (mats == 24) | ((mats >= 50) & (mats <= 53))
     index = (v[mouth, 21] + v[mouth, 22] * 256).astype(int)
-    local[mouth] = sample(pose, LIP_START + index // 4 * 8 + index % 4)
+    moving = index != 65535
+    slide = index[moving]
+    local[np.flatnonzero(mouth)[moving]] = sample(pose, LIP_START + slide // 4 * 8 + slide % 4)
     joint = matrices[v[:, 7].astype(int)]
     flex = joint[:, :3]
-    bend = (v[:, 22] > 0) & ~mouth
+    lids = np.isin(mats, (23, 28, 29))
+    local[lids] += (v[lids][:, (21, 22, 15)] - 128) * (blink_weight / (400 * 16))
+    bend = (v[:, 22] > 0) & ~mouth & ~lids
     target = matrices[v[bend, 21].astype(int), :3]
     flex[bend] += (target - flex[bend]) * v[bend, 22, None, None] / 255
     xyz = np.einsum("ni,nij->nj", local, flex) + joint[:, 3]
@@ -130,7 +134,7 @@ def shot_lists(v, triangles, rig):
         front = np.zeros(len(triangles), bool)
         back = np.zeros_like(front)
         for i in range(first, last + 1):
-            xyz, ink = world_vertices(v, rig[i % 72].astype(np.float32))
+            xyz, ink = world_vertices(v, rig[i % 72].astype(np.float32), blink(i))
             span, focus, yaw, pitch, roll, distance = framing(min(i, last - 1))
             sx, sy, sz = np.sin([pitch, yaw, roll])
             cx, cy, cz = np.cos([pitch, yaw, roll])

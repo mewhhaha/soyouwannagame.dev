@@ -15,13 +15,13 @@ struct Range { offset: i64, turn: i64, flight: i64, landing: i64, orbit: i64 }
 let MESH_W = 1024;
 // Blender export. Byte offset and index counts for turn, flight, landing and free orbit.
 let MESH_H = 73;
-let VERTEX_BYTES = 919080;
-let CAMERA_OFFSET = 1497474;
-let MODEL_BYTES = 1504098;
-let FACE_RANGE = Range { 0, 12630, 13662, 14388, 16728 };
-let CURL_RANGE = Range { 33456, 31254, 35070, 36069, 54588 };
-let CEL_RANGE = Range { 142632, 32775, 46923, 63744, 84363 };
-let INK_RANGE = Range { 311358, 62196, 78120, 94140, 133518 };
+let VERTEX_BYTES = 935640;
+let CAMERA_OFFSET = 1521534;
+let MODEL_BYTES = 1528158;
+let FACE_RANGE = Range { 0, 15834, 17040, 17544, 19344 };
+let CURL_RANGE = Range { 38688, 31254, 35070, 36069, 54588 };
+let CEL_RANGE = Range { 147864, 32775, 46923, 63744, 84363 };
+let INK_RANGE = Range { 316590, 61791, 77778, 93951, 134652 };
 // End export
 let SS_W = 1440;
 let SS_H = 900;
@@ -67,11 +67,16 @@ let MODEL = embed_shader("vert", """
             return;
         }
         int start=joint*8;
-        int a=int(pose.x),b=int(pose.y);
+        int a=int(pose.x),b=(a+1)%72;
         mat3 rot=mat3(columnBetween(start,a,b),columnBetween(start+1,a,b),columnBetween(start+2,a,b));
         if(mat==24 || (mat>=50 && mat<=53)){
             int index=int(weights.g*255.+.5)+int(weights.b*255.+.5)*256;
-            local=columnBetween(240+(index/4)*8+index%4,a,b);
+            // The fixed border of the mouth shares the cheek's rest pose.
+            if(index!=65535)local=columnBetween(240+(index/4)*8+index%4,a,b);
+        }else if(mat==23 || mat==28 || mat==29){
+            // Use one packed morph for the blink, including the lashes.
+            vec3 delta=(vec3(weights.gb,shellRim.a)*255.-128.)/(16.*400.);
+            local+=delta*pose.y;
         }else if(weights.b>0.){
             int end=int(weights.g*255.+.5)*8;
             mat3 tip=mat3(columnBetween(end,a,b),columnBetween(end+1,a,b),columnBetween(end+2,a,b));
@@ -82,7 +87,7 @@ let MODEL = embed_shader("vert", """
         // texels per row hold 64 offsets each, in vertex buffer order.
         // Leave local alone so the ink and highlights stay on the skin.
         vec3 shaped=local;
-        if(pose.w>1. && (mat==0 || (mat>=23 && mat<=26) || (mat>=50 && mat<=53))){
+        if(pose.w>1. && (mat==0 || (mat>=23 && mat<=29 && mat!=27) || (mat>=50 && mat<=53))){
             int id=gl_VertexIndex;
             int x=textureSize(mesh,0).x-128+((id/4)%16)*8+id%4;
             // Offsets use a hundredth of the actor's position range.
@@ -91,7 +96,7 @@ let MODEL = embed_shader("vert", """
         vec3 world=rot*shaped+columnBetween(start+3,a,b);
         viewDir=normalize(eye.xyz-world);
         worldPos=world;
-        if(mat==0 || (mat>=23 && mat<=27) || (mat>=50 && mat<=53)){
+        if(mat==0 || (mat>=23 && mat<=29) || (mat>=50 && mat<=53)){
             // The face uses two high-precision slopes in head space.
             // The last low byte fits beside the joint weights.
             vec2 slope=(cleanAO.xy*256.+vec2(cleanAO.z,weights.w))*(4./257.)-2.;
@@ -102,11 +107,22 @@ let MODEL = embed_shader("vert", """
         // Skin has no sunset rim mask. Send the view along the head's
         // right axis in its place so the nose can turn into profile.
         visibility=vec2(cleanAO.a,mat==0?dot(viewDir,rot[0]):shellRim.a);
-        paint=data(mat,textureSize(mesh,0).y-1);
+        // The cornea uses its own paint. Pass the head-relative view
+        // in place of its constant palette colour.
+        paint=mat==28?transpose(rot)*viewDir:data(mat,textureSize(mesh,0).y-1);
         tex=vec3(float(mat)+(joint>=11&&joint<=13?128.:0.),(atlas.xy*256.+atlas.zw)/257.);
         volume=normalize(rot*(shellRim.rgb*2.-1.));
         if(eye.w>0.){
-            world+=(volume*weights.r-viewDir*.34)*eye.w;
+            float width=weights.r;
+            if(mat==0){
+                // Only ink the nose in profile. From above the expanded
+                // underside otherwise grazes the skin in tiny black dashes.
+                float nose=smoothstep(.103,.111,local.z)*(1.-smoothstep(.012,.024,abs(local.x)));
+                width*=1.-nose*(1.-smoothstep(.71,.95,abs(visibility.y)));
+            }else if(mat==24){
+                width*=smoothstep(.73,.95,abs(dot(viewDir,rot[0])));
+            }
+            world+=(volume*width-viewDir*.34)*eye.w;
         }
         gl_Position=vp*vec4(world,1.);
     }
@@ -117,7 +133,8 @@ let INK = embed_shader("frag", """
     layout(location=3) in vec3 tex;
     layout(location=0) out vec4 color;
     void main() {
-        vec3 ink=tex.x<1.5?vec3(.136,.032,.072):vec3(.046,.025,.096);
+        bool skin=tex.x<1.5 || abs(tex.x-24.)<.5;
+        vec3 ink=skin?vec3(.136,.032,.072):vec3(.046,.025,.096);
         color=vec4(tex.x>127.?vec3(.55,.18,.04):ink,1.);
     }
     """);
@@ -136,31 +153,147 @@ let FACE = embed_shader("frag", """
     layout(set=3,binding=0) uniform Light { vec4 light; vec4 options; vec4 headLight; };
     layout(location=0) out vec4 color;
 
-    vec3 nosePaint(vec3 face,vec3 p,float key,float lightSide,float shade) {
-        float sideView=visibility.y;
+    // Distances on the eye painting, in sheet pixels.
+    vec2 eyelids(float x) {
+        if(x< -34.8)return vec2(-27.7,-26.7)+.47*(x+80.);
+        if(x>55.2)return vec2(18.3,19.3)+.37*(x-55.2);
+        float outside=min(x,0.);
+        return vec2(-8.41+.129*x+.00657*x*x,5.96+.185*x-.00445*outside*outside+.00079*x*x);
+    }
+
+    vec3 lidPaint(vec3 face,vec3 skin,vec2 uv,float key,float shine) {
+        vec2 q=uv*vec2(1536.,1024.)-vec2(591.5,231.7);
+        vec2 lids=eyelids(q.x);
+        float above=lids.x-q.y,below=q.y-lids.y;
+        float reach=smoothstep(-48.,-31.,q.x)*(1.-smoothstep(46.,61.,q.x));
+        // Cover the last few texels of baked colour at the wet edge.
+        float distanceToEdge=max(above,below);
+        float line=1.-smoothstep(1.59,2.77,distanceToEdge);
+        vec3 ink=vec3(.143,.039,.063);
+        float flick=smoothstep(-79.,-47.,q.x)*(1.-smoothstep(28.,71.,q.x));
+        float width=1.-smoothstep(.41,1.43,distanceToEdge-1.42*flick);
+        float close=smoothstep(.22,.91,options.z);
+        float crease=1.-smoothstep(.51,1.24,abs(above-10.6+.00055*q.x*q.x));
+        vec3 fold=mix(skin,vec3(.75,.35,.32),.43*exp2(-.18*abs(above))+.17*crease);
+        vec3 liner=mix(fold,ink,width);
+        face=mix(face,ink,reach*line*.96);
+        face=mix(face,liner,close*smoothstep(-82.,-69.,q.x)*(1.-smoothstep(59.,75.,q.x)));
+        // A warm fold above the lash and a narrow highlight below it.
+        float roll=1.-smoothstep(2.,11.,abs(above-6.));
+        face*=mix(vec3(1.),mix(vec3(.71,.56,.58),vec3(1.10,1.14,1.15),key*.5+.5),reach*roll);
+        float rim=(1.-smoothstep(.42,1.62,abs(below-3.1)))*reach;
+        return face+vec3(.148,.107,.079)*rim*smoothstep(.46,.93,shine);
+    }
+
+    vec3 cornea(vec2 uv,vec3 p,vec3 hl,vec3 v,vec3 l) {
+        // The lid rolls over a stationary iris. Evaluate its position
+        // on the exposed arc even as that arc narrows during a blink.
+        vec2 eye=uv*vec2(1536.,1024.)-vec2(591.5,231.7);
+        vec2 lids=eyelids(eye.x);
+        float arc=max(0.,1.-.000453*(eye.x-7.5)*(eye.x-7.5));
+        float closed=mix(lids.x,lids.y,.85)+6.*arc-2.4;
+        float distanceFromLid=(eye.y-lids.x)*(1.-options.z);
+        eye.y=mix(eye.y,closed,options.z);
+        // The paint is mirrored. Use a common axis for parallax, gaze
+        // and reflections so both eyes catch the same source of light.
+        vec2 socket=vec2(-sign(p.x)*eye.x,eye.y-.152*eye.x);
+        vec2 gaze=vec2(light.w,headLight.w);
+        vec3 view=normalize(paint);
+        vec2 iris=socket-gaze-view.xy*vec2(3.2,-2.36);
+        float r=length(iris*vec2(1.,.94));
+        float grad=smoothstep(-10.,9.,iris.y);
+        vec3 amber=mix(vec3(.36,.065,.046),vec3(1.,.684,.084),grad);
+        float ring=1.-smoothstep(.96,3.3,abs(r-12.5));
+        amber+=vec3(.39,.21,.03)*ring*grad;
+        amber+=vec3(.54,.43,.115)*smoothstep(.55,.82,grad);
+        float crescent=1.-smoothstep(.63,1.54,abs(r-15.9));
+        amber+=crescent*vec3(.64,.36,.078)*smoothstep(-5.,6.,iris.y);
+        float pupil=1.-smoothstep(2.36,3.56,abs(iris.x)+.31*abs(iris.y+.7));
+        amber=mix(amber,vec3(.159,.033,.039),pupil);
+        amber=mix(amber,vec3(.137,.025,.048),smoothstep(17.,18.65,r));
+        vec3 white=mix(vec3(.693,.48,.46),vec3(1.,.964,.922),smoothstep(1.5,9.,distanceFromLid));
+        float facing=max(.0,dot(volume,v));
+        vec3 colour=mix(amber,white,smoothstep(20.3,21.5,r));
+        float veil=1.-smoothstep(1.7,4.7,distanceFromLid-1.6*hl.y);
+        colour*=mix(vec3(1.),vec3(.63,.48,.59),veil);
+        colour*=.89+.11*facing;
+        vec3 halfDir=normalize(view+hl);
+        vec2 q=socket-vec2(-12.2+9.4*halfDir.x,-1.65-3.9*halfDir.y)-.24*gaze;
+        q.y+=q.x*.071;
+        float fleck=1.-smoothstep(1.33,2.42,length(q*vec2(.78,1.)));
+        float stroke=1.-smoothstep(.61,1.37,abs(q.y+.5)+.118*abs(q.x+1.9));
+        float fine=1.-smoothstep(.64,1.19,length((q-vec2(18.,4.7))*vec2(.36,1.)));
+        float sparkle=exp2(-.33*length(q));
+        float gloss=smoothstep(.884,.989,dot(volume,normalize(l+v)));
+        float flash=fleck*.78+stroke*(.46+.76*options.w)+sparkle*(.3+options.w)+fine*.69;
+        colour+=vec3(.99,.88,.64)*(flash*(.86+.25*gloss)+.14*gloss);
+        return mix(colour,vec3(.119,.027,.063),smoothstep(.80,.98,options.z));
+    }
+
+    vec3 nosePaint(vec3 face,vec3 p,float key,vec3 hl,float shine,float shade) {
         vec2 q=vec2(p.x,p.y+15.);
-        // As the face turns, carry the ink around to the far plane.
+        float sideView=visibility.y;
         float turn=smoothstep(.04,.44,abs(sideView));
-        float plane=abs(q.x+sign(sideView)*(1.56-.10*q.y))+.61*abs(q.y+1.2);
-        float side=(1.-smoothstep(1.47,1.77,plane))*turn;
-        float point=abs(q.x)+max(q.y*.64,-q.y*1.16);
-        float tip=1.-smoothstep(3.21,3.54,point);
-        float underside=1.-smoothstep(-1.95,-.85,q.y+.12*q.x*lightSide);
-        float bevel=tip*max(1.-smoothstep(-.02,.16,key),.39*underside);
-        float ridge=smoothstep(41.8,46.6,p.z);
-        face+=ridge*vec3(.039,.071,.061)*smoothstep(.41,.94,key);
-        vec3 shadow=mix(vec3(.24,.074,.134),vec3(.635,.304,.249),shade);
-        face=mix(face,shadow,max(.77*bevel*(1.-.86*turn),side));
-        vec2 shine=vec2(q.x-1.42*mix(lightSide,sign(sideView),turn),q.y-1.38);
-        float glint=abs(shine.x)+.73*abs(shine.y-.63*shine.x*lightSide);
-        float gleam=1.-smoothstep(.62,1.02,glint-.51*turn);
-        face=mix(face,vec3(1.,.959,.86),gleam*(.86-.31*turn));
-        float offset=abs(q.x)-2.36;
-        float arch=abs(q.y+1.91+.49*offset*offset+.12*offset);
-        float line=1.-smoothstep(.076,.26,arch+.16*offset*offset);
-        float weight=smoothstep(-.8,.93,(2.3*sideView-.53*lightSide)*q.x-.15);
-        face=mix(face,vec3(.21,.036,.056),line*weight);
-        return face;
+        // Shape the light over the bridge. The softer half tone stops
+        // short of the tiny, hard-edged shadow where the tip turns under.
+        float ridge=smoothstep(40.2,45.8,p.z);
+        float bridge=(1.-smoothstep(2.6,5.8,abs(q.x)))*smoothstep(-2.,2.,q.y)*(1.-smoothstep(6.,14.,q.y));
+        float halfTone=1.-smoothstep(.04,.68,key);
+        float edge=smoothstep(.57,.98,key);
+        vec3 warm=mix(vec3(.29,.085,.141),vec3(.65,.289,.233),shade);
+        face=mix(face,warm,bridge*halfTone*.46);
+        face+=vec3(.047,.093,.092)*edge*bridge*(.64+.47*ridge);
+        // Wrap a single tapered wedge around the far side of the tip.
+        float tilt=mix(hl.x,sign(sideView),turn);
+        float plane=abs(q.x+tilt*(1.62-.13*q.y))+.61*abs(q.y+1.12);
+        float side=1.-smoothstep(1.38,1.71,plane);
+        // Curl the contact shadow under the raised tip. Its two wings
+        // change length with the light and taper towards the nostrils.
+        float x=q.x+.97*hl.x;
+        float arc=abs(q.y+1.83-.093*x*x-.34*hl.x*x);
+        float overhang=1.-smoothstep(.32,.79,arc+.136*x*x);
+        float folded=(1.-smoothstep(-.04,.24,key))*(1.-smoothstep(.78,1.77,arc+.18*x*x));
+        float front=max(overhang*(.24+.32*max(hl.y,0.)),folded*.35);
+        float shadow=max(side*min(.94,.84*turn+.38*abs(hl.x)),front*(1.-.85*turn));
+        face=mix(face,warm,shadow);
+        // The highlight narrows to a sharp point on the ridge.
+        vec2 d=q-vec2(1.26*tilt,1.66);
+        float shape=abs(d.x)+.64*abs(d.y-.62*d.x*tilt)+.19*(1.-turn);
+        float diamond=1.-smoothstep(.97,1.36,shape-.33*turn);
+        float glint=smoothstep(.85,.992,shine)*smoothstep(-.3,1.46,q.y);
+        face=mix(face,vec3(1.,.959,.86),max(diamond*(.67+.26*edge),.43*glint*ridge)*(.63+.33*shade));
+        float offset=abs(q.x)-2.84;
+        float arch=abs(q.y+2.35+.41*offset*offset+.11*offset);
+        float line=1.-smoothstep(.073,.25,arch+.109*offset*offset);
+        float weight=smoothstep(-.69,.99,(2.3*sideView-.56*hl.x)*q.x-.06);
+        float wing=(1.-smoothstep(.27,1.54,arch+.42*offset*offset))*weight;
+        face=mix(face,warm,wing*.37);
+        return mix(face,vec3(.22,.042,.063),line*weight);
+    }
+
+    vec3 lipPaint(vec3 base,vec3 skin,vec3 p,float key,float shine,vec3 hl) {
+        // Cross-section from the nose to the chin. In the mouth
+        // opening (4..10) separate surfaces carry the teeth and tongue.
+        float rail=visibility.y*16.;
+        float lower=step(9.,rail);
+        float edge=mix(4.-rail,rail-10.,lower);
+        float depth=1.-smoothstep(.8,2.1,abs(edge-1.6));
+        float core=(1.-smoothstep(5.,10.,abs(p.x)))*depth;
+        float mouth=smoothstep(1.,2.8,rail)*(1.-smoothstep(12.5,14.25,rail));
+        vec3 tint=mix(vec3(.78,.51,.55),vec3(1.02,1.062,1.041),smoothstep(-.23,.86,key));
+        vec3 lip=base*mix(vec3(1.),tint,core);
+        lip*=mix(vec3(1.),vec3(.74,.50,.54),.8*(1.-smoothstep(.08,.78,edge))*mouth);
+        // Small pools of gloss slide across the two rounded pads.
+        float wet=smoothstep(.85,.981,shine);
+        float line=abs(rail-12.07+.039*p.x);
+        float dx=p.x-2.1*hl.x+.93;
+        float spark=1.-smoothstep(.069,.38,line+.22*dx*dx);
+        lip+=vec3(.31,.41,.35)*lower*core*(.33*wet+spark*.89);
+        lip+=vec3(.18,.13,.09)*(1.-lower)*core*wet;
+        vec3 face=mix(skin,lip,smoothstep(.04,.95,rail)*(1.-smoothstep(13.18,14.2,rail)));
+        float penumbra=abs(rail-14.44+.071*p.x)+.029*p.x*p.x;
+        float shadow=1.-smoothstep(.46,.64,penumbra);
+        return face*mix(vec3(1.),vec3(.69,.45,.4),shadow*(.55+.45*max(hl.y,0.)));
     }
 
     vec3 jawPaint(vec3 face,vec3 p,float key,float facing,float shade) {
@@ -199,14 +332,19 @@ let FACE = embed_shader("frag", """
         // The small-scale occlusion is baked in Blender. The angle to
         // the key light and the two paint colours are chosen at runtime.
         float ao=visibility.x;
-        bool portraitInk=mat==0 || (mat>=23 && mat<=27) || mat>=50;
+        bool portraitInk=mat==0 || (mat>=23 && mat<=29) || mat>=50;
         float diffuse=dot(n,l)-(portraitInk?0.:.45*(1.-ao));
         float aa=clamp(fwidth(diffuse),.008,.04);
         float threshold=.34;
         float shade=cel?smoothstep(threshold-aa,threshold+aa,diffuse):clamp(.20+.82*diffuse,0.,1.);
         vec3 hl=normalize(headLight.xyz);
         if(mat>=50){
-            color=vec4(paint*mix(vec3(.66,.53,.61),vec3(1.),shade),1.);
+            vec3 mouth=paint*mix(vec3(.66,.53,.61),vec3(1.),shade);
+            float rail=visibility.y*16.;
+            if(mat==51)mouth*=mix(vec3(.61,.46,.54),vec3(1.),smoothstep(4.96,5.63,rail));
+            if(mat==53)mouth*=.69+.38*smoothstep(7.92,8.74,rail);
+            if(mat==52)mouth*=.51+.33*abs(rail-7.);
+            color=vec4(mouth,1.);
             return;
         }
         if(portraitInk){
@@ -215,64 +353,17 @@ let FACE = embed_shader("frag", """
             vec3 skin=vec3(.951,.74,.636)+vec3(.018,.021,.022)*smoothstep(27.,41.,p.z);
             vec3 face=skin;
             float eyeLight=0.;
-            if(mat!=0){
+            if(mat==28){
+                face=cornea(uv,p,hl,v,l);
+                eyeLight=1.;
+            }else if(mat==29){
+                face=paint+vec3(.11,.021,.029)*smoothstep(.29,.92,dot(volume,l));
+            }else if(mat!=0){
                 vec3 makeup=texture(sheet,uv).rgb;
                 float pigment=1.-smoothstep(.055,.175,length(makeup-skin));
                 face=mix(makeup,skin,pigment*.96);
-                if(mat==23){
-                    // The ink follows the sculpt. Shade a moving iris and
-                    // two tiny reflections inside the painted lid contour.
-                    vec2 eye=uv*vec2(1536.,1024.)-vec2(591.5,231.7);
-                    float top=-8.41+.129*eye.x+.00657*eye.x*eye.x;
-                    float under=5.96+.185*eye.x-.00445*min(eye.x,0.)*min(eye.x,0.)+.00079*eye.x*eye.x;
-                    float opening=min(eye.y-top,under-eye.y);
-                    eyeLight=smoothstep(-.88,.18,opening);
-                    if(eyeLight>0.){
-                        float pulse=options.w;
-                        vec2 iris=eye-vec2(-sign(p.x)*light.w,headLight.w);
-                        iris.y-=iris.x*.152;
-                        float r=length(iris*vec2(1.,.94));
-                        float grad=smoothstep(-11.,8.,iris.y);
-                        vec3 amber=mix(vec3(.41,.109,.054),vec3(1.,.79,.132),grad);
-                        float ring=1.-smoothstep(1.7,3.8,abs(r-12.5));
-                        amber+=vec3(.39,.21,.03)*ring*grad;
-                        amber+=vec3(.53,.46,.17)*smoothstep(.59,.84,grad);
-                        float pupil=1.-smoothstep(1.9,3.1,abs(iris.x-.56)+.37*abs(iris.y+.7));
-                        amber=mix(amber,vec3(.15,.039,.028),pupil);
-                        amber=mix(amber,vec3(.137,.025,.048),smoothstep(17.,18.65,r));
-                        vec3 white=mix(vec3(.693,.48,.46),vec3(1.,.965,.934),smoothstep(1.5,9.,eye.y-top));
-                        vec3 colour=mix(amber,white,smoothstep(20.3,21.5,r));
-                        vec2 q=iris+vec2(10.-2.4*l.x,2.1);
-                        float fleck=1.-smoothstep(1.5,2.3,length(q*vec2(.72,1.)));
-                        float stroke=1.-smoothstep(.92,1.85,abs(q.y+.9)+.125*abs(q.x+2.));
-                        float fine=1.-smoothstep(.5,1.2,length((iris-vec2(9.,3.1))*vec2(.55,1.)));
-                        float sparkle=exp2(-.26*length(q));
-                        colour+=vec3(.99,.88,.64)*(fleck*.82+stroke*(.46+.76*pulse)+sparkle*(.39+pulse)+fine);
-                        face=mix(face,colour,eyeLight);
-                    }
-                }
-                if(mat==23 && options.z>0.){
-                    vec2 eye=uv*vec2(1536.,1024.);
-                    float t=clamp((eye.x-512.)/149.,0.,1.);
-                    // In smooth playback the upper lid travels across the
-                    // iris. Keep a single opaque lash while the eye closes.
-                    float close=smoothstep(.03,.97,options.z);
-                    float curve=mix(-12.,9.,close)*sin(t*3.14159);
-                    float line=eye.y-206.-44.*t-curve;
-                    float width=1.+(4.5-1.5*close)*sin(3.14159*sqrt(t));
-                    float lash=1.-smoothstep(width-.5,width+.8,abs(line));
-                    float wing=1.-smoothstep(1.,2.,abs(line+(t-.23)*72.));
-                    float fringe=1.-smoothstep(1.,2.,abs(line+(t-.31)*53.));
-                    lash=max(lash,max(fringe,wing)*smoothstep(.15,.26,t)*step(t,.34));
-                    vec3 lid=mix(skin,vec3(.69,.32,.30),.27*exp(-abs(line)*.078));
-                    lid=mix(lid,vec3(.13,.027,.059),lash);
-                    float cover=1.-smoothstep(width-.2,width+.75,line);
-                    cover=max(cover,smoothstep(.68,.95,close));
-                    // Keep the tip of each painted lash in a half-lidded smile.
-                    float closed=cover*smoothstep(.06,.32,options.z);
-                    face=mix(face,lid,closed);
-                    eyeLight*=1.-closed;
-                }
+                if(mat==24)face=lipPaint(face,skin,p,dot(volume,l),dot(volume,normalize(v+l)),hl);
+                if(mat==23)face=lidPaint(face,skin,uv,dot(volume,l),dot(volume,normalize(v+l)));
             }
             // Warm the cheek and the edge of the cel shadow without
             // blurring the split between the light and dark paint.
@@ -300,8 +391,8 @@ let FACE = embed_shader("frag", """
             face*=mix(shadowPaint,vec3(1.),shade);
             if(mat==0){
                 float key=dot(volume,l);
-                if(abs(p.x)<5. && p.z>37. && abs(p.y+15.)<9.)
-                    face=nosePaint(face,p,key,hl.x,shade);
+                if(abs(p.x)<6.6 && p.z>37. && p.y>-20.5 && p.y<-.9)
+                    face=nosePaint(face,p,key,hl,dot(volume,normalize(v+l)),shade);
                 face=jawPaint(face,p,key,dot(v,volume),shade);
             }
             // The hair occlusion is baked once across skin and makeup.
@@ -526,7 +617,7 @@ let GLINT = embed_shader("vert", """
         return (hi*256.+lo)*(4./257.)-2.;
     }
     vec3 between(int x){
-        return mix(part(x,pose.x),part(x,pose.y),pose.z);
+        return mix(part(x,pose.x),part(x,mod(pose.x+1.,72.)),pose.z);
     }
     vec2 project(vec3 p){
         vec4 pos=vp*vec4(p,1.);
@@ -928,15 +1019,15 @@ export "anime-3d" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     // Zero for the film. In Inspect model the last channel runs
     // from one (rest) to two (full corrective).
     let shape=if correct { low_angle(eye,f,blend) } else { 0 as f32 };
-    let pose = float4 { f as f32, ((f+1)%72) as f32, blend as f32, if studio { 1+shape } else { 0 } };
+    let blink=max(1.0-clamp(abs(frame-23.0),0,1),
+        0.13*ease_in_out(clamp((frame-15.0)/5.0,0,1))*ease_in_out(clamp((23.0-frame)/2.0,0,1)));
+    let pose = float4 { f as f32, blink as f32, blend as f32, if studio { 1+shape } else { 0 } };
     let view=gfx::look_at(eye,focus,float3 {(-cos(arc)*sin(roll)) as f32,cos(roll) as f32,(sin(arc)*sin(roll)) as f32});
     let proj=gfx::perspective((2*atan(span/(2.0*dist))) as f32,1.6,0.12,12);
     let vp=gfx::mul(proj,view);
     let lx=if hover { (px-80)/65 } else { 0.64+0.45*sin(a) };
     let ly=if hover { (60-py)/50 } else { 0.64 };
     let pulse=1.0-clamp(abs(frame-18.0)/3.2,0.0,1.0);
-    let blink=max(1.0-clamp(abs(frame-23.0),0,1),
-        0.16*ease_in_out(clamp((frame-15.0)/5.0,0,1))*ease_in_out(clamp((23.0-frame)/2.0,0,1)));
     gfx::begin_pass(result,depth,float4 { 0,0,0,0 });
     if outline {
         gfx::bind(ink);

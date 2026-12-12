@@ -78,6 +78,8 @@ paints = {
     25: ("Brows", "ffccbb"),
     26: ("Arrows", "ffccbb"),
     27: ("Ear", "ffccbb"),
+    28: ("Amber • cornea", "fff7dd"),
+    29: ("Lashes", "210e1d"),
     30: ("Sky", "38b7c8"),
     32: ("Lapel", "ed2439"),
     33: ("Lining", "671120"),
@@ -303,19 +305,11 @@ def tree(me, j):
 # silhouette is printed on the face. The two eyes share the near-eye island.
 def makeup(name, skin, rows, material, mirror=False, cols=8):
     verts, faces, coords = [], [], []
-    # Match the spacing of the eyes in the head's frame. Transform both
-    # the origin and direction of the ray so the ink stays on the sculpt.
-    projection = Matrix.Diagonal((0.851, 1, 1))
-    ray = projection @ -hero.row[2]
     for i, (left, right, y) in enumerate(rows):
         for j in range(cols + 1):
             t = j / cols
             x = left + (right - left) * t
-            start = origin + projection @ (from_sheet(x, y, 120) - origin)
-            hit, n, _, _ = skin.ray_cast(start, ray)
-            if hit is None:
-                raise ValueError(f"{name} outside the sculpt at {x},{y}")
-            hit += n * 0.18
+            hit = complexion(skin, x, y)
             if mirror:
                 hit.x = -hit.x
             verts.append(hit)
@@ -325,6 +319,158 @@ def makeup(name, skin, rows, material, mirror=False, cols=8):
                 q = (k - cols - 2, k - 1, k, k - cols - 1)
                 faces.append(tuple(reversed(q)) if mirror else q)
     surface(name, verts, faces, [material] * len(faces), head, coords)
+
+
+def complexion(skin, x, y):
+    # Project the sheet along the camera that painted it. The same
+    # mapping fits the canthi, eyebrows and cheek marks to the skull.
+    projection = Matrix.Diagonal((0.851, 1, 1))
+    start = origin + projection @ (from_sheet(x, y, 120) - origin)
+    hit, normal, _, _ = skin.ray_cast(start, projection @ -hero.row[2])
+    if hit is None:
+        raise ValueError(f"Outside the portrait at {x},{y}")
+    return hit + normal * 0.18
+
+
+def eyelids(skin, mirror):
+    # Columns run from the outer flick of liner to the tear duct. Each
+    # follows the upper fold, over the cornea and back over the lower lid.
+    bounds = [
+        (511.5, 202, 207),
+        (519, 197, 222),
+        (528, 194, 232),
+        (537, 191, 237),
+        (547, 191, 242),
+        (556.7, 191, 245),
+        (560, 191, 246),
+        (564, 191, 248),
+        (570, 191, 248),
+        (577, 192, 249),
+        (584, 193, 250),
+        (591, 194, 250.5),
+        (598, 195, 251),
+        (605, 197, 252),
+        (612, 198, 254),
+        (619, 200, 255),
+        (626, 203, 256),
+        (632, 206, 257),
+        (638, 209, 258),
+        (643, 212, 259),
+        (646.7, 214, 259),
+        (653, 218, 259),
+        (659, 224, 259),
+        (663, 246, 258),
+    ]
+    open_eye, shut_eye, faces, paint, uv = [], [], [], [], []
+
+    def add(a, b, x, y):
+        open_eye.append(a)
+        shut_eye.append(b)
+        uv.append(bake_uv(x, y))
+
+    def quad(face, mat):
+        faces.append(tuple(reversed(face)) if mirror else face)
+        paint.append(mat)
+
+    for i, (x, brow, cheek) in enumerate(bounds):
+        dx = x - 591.5
+        upper = 231.7 - 8.41 + 0.129 * dx + 0.00657 * dx * dx
+        lower = 231.7 + 5.96 + 0.185 * dx - 0.00445 * min(dx, 0) ** 2 + 0.00079 * dx * dx
+        if x < 557:
+            upper = 204 + 0.47 * (x - 511.5)
+            lower = upper + 1
+        if x > 646:
+            upper = 250 + 0.37 * (x - 646.7)
+            lower = upper + 1
+        lower = max(lower, upper + 0.38)
+        # The globe is roundest below the iris. The outer corners
+        # taper to the skin. A strip rolls in behind the raised lashes.
+        arc = max(0, 1 - ((x - 599) / 47) ** 2)
+        rim = ease((x - 512) / 34) * ease((665 - x) / 28)
+        close = 0.15 * upper + 0.85 * lower + 6.0 * arc - 2.4 * rim
+        top = upper - brow
+        base = cheek - lower
+        rails = [
+            (brow, brow, 0.0),
+            (upper - top * 0.69, upper - top * 0.60, 0.14 * rim),
+            (upper - top * 0.43, upper - top * 0.36, 0.34 * arc),
+            (upper - top * 0.26, close - top * 0.26, 1.45 * arc + 0.14 * rim),
+            (upper - top * 0.12, close - top * 0.12, 1.74 * arc + 0.59 * rim),
+            (upper - 0.28, close - 0.28, 1.24 * arc + 0.89 * rim),
+            (upper, close, 1.26 * arc),
+        ]
+        for k in range(1, 5):
+            f = k / 4
+            rails.append((upper + f * (lower - upper), close, arc * (1.26 + 1.12 * f * (1 - f))))
+        rails.extend(
+            [
+                (lower + 0.42, close + 0.42, 1.27 * arc + 0.32 * rim),
+                (lower + 0.28 * base, close + 0.28 * base, 1.01 * arc + 0.2 * rim),
+                (lower + 0.64 * base, close + 0.61 * base, 0.39 * arc),
+                (cheek, cheek, 0.0),
+            ]
+        )
+        for j, (y, blink_y, height) in enumerate(rails):
+            a = complexion(skin, x, y)
+            b = complexion(skin, x, blink_y)
+            # Let the outer skin feather into the socket. The wet edge
+            # stays on the globe as the two lids meet.
+            edge = 0.41 if j in (0, 14) else 0.0
+            a.z += height - edge
+            b.z += (height if j < 5 or j > 11 else 1.47 * arc + (0.53 * rim if j == 5 else 0)) - edge
+            a.y += arc * (0.32 * ease(j / 4) - 0.57 * ease((j - 6) / 4)) * ease((14 - j) / 3)
+            add(a, b, x, y)
+            if i and j:
+                end = len(uv) - 1
+                mat = 23
+                if 556.7 < x <= 646.7:
+                    if 7 <= j <= 10:
+                        mat = 28
+                    elif j in (6, 11):
+                        mat = 29
+                quad((end - 16, end - 15, end, end - 1), mat)
+
+    # Model the long swept lashes from the sheet in section.
+    # Their roots ride the upper lid right through the closed pose.
+    for i, width, reach, sweep, lift in [
+        (4, 1.04, 3.65, 3.72, 1.58),
+        (6, 0.67, 3.28, 2.9, 1.89),
+        (9, 0.51, 2.83, 1.81, 1.51),
+        (12, 0.32, 1.93, 0.93, 1.03),
+    ]:
+        root = i * 15 + 5
+        start = len(uv)
+        for t in (0, 0.48, 1):
+            centre = V((-sweep * t, lift * (0.38 * t + 0.62 * t * t), t * reach - 0.26))
+            for u, h in ((-1, 0), (0, 0.45), (1, 0), (0, -0.29)):
+                offset = centre + width * (1.01 - t) * V((u, h, 0))
+                # Follow the tilt of the lid as it sweeps down.
+                folded = offset + t * V((-0.32 * sweep, -lift - 0.38, -0.21 * reach))
+                add(open_eye[root] + offset, shut_eye[root] + folded, 540, 212)
+            if t:
+                for k in range(4):
+                    prev = start + k
+                    nxt = start + (k + 1) % 4
+                    quad((prev, prev + 4, nxt + 4, nxt), 29)
+                start += 4
+
+    if mirror:
+        for point in open_eye + shut_eye:
+            point.x = -point.x
+    mesh = surface("Eyes • cinnabar liner", open_eye, faces, paint, head, uv)
+    fold = mesh.attributes.new("Lid edge", "FLOAT", "POINT")
+    for k in range(15 * len(bounds)):
+        row = k % 15
+        fold.data[k].value = max(5 - row, row - 11, 0) / 5
+    ob = parts[-1][0]
+    ob.shape_key_add(name="Rest")
+    key = ob.shape_key_add(name="Blink", from_mix=False)
+    for vertex, point in zip(key.data, shut_eye):
+        vertex.co = C @ (point - joints[head][1]) * scale
+    blinks[ob] = key
+
+
+blinks = {}
 
 
 # Opening, rounding, left corner lift and lip seal for the dialogue.
@@ -359,7 +505,7 @@ speech = [
 ]
 
 
-def mouth(skin):
+def mouth(skin, border):
     # The upper and lower lip have separate UV rails. Trace their
     # inside edges, then set the teeth, recess and tongue between them.
     # Use the long side of the upper lip to paint a centred bow. The
@@ -399,6 +545,11 @@ def mouth(skin):
     ]
     uv, faces, paint = [], [], []
 
+    # The outer loop is the cut edge of the face. Keep those vertices
+    # identical in every key so even a wide vowel seals against the skin.
+    top, bottom_loop = border[0], border[-1]
+    sides = [row[k] for k in (0, -1) for row in border[1:-1]]
+
     def profile(opening, rounding, lift, seal):
         points = []
         for i in range(len(lower_uv)):
@@ -411,41 +562,56 @@ def mouth(skin):
             rise = 3.65 * lift * corner + 0.32 * lift
             bow = 0.61 * math.exp(-(((abs(t) - 0.22) / 0.28) ** 2))
             edge = 647.6 + bow + 0.24 * edge_weight + 1.06 * spread + rise
-            gap = (0.20 + 1.3 * edge_weight**2.25) * (1 - seal) ** 2 + 6.28 * spread
+            gap = (0.2 * edge_weight + 1.3 * edge_weight**2.25) * (1 - seal) ** 2 + 6.28 * spread
             bottom = edge - gap
             enamel = min(gap * 0.68, tooth * (0.74 * (1 - seal) + 1.11 * spread))
             teeth = edge - enamel - gap * 0.085
-            tongue = bottom + 0.30 * spread * gap
-            arch = 0.06 + 0.44 * opening + 0.67 * rounding
+            tongue = bottom + (0.055 + 0.245 * spread) * gap
+            # The vermilion rolls back into the opening on each side.
+            # Keep the teeth behind the wet edge as the lips round.
+            arch = 0.24 * opening + 1.22 * rounding
+            crown = 0.42 * math.exp(-((t / 0.26) ** 2))
+            recess = min(1.0, gap / 4.5)
             rows = [
-                (edge + 3.89, 0.02),
-                (edge + 1.64, 0.78),
-                (edge + 0.37, 1.3),
-                (edge, 1.27),
-                (edge - gap * 0.085, 0.99),
-                (teeth, 0.75),
-                (teeth * 0.53 + tongue * 0.47, 0.45),
-                (tongue, 0.45),
-                (bottom + gap * 0.028, 0.82),
-                (bottom, 1.24),
-                (bottom - 0.89, 1.71),
-                (bottom - 2.23, 1.45),
-                (bottom - 3.54, 0.48),
-                (bottom - 5.31, 0.1),
-                (bottom - 7.06, 0),
+                (edge + 2.13 + 0.47 * edge_weight, 0.42),
+                (edge + 1.4, 1.62),
+                (edge + 0.52, 2.18 + crown),
+                (edge, 1.94 + crown),
+                (edge - gap * 0.085, 1.13 - 1.02 * recess),
+                (teeth, 1.09 - 1.21 * recess),
+                (teeth * 0.56 + tongue * 0.44, 0.53 - 2.02 * recess),
+                (tongue, 0.52 - 1.57 * recess),
+                (bottom + gap * 0.028, 0.86 - 1.1 * recess),
+                (bottom, 1.78),
+                (bottom - 0.58, 2.16),
+                (bottom - 1.44, 2.38),
+                (bottom - 2.41, 1.62),
+                (bottom - 3.65, 0.46),
+                (bottom - 4.72, 0.06),
             ]
-            for y, depth in rows:
+            points.append(top[i])
+            for r, (y, depth) in enumerate(rows, start=1):
+                corner_scale = 0.12 + 0.88 * math.sqrt(edge_weight)
+                if r < 4:
+                    y = edge + (y - edge) * corner_scale
+                if r > 10:
+                    y = bottom + (y - bottom) * (0.58 + 0.42 * edge_weight)
                 hit = skin.ray_cast(V((x, y, 90)), -Z)[0]
-                points.append(hit + Z * (0.27 + edge_weight * (depth + arch)))
-        return points
+                lift_z = arch * ease(r / 3) * ease((16 - r) / 3)
+                points.append(hit + Z * (edge_weight * (depth + lift_z)))
+            points.append(bottom_loop[i])
+        return points + sides
 
     for i, (x, lower) in enumerate(lower_uv):
+        # The ivory and tongue stop short of the dark corners.
+        fill = {5: 50, 6: 51 if 5 <= i <= 14 else 50, 7: 52, 8: 52, 9: 53 if 5 <= i <= 14 else 52, 10: 50}
         u, upper = upper_uv[9 - abs(i - 9)]
         for r, texel in enumerate(
             [
-                (u, upper - 17),
-                (u, upper - 7),
-                (u, upper - 1.6),
+                (u, upper - 19),
+                (u, upper - 11.5),
+                (u, upper - 6),
+                (u, upper - 2),
                 (u, upper),
                 (u, upper),
                 (u, upper),
@@ -453,27 +619,42 @@ def mouth(skin):
                 (x, lower),
                 (x, lower),
                 (x, lower),
-                (x, lower + 4),
-                (x, lower + 10),
-                (x, lower + 16),
-                (x, lower + 24),
+                (x, lower + 2.5),
+                (x, lower + 6.5),
+                (x, lower + 10.5),
+                (x, lower + 14.8),
+                (x, lower + 20),
                 (x, lower + 32),
             ]
         ):
             uv.append(bake_uv(*texel))
             if r and i:
                 a = len(uv) - 1
-                faces.append((a - 16, a - 15, a, a - 1))
-                fill = {
-                    4: 50,
-                    5: 51 if 5 <= i <= 14 else 50,
-                    6: 52,
-                    7: 52,
-                    8: 53 if 5 <= i <= 14 else 52,
-                    9: 50,
-                }
+                faces.append((a - 18, a - 17, a, a - 1))
                 paint.append(fill.get(r, 24))
-    surface("Lacquered lips", profile(0, 0, 0, 0), faces, paint, head, uv)
+    # Stitch the strips beside each moving corner to the cheek. The
+    # six fixed anchors follow the rings between the nose and the chin.
+    inside = len(faces)
+    for right in (False, True):
+        start = 17 * (len(lower_uv) - 1) if right else 0
+        anchor = start
+        for rail in range(1, 17):
+            here = start + rail
+            if anchor != here - 1:
+                faces.append((anchor, here - 1, here) if right else (anchor, here, here - 1))
+            if rail in (1, 3, 5, 11, 13, 15):
+                next_anchor = len(uv)
+                uv.append(bake_uv(607, 319))
+                faces.append((anchor, here, next_anchor) if right else (anchor, next_anchor, here))
+                anchor = next_anchor
+    paint.extend([24] * (len(faces) - inside))
+    mesh = surface("Lacquered lips", profile(0, 0, 0, 0), faces, paint, head, uv)
+    arc = mesh.attributes.new("Lip arc", "FLOAT", "CORNER")
+    for loop in list(mesh.loops)[: 4 * inside]:
+        arc.data[loop.index].value = (loop.vertex_index % 17) / 16
+    for triangle in list(mesh.polygons)[inside:]:
+        for index in triangle.loop_indices:
+            mesh.uv_layers.active.data[index].uv = (607 / 1536, 1 - 319 / 1024)
     ob = parts[-1][0]
     ob.shape_key_add(name="Rest")
     for n, name in enumerate(("Jaw", "Round", "Smirk", "Seal")):
@@ -504,15 +685,22 @@ def portrait():
         (646, 23.2, 39.6, 3, -12, 0, 4),
         (648, 24.9, 39.7, 1, -18, 0, 4),
         (650, 26.6, 39.8, 0, -23, 0, 4),
-        (654, 29.6, 39.5, -1, -31, 0.75, 4),
-        (656, 30.9, 39.7, -1.5, -34, 2.4, 4.5),
-        (658.2, 32.2, 39.85, -2, -36, 7.6, 5.3),
-        (659, 32.6, 39.9, -2, -37, 8, 5.3),
-        (661, 33.5, 40, -2, -39, 6.7, 5.2),
-        (665, 34.9, 40, -2, -42, 4.2, 5.1),
-        (670, 35.9, 39.6, -2, -44, 2.4, 4.9),
-        (675, 36.3, 39.3, -2, -46, 1.2, 5),
-        (679, 36.5, 40, -2, -46, 0.5, 5.8),
+        (652, 28.1, 39.8, -0.5, -27, 0.1, 4),
+        (654, 29.6, 39.5, -1, -31, 0.45, 3.6),
+        (655.1, 30.3, 39.6, -1.3, -32.5, 1.6, 3.5),
+        (655.9, 30.9, 39.7, -1.5, -34, 3.35, 3.3),
+        (656.65, 31.4, 39.75, -1.7, -34.8, 5.1, 3.6),
+        (657.5, 31.9, 39.8, -1.8, -35.5, 7.45, 4.1),
+        (658.25, 32.2, 39.85, -2, -36, 8.44, 4.5),
+        (659, 32.6, 39.9, -2, -37, 8.59, 4.6),
+        (660, 33, 39.96, -2, -38, 8.04, 4.55),
+        (661, 33.5, 40, -2, -39, 7.26, 4.45),
+        (663, 34.3, 40, -2, -40.5, 5.97, 4.2),
+        (665, 34.9, 40, -2, -42, 4.94, 4),
+        (670, 35.9, 39.6, -2, -44, 3.12, 4.3),
+        (673, 36.2, 39.4, -2, -45.5, 2.23, 4.6),
+        (675, 36.3, 39.3, -2, -46, 1.62, 4.9),
+        (679, 36.5, 40, -2, -46, 0.73, 5.8),
         (684, 36.6, 41.4, -2, -46, 0, 6),
         (689, 36.7, 42, -2, -46, 0, 6),
         (695, 36.4, 41, -2, -45, 0, 6),
@@ -524,13 +712,14 @@ def portrait():
         (730, 8, 6, -2, -11, 0, 6),
         (731, 2, 0, -2, -5, 0, 6),
     ]
-    n = 48
+    # Move detail from the back of the skull, under the hair, to the
+    # six strips that turn into the wings and nostrils.
+    arcs = [tau * j / 48 for j in range(48) if j <= 12 or j >= 36 or j % 2 == 0]
+    angles = sorted(arcs + [k * pi / 48 for k in (1, 3, 5, 91, 93, 95)])
+    n = len(angles)
     pts = []
     for y, w, front, side, back, bump, radius in contours:
-        for j in range(n):
-            # Concentrate an extra pair of loops on either side of the
-            # bridge, where an oblique view shows the smallest planes.
-            a = tau * j / n
+        for a in angles:
             a -= 0.13 * sin(3 * a) * math.exp(-2 * (1 - cos(a)))
             x = w * sin(a)
             c = cos(a)
@@ -538,6 +727,10 @@ def portrait():
             if c > 0:
                 u = abs(x)
                 z += bump * math.exp(-((x / radius) ** 2))
+                wing = math.exp(-(((u - 3.9) / 1.85) ** 2) - ((y - 656.9) / 1.72) ** 2)
+                nostril = math.exp(-(((u - 2.6) / 0.94) ** 2) - ((y - 656) / 0.68) ** 2)
+                groove = math.exp(-((u / 1.16) ** 2) - ((y - 652.3) / 1.9) ** 2)
+                z += 1.68 * wing - 0.86 * nostril - 0.31 * groove
                 z += 3.1 * sin(a) ** 2 * c
                 socket = math.exp(-(((u - 17) / 10) ** 2) - ((y - 676) / 6) ** 2)
                 cheek = math.exp(-(((u - 20) / 13) ** 2) - ((y - 662) / 7.6) ** 2)
@@ -551,9 +744,19 @@ def portrait():
             z -= 3.55 * ease((645 - y) / 17) * ease((z - 10) / 21)
             underside = ease((30 - z) / 44) * ease((681 - y) / 34)
             pts.append((x, y + 8.8 * underside, z))
-    me = surface(
-        "Portrait • cheek and jaw", pts, grid(n, len(contours)), [0] * ((len(contours) - 1) * n + 2), head
-    )
+    # Sample the original cheek for lip placement before opening the
+    # mouth. Preserve the surrounding edge exactly, including its depth.
+    faces = grid(n, len(contours))
+    skin = BVHTree.FromPolygons(pts, faces)
+    rings = [i for i, row in enumerate(contours) if 636.6 <= row[0] <= 654]
+    border = [[V(pts[i * n + j % n]) for j in range(-9, 10)] for i in reversed(rings)]
+    cut = {i * n + j % n for i in rings[:-1] for j in range(-9, 9)}
+    faces = [f for k, f in enumerate(faces) if k not in cut]
+    used = sorted({i for face in faces for i in face})
+    remap = {old: new for new, old in enumerate(used)}
+    pts = [pts[i] for i in used]
+    faces = [tuple(remap[i] for i in face) for face in faces]
+    me = surface("Portrait • cheek and jaw", pts, faces, [0] * len(faces), head)
     # Raise the shadow towards the ears so the chin still tapers from below.
     # Interpolate distance before cutting the shadow, as in the FACE shader.
     jaw = me.attributes.new("Jaw contour", "FLOAT", "POINT")
@@ -562,7 +765,6 @@ def portrait():
         rise = 0.564 * (math.hypot(x, 2.9) - 2.9) + 0.0105 * x * x
         retreat = 0.45 * (30.4 - z) + 0.33 * max(24 - z, 0)
         datum.value = y - 628.35 - rise - retreat
-    skin = tree(me, head)
     for r in (False, True):
         makeup(
             "Brows",
@@ -583,29 +785,7 @@ def portrait():
             25,
             r,
         )
-        makeup(
-            "Eyes • cinnabar liner",
-            skin,
-            [
-                (532, 573, 191),
-                (523, 598, 195),
-                (514, 616, 199),
-                (511, 626, 203),
-                (514, 637, 208),
-                (515, 645, 213),
-                (515, 653, 218),
-                (520, 658, 224),
-                (521, 660, 230),
-                (533, 661, 236),
-                (545, 662, 242),
-                (563, 664, 248),
-                (606, 665, 253),
-                (639, 664, 259),
-            ],
-            23,
-            r,
-            12,
-        )
+        eyelids(skin, r)
         makeup(
             "Twin cheek arrows",
             skin,
@@ -623,10 +803,17 @@ def portrait():
             r,
             6,
         )
-    return mouth(skin)
+    return mouth(skin, border)
 
 
 lips = portrait()
+# Boundary vertices never leave their bind positions. Keep them out of
+# the animation texture so the seam is bit-identical to the face.
+speech_keys = list(lips.data.shape_keys.key_blocks)[1:]
+lip_index = {}
+for k, vertex in enumerate(lips.data.vertices):
+    if any((key.data[k].co - vertex.co).length > 1e-7 for key in speech_keys):
+        lip_index[k] = len(lip_index)
 
 
 def low_angle_offset(p):
@@ -652,7 +839,7 @@ def low_angle_key(ob):
     return key
 
 
-# Skin, projected makeup and the animated mouth share the correction.
+# The skin, eyelids, makeup and mouth share the correction.
 # Keep the ear anchors and hair in their original head coordinates.
 correctives = {ob: low_angle_key(ob) for ob, _ in parts}
 
@@ -3657,7 +3844,7 @@ def split(v):
 
 
 def portrait_paint(mat):
-    return mat == 0 or 23 <= mat <= 27 or 50 <= mat <= 53
+    return mat == 0 or 23 <= mat <= 29 or 50 <= mat <= 53
 
 
 def portrait_direction(bind):
@@ -3746,7 +3933,7 @@ def bake_visibility():
         for v in ob.data.vertices:
             if ob == face:
                 light[ob, v.index] = (values[v.index].x, 1)
-            elif material in (23, 24, 25, 26):
+            elif material in (23, 24, 25, 26, 28, 29):
                 light[ob, v.index] = (makeup_light(v.co), 1)
             elif material == 27:
                 light[ob, v.index] = (hair_light(ob.matrix_world @ v.co / scale), 1)
@@ -3768,8 +3955,10 @@ for ob, j in parts:
     normals = [(0, 0, 0)] * len(me.loops)
     widths = [0.0] * len(me.vertices)
     colours = [(1, 1, 1, 1)] * len(me.vertices)
-    custom[ob] = normals, widths, colours
     contour = me.attributes.get("Jaw contour")
+    lip_arc = me.attributes.get("Lip arc")
+    relief = [0.0] * len(me.loops) if contour or lip_arc or ob in blinks else None
+    custom[ob] = normals, widths, colours, relief
     me.calc_loop_triangles()
     for tri in me.loop_triangles:
         mat = paint_id[me.materials[tri.material_index]]
@@ -3822,8 +4011,24 @@ for ob, j in parts:
                 weight = 0.39
             if j in (bird, *wings):
                 weight = 0.52
-            if 23 <= mat <= 27 or mat >= 50 or ob.name.startswith("Stitch"):
+            if mat == 24:
+                weight = 0.53
+            elif 23 <= mat <= 29 or mat >= 50 or ob.name.startswith("Stitch"):
                 weight = 0
+            if relief is not None:
+                strength = 0.0
+                if mat == 0 and bind.z > 38:
+                    # Fade out before the top edge of the moving lip patch.
+                    strength = ease((6 - abs(bind.x)) / 3) * ease((13 - abs(bind.y - 662)) / 7)
+                    strength *= ease((bind.y - 654) / 3)
+                elif mat == 23:
+                    strength = 0.42
+                elif mat == 28:
+                    strength = 0.78
+                elif mat == 24:
+                    rail = lip_arc.data[loop_index].value * 16
+                    strength = ease(rail / 3) * ease((14 - rail) / 2) * ease((10 - abs(bind.x)) / 5)
+                relief[loop_index] = strength
             normals[loop_index] = C @ clean
             widths[vert.index] = weight
             # The Blender preview stores the contact tint alongside the
@@ -3837,6 +4042,15 @@ for ob, j in parts:
                     (1 - 0.77 * shadow) ** 2 * (1 - 0.12 * cheek),
                     1,
                 )
+                if mat == 24:
+                    rail = lip_arc.data[loop_index].value * 16
+                    lip_tint = ease((5 - abs(bind.x)) / 3.8) * ease(1 - abs(rail - 14))
+                    shade = (
+                        shade[0] * (1 - 0.36 * lip_tint),
+                        shade[1] * (1 - 0.69 * lip_tint),
+                        shade[2] * (1 - 0.72 * lip_tint),
+                        1,
+                    )
             elif mat in (6, 15, 38) or ob.name.startswith("Stitch") or j in (bird, *wings, pad):
                 shade = (1, 1, 1, 1)
             elif mat == 1 and j == rib and bind.y > 581:
@@ -3852,11 +4066,22 @@ for ob, j in parts:
             colours[vert.index] = shade
             u, v = round(u * 65535), round(v * 65535)
             high, low = split(pos / (1200 if j == pad else 400))
-            bend = (
-                (vert.index % 256, vert.index // 256)
-                if ob == lips
-                else (tip.get(j, 0), unit(tip_weight(j, vert)))
-            )
+            if ob in blinks:
+                # The eyelids are rigid in head space. Three spare bytes
+                # (tip index, weight and backlight) hold the blink delta.
+                offset = C.transposed() @ (blinks[ob].data[vert.index].co - vert.co) / scale
+                if max(map(abs, offset)) > 127 / 16:
+                    raise ValueError(f"Blink offset outside its packed range at {ob.name}: {offset}")
+                bend = tuple(round(128 + 16 * d) for d in offset.xy)
+                rim = (128 + 16 * offset.z) / 255
+            elif ob == lips:
+                rail = lip_index.get(vert.index, 65535)
+                bend = (rail % 256, rail // 256)
+                # The lips have no sunset backlight. Carry the distance
+                # along the cross-section for the gloss and contact shade.
+                rim = lip_arc.data[loop_index].value
+            else:
+                bend = (tip.get(j, 0), unit(tip_weight(j, vert)))
             if portrait_ink:
                 hi, lo = split(cheek_normal.xy)
                 direction = (*hi, lo[0])
@@ -3895,7 +4120,7 @@ for ob, j in parts:
 corrective_start = W - 128
 if (
     8 * len(joints) > yura_mesh.LIP_START
-    or yura_mesh.LIP_START + 8 * math.ceil(len(lips.data.vertices) / 4) > corrective_start
+    or yura_mesh.LIP_START + 8 * math.ceil(len(lip_index) / 4) > corrective_start
     or max(low_angle) >= 64 * frames
 ):
     raise ValueError("Yura's transforms, lips or corrective exceed the animation texture")
@@ -3917,7 +4142,8 @@ for i in range(frames):
             put(j * 8 + k, i, hi)
             put(j * 8 + k + 4, i, lo)
     evaluated = lips.evaluated_get(bpy.context.evaluated_depsgraph_get())
-    for q, vertex in enumerate(evaluated.data.vertices):
+    for k, q in lip_index.items():
+        vertex = evaluated.data.vertices[k]
         index = yura_mesh.LIP_START + q // 4 * 8 + q % 4
         hi, lo = split(C.transposed() @ vertex.co / scale / 400)
         put(index, i, hi)
@@ -3939,6 +4165,12 @@ for i, (_, c) in paints.items():
 geometry.export(root / "src/engine/art/meshes", rig, head, root / "src/demos/anime_3d.goose")
 
 
+# Add the eyelid keys before the studio holds all channels on threes.
+for key in blinks.values():
+    for frame in range(frames + 1):
+        key.value = yura_studio.blink(frame)
+        key.keyframe_insert(data_path="value", frame=1 + frame * 3)
+
 # Build the native preview only after exporting the original surfaces.
 yura_studio.setup(
     scene, cam, mats, parts, custom, root / "public/art/bg/yura-city.webp", C, scale, floor_offset
@@ -3948,4 +4180,5 @@ for ob in groups[0].objects:
     if ob.name.startswith("Nose •"):
         correctives[ob] = low_angle_key(ob)
 yura_studio.drive_portrait(joints[head][0], cam, correctives.values())
+scene.frame_set(34)
 bpy.ops.wm.save_as_mainfile(filepath=str(root / "art-source/yura/Yura.blend"), compress=True)

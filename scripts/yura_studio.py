@@ -32,6 +32,7 @@ def key_light():
     # Blender coordinates, so negative Y points towards the lens.
     group = bpy.data.node_groups.new("Yura • move the light", "ShaderNodeTree")
     group.interface.new_socket(name="Light", in_out="OUTPUT", socket_type="NodeSocketFloat")
+    group.interface.new_socket(name="Direction", in_out="OUTPUT", socket_type="NodeSocketVector")
     group.interface.new_socket(name="Normal", in_out="INPUT", socket_type="NodeSocketVector")
     dot = node(group, "VectorMath", -10, 80, "Facing the key")
     dot.operation = "DOT_PRODUCT"
@@ -44,13 +45,14 @@ def key_light():
     out = group.nodes.new("NodeGroupOutput")
     out.location = (215, 80)
     group.links.new(dot.outputs["Value"], out.inputs[0])
+    group.links.new(direction.outputs[0], out.inputs[1])
     for i in range(73):
         direction.inputs[0].default_value = (0.64 + 0.45 * sin(i * tau / 72), -cues(i)[0], 0.64)
         direction.inputs[0].keyframe_insert("default_value", frame=1 + i * 3)
     return group
 
 
-def look_at(tree, paint):
+def look_at(tree):
     # The iris travels inside the liner. Its local X follows the head
     # across both eyes even though their painted UVs are mirror images.
     link = tree.links.new
@@ -107,46 +109,13 @@ def look_at(tree, paint):
         mix.inputs[inside + 1].default_value = tint
         link(colour, mix.inputs[2 - inside])
         colour = mix.outputs[0]
-    limits = node(tree, "Attribute", -1510, 1160, "Lids")
-    limits.attribute_name = "Opening"
-    split = node(tree, "SeparateXYZ", -1280, 1160)
-    link(limits.outputs["Vector"], split.inputs[0])
-    opening = node(tree, "Math", -1030, 1160)
-    opening.operation = "MINIMUM"
-    opening.use_clamp = True
-    link(split.outputs[0], opening.inputs[0])
-    link(split.outputs[1], opening.inputs[1])
-    overlay = node(tree, "MixRGB", -612, 877, "Gaze")
-    link(opening.outputs[0], overlay.inputs[0])
-    link(paint, overlay.inputs[1])
-    link(colour, overlay.inputs[2])
-    return overlay.outputs[0]
+    return colour
 
 
-def blink(tree, paint):
-    # Signed distance from the lash is stored at the eye patch vertices.
-    # This keeps the eyelid on the same curved surface as the painted eye.
-    distance = node(tree, "Attribute", -1120, 0, "Upper lash")
-    distance.attribute_name = "Eyelid"
-    line = node(tree, "Math", -890, -205)
-    line.operation = "ABSOLUTE"
-    tree.links.new(distance.outputs["Fac"], line.inputs[0])
-    lid = node(tree, "ValToRGB", -670, -275, "Closed eye")
-    lid.color_ramp.interpolation = "CONSTANT"
-    dark, skin = lid.color_ramp.elements
-    dark.color = (0.019, 0.003, 0.008, 1)
-    skin.position = 0.26
-    skin.color = (0.906, 0.533, 0.381, 1)
-    rose = lid.color_ramp.elements.new(0.22)
-    rose.color = (0.65, 0.25, 0.19, 1)
-    tree.links.new(line.outputs[0], lid.inputs[0])
-    mix = node(tree, "MixRGB", -390, 540, "Blink")
-    tree.links.new(paint, mix.inputs[1])
-    tree.links.new(lid.outputs[0], mix.inputs[2])
-    for frame, weight in [(1, 0), (70, 1), (73, 0)]:
-        mix.inputs[0].default_value = weight
-        mix.inputs[0].keyframe_insert("default_value", frame=frame)
-    return mix.outputs[0]
+def blink(i):
+    # The upper lid settles slightly into the smirk before the cut.
+    i %= 72
+    return max(1 - abs(i - 23), 0.13 * ease((i - 15) / 5) * ease((23 - i) / 2))
 
 
 def draw_nose(face, axis, scale):
@@ -231,6 +200,101 @@ def drive_portrait(head, camera, keys):
         driver.expression = f"smoothstep(.16,.72,-z/{dist})*smoothstep(.26,.65,-y/{dist})"
 
 
+def eyelid_pigment(tree, paint):
+    # The blink key carries the liner. Fade its painted lash roots into
+    # a single narrow stroke as the two rims come together.
+    edge = node(tree, "Attribute", -1650, 710, "Upper and lower rims")
+    edge.attribute_name = "Lid edge"
+    colour = node(tree, "ValToRGB", -1430, 735, "Closed lid")
+    dark, light = colour.color_ramp.elements
+    dark.position = 0.044
+    dark.color = (0.012, 0.003, 0.006, 1)
+    light.position = 0.78
+    light.color = (0.93, 0.54, 0.38, 1)
+    colour.color_ramp.elements.new(0.135).color = (0.68, 0.31, 0.26, 1)
+    tree.links.new(edge.outputs["Fac"], colour.inputs["Fac"])
+    mix = node(tree, "MixRGB", -625, 790, "Ink on the closed lid")
+    tree.links.new(paint, mix.inputs[1])
+    tree.links.new(colour.outputs[0], mix.inputs[2])
+    for frame, value in [(67, 0), (70, 1), (73, 0)]:
+        mix.inputs[0].default_value = value
+        mix.inputs[0].keyframe_insert("default_value", frame=frame)
+    return mix.outputs[0]
+
+
+def lip_pigment(tree, paint):
+    # Fade to the skin on the outside of the moving lip. This prevents
+    # the small painted shadow from stretching all the way to the chin.
+    arc = node(tree, "Attribute", -1540, 685, "Across the lips")
+    arc.attribute_name = "Lip arc"
+    mask = node(tree, "ValToRGB", -1320, 720, "Vermilion")
+    mask.color_ramp.elements[1].position = 0.065
+    mask.color_ramp.elements.new(0.826).color = (1, 1, 1, 1)
+    mask.color_ramp.elements.new(0.90).color = (0, 0, 0, 1)
+    tree.links.new(arc.outputs["Fac"], mask.inputs["Fac"])
+    mix = node(tree, "MixRGB", -625, 790, "Lips into cheek")
+    mix.inputs[1].default_value = (0.91, 0.523, 0.386, 1)
+    tree.links.new(mask.outputs[0], mix.inputs[0])
+    tree.links.new(paint, mix.inputs[2])
+    return mix.outputs[0]
+
+
+def model_features(tree, key, colour, i):
+    # Use the sculpt for local relief on top of the drawn cheek shadow.
+    # Keep both directions editable in the file, including on shape keys.
+    link = tree.links.new
+    mask = node(tree, "Attribute", -325, -890, "Where to read the sculpt")
+    mask.attribute_name = "Relief"
+    normals = node(tree, "Attribute", -1240, -690, "Sculpted surface")
+    normals.attribute_name = "Form normal"
+    world = node(tree, "VectorTransform", -1020, -660, "Head to world")
+    world.vector_type = "NORMAL"
+    world.convert_from = "OBJECT"
+    world.convert_to = "WORLD"
+    link(normals.outputs["Vector"], world.inputs[0])
+    light = node(tree, "Group", -790, -660)
+    light.node_tree = key
+    link(world.outputs[0], light.inputs["Normal"])
+    falloff = node(tree, "ValToRGB", -550, -660, "Turn the small planes")
+    link(light.outputs[0], falloff.inputs[0])
+    dark, lit = falloff.color_ramp.elements
+    dark.color = (0.56, 0.29, 0.32, 1)
+    dark.position = 0.085
+    lit.color = (1.095, 1.18, 1.23, 1)
+    lit.position = 0.97
+    falloff.color_ramp.elements.new(0.48).color = (0.95, 0.88, 0.84, 1)
+    view = node(tree, "NewGeometry", -1090, -960, "Eye ray")
+    half = node(tree, "VectorMath", -815, -980, "Highlight direction")
+    half.operation = "ADD"
+    link(view.outputs["Incoming"], half.inputs[0])
+    link(light.outputs[1], half.inputs[1])
+    unit = node(tree, "VectorMath", -620, -981)
+    unit.operation = "NORMALIZE"
+    link(half.outputs[0], unit.inputs[0])
+    gloss = node(tree, "VectorMath", -380, -1180, "Facing the highlight")
+    gloss.operation = "DOT_PRODUCT"
+    link(world.outputs[0], gloss.inputs[0])
+    link(unit.outputs[0], gloss.inputs[1])
+    gleam = node(tree, "ValToRGB", -147, -1090, "Glints")
+    link(gloss.outputs["Value"], gleam.inputs[0])
+    start, peak = gleam.color_ramp.elements
+    start.position = 0.956 if i == 28 else 0.91
+    peak.position = 0.985
+    strength = {0: 0.21, 23: 0.035, 24: 0.25, 28: 0.81}[i]
+    peak.color = (strength, strength * 0.87, strength * 0.76, 1)
+    tint = multiply(tree, colour, falloff.outputs[0], 350, -520)
+    gloss_layer = node(tree, "MixRGB", 560, -360, "Glaze")
+    gloss_layer.blend_type = "ADD"
+    gloss_layer.inputs[0].default_value = 1
+    link(tint, gloss_layer.inputs[1])
+    link(gleam.outputs[0], gloss_layer.inputs[2])
+    blend = node(tree, "MixRGB", 775, 205, "Preserve the painted terminator")
+    link(mask.outputs["Fac"], blend.inputs[0])
+    link(colour, blend.inputs[1])
+    link(gloss_layer.outputs[0], blend.inputs[2])
+    return blend.outputs[0]
+
+
 def material(m, i, key):
     tree = m.node_tree
     save = next((n.image for n in tree.nodes if n.type == "TEX_IMAGE"), None)
@@ -245,7 +309,11 @@ def material(m, i, key):
         flat.outputs[0].default_value = m.diffuse_color
         paint = flat.outputs[0]
     if i == 23:
-        paint = blink(tree, look_at(tree, paint))
+        paint = eyelid_pigment(tree, paint)
+    elif i == 24:
+        paint = lip_pigment(tree, paint)
+    elif i == 28:
+        paint = look_at(tree)
     light = node(tree, "Group", -840, 0)
     light.node_tree = key
     if i == 24 or 50 <= i <= 53:
@@ -270,7 +338,7 @@ def material(m, i, key):
     if i >= 54:
         # Painted rooftop and contact shadows sit outside the character light.
         dark.color = lit.color = (1, 1, 1, 1)
-    elif i == 0 or 23 <= i <= 27:
+    elif i == 0 or 23 <= i <= 29:
         dark.color = (0.233, 0.136, 0.255, 1)
     elif i >= 50:
         dark.color = (0.39, 0.25, 0.32, 1)
@@ -313,7 +381,10 @@ def material(m, i, key):
         jaw.color_ramp.elements.new(0.527).color = (0.90, 0.65, 0.61, 1)
         link(distance.outputs[0], jaw.inputs[0])
         colour = multiply(tree, colour, jaw.outputs[0], 200, 295)
-    x = 420 if i == 0 else 200
+    x = 200
+    if i in (0, 23, 24, 28):
+        colour = model_features(tree, key, colour, i)
+        x = 990
     emit = node(tree, "Emission", x, 300)
     link(colour, emit.inputs[0])
     if i in (38, 15):
@@ -518,8 +589,16 @@ def setup(scene, cam, materials, parts, custom, sky, axis, scale, floor_offset):
             material(m, i, key)
     ink = ink_material()
     for ob, j in parts:
-        normals, widths, colours = custom[ob]
+        normals, widths, colours, relief = custom[ob]
         mesh = ob.data
+        # Save the smooth geometric normal before replacing it with
+        # the wider planes used to paint the face.
+        if relief is not None:
+            mask = mesh.attributes.new("Relief", "FLOAT", "CORNER")
+            mask.data.foreach_set("value", relief)
+            form = mesh.attributes.new("Form normal", "FLOAT_VECTOR", "POINT")
+            for datum, vertex in zip(form.data, mesh.vertices):
+                datum.vector = vertex.normal
         mesh.normals_split_custom_set(normals)
         ao = mesh.color_attributes.new(name="Occlusion", type="BYTE_COLOR", domain="POINT")
         for datum, colour in zip(ao.data, colours):
@@ -528,25 +607,18 @@ def setup(scene, cam, materials, parts, custom, sky, axis, scale, floor_offset):
             direction = mesh.attributes.new("Paint direction", "FLOAT_VECTOR", "CORNER")
             for datum, normal in zip(direction.data, normals):
                 datum.vector = normal
-        if materials[23].name in mesh.materials:
-            lid = mesh.attributes.new("Eyelid", "FLOAT", "POINT")
+        if materials[28].name in mesh.materials:
             iris = mesh.attributes.new("Iris", "FLOAT_VECTOR", "POINT")
-            opening = mesh.attributes.new("Opening", "FLOAT_VECTOR", "POINT")
             for loop in mesh.loops:
                 x, y = mesh.uv_layers.active.data[loop.index].uv
                 k = loop.vertex_index
                 dx, dy = 1536 * x - 591.5, (1 - y) * 1024 - 231.7
-                top = -8.41 + 0.129 * dx + 0.00657 * dx * dx
-                bottom = 5.96 + 0.185 * dx - 0.00445 * min(dx, 0) ** 2 + 0.00079 * dx * dx
                 iris.data[k].vector = (dx if mesh.vertices[k].co.x < 0 else -dx, dy - 0.152 * dx, 0)
-                opening.data[k].vector = (dy - top + 0.88, bottom - dy + 0.88, 0)
-                u = (1536 * x - 512) / 149
-                line = (1 - y) * 1024 - 206 - 44 * u - 9 * sin(tau * 0.5 * u)
-                width = 1 + 3 * sin(tau * 0.5 * min(1, max(0, u)) ** 0.5)
-                lid.data[loop.vertex_index].value = 0.25 * line / width
         if materials[0].name in mesh.materials:
             draw_nose(ob, axis, scale)
-        if not max(widths) or materials[27].name in mesh.materials:
+        # The recessed mouth is already inked at both edges. A second,
+        # inverted shell can leak through the teeth when she speaks.
+        if not max(widths) or materials[27].name in mesh.materials or materials[24].name in mesh.materials:
             continue
         vg = ob.vertex_groups.new(name="Line weight")
         for k, w in enumerate(widths):
