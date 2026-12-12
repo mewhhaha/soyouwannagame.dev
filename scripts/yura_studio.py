@@ -273,18 +273,23 @@ def material(m, i, key):
     ambient.layer_name = "Occlusion"
     colour = multiply(tree, shaded, ambient.outputs["Color"], -8, 295)
     if i == 0:
-        contour = node(tree, "Attribute", -246, -225)
+        # A thin ink stroke separates the chin from the reflected light
+        # under the jaw. Keep it attached to the same contour as the player.
+        contour = node(tree, "Attribute", -605, -310)
         contour.attribute_name = "Jaw contour"
-        shadow = node(tree, "Math", -8, -190, "Under the chin")
-        shadow.operation = "LESS_THAN"
-        shadow.inputs[1].default_value = 0
-        link(contour.outputs["Fac"], shadow.inputs[0])
-        jaw = node(tree, "MixRGB", 200, 295, "Jaw shadow")
-        jaw.blend_type = "MULTIPLY"
-        link(shadow.outputs[0], jaw.inputs[0])
-        link(colour, jaw.inputs[1])
-        jaw.inputs[2].default_value = (0.162, 0.058, 0.075, 1)
-        colour = jaw.outputs[0]
+        distance = node(tree, "MapRange", -395, -310, "Distance to the chin")
+        distance.inputs[1].default_value = -5
+        distance.inputs[2].default_value = 5
+        link(contour.outputs["Fac"], distance.inputs[0])
+        jaw = node(tree, "ValToRGB", -155, -310, "Reflected light and jaw line")
+        deep, skin = jaw.color_ramp.elements
+        deep.color = (0.104, 0.032, 0.061, 1)
+        skin.color = (1, 1, 1, 1)
+        jaw.color_ramp.elements.new(0.415).color = (0.30, 0.055, 0.066, 1)
+        jaw.color_ramp.elements.new(0.484).color = (0.016, 0.002, 0.01, 1)
+        jaw.color_ramp.elements.new(0.527).color = (0.90, 0.65, 0.61, 1)
+        link(distance.outputs[0], jaw.inputs[0])
+        colour = multiply(tree, colour, jaw.outputs[0], 200, 295)
     x = 420 if i == 0 else 200
     emit = node(tree, "Emission", x, 300)
     link(colour, emit.inputs[0])

@@ -12,6 +12,7 @@ from pathlib import Path
 import bpy
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
+from mathutils.geometry import barycentric_transform
 
 root = Path.cwd()
 if not bpy.app.background or bpy.data.filepath:
@@ -3607,26 +3608,77 @@ def split(v):
     return bytes(x >> 8 for x in q), bytes(x & 255 for x in q)
 
 
+def portrait_paint(mat):
+    return mat == 0 or 23 <= mat <= 27 or 50 <= mat <= 53
+
+
+def portrait_direction(bind):
+    # Widen the band of light over the cheekbone, tuck it back under the
+    # cheek, then turn the normal around the much smaller chin. Keep the
+    # slopes almost linear across the moving mouth and the painted eyes.
+    x, y = bind.x, bind.y - 674
+    cheek = math.exp(-(((y + 9.6) / 7.6) ** 2))
+    temple = ease((abs(x) - 11) / 17)
+    hollow = ease((-y - 10) / 13)
+    chin = ease((-y - 33) / 12)
+    dx = x * (0.0185 + 0.006 * temple - 0.0045 * cheek + 0.002 * hollow + 0.018 * chin)
+    dy = 0.005 * (y + 1) + 0.027 * cheek + 0.014 * hollow + 0.105 * chin - 0.061 * ease((-y - 42) / 6)
+    return V((dx, dy, 1))
+
+
+def hemisphere(count):
+    for i in range(count):
+        r = math.sqrt((i + 0.5) / count)
+        angle = i * 2.39996323
+        yield V((r * cos(angle), r * sin(angle), math.sqrt(1 - r * r)))
+
+
 # Measure local visibility on the dressed model. A cosine-weighted
 # hemisphere darkens overlapping folds without painting in a key light.
 # The separate back-light visibility masks the bright sunset rim.
 def bake_visibility():
     scene.frame_set(34)
-    points, triangles = [], []
+    points, triangles, locks = [], [], []
     for ob, j in parts:
         if j in (bird, *wings, pad) or ob.name.startswith("Stitch"):
             continue
         start = len(points)
         points.extend(ob.matrix_world @ v.co / scale for v in ob.data.vertices)
         ob.data.calc_loop_triangles()
-        triangles.extend(tuple(k + start for k in t.vertices) for t in ob.data.loop_triangles)
+        faces = [tuple(k + start for k in t.vertices) for t in ob.data.loop_triangles]
+        triangles.extend(faces)
+        if groups[1] in ob.users_collection:
+            locks.extend(faces)
     bvh = BVHTree.FromPolygons(points, triangles, all_triangles=True)
-    rays = []
-    for i in range(24):
-        r = math.sqrt((i + 0.5) / 24)
-        angle = i * 2.39996323
-        rays.append(V((r * cos(angle), r * sin(angle), math.sqrt(1 - r * r))))
+    rays = list(hemisphere(24))
     sun = C @ V((0.87, 0.31, -0.5)).normalized()
+
+    # Treat skin, eyeliner, cheek paint and lips as one surface. Looking
+    # only at the hair keeps a decal from casting a shadow on its own face.
+    hair_tree = BVHTree.FromPolygons(points, locks, all_triangles=True)
+    head_frame = joints[head][0].matrix_world.to_3x3() @ C
+    sky = [head_frame @ ray for ray in hemisphere(120)]
+
+    def hair_light(p):
+        covered = 0.0
+        for ray in sky:
+            distance = hair_tree.ray_cast(p, ray, 28)[3]
+            if distance is not None:
+                covered += 1 - distance / 28
+        return 1 - covered / len(sky)
+
+    # The makeup is lifted slightly off the skin. Project the same soft
+    # shadow through it so the border of each patch disappears.
+    face = next(ob for ob, j in parts if j == head and mats[0].name in ob.data.materials)
+    skin = [v.co for v in face.data.vertices]
+    facets = [tuple(t.vertices) for t in face.data.loop_triangles]
+    surface = BVHTree.FromPolygons(skin, facets, all_triangles=True)
+    values = [V((hair_light(face.matrix_world @ p / scale), 0, 0)) for p in skin]
+
+    def makeup_light(p):
+        point, _, index, _ = surface.find_nearest(p)
+        i, j, k = facets[index]
+        return barycentric_transform(point, skin[i], skin[j], skin[k], values[i], values[j], values[k]).x
 
     def sample(p, n):
         at = p + n * 0.52
@@ -3642,8 +3694,15 @@ def bake_visibility():
     light = {}
     for ob, j in parts:
         basis = ob.matrix_world.to_3x3()
+        material = paint_id[ob.data.materials[0]]
         for v in ob.data.vertices:
-            if j in (bird, *wings) or v.normal.length < 0.05:
+            if ob == face:
+                light[ob, v.index] = (values[v.index].x, 1)
+            elif material in (23, 24, 25, 26):
+                light[ob, v.index] = (makeup_light(v.co), 1)
+            elif material == 27:
+                light[ob, v.index] = (hair_light(ob.matrix_world @ v.co / scale), 1)
+            elif j in (bird, *wings) or v.normal.length < 0.05:
                 light[ob, v.index] = (1, 1)
             else:
                 light[ob, v.index] = sample(ob.matrix_world @ v.co / scale, (basis @ v.normal).normalized())
@@ -3674,12 +3733,11 @@ for ob, j in parts:
             raw = C.transposed() @ tri.normal
             hull = C.transposed() @ vert.normal
             clean = hull.copy()
-            portrait_ink = mat == 0 or 23 <= mat <= 27 or 50 <= mat <= 53
+            portrait_ink = portrait_paint(mat)
             if portrait_ink:
-                # Light the cheek as one broad curve across the sculpt and makeup.
                 # Store both slopes at 16 bits. Interpolating rounded 8-bit normals
                 # made the hard shadow wobble across the cheek in the close-up.
-                cheek_normal = V((bind.x * 0.0185, (bind.y - 673) * 0.008, 1))
+                cheek_normal = portrait_direction(bind)
                 clean = cheek_normal.normalized()
             elif j in (head, fringe) and mat in (3, 4, 5, 16):
                 cap = (bind - V((0, 681, 0))).normalized()
@@ -3723,7 +3781,13 @@ for ob, j in parts:
             # hand-shaped lighting normals on the original editable mesh.
             if portrait_ink:
                 cheek = math.exp(-(((abs(bind.x) - 18) / 16) ** 2) - ((bind.y - 666) / 9) ** 2)
-                shade = (1, 1 - 0.21 * cheek, 1 - 0.12 * cheek, 1)
+                shadow = 1 - ambient
+                shade = (
+                    (1 - 0.61 * shadow) ** 2,
+                    (1 - 0.83 * shadow) ** 2 * (1 - 0.21 * cheek),
+                    (1 - 0.77 * shadow) ** 2 * (1 - 0.12 * cheek),
+                    1,
+                )
             elif mat in (6, 15, 38) or ob.name.startswith("Stitch") or j in (bird, *wings, pad):
                 shade = (1, 1, 1, 1)
             elif mat == 1 and j == rib and bind.y > 581:

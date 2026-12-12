@@ -89,7 +89,9 @@ let MODEL = embed_shader("vert", """
         }else{
             normal=normalize(rot*(cleanAO.rgb*2.-1.));
         }
-        visibility=vec2(cleanAO.a,shellRim.a);
+        // Skin has no sunset rim mask. Send the view along the head's
+        // right axis in its place so the nose can turn into profile.
+        visibility=vec2(cleanAO.a,mat==0?dot(viewDir,rot[0]):shellRim.a);
         paint=data(mat,textureSize(mesh,0).y-1);
         tex=vec3(float(mat)+(joint>=11&&joint<=13?128.:0.),(atlas.xy*256.+atlas.zw)/257.);
         volume=normalize(rot*(shellRim.rgb*2.-1.));
@@ -124,6 +126,58 @@ let FACE = embed_shader("frag", """
     layout(set=3,binding=0) uniform Light { vec4 light; vec4 options; vec4 headLight; };
     layout(location=0) out vec4 color;
 
+    vec3 nosePaint(vec3 face,vec3 p,float key,float lightSide,float shade) {
+        float sideView=visibility.y;
+        vec2 q=vec2(p.x,p.y+15.);
+        // As the face turns, carry the ink around to the far plane.
+        float turn=smoothstep(.04,.44,abs(sideView));
+        float plane=abs(q.x+sign(sideView)*(1.56-.10*q.y))+.61*abs(q.y+1.2);
+        float side=(1.-smoothstep(1.47,1.77,plane))*turn;
+        float point=abs(q.x)+max(q.y*.64,-q.y*1.16);
+        float tip=1.-smoothstep(3.21,3.54,point);
+        float underside=1.-smoothstep(-1.95,-.85,q.y+.12*q.x*lightSide);
+        float bevel=tip*max(1.-smoothstep(-.02,.16,key),.39*underside);
+        float ridge=smoothstep(41.8,46.6,p.z);
+        face+=ridge*vec3(.039,.071,.061)*smoothstep(.41,.94,key);
+        vec3 shadow=mix(vec3(.24,.074,.134),vec3(.635,.304,.249),shade);
+        face=mix(face,shadow,max(.77*bevel*(1.-.86*turn),side));
+        vec2 shine=vec2(q.x-1.42*mix(lightSide,sign(sideView),turn),q.y-1.38);
+        float glint=abs(shine.x)+.73*abs(shine.y-.63*shine.x*lightSide);
+        float gleam=1.-smoothstep(.62,1.02,glint-.51*turn);
+        face=mix(face,vec3(1.,.959,.86),gleam*(.86-.31*turn));
+        float offset=abs(q.x)-2.36;
+        float arch=abs(q.y+1.91+.49*offset*offset+.12*offset);
+        float line=1.-smoothstep(.076,.26,arch+.16*offset*offset);
+        float weight=smoothstep(-.8,.93,(2.3*sideView-.53*lightSide)*q.x-.15);
+        face=mix(face,vec3(.21,.036,.056),line*weight);
+        return face;
+    }
+
+    vec3 jawPaint(vec3 face,vec3 p,float key,float facing,float shade) {
+        // The signed distance in the skin UV keeps the ink stroke
+        // and warm reflected light attached to the chin in every view.
+        float chin=(tex.y-.5)*256.;
+        float jaw=1.-smoothstep(-.13,.19,chin);
+        float warm=smoothstep(-.52,.83,key);
+        float stroke=1.-smoothstep(.12,.59,abs(chin+.16));
+        float roll=1.-smoothstep(.0,5.,chin);
+        float plane=smoothstep(-1.,-.1,chin+.64*abs(p.x)-9.);
+        vec3 throat=mix(vec3(.15,.037,.091),vec3(.63,.221,.208),warm);
+        throat*=.70+.30*plane;
+        throat+=vec3(.15,.037,.007)*(1.-smoothstep(.26,5.,-chin));
+        face*=mix(vec3(1.),vec3(.96,.835,.8),roll);
+        face=mix(face,throat,jaw);
+        face=mix(face,vec3(.134,.026,.057),stroke*.86);
+        float rim=1.-smoothstep(.0,.37,facing);
+        float edge=smoothstep(.22,.74,key);
+        face+=vec3(.46,.29,.19)*rim*edge;
+        // A short glint only catches the raised, sunlit cheek.
+        vec2 d=vec2(abs(p.x)-16.,p.y+7.4);
+        float accent=1.-smoothstep(.08,.51,abs(d.y+d.x*.34)+.18*abs(d.x));
+        face+=vec3(.092,.152,.162)*accent*shade*smoothstep(.48,.93,key);
+        return face;
+    }
+
     void main() {
         // The intermediate image has Y down. Cross the derivatives
         // in this order to recover a front-facing plane normal.
@@ -141,7 +195,6 @@ let FACE = embed_shader("frag", """
         float threshold=.34;
         float shade=cel?smoothstep(threshold-aa,threshold+aa,diffuse):clamp(.20+.82*diffuse,0.,1.);
         vec3 hl=normalize(headLight.xyz);
-        vec3 shadowPaint=vec3(.515,.391,.538);
         if(mat>=50){
             color=vec4(paint*mix(vec3(.66,.53,.61),vec3(1.),shade),1.);
             return;
@@ -211,10 +264,20 @@ let FACE = embed_shader("frag", """
                     eyeLight*=1.-closed;
                 }
             }
-            // The hair casts a broad shape over the brow. The tip is
-            // anchored to the part, with a parallax shift from the key.
-            float blush=exp(-length((abs(p.xy)-vec2(18.,12.))*vec2(.082,.154)));
-            face-=vec3(.002,.074,.04)*blush;
+            // Warm the cheek and the edge of the cel shadow without
+            // blurring the split between the light and dark paint.
+            vec2 cheek=(vec2(abs(p.x),p.y)-vec2(17.,-11.))*vec2(.079,.154);
+            float blush=exp2(-dot(cheek,cheek));
+            float roundness=smoothstep(0.,.94,diffuse);
+            float bounce=cel?1.-smoothstep(0.,.062,abs(diffuse-threshold)):0.;
+            vec2 arc=vec2(p.x*.028,(p.y+14.)*.031);
+            float fold=smoothstep(.23,1.15,dot(arc,arc));
+            vec3 tint=vec3(1.)-vec3(.007,.13,.099)*blush;
+            tint+=vec3(.095,.138,.11)*(roundness-.53);
+            tint-=vec3(.067,.20,.222)*fold;
+            tint+=vec3(.084,-.056,-.082)*bounce;
+            face*=mix(tint,vec3(1.),eyeLight);
+            // The hair casts a broad shape over the brow.
             float under=1.-smoothstep(8.,20.,p.z);
             float band=abs(p.x+4.+.39*p.y+5.*hl.x)-clamp(2.5+.24*p.y,0.,10.);
             float lock=(1.-smoothstep(-.2,.3,band))*smoothstep(-9.,-7.,p.y);
@@ -222,37 +285,18 @@ let FACE = embed_shader("frag", """
             float crown=smoothstep(-.24,.25,crest);
             if(cel) shade*=1.-.49*max(under,max(lock,crown));
             if(mat==27)shade*=.84;
-            // Keep the eye colour visible in shadow. Catch light on the
-            // nose on a single plane, independent of the tiny profile bevel.
-            float iris=eyeLight;
-            face*=mix(mix(shadowPaint,vec3(.88,.81,.76),iris),vec3(1.),shade);
-            if(mat==0 && abs(p.x)<10. && p.z>36.){
-                vec2 q=vec2(p.x*(hl.x<-.13?-1.:1.),p.y+14.);
-                float side=smoothstep(.12,.39,q.x+q.y*.20);
-                float bevel=1.-smoothstep(.0,.4,abs(q.x-1.6)+abs(q.y+1.)*.61-2.27);
-                float down=1.-smoothstep(.1,.35,q.y+.53*q.x-.18);
-                vec3 halfTone=mix(vec3(.26,.12,.17),vec3(.59,.315,.26),shade);
-                face=mix(face,halfTone,side*bevel*down);
-                float shadow=cel?1.-smoothstep(.23,.82,shade):0.;
-                vec2 lightPlane=vec2(q.x+1.6,q.y-2.+q.x*.46);
-                float glint=abs(lightPlane.x)+abs(lightPlane.y)*.72;
-                float lit=1.-smoothstep(-.1,.22,glint-1.87-1.22*shadow);
-                face=mix(face,vec3(1.,.876,.777),lit*(.42+.45*shadow));
-                float nostril=abs(q.y+1.95+.75*(q.x+1.73)*(q.x+1.73));
-                face=mix(face,vec3(.194,.068,.09),(1.-smoothstep(.06,.27,nostril))*smoothstep(-2.87,-2.36,q.x)*(1.-smoothstep(-1.25,-.94,q.x)));
+            // Keep the eye colour visible in shadow.
+            vec3 shadowPaint=mix(vec3(.49,.346,.486),vec3(.88,.81,.76),eyeLight);
+            face*=mix(shadowPaint,vec3(1.),shade);
+            if(mat==0){
+                float key=dot(volume,l);
+                if(abs(p.x)<5. && p.z>37. && abs(p.y+15.)<9.)
+                    face=nosePaint(face,p,key,hl.x,shade);
+                face=jawPaint(face,p,key,dot(v,volume),shade);
             }
-            if(mat==0) {
-                // Blender's jaw contour travels with the skin. Interpolate
-                // the distance first so the shadow edge stays crisp.
-                float chin=(tex.y-.5)*256.;
-                float jaw=1.-smoothstep(-.29,.21,chin);
-                vec3 throat=mix(vec3(.156,.063,.097),vec3(.43,.198,.188),shade);
-                face=mix(face,throat,jaw);
-                float rim=1.-smoothstep(.0,.37,dot(v,volume));
-                float edge=smoothstep(.22,.74,dot(volume,l));
-                face+=vec3(.46,.29,.19)*rim*edge;
-            }
-            face*=.974+.028*ao;
+            // The hair occlusion is baked once across skin and makeup.
+            // Spare the iris so the gaze stays legible in silhouette.
+            face*=mix(vec3(.39,.17,.23),vec3(1.),ao+eyeLight*(1.-ao));
             color=vec4(face,1.);
             return;
         }
