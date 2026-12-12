@@ -3,7 +3,8 @@ import stage;
 import math;
 import std;
 
-// The GIFs in art-source/motion use a 208 x 160 cell, rooted at (88,154).
+// The GIFs in art-source/motion are drawn at 2x. Each logical
+// 208 x 160 cell has a foot anchor at (88,154).
 // 0–7 guard, 8–14 wind-up, 15–18 contact, 19–25 return, 26–39 recoil.
 fn fighter(left: bool, cell: i64, x: f64, feet: f64, size: f64, lift: f64 = 0.0) {
     ell(x, feet, 56*size, 7*size, "rgba(14,7,30,0.42)");

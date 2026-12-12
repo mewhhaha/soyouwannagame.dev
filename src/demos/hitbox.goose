@@ -12,8 +12,8 @@ let ARM_Y = FEET - 94*SCALE;
 struct Move { start: i64, startup: i64, active: i64, recovery: i64 }
 struct Fighter { x: f64, dir: f64, move: Move }
 struct Box { x: f64, y: f64, w: f64, h: f64 }
-let A = Fighter { 45, 1, Move { 10, 7, 4, 18 } };
-let B = Fighter { 115, -1, Move { 22, 5, 3, 9 } };
+let A = Fighter { 43.5, 1, Move { 10, 7, 4, 18 } };
+let B = Fighter { 116.5, -1, Move { 22, 5, 3, 9 } };
 
 // 0 ready, 1 startup, 2 active, 3 recovery.
 fn phase(m: Move, f: i64) -> i64 {
@@ -38,20 +38,25 @@ fn pose(m: Move, f: i64) -> i64 {
     return (f/3)%8;
 }
 
-// Lead glove centres measured from each GIF's foot anchor, in source pixels.
-let REACH_X = [32,33,33,32,31,30,30,31, 29,24,21,22,32,48,69,
-               84,85,85,84, 74,60,45,36,32,31,31];
+// Foot-relative glove centres in the logical 208 × 160 cells of fighters.mjs.
+// During the wind-up the arm folds back into the body box.
+let REACH_X = [33,34,34,33,32,31,31,32, 30,27,0,0,0,45,62,
+               84,85,85,84, 78,59,49,42,34,33,32];
 fn glove(p: Fighter, cell: i64) -> f64 {
     return p.x + p.dir * SCALE * REACH_X[cell];
 }
 fn body(p: Fighter, cell: i64) -> Box {
-    let lean = if cell >= 14 && cell <= 20 { 5.0 } else if cell >= 27 { -4.0 } else { 0.0 };
-    return Box { p.x + lean*p.dir - 10, FEET-52, 20, 52 };
+    let lean = if cell >= 14 && cell <= 20 { 5.0 } else if cell >= 26 && cell < 34 { -6.0 } else { 0.0 };
+    return Box { p.x + lean*p.dir - 10, FEET-54, 20, 54 };
+}
+fn exposed(cell: i64) -> bool {
+    return cell < 10 || (cell > 12 && cell < 26);
 }
 fn arm(p: Fighter, cell: i64) -> Box {
     let x = glove(p,cell) + p.dir*4;
     let shoulder = p.x + 7*p.dir;
-    let y = if cell >= 14 && cell <= 20 { ARM_Y } else { ARM_Y-3.0 };
+    let guard_y = if p.dir>0 { ARM_Y-5.0 } else { ARM_Y-3.0 };
+    let y = if cell >= 13 && cell <= 22 { ARM_Y } else { guard_y };
     return Box { min(shoulder,x), y-4, abs(x-shoulder), 8 };
 }
 fn fist(p: Fighter, cell: i64) -> Box {
@@ -67,7 +72,7 @@ fn first_hit(attacker: Fighter, defender: Fighter) -> i64 {
         if phase(attacker.move,f) != 2 { continue; }
         let red = fist(attacker,pose(attacker.move,f));
         let target = pose(defender.move,f);
-        if overlap(red,body(defender,target)) || overlap(red,arm(defender,target)) { return f; }
+        if overlap(red,body(defender,target)) || (exposed(target) && overlap(red,arm(defender,target))) { return f; }
     }
     return -1;
 }
@@ -90,7 +95,7 @@ fn draw_player(p: Fighter, f: i64, struck: i64, show: bool) {
     sparring::fighter(p.dir>0,cell,me.x,FEET,SCALE);
     if show {
         outline(body(me,cell),false);
-        if cell < 26 { outline(arm(me,cell),false); }
+        if exposed(cell) { outline(arm(me,cell),false); }
         if !hurt && phase(p.move,f)==2 { outline(fist(me,cell),true); }
     }
 }
@@ -110,10 +115,10 @@ export "hitbox" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     grad_rect(0,0,W,H,"rgba(34,9,38,0.12)","rgba(14,9,35,0.46)");
     draw_player(A,f,hit,show);
     draw_player(B,f,first_hit(A,B),show);
-    if hit >= 0 && f >= hit {
+    if hit >= 0 && f > hit {
         // Leave the overlap visible on the exact contact frame.
         let x = (glove(A,pose(A.move,hit))+glove(B,pose(B.move,hit)))/2;
-        sparring::impact(x,ARM_Y,f-hit,if show { 14.0 } else { 30.0 });
+        sparring::impact(x,ARM_Y,f-hit-1,if show { 14.0 } else { 30.0 });
     }
     sparring::hud(if hit>=0 && f>=hit { 0.8+0.2*clamp((f-62)/22.0,0.0,1.0) } else { 1.0 },1,f);
     rect(3,85,154,13,"rgba(13,9,30,0.93)");

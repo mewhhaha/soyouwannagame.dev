@@ -8,7 +8,7 @@ import vec;
 // A sword with no attack animation, in 3D. The arrow keys say where the hand should be, a
 // spring pulls the hand there, and the blade swings from the hand like a rod on a hinge.
 // A hit hurts as much as the blade was moving when it landed.
-// The picture is drawn the 1998 way: faceted meshes and 32 x 32 textures with no smoothing.
+// The picture is drawn the 1998 way: faceted meshes and small textures with no smoothing.
 
 let LOOP = 10.0;
 let SCALE = 3;
@@ -27,8 +27,8 @@ let DXW = 1.45;       // where the dummy stands, straight ahead of the fighter
 
 var pixels: u8[SW*SH*4] = [0; SW*SH*4];
 var depth: f64[SW*SH] = [0.0; SW*SH];
-// The room and character sheets are stacked, with five 32px tiles to a row.
-var sheet: u8[125440] = [0; 125440];
+// Stack the room (32px tiles) and character (64px tiles) in one buffer.
+var sheet: u8[309760] = [0; 309760];
 var sheet_ready = false;
 
 let T_FLOOR = 0;
@@ -94,8 +94,11 @@ fn tri(a: i64, b: i64, c: i64, ua: f64, va: f64, ub: f64, vb: f64, uc: f64, vc: 
     let right = min(SW - 1.0, floor(max(x0, max(x1, x2)))) as i64;
     let top = max(0.0, floor(min(y0, min(y1, y2)))) as i64;
     let bottom = min(SH - 1.0, floor(max(y0, max(y1, y2)))) as i64;
-    let tile_x = (tile % 5) * 32;
-    let tile_y = (tile / 5) * 32 + (if tile>=15 { 4 } else { 0 });
+    let actor = tile>=PORTRAIT;
+    let stride = if actor { 320 } else { 160 };
+    let size = if actor { 64 } else { 32 };
+    let id = if actor { tile-PORTRAIT } else { tile };
+    let start = (if actor { 16000 } else { 0 }) + (id/5*stride+id%5)*size;
     var y = top;
     while y <= bottom {
         let py = y + 0.5;
@@ -121,9 +124,9 @@ fn tri(a: i64, b: i64, c: i64, ua: f64, va: f64, ub: f64, vb: f64, uc: f64, vc: 
                     let u = (e0 * ua * w0 + e1 * ub * w1 + e2 * uc * w2) / w;
                     let v = (e0 * va * w0 + e1 * vb * w1 + e2 * vc * w2) / w;
                     // No blending between texels: each one stays a hard square.
-                    let tu = ((u * 32 + 0.001) as i64) % 32;
-                    let tv = ((v * 32 + 0.001) as i64) % 32;
-                    let from = ((tile_y + tv) * 160 + tile_x + tu) * 4;
+                    let tu = ((u * size + 0.001) as i64) % size;
+                    let tv = ((v * size + 0.001) as i64) % size;
+                    let from = (start + tv*stride + tu) * 4;
                     // Things get darker with distance, like a torch-lit room.
                     let light = shade * clamp(1.34 - 0.075 / w, 0.35, 1.15);
                     pixels[at * 4] = min(255.0, sheet[from] as f64 * light) as u8;
@@ -513,17 +516,16 @@ fn draw_dummy() {
 // Two six-panel half shells wrap one tile each around the front and back.
 // Adjacent bands can use consecutive vertical slices of the same portrait.
 let PORTRAIT = 15;
-let HAIR = 16;
+let MAIL = 16;
 let STEEL = 17;
-let SCARF = 18;
-let TUNIC = 19;
+let LINING = 18;
 let HIDE = 20;
-let TRIM = 21;
+let BELT = 21;
 let CHEST = 22;
 let BACK = 23;
-let BELT = 24;
 let WOOL = 25;
 let COAT = 26;
+let RIM = 27;
 let UP = double3 { 0,1,0 };
 let FRONT = double3 { 1,0,0 };
 
@@ -532,7 +534,8 @@ fn corner(i: i64, point: double3) {
 }
 
 fn band(base: double3, top: double3, facing: double3, depth0: f64, width0: f64,
-        depth1: f64, width1: f64, front: i64, rear: i64, v0: f64=1, v1: f64=0) {
+        depth1: f64, width1: f64, front: i64, rear: i64, v0: f64=1, v1: f64=0,
+        arch0: f64=0, arch1: f64=0) {
     let h = length(top-base);
     if h < 0.0001 { return; }
     let axis = (top-base)/h;
@@ -547,13 +550,18 @@ fn band(base: double3, top: double3, facing: double3, depth0: f64, width0: f64,
         let b = a+PI/6;
         let mid = (a+b)*0.5;
         let ca=cos(a); let cb=cos(b); let sa=sin(a); let sb=sin(b);
-        let low_a = base+forward*(depth0*ca)+side*(width0*sa);
-        let low_b = base+forward*(depth0*cb)+side*(width0*sb);
-        let high_a = top+forward*(depth1*ca)+side*(width1*sa);
-        let high_b = top+forward*(depth1*cb)+side*(width1*sb);
+        // The coif rises above the brow and curves down toward the temples.
+        let rise_a = UP*pow(max(ca,0.0),2.0);
+        let rise_b = UP*pow(max(cb,0.0),2.0);
+        let low_a = base+forward*(depth0*ca)+side*(width0*sa)+rise_a*arch0;
+        let low_b = base+forward*(depth0*cb)+side*(width0*sb)+rise_b*arch0;
+        let high_a = top+forward*(depth1*ca)+side*(width1*sa)+rise_a*arch1;
+        let high_b = top+forward*(depth1*cb)+side*(width1*sb)+rise_b*arch1;
         corner(0,high_a); corner(1,high_b); corner(2,low_b); corner(3,low_a);
-        let tile = if i<6 { front } else { rear };
-        let cap = if front==PORTRAIT { HAIR } else { rear };
+        let opening = front==PORTRAIT || (front==LINING && rear==MAIL);
+        let tile = if i<6 && (!opening || (i>=1 && i<5)) { front } else { rear };
+        let portrait = tile==PORTRAIT;
+        let cap = rear;
         // The end faces seal seams when the elbow or knee bends.
         if dot(eye-top,axis)>0 && width1>0 {
             tri(5,0,1,0.5,0.5,0.5+0.46*ca,0.5+0.46*sa,0.5+0.46*cb,0.5+0.46*sb,cap,1.05,0);
@@ -567,15 +575,28 @@ fn band(base: double3, top: double3, facing: double3, depth0: f64, width0: f64,
         let diffuse = max(0.0,dot(normal,sun));
         let edge = max(0.0,dot(normal,double3 { -0.83,0.55,0 }));
         var light = 0.59+0.51*diffuse+0.29*edge;
-        if tile==PORTRAIT { light = 0.90+0.22*diffuse; }
-        if tile==STEEL || tile==TRIM {
+        if portrait { light = 1.0+0.14*diffuse; }
+        if tile==STEEL || tile==RIM || tile==CHEST || tile==BACK {
             let shine = max(0.0,dot(normal,normalize(sun+normalize(eye-low_a))));
-            light += 0.58*pow(shine,14.0);
+            light += 0.72*pow(shine,18.0);
         }
-        let left = (i%6)/6.0;
-        let right = left+1.0/6;
-        tri(0,1,2,left,v1,right,v1,right,v0,tile,light,0);
-        tri(0,2,3,left,v1,right,v0,left,v0,tile,light,0);
+        var left = (i%6)/6.0;
+        var right = left+1.0/6;
+        var t = v1;
+        var bottom = v0;
+        if portrait {
+            left = (i-1)/4.0;
+            right = left+0.25;
+        } else if tile==MAIL {
+            // Give the links roughly the same pitch across different panels.
+            left = i*0.5*(width0+width1)/1.19;
+            right = (i+1)*0.5*(width0+width1)/1.19;
+            t = 0.0;
+            bottom = length(high_a-low_a)/0.325;
+            light += 0.12;
+        }
+        tri(0,1,2,left,t,right,t,right,bottom,tile,light,0);
+        tri(0,2,3,left,t,right,bottom,left,bottom,tile,light,0);
     }
 }
 
@@ -585,27 +606,64 @@ fn sleeve(a: double3, b: double3, start: f64, end: f64, tile: i64) {
 
 fn leg(foot: double3, knee: double3, hip: double3) {
     let toe = foot+double3 { 0.057,0,0 };
-    band(toe,toe+UP*0.044,FRONT,0.151,0.084,0.151,0.084,WOOL,WOOL);
-    band(toe+UP*0.044,foot+UP*0.137,FRONT,0.15,0.084,0.086,0.075,HIDE,HIDE);
-    sleeve(foot+UP*0.083,lerp(foot,knee,0.86),0.073,0.106,HIDE);
-    sleeve(lerp(foot,knee,0.31),lerp(foot,knee,0.77),0.082,0.108,STEEL);
-    sleeve(lerp(foot,knee,0.78),knee,0.113,0.09,HIDE);
-    sleeve(knee-UP*0.035,knee+UP*0.069,0.097,0.107,STEEL);
-    sleeve(knee,hip,0.096,0.13,WOOL);
-    sleeve(lerp(knee,hip,0.45),lerp(knee,hip,0.57),0.119,0.12,HIDE);
+    band(toe,toe+UP*0.036,FRONT,0.151,0.084,0.151,0.084,LINING,LINING);
+    band(toe+UP*0.036,foot+UP*0.131,FRONT,0.15,0.084,0.086,0.075,HIDE,HIDE);
+    sleeve(foot+UP*0.087,knee,0.07,0.094,HIDE);
+    sleeve(lerp(foot,knee,0.28),lerp(foot,knee,0.71),0.073,0.103,STEEL);
+    sleeve(lerp(foot,knee,0.71),lerp(foot,knee,0.86),0.103,0.093,RIM);
+    sleeve(knee-UP*0.057,knee+UP*0.055,0.093,0.105,STEEL);
+    sleeve(knee,hip,0.094,0.126,WOOL);
+    sleeve(lerp(knee,hip,0.11),lerp(knee,hip,0.57),0.102,0.122,RIM);
+    sleeve(lerp(knee,hip,0.53),lerp(knee,hip,0.62),0.125,0.126,HIDE);
 }
 
 fn arm(shoulder: double3, elbow: double3, hand: double3) {
-    sleeve(shoulder,elbow,0.094,0.074,TUNIC);
-    sleeve(elbow-UP*0.043,elbow+UP*0.047,0.081,0.078,HIDE);
-    sleeve(elbow,hand,0.08,0.054,HIDE);
-    sleeve(lerp(elbow,hand,0.14),lerp(elbow,hand,0.75),0.085,0.06,STEEL);
-    sleeve(lerp(elbow,hand,0.74),lerp(elbow,hand,0.83),0.064,0.063,TRIM);
-    sleeve(hand-UP*0.066,hand+UP*0.058,0.065,0.06,HIDE);
-    let cap = shoulder+UP*0.024;
-    band(cap-UP*0.1,cap-UP*0.058,FRONT,0.139,0.131,0.144,0.135,TRIM,TRIM);
-    band(cap-UP*0.058,cap+UP*0.042,FRONT,0.154,0.143,0.133,0.128,STEEL,STEEL);
-    band(cap+UP*0.042,cap+UP*0.093,FRONT,0.133,0.128,0.077,0.081,STEEL,STEEL);
+    sleeve(shoulder,elbow,0.099,0.073,MAIL);
+    sleeve(elbow-UP*0.057,elbow+UP*0.062,0.081,0.092,STEEL);
+    sleeve(elbow,hand,0.078,0.055,LINING);
+    sleeve(lerp(elbow,hand,0.13),lerp(elbow,hand,0.78),0.086,0.059,STEEL);
+    sleeve(lerp(elbow,hand,0.69),lerp(elbow,hand,0.78),0.069,0.063,HIDE);
+    sleeve(lerp(elbow,hand,0.8),hand,0.077,0.056,RIM);
+    sleeve(hand-UP*0.066,hand+UP*0.058,0.067,0.06,HIDE);
+
+    // The lower lames ride on the upper arm. Each overlaps the next.
+    for i in 3 {
+        let start = 0.47-i*0.12;
+        let width = 0.111+i*0.01;
+        sleeve(lerp(shoulder,elbow,start),lerp(shoulder,elbow,start-0.155),width,width-0.004,RIM);
+    }
+    let cap = shoulder+UP*0.017;
+    band(cap-UP*0.048,cap+UP*0.024,FRONT,0.153,0.148,0.152,0.132,STEEL,STEEL);
+    band(cap+UP*0.024,cap+UP*0.084,FRONT,0.152,0.132,0.11,0.089,RIM,RIM);
+    band(cap+UP*0.084,cap+UP*0.102,FRONT,0.11,0.089,0.058,0.043,RIM,RIM);
+}
+
+// Keep the portrait on four panels across the opening of the coif. Carry
+// the same texture coordinates over the jaw, cheekbones and forehead.
+fn head(collar: double3, look: double3) {
+    let base = collar+UP*0.035+look*0.031;
+    let jaw = base+UP*0.053;
+    let nose = base+UP*0.101;
+    let eyes = base+UP*0.152;
+    let hair = base+UP*0.209;
+    let arch = 0.034;
+    band(base,jaw,look,0.116,0.11,0.132,0.131,PORTRAIT,MAIL,1.0,0.795);
+    band(jaw,nose,look,0.132,0.131,0.155,0.137,PORTRAIT,MAIL,0.795,0.596);
+    band(nose,eyes,look,0.155,0.137,0.137,0.141,PORTRAIT,MAIL,0.596,0.361);
+    band(eyes,hair,look,0.137,0.141,0.134,0.14,PORTRAIT,MAIL,0.361,0.0,0,arch);
+
+    let top = hair+UP*0.08;
+    band(hair-UP*0.003,hair+UP*0.007,look,0.135,0.141,0.136,0.142,LINING,MAIL,1,0,arch,arch);
+    band(hair+UP*0.006,top,look,0.136,0.142,0.115,0.117,MAIL,MAIL,1,0,arch,0);
+    band(top,top+UP*0.039,look,0.115,0.117,0.054,0.058,MAIL,MAIL);
+    // A leather binding runs down the sides of the face opening.
+    let right = double3 { -look.z,0,look.x };
+    for j in 2 {
+        let side = right*(if j==0 { -1.0 } else { 1.0 });
+        let seam = side*0.113+look*0.072;
+        sleeve(jaw+seam,hair+seam+UP*0.01,0.009,0.008,LINING);
+        sleeve(base+seam*0.82,jaw+seam,0.01,0.009,LINING);
+    }
 }
 
 fn draw_fighter() {
@@ -618,47 +676,20 @@ fn draw_fighter() {
     let f = double3 { cy,0,sy };
     let waist = double3 { -0.02+lean*0.35,1,0 };
     let collar = double3 { lean,1.46,0 };
-    band(waist-UP*0.18,waist,f,0.178,0.25,0.15,0.196,COAT,COAT);
-    band(waist,collar-UP*0.024,f,0.134,0.18,0.16,0.23,CHEST,BACK);
-    band(waist-UP*0.024,waist+UP*0.084,f,0.162,0.213,0.157,0.207,BELT,HIDE);
-    band(collar-UP*0.039,collar+UP*0.054,f,0.191,0.263,0.12,0.14,SCARF,SCARF);
-    band(collar+UP*0.017,collar+UP*0.089,f,0.15,0.176,0.12,0.149,SCARF,SCARF);
-
-    // Hair, brow and chin follow the same head turn as the painted face.
-    let turn = yaw*0.42-0.25;
-    let look = double3 { cos(turn),0,sin(turn) };
-    let chin = collar+UP*0.061+look*0.042;
-    let jaw = chin+UP*0.067;
-    let cheek = jaw+UP*0.079;
-    let brow = cheek+UP*0.094;
-    band(chin,jaw,look,0.085,0.064,0.117,0.107,PORTRAIT,HAIR,1,0.78);
-    band(jaw,cheek,look,0.117,0.107,0.127,0.124,PORTRAIT,HAIR,0.78,0.49);
-    band(cheek,brow,look,0.127,0.124,0.124,0.128,PORTRAIT,HAIR,0.49,0.14);
-    let crown = brow+UP*0.059;
-    band(brow,crown,look,0.134,0.135,0.093,0.099,HAIR,HAIR);
-    band(crown,crown+UP*0.018,look,0.093,0.099,0.042,0.053,HAIR,HAIR);
-    let temples = double3 { -look.z,0,look.x };
-    for j in 2 {
-        let side = temples*(if j==0 { -1.0 } else { 1.0 });
-        let lock = brow+side*0.109+look*0.047;
-        band(lock-UP*0.099+side*0.011,lock+UP*0.013,look,0.008,0.007,0.054,0.032,HAIR,HAIR);
+    band(waist-UP*0.26,waist,f,0.184,0.264,0.15,0.196,MAIL,MAIL);
+    band(waist-UP*0.218,waist,f,0.188,0.27,0.158,0.205,COAT,COAT);
+    band(waist,collar-UP*0.035,f,0.14,0.18,0.168,0.239,CHEST,BACK);
+    for j in 3 {
+        let edge = waist-UP*(0.146-0.055*j);
+        band(edge,edge+UP*0.063,f,0.191-0.011*j,0.27-0.019*j,0.172-0.011*j,0.244-0.019*j,RIM,RIM);
     }
-    let fringe = brow+look*0.121-temples*0.019;
-    band(fringe-UP*0.026,fringe+UP*0.025,look,0.007,0.003,0.024,0.056,HAIR,HAIR);
-    band(fringe+UP*0.025,fringe+UP*0.066,look,0.024,0.056,0.009,0.021,HAIR,HAIR);
-    let knot = brow-look*0.149;
-    sleeve(knot-UP*0.06,knot+UP*0.036,0.073,0.062,HAIR);
-    sleeve(knot-UP*0.063,knot-UP*0.036,0.061,0.069,TRIM);
-    let wave = sin(PI*sim_time())*0.013 + 0.22*yaw;
-    let tail = knot-UP*0.195-look*0.085+double3 { 0,0,wave };
-    sleeve(tail,knot-UP*0.063,0.035,0.067,HAIR);
+    band(waist-UP*0.018,waist+UP*0.07,f,0.166,0.219,0.158,0.204,BELT,HIDE);
 
-    // Keep the scarf attached to the collar while its loose end trails the turn.
-    let seam = collar-f*0.115+UP*0.05;
-    let fold = seam-f*0.132-UP*0.065+double3 { 0,0,wave };
-    let hem = fold-f*(0.087+0.022*sin(PI*sim_time()))-UP*0.245+double3 { 0,0,1.8*wave };
-    band(fold,seam,f,0.035,0.073,0.046,0.09,SCARF,SCARF);
-    band(hem,fold,f,0.014,0.048,0.035,0.073,SCARF,SCARF);
+    // The skirt of the mail coif flares over the shoulders and breastplate.
+    band(collar-UP*0.095,collar+UP*0.024,f,0.196,0.285,0.148,0.158,MAIL,MAIL);
+    band(collar+UP*0.02,collar+UP*0.098+f*0.021,f,0.148,0.161,0.121,0.126,MAIL,MAIL);
+    let turn = yaw*0.42-0.26;
+    head(collar,double3 { cos(turn),0,sin(turn) });
 
     // The free arm balances the turn of the chest.
     let lsh_x = lean - 0.27 * sy;
@@ -768,10 +799,13 @@ fn draw_keys() {
 
 export "physics-sword" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     if !sheet_ready {
-        if !art_ready("meshes/warder.png") { return; }
+        let armour = art_ready("meshes/warder.png");
+        let face_ready = art_ready("meshes/warder-face.webp");
+        if !armour || !face_ready { return; }
         read_art("armoury", sheet[..64000]);
-        buffer_start(160,96,1);
-        draw_image("meshes/warder.png",0,0,160,96);
+        buffer_start(320,192,1);
+        draw_image("meshes/warder.png",0,0,320,192);
+        draw_image("meshes/warder-face.webp",0,0,64,64);
         read_buffer(sheet[64000..]);
         buffer_end();
         // Before the art has loaded the read comes back empty; try again next frame.
