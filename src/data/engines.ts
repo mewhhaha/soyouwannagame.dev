@@ -153,8 +153,8 @@ export const ENGINES: Record<string, EngineDocs> = {
     unity: [SHADER_GRAPH],
   },
   dissolve: {
-    note: "Sample a noise texture, discard pixels below the threshold, and tint the band just above it.",
-    godot: [CANVAS_SHADERS],
+    note: "Combine distance from the hit with noise in the mesh’s rest pose. Discard values below a rising threshold and make the narrow band above it emissive.",
+    godot: [SPATIAL_SHADERS],
     unity: [SG("Simple-Noise-Node", "Simple Noise node"), SHADER_GRAPH],
   },
   "paper-flip": {

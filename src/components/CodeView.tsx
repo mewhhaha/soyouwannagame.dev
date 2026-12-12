@@ -55,6 +55,12 @@ export function CodeView(props: { demo: string; initialHtml?: string }) {
         <div class="code-body" innerHTML={props.initialHtml!} />
       </Show>
       <p class="code-note">
+        {props.demo === "dissolve" && (
+          <>
+            <a href={blob("art-source/morrow/Courier.blend")}>Blender scene</a> ·{" "}
+            <a href={blob("scripts/morrow.py")}>Model, animation and exporter</a> ·{" "}
+          </>
+        )}
         {props.demo === "anime-3d" && (
           <>
             <a href={blob("art-source/yura/Yura.blend")}>Blender scene</a> ·{" "}

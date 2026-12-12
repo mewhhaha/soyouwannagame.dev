@@ -458,17 +458,24 @@ export const TERMS: Term[] = [
   },
   {
     id: "dissolve",
-    name: "Dissolve with a burning edge",
-    problem: "Burn a character away with a noise map",
+    timeline: { seconds: 6, fps: 30 },
+    name: "3D dissolve from a point of impact",
+    problem: "How do you make a hit burn through a moving character?",
     area: "effects",
     aka: ["Dissolve shader", "Burn away", "Noise threshold"],
-    kw: "dissolve burn disintegrate noise threshold edge glow death shader fade teleport",
+    kw: "3d dissolve burn disintegrate noise threshold edge glow shot hit astronaut space courier death shader fade teleport",
     short:
-      "Sweep a threshold through the sprite. A thin band of surviving pixels becomes the hot edge of the dissolve.",
-    body: "Every pixel looks up a value in a fixed noise pattern. Pixels whose value is below the threshold are thrown away, and pixels just above it are painted a hot colour. Sweep the threshold from 0 to 1 and the sprite burns away from scattered holes inward. Change the noise and the same code gives you sand, ash or a teleport.",
+      "A shot catches a lunar courier mid-turn. Watch the white-hot edge spread from the chest plate, then see the suit rebuild from the boots up.",
+    body: "Give each point on the suit a number that tells it when to disappear. Start with its distance from the hit and add 3D noise to break up the circle. Use the suit’s position before animation so the pattern stays attached when the courier recoils. As the threshold rises, the shader discards everything below it. A narrow band just above it glows orange. For the blue return, use height to order the points and run the threshold backwards.",
     prompt:
-      "Set Edge width to 0, then 0.08. Follow the outline of the hood. Increase Noise scale from 1 to 8 and compare the size of the surviving patches.",
-    controls: [range("edge", "Edge width", 0, 0.2, 0.01, 0.08), range("scale", "Noise scale", 1, 8, 1, 3)],
+      "Pause at 1.6 seconds. Turn off Sparks, set Edge width to 0 and switch on Show burn map. The darkest patches go next. Step forward to check your prediction, then set Edge width to 0.08.",
+    controls: [
+      range("edge", "Edge width", 0, 0.2, 0.01, 0.08),
+      range("scale", "Noise scale", 1, 8, 1, 3),
+      toggle("sparks", "Sparks", true),
+      toggle("field", "Show burn map", false),
+      range("yaw", "View angle (°)", -80, 80, 1, 0),
+    ],
     related: ["hit-flash", "palette-cycling", "bloom"],
   },
   {
