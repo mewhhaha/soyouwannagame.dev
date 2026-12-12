@@ -96,8 +96,7 @@ const evaluate = async (expression) => {
 // Run inside Chrome. Use the same Wasm, art and controls as the interactive player.
 // A single page keeps the sprite sheets warm between captures.
 async function gallery() {
-  const { DEMOS, loadEngine } = await import("/src/demos.ts");
-  const { mount } = await import("/src/engine/runner.ts");
+  const { gooseDemo, loadEngine, mount } = await import("/src/demos.ts");
   const { byId, demoOf } = await import("/src/data/terms.ts");
   await loadEngine();
   window.capture = async (id, time) => {
@@ -112,7 +111,7 @@ async function gallery() {
     try {
       // Paint accumulates between frames, and the paper turn advances on a delta clock.
       const simulate = id === "ink-paint" || id === "paper-flip";
-      handle = mount(canvas, DEMOS[demoOf(term)], { playing: false, values, start: simulate ? 0 : time });
+      handle = mount(canvas, gooseDemo(demoOf(term)), { playing: false, values, start: simulate ? 0 : time });
       const timeout = performance.now() + 30000;
       while (canvas.hasAttribute("data-loading")) {
         if (performance.now() > timeout) throw new Error("Artwork timeout");

@@ -30,7 +30,7 @@ export function DemoCanvas(props: Props) {
   const attach = (el: HTMLCanvasElement, rt: DemoRuntime) =>
     untrack(() => {
       if (dead) return;
-      handle = rt.mount(el, rt.DEMOS[props.demo], {
+      handle = rt.mount(el, rt.gooseDemo(props.demo), {
         values: props.values,
         start: 1.3,
         playing: !reducedMotion(),

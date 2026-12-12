@@ -60,7 +60,7 @@ export function Preview(props: { term: Term; captions: boolean; paused?: boolean
           },
           say: setLine,
         });
-        handle = rt.mount(el, rt.DEMOS[demoOf(term)], {
+        handle = rt.mount(el, rt.gooseDemo(demoOf(term)), {
           values: Object.fromEntries((term.controls ?? []).map((c) => [c.key, c.def])),
           onTick: tick,
           backdrop: BACKDROP[term.area],
