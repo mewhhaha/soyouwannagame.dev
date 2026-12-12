@@ -94,6 +94,18 @@ export function CodeView(props: { demo: string; initialHtml?: string }) {
             <a href={blob("src/demos/diorama.goose")}>3D renderer</a> ·{" "}
           </>
         )}
+        {["pixelated-3d", "crt-phosphors"].includes(props.demo) && (
+          <>
+            <a href={blob("src/demos/sunspire.goose")}>Courier renderer</a> ·{" "}
+            <a href={blob("art-source/sunspire/Bracken.blend")}>Blender rig</a> ·{" "}
+            <a href={blob("scripts/sunspire.py")}>Model and animation</a> ·{" "}
+          </>
+        )}
+        {props.demo === "crt-phosphors" && (
+          <>
+            <a href={blob("src/demos/moonvale.goose")}>Waterfall and dithering</a> ·{" "}
+          </>
+        )}
         {["hit-stop", "hitbox", "crt-phosphors"].includes(props.demo) && (
           <>
             <a href={blob("src/demos/sparring.goose")}>Fighter animation</a> ·{" "}

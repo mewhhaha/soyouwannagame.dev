@@ -20,7 +20,15 @@ const bundle = `goose-to-wasm-${release}-linux-x64`;
 const cache = path.resolve("node_modules/.cache/goose");
 const installed = path.join(cache, bundle, "bin/goosew");
 // Modules every lesson can import. They are not lessons themselves.
-const shared = new Set(["stage.goose", "kit.goose", "diorama.goose", "sparring.goose", "brook.goose"]);
+const shared = new Set([
+  "stage.goose",
+  "kit.goose",
+  "diorama.goose",
+  "sparring.goose",
+  "brook.goose",
+  "sunspire.goose",
+  "moonvale.goose",
+]);
 const temp = mkdtempSync(path.join(tmpdir(), "goose-lessons-"));
 
 // The pinned bundle: the compiler, the web standard library and the browser host that backs it.

@@ -1,6 +1,7 @@
 namespace crt_phosphors_lesson;
 import stage;
 import sparring;
+import moonvale;
 import math;
 import std;
 import vec;
@@ -35,6 +36,7 @@ let TUBE = embed_shader("frag", """
     layout(set=2,binding=0) uniform sampler2D signal;
     layout(set=2,binding=1) uniform sampler2D scattered;
     layout(set=3,binding=0) uniform Tube {
+        vec4 video;     // horizontal voltage falloff
         vec4 optics;    // magnification, spot size, glass scatter, misconvergence
         vec4 screen;    // focal point, phosphor pattern, tube enabled
         vec4 timing;    // slow scan, sweep phase, persistence in ms, curvature
@@ -56,7 +58,7 @@ let TUBE = embed_shader("frag", """
         vec3 shift=vec3(-1.,0.,1.)*optics.w;
         for(int k=-2;k<=2;k++){
             vec3 d=fract(pos.x)-float(k)+shift;
-            vec3 w=exp(-2.3*d*d);
+            vec3 w=exp(-video.x*d*d);
             sum+=texture(signal,(pixel+vec2(float(k),0.)+.5)/res).rgb*w;
             weight+=w;
         }
@@ -166,7 +168,7 @@ var row = gfx::Texture { 0 };
 var glass = gfx::Texture { 0 };
 var point = gfx::Sampler { 0 };
 var smooth_light = gfx::Sampler { 0 };
-struct Tube { optics: float4, screen: float4, timing: float4 }
+struct Tube { video: float4, optics: float4, screen: float4, timing: float4 }
 
 fn spread(src: gfx::Texture, dest: gfx::Texture, direction: float4) {
     gfx::begin_pass(dest,gfx::Texture { 0 },float4 { 0,0,0,1 });
@@ -184,18 +186,22 @@ export "crt-phosphors" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool
         scatter = screen_shader(SCATTER);
         point = gfx::sampler(gfx::NEAREST,gfx::CLAMP);
         smooth_light = gfx::sampler(gfx::LINEAR,gfx::CLAMP);
-        signal = gfx::texture2d(320,240);
+        signal = gfx::texture2d(320,240,gfx::RGBA8,gfx::SAMPLED|gfx::COLOR_TARGET);
         row = gfx::texture2d(320,240,gfx::RGBA8,gfx::SAMPLED|gfx::COLOR_TARGET);
         glass = gfx::texture2d(320,240,gfx::RGBA8,gfx::SAMPLED|gfx::COLOR_TARGET);
     }
     let scan = toggle("scan");
-    buffer_start(320,240,2);
-    scale(1,1.2);
-    let t = time%2.8;
-    let action = if t<1 { t } else { max(1.0,t-0.22) };
-    sparring::exchange(if scan { 1.0 } else { action });
-    buffer_end();
-    gpu_upload_buffer(signal.id);
+    if toggle("cascade") {
+        if !moonvale::paint(signal,if scan { 0.39 } else { time }) { return; }
+    } else {
+        buffer_start(320,240,2);
+        scale(1,1.2);
+        let t = time%2.8;
+        let action = if t<1 { t } else { max(1.0,t-0.22) };
+        sparring::exchange(if scan { 1.0 } else { action });
+        buffer_end();
+        gpu_upload_buffer(signal.id);
+    }
     if toggle("tube") && number_control("scatter",0.12)>0 {
         spread(signal,row,float4 { 1.0/320.0,0,2.45,0 });
         spread(row,glass,float4 { 0,1.0/240.0,2,0 });
@@ -203,6 +209,7 @@ export "crt-phosphors" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool
     let x = if hover { clamp(px/80-1,-0.65,0.65) } else { 0.13 };
     let y = if hover { clamp(py/50-1,-0.78,0.78) } else { -0.07 };
     let params = Tube {
+        float4 { if toggle("bandwidth") { 0.82 } else { 2.3 },0,0,0 },
         float4 { number_control("zoom",1) as f32,number_control("beam",1) as f32,
                  number_control("scatter",0.12) as f32,number_control("offset",0.06) as f32 },
         float4 { x as f32,y as f32,number_control("mask",2) as f32,if toggle("tube") { 1.0 } else { 0.0 } },

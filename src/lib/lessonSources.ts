@@ -6,6 +6,8 @@ export const sources = import.meta.glob<string>(
     "!../demos/diorama.goose",
     "!../demos/sparring.goose",
     "!../demos/brook.goose",
+    "!../demos/sunspire.goose",
+    "!../demos/moonvale.goose",
   ],
   {
     query: "?raw",
