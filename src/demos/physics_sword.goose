@@ -3,16 +3,19 @@ import stage;
 import kit;
 import std;
 import math;
+import vec;
 
 // A sword with no attack animation, in 3D. The arrow keys say where the hand should be, a
 // spring pulls the hand there, and the blade swings from the hand like a rod on a hinge.
 // A hit hurts as much as the blade was moving when it landed.
-// The picture is drawn the 1998 way: a few boxes and 32 x 32 textures with no smoothing.
+// The picture is drawn the 1998 way: faceted meshes and 32 x 32 textures with no smoothing.
 
 let LOOP = 10.0;
-let SW = 320;         // the picture is drawn at twice the stage's size
-let SH = 200;
-let FOCAL = 235.0;
+let SCALE = 3;
+let SW = 160*SCALE;
+let SH = 100*SCALE;
+let FOCAL = 117.5*SCALE;
+var focal = FOCAL;
 let BLADE = 1.1;      // metres
 let REACH = 0.6;      // how far the hand goes from the shoulder
 let SX = 0.05;        // the sword arm's shoulder
@@ -22,17 +25,14 @@ let DXW = 1.45;       // where the dummy stands, straight ahead of the fighter
 
 // ---- the renderer ----
 
-var pixels: u8[256000] = [0; 256000];
-var depth: f64[64000] = [0.0; 64000];
-// The texture sheet: eleven 32 x 32 tiles, five to a row.
-var sheet: u8[64000] = [0; 64000];
+var pixels: u8[SW*SH*4] = [0; SW*SH*4];
+var depth: f64[SW*SH] = [0.0; SW*SH];
+// The room and character sheets are stacked, with five 32px tiles to a row.
+var sheet: u8[125440] = [0; 125440];
 var sheet_ready = false;
 
 let T_FLOOR = 0;
 let T_WALL = 1;
-let T_PLATE = 2;
-let T_CLOTH = 3;
-let T_HELM = 4;
 let T_WOOD = 5;
 let T_SACK = 6;
 let T_FACE = 7;
@@ -78,8 +78,8 @@ fn put(i: i64, x: f64, y: f64, z: f64) {
         scr_w[i] = 0.0;
         return;
     }
-    scr_x[i] = SW / 2 + (dx * rt_x + dy * rt_y + dz * rt_z) / ahead * FOCAL;
-    scr_y[i] = SH / 2 - (dx * up_x + dy * up_y + dz * up_z) / ahead * FOCAL;
+    scr_x[i] = SW / 2 + (dx * rt_x + dy * rt_y + dz * rt_z) / ahead * focal;
+    scr_y[i] = SH / 2 - (dx * up_x + dy * up_y + dz * up_z) / ahead * focal;
     scr_w[i] = 1 / ahead;
 }
 
@@ -95,7 +95,7 @@ fn tri(a: i64, b: i64, c: i64, ua: f64, va: f64, ub: f64, vb: f64, uc: f64, vc: 
     let top = max(0.0, floor(min(y0, min(y1, y2)))) as i64;
     let bottom = min(SH - 1.0, floor(max(y0, max(y1, y2)))) as i64;
     let tile_x = (tile % 5) * 32;
-    let tile_y = (tile / 5) * 32;
+    let tile_y = (tile / 5) * 32 + (if tile>=15 { 4 } else { 0 });
     var y = top;
     while y <= bottom {
         let py = y + 0.5;
@@ -458,9 +458,9 @@ fn draw_room() {
             face(0, 1, 2, 3, T_FLOOR, if (gx + gz) % 2 == 0 { 1.0 } else { 0.86 }, 0);
         }
     }
-    // Four walls, two tiles high.
+    // Extend the top row beyond the portrait camera’s upward tilt.
     for i in 7 {
-        for row in 2 {
+        for row in 4 {
             let a = i * 2 - 6.4;
             let b = i * 2 - 7.0;
             let lo = row * 2.0;
@@ -487,7 +487,9 @@ fn shadow(x0: f64, z0: f64, x1: f64, z1: f64, x2: f64, z2: f64, x3: f64, z3: f64
 }
 
 fn draw_shadows() {
-    shadow(-0.4, 0.0, 0.0, 0.42, 0.4, 0.0, 0.0, -0.42);
+    shadow(-0.45, -0.19, -0.20, 0.18, 0.45, 0.25, 0.15, -0.12);
+    shadow(-0.46,-0.23,-0.29,-0.11,-0.08,-0.21,-0.26,-0.34);
+    shadow(0.12,0.19,0.30,0.33,0.50,0.21,0.30,0.075);
     shadow(DXW - 0.34, 0.0, DXW, 0.34, DXW + 0.34, 0.0, DXW, -0.34);
     // The blade's shadow moves with the blade, which helps the swing read as 3D.
     let tx = w.hx + w.dx * BLADE;
@@ -508,36 +510,157 @@ fn draw_dummy() {
     obox(DXW + ux * 1.62, 1.62, uz * 1.62, -0.17, ux * 0.17, 0.0, ux * 0.18, 0.18, uz * 0.18, 0.0, -uz * 0.17, 0.17, T_SACK, T_FACE);
 }
 
+// Two six-panel half shells wrap one tile each around the front and back.
+// Adjacent bands can use consecutive vertical slices of the same portrait.
+let PORTRAIT = 15;
+let HAIR = 16;
+let STEEL = 17;
+let SCARF = 18;
+let TUNIC = 19;
+let HIDE = 20;
+let TRIM = 21;
+let CHEST = 22;
+let BACK = 23;
+let BELT = 24;
+let WOOL = 25;
+let COAT = 26;
+let UP = double3 { 0,1,0 };
+let FRONT = double3 { 1,0,0 };
+
+fn corner(i: i64, point: double3) {
+    put(i,point.x,point.y,point.z);
+}
+
+fn band(base: double3, top: double3, facing: double3, depth0: f64, width0: f64,
+        depth1: f64, width1: f64, front: i64, rear: i64, v0: f64=1, v1: f64=0) {
+    let h = length(top-base);
+    if h < 0.0001 { return; }
+    let axis = (top-base)/h;
+    let hint = if abs(dot(facing,axis))>0.97 { double3 { 0,0,1 } } else { facing };
+    let side = normalize(cross(hint,axis));
+    let forward = cross(axis,side);
+    let eye = double3 { cam_x,cam_y,cam_z };
+    let sun = double3 { 0.42,0.64,-0.65 };
+    corner(4,base); corner(5,top);
+    for i in 12 {
+        let a = (i-3)*PI/6;
+        let b = a+PI/6;
+        let mid = (a+b)*0.5;
+        let ca=cos(a); let cb=cos(b); let sa=sin(a); let sb=sin(b);
+        let low_a = base+forward*(depth0*ca)+side*(width0*sa);
+        let low_b = base+forward*(depth0*cb)+side*(width0*sb);
+        let high_a = top+forward*(depth1*ca)+side*(width1*sa);
+        let high_b = top+forward*(depth1*cb)+side*(width1*sb);
+        corner(0,high_a); corner(1,high_b); corner(2,low_b); corner(3,low_a);
+        let tile = if i<6 { front } else { rear };
+        let cap = if front==PORTRAIT { HAIR } else { rear };
+        // The end faces seal seams when the elbow or knee bends.
+        if dot(eye-top,axis)>0 && width1>0 {
+            tri(5,0,1,0.5,0.5,0.5+0.46*ca,0.5+0.46*sa,0.5+0.46*cb,0.5+0.46*sb,cap,1.05,0);
+        }
+        if dot(eye-base,axis)<0 && width0>0 {
+            tri(4,2,3,0.5,0.5,0.5+0.46*cb,0.5+0.46*sb,0.5+0.46*ca,0.5+0.46*sa,cap,0.54,0);
+        }
+        let slope = ((depth0-depth1)+(width0-width1))*0.5/h;
+        let normal = normalize(forward*cos(mid)+side*sin(mid)+axis*slope);
+        if dot(eye-low_a,normal)<-0.04 { continue; }
+        let diffuse = max(0.0,dot(normal,sun));
+        let edge = max(0.0,dot(normal,double3 { -0.83,0.55,0 }));
+        var light = 0.59+0.51*diffuse+0.29*edge;
+        if tile==PORTRAIT { light = 0.90+0.22*diffuse; }
+        if tile==STEEL || tile==TRIM {
+            let shine = max(0.0,dot(normal,normalize(sun+normalize(eye-low_a))));
+            light += 0.58*pow(shine,14.0);
+        }
+        let left = (i%6)/6.0;
+        let right = left+1.0/6;
+        tri(0,1,2,left,v1,right,v1,right,v0,tile,light,0);
+        tri(0,2,3,left,v1,right,v0,left,v0,tile,light,0);
+    }
+}
+
+fn sleeve(a: double3, b: double3, start: f64, end: f64, tile: i64) {
+    band(a,b,FRONT,start,start,end,end,tile,tile);
+}
+
+fn leg(foot: double3, knee: double3, hip: double3) {
+    let toe = foot+double3 { 0.057,0,0 };
+    band(toe,toe+UP*0.044,FRONT,0.151,0.084,0.151,0.084,WOOL,WOOL);
+    band(toe+UP*0.044,foot+UP*0.137,FRONT,0.15,0.084,0.086,0.075,HIDE,HIDE);
+    sleeve(foot+UP*0.083,lerp(foot,knee,0.86),0.073,0.106,HIDE);
+    sleeve(lerp(foot,knee,0.31),lerp(foot,knee,0.77),0.082,0.108,STEEL);
+    sleeve(lerp(foot,knee,0.78),knee,0.113,0.09,HIDE);
+    sleeve(knee-UP*0.035,knee+UP*0.069,0.097,0.107,STEEL);
+    sleeve(knee,hip,0.096,0.13,WOOL);
+    sleeve(lerp(knee,hip,0.45),lerp(knee,hip,0.57),0.119,0.12,HIDE);
+}
+
+fn arm(shoulder: double3, elbow: double3, hand: double3) {
+    sleeve(shoulder,elbow,0.094,0.074,TUNIC);
+    sleeve(elbow-UP*0.043,elbow+UP*0.047,0.081,0.078,HIDE);
+    sleeve(elbow,hand,0.08,0.054,HIDE);
+    sleeve(lerp(elbow,hand,0.14),lerp(elbow,hand,0.75),0.085,0.06,STEEL);
+    sleeve(lerp(elbow,hand,0.74),lerp(elbow,hand,0.83),0.064,0.063,TRIM);
+    sleeve(hand-UP*0.066,hand+UP*0.058,0.065,0.06,HIDE);
+    let cap = shoulder+UP*0.024;
+    band(cap-UP*0.1,cap-UP*0.058,FRONT,0.139,0.131,0.144,0.135,TRIM,TRIM);
+    band(cap-UP*0.058,cap+UP*0.042,FRONT,0.154,0.143,0.133,0.128,STEEL,STEEL);
+    band(cap+UP*0.042,cap+UP*0.093,FRONT,0.133,0.128,0.077,0.081,STEEL,STEEL);
+}
+
 fn draw_fighter() {
-    // Legs in a wide stance, one foot forward.
-    limb(0.25, 0.0, 0.2, 0.02, 0.5, 0.14, 0.085, 0.085, 1.0, 0.0, 0.0, T_PLATE);
-    limb(0.02, 0.5, 0.14, -0.03, 0.92, 0.11, 0.095, 0.095, 1.0, 0.0, 0.0, T_CLOTH);
-    limb(-0.32, 0.0, -0.22, -0.14, 0.5, -0.16, 0.085, 0.085, 1.0, 0.0, 0.0, T_PLATE);
-    limb(-0.14, 0.5, -0.16, -0.03, 0.92, -0.11, 0.095, 0.095, 1.0, 0.0, 0.0, T_CLOTH);
-    obox(0.32, 0.04, 0.2, 0.12, 0.0, 0.0, 0.0, 0.04, 0.0, 0.0, 0.0, 0.08, T_LEATHER, T_LEATHER);
-    obox(-0.26, 0.04, -0.22, 0.12, 0.0, 0.0, 0.0, 0.04, 0.0, 0.0, 0.0, 0.08, T_LEATHER, T_LEATHER);
-    // Hips, chest and head. The chest turns smoothly with true orthonormal yaw after the hand,
-    // and both shoulders + the off-hand balance arm stay rigidly attached to the upper body.
+    leg(double3 { 0.25,0,0.2 },double3 { 0.02,0.5,0.14 },double3 { -0.03,0.94,0.11 });
+    leg(double3 { -0.32,0,-0.22 },double3 { -0.14,0.5,-0.16 },double3 { -0.03,0.94,-0.11 });
     let yaw = clamp((w.hz - SZ) * 0.55, -0.35, 0.35);
     let cy = cos(yaw);
     let sy = sin(yaw);
     let lean = clamp((w.hx - 0.35) * 0.14, -0.06, 0.09);
+    let f = double3 { cy,0,sy };
+    let waist = double3 { -0.02+lean*0.35,1,0 };
+    let collar = double3 { lean,1.46,0 };
+    band(waist-UP*0.18,waist,f,0.178,0.25,0.15,0.196,COAT,COAT);
+    band(waist,collar-UP*0.024,f,0.134,0.18,0.16,0.23,CHEST,BACK);
+    band(waist-UP*0.024,waist+UP*0.084,f,0.162,0.213,0.157,0.207,BELT,HIDE);
+    band(collar-UP*0.039,collar+UP*0.054,f,0.191,0.263,0.12,0.14,SCARF,SCARF);
+    band(collar+UP*0.017,collar+UP*0.089,f,0.15,0.176,0.12,0.149,SCARF,SCARF);
 
-    // Pelvis / belt bridges legs to torso.
-    obox(-0.02 + lean * 0.35, 0.98, 0.0, 0.13 * cos(yaw * 0.4), 0.0, 0.13 * sin(yaw * 0.4),
-         0.0, 0.1, 0.0, -0.2 * sin(yaw * 0.4), 0.0, 0.2 * cos(yaw * 0.4), T_LEATHER, T_LEATHER);
+    // Hair, brow and chin follow the same head turn as the painted face.
+    let turn = yaw*0.42-0.25;
+    let look = double3 { cos(turn),0,sin(turn) };
+    let chin = collar+UP*0.061+look*0.042;
+    let jaw = chin+UP*0.067;
+    let cheek = jaw+UP*0.079;
+    let brow = cheek+UP*0.094;
+    band(chin,jaw,look,0.085,0.064,0.117,0.107,PORTRAIT,HAIR,1,0.78);
+    band(jaw,cheek,look,0.117,0.107,0.127,0.124,PORTRAIT,HAIR,0.78,0.49);
+    band(cheek,brow,look,0.127,0.124,0.124,0.128,PORTRAIT,HAIR,0.49,0.14);
+    let crown = brow+UP*0.059;
+    band(brow,crown,look,0.134,0.135,0.093,0.099,HAIR,HAIR);
+    band(crown,crown+UP*0.018,look,0.093,0.099,0.042,0.053,HAIR,HAIR);
+    let temples = double3 { -look.z,0,look.x };
+    for j in 2 {
+        let side = temples*(if j==0 { -1.0 } else { 1.0 });
+        let lock = brow+side*0.109+look*0.047;
+        band(lock-UP*0.099+side*0.011,lock+UP*0.013,look,0.008,0.007,0.054,0.032,HAIR,HAIR);
+    }
+    let fringe = brow+look*0.121-temples*0.019;
+    band(fringe-UP*0.026,fringe+UP*0.025,look,0.007,0.003,0.024,0.056,HAIR,HAIR);
+    band(fringe+UP*0.025,fringe+UP*0.066,look,0.024,0.056,0.009,0.021,HAIR,HAIR);
+    let knot = brow-look*0.149;
+    sleeve(knot-UP*0.06,knot+UP*0.036,0.073,0.062,HAIR);
+    sleeve(knot-UP*0.063,knot-UP*0.036,0.061,0.069,TRIM);
+    let wave = sin(PI*sim_time())*0.013 + 0.22*yaw;
+    let tail = knot-UP*0.195-look*0.085+double3 { 0,0,wave };
+    sleeve(tail,knot-UP*0.063,0.035,0.067,HAIR);
 
-    // Chest (forward = (+cy, 0, +sy), up = (0, 1, 0), left = (-sy, 0, +cy)).
-    obox(lean, 1.27, 0.0, 0.15 * cy, 0.0, 0.15 * sy, 0.0, 0.2, 0.0, -0.25 * sy, 0.0, 0.25 * cy, T_CLOTH, T_PLATE);
+    // Keep the scarf attached to the collar while its loose end trails the turn.
+    let seam = collar-f*0.115+UP*0.05;
+    let fold = seam-f*0.132-UP*0.065+double3 { 0,0,wave };
+    let hem = fold-f*(0.087+0.022*sin(PI*sim_time()))-UP*0.245+double3 { 0,0,1.8*wave };
+    band(fold,seam,f,0.035,0.073,0.046,0.09,SCARF,SCARF);
+    band(hem,fold,f,0.014,0.048,0.035,0.073,SCARF,SCARF);
 
-    // Helmeted head tracks slightly toward the dummy while riding the torso's lean and twist.
-    let hyaw = yaw * 0.65;
-    let hcy = cos(hyaw);
-    let hsy = sin(hyaw);
-    obox(lean * 1.55 + 0.02 * cy, 1.62, 0.02 * sy,
-         0.12 * hcy, 0.0, 0.12 * hsy, 0.0, 0.13, 0.0, -0.12 * hsy, 0.0, 0.12 * hcy, T_PLATE, T_HELM);
-
-    // Left (off-hand) shoulder pauldron + balance arm: rigidly transformed with chest lean & yaw!
+    // The free arm balances the turn of the chest.
     let lsh_x = lean - 0.27 * sy;
     let lsh_y = 1.40;
     let lsh_z = 0.27 * cy;
@@ -553,12 +676,9 @@ fn draw_fighter() {
     let lha_x = lean + lha_lx * cy - lha_lz * sy;
     let lha_y = 0.99;
     let lha_z = lha_lx * sy + lha_lz * cy;
-    obox(lsh_x - 0.02 * sy, lsh_y + 0.02, lsh_z + 0.02 * cy,
-         0.085 * cy, 0.0, 0.085 * sy, 0.0, 0.075, 0.0, -0.085 * sy, 0.0, 0.085 * cy, T_PLATE, T_PLATE);
-    limb(lsh_x, lsh_y, lsh_z, lel_x, lel_y, lel_z, 0.06, 0.06, cy, 0.0, sy, T_PLATE);
-    limb(lel_x, lel_y, lel_z, lha_x, lha_y, lha_z, 0.055, 0.055, cy, 0.0, sy, T_LEATHER);
+    arm(double3 { lsh_x,lsh_y,lsh_z }, double3 { lel_x,lel_y,lel_z }, double3 { lha_x,lha_y,lha_z });
 
-    // Right (sword-arm) shoulder socket & pauldron: follows the twisted chest's -Z corner!
+    // Follow the shoulder as the chest turns.
     let sx = lean + 0.03 * cy + 0.25 * sy;
     let sy_sh = SY;
     let sz = 0.03 * sy - 0.25 * cy;
@@ -582,10 +702,7 @@ fn draw_fighter() {
     ex = mx + ex / el * rise;
     ey = my + ey / el * rise;
     ez = mz + ez / el * rise;
-    obox(sx + 0.02 * sy, sy_sh + 0.03, sz - 0.02 * cy,
-         0.09 * cy, 0.0, 0.09 * sy, 0.0, 0.08, 0.0, -0.09 * sy, 0.0, 0.09 * cy, T_PLATE, T_PLATE);
-    limb(sx, sy_sh, sz, ex, ey, ez, 0.06, 0.06, cy, 0.3, sy, T_CLOTH);
-    limb(ex, ey, ez, w.hx, w.hy, w.hz, 0.055, 0.055, cy, 0.3, sy, T_PLATE);
+    arm(double3 { sx,sy_sh,sz }, double3 { ex,ey,ez }, double3 { w.hx,w.hy,w.hz });
 
     // The sword: grip, crossguard and a flat blade.
     let gx = w.hx; let gy = w.hy; let gz = w.hz;
@@ -651,7 +768,12 @@ fn draw_keys() {
 
 export "physics-sword" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     if !sheet_ready {
-        read_art("armoury", sheet[..]);
+        if !art_ready("meshes/warder.png") { return; }
+        read_art("armoury", sheet[..64000]);
+        buffer_start(160,96,1);
+        draw_image("meshes/warder.png",0,0,160,96);
+        read_buffer(sheet[64000..]);
+        buffer_end();
         // Before the art has loaded the read comes back empty; try again next frame.
         sheet_ready = sheet[3] != 0;
     }
@@ -667,17 +789,30 @@ export "physics-sword" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool
         step(tick(replay(w)));
     }
 
-    // The camera sits behind the fighter's sword shoulder and drifts. The pointer moves it.
-    var around = 0.95 + sin(time * 0.21) * 0.2;
-    var high = 1.9;
+    // Let the replay pass the painted face before drifting behind the shoulder.
+    let orbit = cos((time-1.6)*PI/5.0);
+    var around = if clock.live { 0.95 } else { 1.73 + orbit*0.59 };
+    var high = if clock.live { 1.9 } else { 1.61 - orbit*0.24 };
     if hover {
-        around = 0.95 + (80 - px) / 80 * 1.5;
+        around = 1.15 + (80 - px) / 80 * 1.62;
         high = 1.9 + (50 - py) / 50 * 1.2;
     }
-    look_from(0.75 - cos(around) * 3.3, high, -sin(around) * 3.3, 0.75, 0.98, 0.0);
+    let distance = 3.35 + 0.49*max(0.0,cos(around));
+    let portrait = toggle("portrait");
+    focal = FOCAL;
+    if portrait {
+        // The small UV tiles are easier to inspect with a tighter orbit.
+        let angle = if hover { (px-80)*PI/80 } else { -0.63+0.38*cos(time*PI/5) };
+        let level = if hover { (50-py)*0.008 } else { 0.06 };
+        focal = FOCAL*2.0;
+        look_from(2.28*cos(angle),1.48+level*2,2.28*sin(angle),0,1.48,0);
+    } else {
+        let focus = 0.64;
+        look_from(focus-cos(around)*distance,high,-sin(around)*distance,focus,0.93,0.0);
+    }
 
     // Start from an empty picture: dark, and nothing drawn at any distance.
-    for i in 64000 {
+    for i in SW*SH {
         pixels[i * 4] = 14;
         pixels[i * 4 + 1] = 12;
         pixels[i * 4 + 2] = 16;
@@ -685,13 +820,13 @@ export "physics-sword" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool
         depth[i] = 0.0;
     }
     draw_room();
-    draw_shadows();
-    draw_dummy();
+    if !portrait { draw_shadows(); draw_dummy(); }
     draw_fighter();
     save();
-    scale(0.5, 0.5);
+    scale(1.0/SCALE, 1.0/SCALE);
     pixel_buffer(pixels[..], SW, SH);
     restore();
+    if portrait { return; }
 
     // The tip's path: grey while it drifts, gold then red while it is fast enough to hurt.
     for i in 15 {
@@ -702,8 +837,8 @@ export "physics-sword" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool
         if scr_w[0] > 0 && scr_w[1] > 0 && b.speed > 2.5 {
             opacity((i + 1) / 15.0 * 0.85);
             let col = if b.speed > 11 { RED } else if b.speed > 5.5 { SUN } else { "#9aa0c8" };
-            line(scr_x[0] / 2, scr_y[0] / 2, scr_x[1] / 2, scr_y[1] / 2, col);
-            if b.speed > 5.5 { line(scr_x[0] / 2, scr_y[0] / 2 + 0.6, scr_x[1] / 2, scr_y[1] / 2 + 0.6, col); }
+            line(scr_x[0] / SCALE, scr_y[0] / SCALE, scr_x[1] / SCALE, scr_y[1] / SCALE, col);
+            if b.speed > 5.5 { line(scr_x[0] / SCALE, scr_y[0] / SCALE + 0.6, scr_x[1] / SCALE, scr_y[1] / SCALE + 0.6, col); }
         }
     }
     opacity(1);
@@ -716,7 +851,7 @@ export "physics-sword" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool
             let col = if w.last >= 20 { RED } else if w.last >= 8 { SUN } else { WHITE };
             let wide = (if w.last >= 10 { 8.0 } else { 4.0 }) * size;
             opacity(clamp((1.1 - w.pop) * 3, 0.0, 1.0));
-            number(w.last, scr_x[0] / 2 - wide / 2, scr_y[0] / 2 - 10 - size * 3, size, col);
+            number(w.last, scr_x[0] / SCALE - wide / 2, scr_y[0] / SCALE - 10 - size * 3, size, col);
             opacity(1);
         }
     }

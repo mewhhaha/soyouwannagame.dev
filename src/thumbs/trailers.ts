@@ -1228,9 +1228,10 @@ export const TRAILERS: Record<string, Trailer> = {
   "exploded-view": {
     cursor: false,
     shots: [
-      { d: 3.9, at: 0, tag: "Separate", say: "The outside panels move first, clearing space inside." },
-      { d: 2.6, tag: "Local axes", say: "The glass stays lined up as the camera turns." },
-      { d: 3.5, tag: "Reassemble", say: "Reverse the offset to put every piece back." },
+      { d: 2.1, at: 0, tag: "Release", say: "The lens twists free as the screws lift." },
+      { d: 2.1, tag: "Settle", say: "Each part travels 5% too far, then settles." },
+      { d: 2.3, tag: "Local axes", say: "The glass stays lined up as the camera turns." },
+      { d: 3.5, tag: "Reassemble", say: "Seat the inner parts first. Lock the lens last." },
     ],
   },
   "anime-3d": {

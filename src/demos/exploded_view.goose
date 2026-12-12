@@ -40,6 +40,20 @@ let PARTS = embed_shader("vert", """
         part=int(v.y)/4096;
         local=vec3(v.x/128.-256.,mod(v.y,4096.)/32.-32.,v.z/128.-256.);
         vec3 p=local+offsets[part].xyz;
+        // The screws turn about their own axes. Lens groups share an axis.
+        float t=offsets[part].w;
+        if(part==3 || part>=7){
+            mat2 spin=mat2(cos(t),sin(t),-sin(t),cos(t));
+            if(part==3){
+                vec2 pivot=vec2(sign(p.x)*29.,1.);
+                p.xz=pivot+spin*(p.xz-pivot);
+                normal.xz=spin*normal.xz;
+            }else{
+                p.xy=spin*p.xy;
+                normal.xy=spin*normal.xy;
+                if(finish==9)local.xy=p.xy;
+            }
+        }
         distanceToEye=dot(eye.xyz,p);
         gl_Position=vec4((dot(right.xyz,p)-right.w)*eye.w/80.,
                          (dot(up.xyz,p)-up.w)*eye.w/50.,
@@ -201,6 +215,9 @@ let FINISH = embed_shader("frag", """
             occlusion*=1.-.74*exp(-.73*max(0.,min(gap,abs(p.x)-10.8)));
         }
         if(part>=7 && part!=9 && radius<13. && dot(n.xy,p.xy)<-5.)occlusion*=.47;
+        // A strip light passes over the metal as the mount releases and locks.
+        float band=1.-smoothstep(.0,9.,abs(p.x+.32*p.y+.52*p.z-state.y));
+        c+=vec3(.69,.78,.85)*band*gloss*state.z;
         c*=occlusion;
         c=min(c,.84)+.16*(1.-exp(-6.25*max(c-.84,0.)));
         color=vec4(c,.5+distanceToEye/266.);
@@ -245,6 +262,7 @@ let GLASS = embed_shader("frag", """
         c+=vec3(.028,.16,.135)*exp(-48.*abs(length(q+.12*shift)-.58));
         c+=vec3(.022,.055,.14)*smoothstep(.25,1.,d);
         vec2 a=p+shift*(part==8?1.32:.76);
+        a.x+=state.w;
         a*=mat2(.94,-.342,.342,.94);
         a*=1.+.27*dot(a,a);
         c+=vec3(.14,.28,.42)*panel(a-vec2(.33,.51),vec2(.56,.29),.23);
@@ -321,11 +339,52 @@ var depth = gfx::Texture { 0 };
 var sampler = gfx::Sampler { 0 };
 var loaded = false;
 
-// Delays run from the outer covers towards the interior. Evaluating from
-// the rest pose each time makes assembly the exact inverse of separation.
-fn offset(amount: f64, delay: f64, y: f64, z: f64) -> float4 {
-    let u = ease_in_out(clamp((amount-delay)/(1-delay),0.0,1.0));
-    return float4 { 0,(u*y) as f32,(u*z) as f32,0 };
+// The same timeline can be evaluated at any frame, including after a seek.
+// Each moving group has a release time. Outer pieces clear the inner ones first.
+fn ramp(x: f64, start: f64, end: f64) -> f64 {
+    let v = clamp((x-start)/(end-start),0.0,1.0);
+    return v*v*(3-2*v);
+}
+
+struct Phase { progress: f64, closing: bool, manual: bool }
+
+fn travel(phase: Phase, delay: f64) -> f64 {
+    if phase.manual { return ramp(phase.progress,delay*0.52,1.0); }
+    if phase.closing {
+        // Seat the inner components before the housings, with a firm stop.
+        let v = clamp((phase.progress-(0.52-delay)*0.92)/0.46,0.0,1.0);
+        return (1-v*v)*(1-ramp(v,0.84,1.0));
+    }
+    // A quick lift, a short coast past the mark and one damped correction.
+    let v = (phase.progress-delay)/0.48;
+    return 1.048*ramp(v,0.0,0.61)-0.055*ramp(v,0.61,0.84)+0.007*ramp(v,0.84,1.0);
+}
+
+fn assembly(phase: Phase, delay: f64, y: f64, z: f64, turn: f64 = 0.0) -> float4 {
+    let d = travel(phase,delay);
+    return float4 { 0,(d*y) as f32,(d*z) as f32,turn as f32 };
+}
+
+fn pose(phase: Phase, unlock: f64) -> float4[12] {
+    let zero = float4 { 0,0,0,0 };
+    // Carry the loose screws with the top plate after they clear its threads.
+    let plate = assembly(phase,0.32,22,0);
+    var screws = assembly(phase,0.0,9,0,travel(phase,0.0)*4*PI);
+    screws.y += plate.y;
+    let twist = unlock*0.53;
+    return [zero,assembly(phase,0.52,0,13),
+            plate,screws,
+            assembly(phase,0.45,0,-28),assembly(phase,0.30,0,-55),assembly(phase,0.15,0,-80),
+            assembly(phase,0.45,0,29,twist),assembly(phase,0.38,0,44,twist),
+            assembly(phase,0.31,0,60,twist-0.8*travel(phase,0.31)),
+            assembly(phase,0.24,0,76,twist+1.36*travel(phase,0.24)),
+            assembly(phase,0.17,0,91,twist-0.66*travel(phase,0.17))];
+}
+
+// Round off changes of framing when a different part becomes the widest point.
+fn wider(x: f64, y: f64, softness: f64) -> f64 {
+    let overlap = max(softness-abs(x-y),0.0);
+    return max(x,y)+overlap*overlap/(4*softness);
 }
 
 // Generated from the same vertices as the atlas, in assembled coordinates.
@@ -349,16 +408,19 @@ fn project(x: f64, y: f64, z: f64, axis: float4) -> f64 {
     return x*axis.x + y*axis.y + z*axis.z - axis.w;
 }
 
-fn callout(view: View, part: i64, y: f64, z: f64, above: bool, text: const u8[:]) {
+fn callout(view: View, part: i64, y: f64, z: f64, above: bool, text: const u8[:], reveal: f64) {
+    if reveal<=0 { return; }
+    opacity(ramp(reveal,0.0,0.35));
     let pos = view.offsets[part];
     // From behind, place the dots on the exposed sides of the electronics.
     let side = if (part==4 || part==5) && view.eye.z<0 { 8.0*view.eye.x } else { 0.0 };
     let x = 80+project(side,y+pos.y,z+pos.z,view.right)*view.eye.w;
     let py = 50-project(side,y+pos.y,z+pos.z,view.up)*view.eye.w;
     let end = if above { 13.0 } else { 87.0 };
-    line_w(x,py,x,end,"rgba(188,227,255,0.65)",0.21);
+    line_w(x,py,x,py+(end-py)*ramp(reveal,0.0,0.74),"rgba(188,227,255,0.65)",0.21);
     ell(x,py,1.02,1.02,INK);
     ell(x,py,0.64,0.64,"#ffca73");
+    opacity(ramp(reveal,0.45,1.0));
     label(text,x,if above { 7.0 } else { 89.0 },"#e1edff",3.9,1);
 }
 
@@ -381,14 +443,24 @@ export "exploded-view" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool
     let spread = number_control("spread",100);
     let auto = toggle("cycle");
     let t = time%10.0;
-    let u = if auto { clamp(min((t-0.8)/3,(9.7-t)/3),0.0,1.0) } else { spread/100 };
-    let a = (number_control("yaw",-56)+(if auto { 7*cos(time*PI/5.0)+14*(1-u) } else { 0.0 }))*PI/180;
-    let b = number_control("tilt",20)*PI/180;
+    let closing = t>=6.5;
+    let progress = if !auto { spread/100 } else if closing { (t-6.5)/2.54 } else { (t-0.74)/2.44 };
+    let phase = Phase { progress,closing,!auto };
+    let unlock = if auto { ramp(t,0.51,1.02)-ramp(t,8.69,9.12) } else { ramp(progress,0.0,0.15) };
+    let parts = pose(phase,unlock);
+    let u = clamp(parts[11].z/91.0,0.0,1.0);
+    // Lead the release with a push in. Catch the final lock with a smaller recoil.
+    let swing = ramp(t,0.83,2.7)-ramp(t,7.36,9.21);
+    let drift = ramp(t,2.7,6.83)-ramp(t,6.83,9.34);
+    let push = ramp(t,0.16,0.93)-ramp(t,0.93,1.49);
+    let kick = ramp(t,8.91,9.12)-ramp(t,9.12,9.37);
+    let orbit = 21-33*swing+11*drift+4*push-2*kick;
+    let a = (number_control("yaw",-56)+(if auto { orbit } else { 0.0 }))*PI/180;
+    let b = (number_control("tilt",20)+(if auto { -6*push+3*swing-6*drift+kick } else { 0.0 }))*PI/180;
     let zero = float4 { 0,0,0,0 };
-    let parts = [zero,offset(u,0.34,0,13),offset(u,0.16,22,0),offset(u,0.0,31,0),
-                 offset(u,0.34,0,-28),offset(u,0.16,0,-55),offset(u,0,0,-80),
-                 offset(u,0.24,0,29),offset(u,0.18,0,44),offset(u,0.12,0,60),
-                 offset(u,0.06,0,76),offset(u,0,0,91)];
+    let sweep = ramp(t,0.38,1.33)-ramp(t,8.54,9.53);
+    let light = float4 { u as f32,(-48+96*sweep) as f32,
+                         if auto { 1.0 } else { 0.0 },if auto { ((sweep-0.5)*0.46) as f32 } else { 0.0 } };
     var right = float4 { cos(a) as f32,0,(-sin(a)) as f32,0 };
     var up = float4 { (-sin(a)*sin(b)) as f32, cos(b) as f32, (-cos(a)*sin(b)) as f32,0 };
     var left = 999.0;
@@ -396,9 +468,11 @@ export "exploded-view" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool
     var far = -999.0;
     var top = -999.0;
     for bounds,i in BOUNDS {
+        // Each rotating lens group has a circular outline in local XY.
+        let reach = if i>=7 { bounds.x1 } else { 0.0 };
         for j in 8 {
             let x = if j%2==0 { bounds.x0 } else { bounds.x1 };
-            let y = parts[i].y + (if j%4<2 { bounds.y0 } else { bounds.y1 });
+            let y = parts[i].y + (if j%4<2 { min(-reach,bounds.y0) } else { max(reach,bounds.y1) });
             let z = parts[i].z + (if j<4 { bounds.z0 } else { bounds.z1 });
             let sx = project(x,y,z,right);
             let sy = project(x,y,z,up);
@@ -406,7 +480,8 @@ export "exploded-view" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool
             bottom=min(bottom,sy); top=max(top,sy);
         }
     }
-    let zoom = min(148.0/(far-left),86.0/(top-bottom));
+    let room = if auto { 1.0-0.065*(1-swing)+0.065*push-0.048*kick } else { 1.0 };
+    let zoom = room/wider((far-left)/148.0,(top-bottom)/86.0,0.078);
     right.w=((left+far)/2) as f32;
     up.w=((top+bottom)/2) as f32;
     let eye = float4 { (sin(a)*cos(b)) as f32,sin(b) as f32,(cos(a)*cos(b)) as f32,zoom as f32 };
@@ -416,7 +491,7 @@ export "exploded-view" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool
     gfx::bind_texture(gfx::FRAGMENT,0,ink,sampler);
     gfx::bind_texture(gfx::VERTEX,0,mesh,sampler);
     gfx::uniforms(gfx::VERTEX,0,view);
-    gfx::uniforms(gfx::FRAGMENT,0,[eye,float4 { u as f32,0,0,0 }]);
+    gfx::uniforms(gfx::FRAGMENT,0,[eye,light]);
     gfx::draw(OPAQUE);
     gfx::end_pass();
     gfx::begin_screen(zero);
@@ -433,7 +508,7 @@ export "exploded-view" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool
     gfx::bind(glass);
     gfx::bind_texture(gfx::FRAGMENT,0,picture,sampler);
     gfx::bind_texture(gfx::VERTEX,0,mesh,sampler);
-    gfx::uniforms(gfx::FRAGMENT,0,[eye,float4 { u as f32,0,0,0 }]);
+    gfx::uniforms(gfx::FRAGMENT,0,[eye,light]);
     var optics = view;
     for i in 2 {
         let index = if eye.z>0 { i } else { 1-i };
@@ -443,12 +518,14 @@ export "exploded-view" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool
     }
     gfx::end_pass();
     gpu_present();
-    if toggle("labels") && u>0.72 && abs(sin(a))>0.68 && abs(b)<0.73 {
-        opacity(clamp((u-0.72)*12.0,0.0,1.0));
-        callout(view,5,8,-9.6,true,"BOARD");
-        callout(view,4,-7,-4,false,"SENSOR");
-        callout(view,9,10,19,true,"IRIS");
-        callout(view,11,-7,31,false,"GLASS");
+    // Draw the leaders out from their anchors after the parts have cleared.
+    let reveal = if auto { min(t-2.67,6.95-t)/0.42 } else { (progress-0.72)*12 };
+    if toggle("labels") && reveal>0 && abs(sin(a))>0.68 && abs(b)<0.73 {
+        let lag = if auto { 0.32 } else { 0.0 };
+        callout(view,5,8,-9.6,true,"BOARD",reveal);
+        callout(view,4,-7,-4,false,"SENSOR",reveal-lag);
+        callout(view,9,10,19,true,"IRIS",reveal-2*lag);
+        callout(view,11,-7,31,false,"GLASS",reveal-3*lag);
         opacity(1);
     }
 }
