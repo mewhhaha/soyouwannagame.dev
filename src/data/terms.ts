@@ -1761,17 +1761,17 @@ export const TERMS: Term[] = [
   },
   {
     id: "anime-3d",
-    name: "Hand-drawn look on 3D models",
-    problem: "How can a 3D fighter move like a drawing?",
+    name: "Anime shading and held poses",
+    problem: "Why does this 3D courier look hand-drawn?",
     area: "light",
     game: "Guilty Gear Strive",
     aka: ["Anime 3D", "2D look in 3D", "Limited animation", "Guilty Gear Xrd"],
     kw: "Arc System Works Guilty Gear Xrd cel shaded toon fighting game hand drawn limited animation on twos threes inverted hull outline vertex normals",
     short:
-      "Track the light across the shoulder plates and watch the scarf catch up with the turn. The model moves in 3D, but each pose holds like an animation cel.",
-    body: "The shading is two tones with a hard threshold, not a smooth ramp. The model’s normals are then edited by hand, so the shadow shapes are ones an artist designed instead of whatever the geometry produces. Raw normals split the hair into ragged blotches. Clean ones give one calm shadow across the head. An outline comes from drawing a slightly inflated copy of the model, back faces only, behind it. The last piece is the one people miss. Arc System Works described this in their GDC 2015 talk on Guilty Gear Xrd, and Strive carries it on. Instead of blending between poses, the animation holds each pose for several frames, like hand-drawn animation shot on twos or threes. Here the character is posed nine times a second when Hold poses is on. Turn it off and the same swing becomes smooth 3D motion.",
+      "Watch Yura send a golden paper crane over the rooftops. As she turns, a single shape of shadow slides across dozens of strands of hair.",
+    body: "Pause on Yura’s face and move the light. Each point on the model has a direction called a normal. The shader compares it to the light direction and picks one of two paint colours. If each triangle uses its own normal, the shadow breaks into little wedges. The edited normals make neighbouring locks catch the light together. For the ink line, the renderer draws the back faces of a slightly inflated copy of the model. Only the edges peek out. Timing finishes the illusion. This six-second Blender animation has 54 poses. Hold poses shows each for a ninth of a second. Switch it off and the player blends between the same poses. Look at the tips of the crane’s wings to spot the difference.",
     prompt:
-      "Turn Hold poses off and follow the scarf through a swing. Turn it back on, pause and move the light across the hair. Toggle Clean up the normals to compare the shadow shapes.",
+      "Pause on the close-up, move the light and switch Clean up the normals off. Where do the triangles show through? Press play and try Hold poses as the crane takes off.",
     hint: "Move the pointer to aim the light.",
     controls: [
       toggle("tone", "Hard two-tone shading", true),
