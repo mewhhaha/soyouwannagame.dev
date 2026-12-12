@@ -7,6 +7,7 @@ import {
   drawCustomFrame,
   getArtSource,
   isArtReady,
+  isMesh,
   loadArt,
   texture,
   prop,
@@ -98,13 +99,14 @@ function player(canvas: engine.Ctx, state: DemoState, id: string) {
     gpuTextures.delete(Number(tid));
     return origReleaseTex(tid);
   };
-  function uploadToGpuTex(tid: number, src: HTMLImageElement | HTMLCanvasElement) {
+  function uploadToGpuTex(tid: number, src: HTMLImageElement | HTMLCanvasElement, mesh = false) {
     const entry = gpuTextures.get(Number(tid));
     if (!gl || !entry) return false;
     let payload: HTMLImageElement | HTMLCanvasElement = src;
     const sw = "naturalWidth" in src ? src.naturalWidth : src.width;
     const sh = "naturalHeight" in src ? src.naturalHeight : src.height;
     if (sw !== entry.w || sh !== entry.h) {
+      if (mesh) throw new Error(`Mesh is ${sw}×${sh}, expected ${entry.w}×${entry.h} for ${id}`);
       uploadCanvas.width = entry.w;
       uploadCanvas.height = entry.h;
       const uctx = uploadCanvas.getContext("2d")!;
@@ -116,7 +118,13 @@ function player(canvas: engine.Ctx, state: DemoState, id: string) {
     }
     gl.bindTexture(gl.TEXTURE_2D, entry.object);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, entry.w, entry.h, gl.RGBA, gl.UNSIGNED_BYTE, payload);
+    // A color conversion would change joint indices and encoded positions.
+    if (mesh) gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+    try {
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, entry.w, entry.h, gl.RGBA, gl.UNSIGNED_BYTE, payload);
+    } finally {
+      if (mesh) gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.BROWSER_DEFAULT_WEBGL);
+    }
     return true;
   }
   // The runner calls this when the lesson restarts or leaves the page. Browsers allow only a
@@ -433,9 +441,10 @@ function player(canvas: engine.Ctx, state: DemoState, id: string) {
     },
     gpu_log: (text: bigint) => console.error(`[${id}] GPU: ${str(text)}`),
     gpu_upload_art: (texId: number, name: bigint) => {
-      const src = getArtSource(str(name), state.redraw);
+      const path = str(name);
+      const src = getArtSource(path, state.redraw);
       if (!src) return 0;
-      return uploadToGpuTex(texId, src) ? 1 : 0;
+      return uploadToGpuTex(texId, src, isMesh(path)) ? 1 : 0;
     },
     gpu_upload_buffer: (texId: number) => {
       const layer = state.m.layer;

@@ -244,7 +244,19 @@ export function studioFloor(c: Context, y: number) {
   c.drawImage(scenery, 480, 521, 480, 72, 0, y, 160, 100 - y);
 }
 
-/* ---------- high-res custom art & spritesheet cache (public/art/*) ---------- */
+// These PNGs carry packed vertex data. Vite fingerprints the URL so an old
+// browser cache cannot pair new shader constants with a previous mesh layout.
+const meshes = import.meta.glob<string>("./art/meshes/*.png", {
+  eager: true,
+  query: "?url",
+  import: "default",
+});
+
+export function isMesh(name: string) {
+  return Object.hasOwn(meshes, `./art/${name}`);
+}
+
+/* ---------- high-res custom art & spritesheet cache ---------- */
 type ArtEntry = {
   source?: HTMLImageElement | HTMLCanvasElement;
   loading: boolean;
@@ -285,7 +297,7 @@ export function getArtSource(
   if (!entry) {
     entry = { loading: true, waiters: new Set() };
     customArt.set(name, entry);
-    const url = `${import.meta.env.BASE_URL}art/${name}`;
+    const url = meshes[`./art/${name}`] ?? `${import.meta.env.BASE_URL}art/${name}`;
     void decode(url)
       .then((img): Promise<HTMLImageElement | HTMLCanvasElement> | HTMLImageElement =>
         name.endsWith(".svg") ? rasterize(img, 2) : img,

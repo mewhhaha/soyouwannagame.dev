@@ -153,7 +153,7 @@ out = Image.new("RGB", (512, rows * 7))
 for i, v in enumerate(columns):
     for j, c in enumerate(v):
         out.putpixel((i % 512, i // 512 + j * rows), tuple(c))
-out.save("public/art/blender/anime-fighter-mesh.png")
+out.save("src/engine/art/meshes/anime-fighter.png")
 source = Path("src/demos/anime_3d.goose")
 code = source.read_text()
 for key, value in [("MESH_H", rows * 7), ("NUM_VERTS", len(columns))]:

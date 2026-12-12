@@ -29,7 +29,8 @@ export function VideoCard(props: {
   const playing = () => hovered() || inView();
   let el: HTMLAnchorElement | undefined;
 
-  onSettled(() => (el ? watchForTouchPreview(el, setInView) : undefined));
+  // Do not autoplay a second renderer beside the watch player. Compact cards still preview on hover or focus.
+  onSettled(() => (el && props.layout !== "compact" ? watchForTouchPreview(el, setInView) : undefined));
 
   return (
     <Link

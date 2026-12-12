@@ -533,25 +533,10 @@ let BLIT_FS = embed_shader("frag", """
     layout(location = 0) out vec4 color;
     layout(set = 2, binding = 0) uniform sampler2D u_ssaa;
 
-    float hash21(vec2 p) {
-        p = fract(p * vec2(123.34, 456.21));
-        p += dot(p, p + 45.32);
-        return fract(p.x * p.y);
-    }
-
     void main() {
-        // Offscreen target already matches top-left UV via gfx.js flip; 4-tap 2x SSAA box filter!
-        vec2 suv = uv;
-        vec2 dx = vec2(0.5 / 1920.0, 0.0);
-        vec2 dy = vec2(0.0, 0.5 / 1200.0);
-        vec3 c = 0.25 * (
-            texture(u_ssaa, suv - dx - dy).rgb +
-            texture(u_ssaa, suv + dx - dy).rgb +
-            texture(u_ssaa, suv - dx + dy).rgb +
-            texture(u_ssaa, suv + dx + dy).rgb
-        );
-        c += (hash21(gl_FragCoord.xy) - 0.5) / 255.0;
-        color = vec4(clamp(c, 0.0, 1.0), 1.0);
+        // At exactly 2x, each sample lies at the centre of four source
+        // texels. Linear filtering averages those four samples in hardware.
+        color = texture(u_ssaa, uv);
     }
     """);
 
@@ -582,6 +567,12 @@ struct SlashFrag {
     u_sf: float4,
 }
 
+// The host keeps the last WebGL frame. Reuse it for held cels unless the
+// viewer moves the light or switches a rendering option.
+var last_pose = -1.0;
+var last_x = -1.0;
+var last_y = -1.0;
+var last_flags = -1;
 var built = false;
 var stage_loaded = false;
 var distance_tex = gfx::Texture { 0 };
@@ -749,7 +740,7 @@ export "anime-3d" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     if !gpu_ready() { return; }
     ensure_resources();
     if !mesh_loaded {
-        mesh_loaded = gpu_upload_art(mesh_tex.id, "blender/anime-fighter-mesh.png");
+        mesh_loaded = gpu_upload_art(mesh_tex.id, "meshes/anime-fighter.png");
     }
 
     if !stage_loaded { stage_loaded = gpu_upload_art(distance_tex.id, "bg/belfry.webp"); }
@@ -761,6 +752,17 @@ export "anime-3d" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
 
     // Sample all the joints on the same nine-pose clock, or interpolate continuously.
     let pt = if hold { floor(time * 9.0) / 9.0 } else { time };
+    let x = if hover { px } else { -1.0 };
+    let y = if hover { py } else { -1.0 };
+    let flags = (if two_tone { 1 } else { 0 }) + (if tidy { 2 } else { 0 }) + (if outline { 4 } else { 0 });
+    if pt == last_pose && x == last_x && y == last_y && flags == last_flags {
+        gpu_present();
+        return;
+    }
+    last_pose = pt;
+    last_x = x;
+    last_y = y;
+    last_flags = flags;
     let ph = pt - floor(pt / 2.0) * 2.0;
 
     let th = swing_angle(ph);
@@ -1039,7 +1041,7 @@ export "anime-3d" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
 
     gfx::end_pass();
 
-    // ---- PASS 2: 4-Tap 2x SSAA Downsample Blit to 960x600 Screen ----
+    // ---- PASS 2: 2x SSAA Downsample Blit to 960x600 Screen ----
     gfx::begin_screen(float4 { 0.0, 0.0, 0.0, 1.0 });
     gfx::bind(blit_pipe);
     gfx::bind_texture(gfx::FRAGMENT, 0, ssaa_color, samp_linear);
