@@ -28,6 +28,7 @@ Playable lessons set `play` in `terms.ts`; their demos read the keyboard through
 
 The normal build uses the checked-in assets. Run these commands from the repo root with Python 3 and Pillow installed.
 
+- For Painted Isometric, `python3 -B scripts/quayside.py` bakes the café surface map from planes traced in painting coordinates. `blender -b --factory-startup --python-exit-code 1 -P scripts/lamplighter.py` rebuilds the editable [porter](art-source/quay/Porter.blend) and its vertex texture. The [lesson](src/demos/painted_isometric.goose) animates the twelve vertex groups in the browser.
 - `python3 -B scripts/brook.py` builds the indexed koi pool, mountain valley, maple rapids and meadow creek meshes under `src/engine/art/meshes/`. These four lessons share [a WebGL renderer](src/demos/brook.goose). The 96 × 72 riverbed and water grids must come first in each mesh. The browser supplies their heights and current at runtime.
 - `python3 -B scripts/landscapes.py` builds the snow depth and water shading meshes.
 - `python3 -B scripts/courses.py` builds the five race courses, floating islands and articulated models. Both scripts write vertex data to lossless PNGs under `public/art/meshes/` and update vertex counts in the Goose sources. The six course lessons share the cameras, shadows and animation shaders in `src/demos/diorama.goose`.

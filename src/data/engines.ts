@@ -2436,7 +2436,7 @@ export const ENGINES: Record<string, EngineDocs> = {
     ],
   },
   "painted-isometric": {
-    note: "Block out the level in 3D with a locked orthographic camera and bake lossless world-space normal, depth, height and wetness textures before painting the colour albedo over the exact same camera frame. In a screen or deferred sprite shader, invert the orthographic projection using each pixel's stored height to recover 3D world position, shade against moving point lights with the normal map, raymarch the height map for cast shadows, and depth-test characters against the baked depth buffer.",
+    note: "Lock an orthographic camera. Paint over a blockout or trace the visible planes of an existing painting. Pack height and the two horizontal components of the surface normal into a lossless data texture. Disable colour conversion and mipmaps on that texture. Reconstruct the scene position from each pixel’s height, then compare it with the moving character at the same screen coordinate.",
     godot: [
       ["CanvasTexture", gc("canvastexture")],
       ["PointLight2D", gc("pointlight2d")],

@@ -61,6 +61,14 @@ export function CodeView(props: { demo: string; initialHtml?: string }) {
             <a href={blob("scripts/brook.py")}>Scenery and models</a> ·{" "}
           </>
         )}
+        {props.demo === "painted-isometric" && (
+          <>
+            <a href={blob("public/art/bg/quayside.webp")}>Painting</a> ·{" "}
+            <a href={blob("scripts/quayside.py")}>Surface map</a> ·{" "}
+            <a href={blob("art-source/quay/Porter.blend")}>Porter in Blender</a> ·{" "}
+            <a href={blob("scripts/lamplighter.py")}>Model and exporter</a> ·{" "}
+          </>
+        )}
         {props.demo === "dissolve" && (
           <>
             <a href={blob("art-source/morrow/Courier.blend")}>Blender scene</a> ·{" "}
