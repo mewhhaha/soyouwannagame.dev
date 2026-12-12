@@ -424,6 +424,8 @@ function player(canvas: engine.Ctx, state: DemoState, id: string) {
     pad_action: () => (state.pad.action ? 1 : 0),
     pad_live: () => (state.pad.live ? 1 : 0),
     pointer_down: () => (state.down ? 1 : 0),
+    press_x: () => state.press?.x ?? -1,
+    press_y: () => state.press?.y ?? -1,
     random_unit: () => Math.random(),
     cell_count: () => scene.CELLS.length,
     cell_x: (index: number) => scene.CELLS[index]![0],

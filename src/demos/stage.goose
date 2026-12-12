@@ -100,6 +100,9 @@ extern fn pad_jump() -> bool;
 extern fn pad_action() -> bool;
 extern fn pad_live() -> bool;
 extern fn pointer_down() -> bool;
+// Stage coordinates of a new primary press, or -1 on frames without one.
+extern fn press_x() -> f64;
+extern fn press_y() -> f64;
 extern fn random_unit() -> f64;
 extern fn cell_count() -> i32;
 extern fn cell_x(index: f64) -> i32;

@@ -104,6 +104,7 @@ async function gallery() {
     const canvas = document.createElement("canvas");
     const values = Object.fromEntries((term.controls ?? []).map((c) => [c.key, c.def]));
     if ("subtitles" in values) values.subtitles = false;
+    if (id === "river-life") values.splashAt = 3.4;
     const wait = () => new Promise(requestAnimationFrame);
     const errors = [];
     const previous = console.error;

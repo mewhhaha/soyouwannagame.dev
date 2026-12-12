@@ -4499,18 +4499,24 @@ export const TERMS: Term[] = [
   },
   {
     id: "flow-maps",
+    timeline: { seconds: 17, fps: 60 },
     name: "Flow maps",
-    problem: "Make water follow a winding river",
+    problem: "How do you make a stream bend around rocks?",
     area: "effects",
     game: "Left 4 Dead 2",
     aka: ["Flow map", "Flowing water", "Flowmap shader", "River shader"],
-    kw: "flow map flowmap flowing water river stream current direction texture normal map scroll distort phase blend cross fade pop reset Valve Vlachos siggraph portal 2",
+    kw: "3D flow map flowmap flowing water grass meadow river stream current direction texture normal map scroll distort phase blend cross fade pop reset Valve Vlachos siggraph portal 2",
     short:
-      "Watch the surface pattern around a bend. A map supplies the local direction and two overlapping animation cycles hide the reset.",
-    body: "Valve’s talk “Water Flow in Portal 2”, from SIGGRAPH 2010, describes flowing water for the swamp levels of Left 4 Dead 2 and for Portal 2. The plain way to move water is to scroll a ripple texture one way, which cannot go round a rock or follow a bend. A flow map fixes that. It is a small texture where each texel stores a direction: red is the x part and green the y part. Here it is worked out from a formula so you can see it, with the water curving down the river and splitting around the rocks. Each pixel reads the flow map and then reads the ripple texture from a spot a little upstream. As time passes that spot moves further upstream, so the ripples seem to travel the way the map points. That cannot go on for ever: the pattern would stretch into streaks. So after a while it has to snap back to the start, and with one copy you see that snap as a pop. The fix is two copies of the pattern running half a cycle apart. Fade each one in from nothing, out to nothing, and hide each snap while the other copy is at full strength. The cross-fade lowers the contrast in the middle of the fade, which is a small price. A flow map is cheap to store, easy to paint, and works with any water pattern.",
+      "Follow a bright streak past the mossy boulder. The creek turns twice, but the shader only needs one small map to steer the ripples.",
+    body: "A flow map stores a velocity at each point on the water. In this creek, red gives the sideways component and green gives the forward component. We fill a 96 × 72 texture once, following the channel and steering around the three boulders. To draw a ripple, sample the surface pattern a little upstream. Moving that lookup farther upstream makes the ripple appear to travel downstream. The catch is that neighbouring points move at different speeds, so the pattern stretches. Reset the offset every 1.7 seconds and you’ll see a jump. Run a second copy half a cycle ahead and fade each one out just as it resets. Both the reflections and the foam follow the blended pattern.",
     prompt:
-      "Turn Two copies off and watch for the moment the ripples jump back. Then turn Show flow map on and follow the arrows around a rock: which way does the water go in front of it, and which way beside it?",
-    controls: [toggle("blend", "Two copies", true), toggle("arrows", "Show flow map", false)],
+      "Turn off Two copies and watch the white streaks around the middle rock. Can you spot the reset? Switch the second copy back on, then use Show flow map to see how the current splits.",
+    controls: [
+      toggle("blend", "Two copies"),
+      toggle("arrows", "Show flow map", false),
+      range("speed", "Drift", 0, 1.4, 0.05, 0.85),
+      range("angle", "View angle (°)", -24, 24, 1, -9),
+    ],
     related: ["dynamic-river-flow", "water-shading", "ocean-waves", "wet-streets"],
   },
   {
@@ -4987,8 +4993,8 @@ export const TERMS: Term[] = [
       "A ripple parts a school of koi. Watch the nearest fish dart away while the stragglers keep swimming.",
     body: "Each koi steers towards a moving feeding spot. A fish that gets too close to a neighbour turns away. The closer the two get, the harder they push apart. Increase Schooling and their targets draw together while their velocities start to match. A splash adds a short push away from the disturbance. As it fades, the same rules bring the fish back. To draw each turn, point the head along the velocity and send a bend down the spine, with most of the swing at the tail.",
     prompt:
-      "Move across the school to make a splash. Turn off Flee and try again. Then lower Schooling and watch how much longer the fish spend apart.",
-    hint: "Move the pointer or touch the water to startle the koi.",
+      "Trace a path through the school, then click between two koi. Which fish turns first? Switch off Flee and click again to see the same ripple without the startled reaction.",
+    hint: "Move to leave a wake. Click or tap the water to startle the koi.",
     controls: [
       range("school", "Schooling", 0, 1, 0.05, 0.8),
       toggle("flee", "Flee"),

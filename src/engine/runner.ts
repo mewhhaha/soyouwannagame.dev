@@ -15,6 +15,8 @@ export type DemoState = {
   py: number;
   hover: boolean;
   down: boolean;
+  /** A tap can end between frames. Preserve the press position until the next draw. */
+  press?: { x: number; y: number };
   /** values from the demo's controls */
   v: Record<string, Value>;
   /** keyboard input on playable demos; `live` while someone has pressed a game key recently */
@@ -219,6 +221,7 @@ export function mount(canvas: HTMLCanvasElement, demo: Demo, opts: MountOptions 
         ready = true;
         delete canvas.dataset.loading;
       }
+      if (ready) state.press = undefined;
       opts.onFrame?.(state.t);
     },
   };
@@ -233,6 +236,9 @@ export function mount(canvas: HTMLCanvasElement, demo: Demo, opts: MountOptions 
     state.px = clamp((e.clientX - r.left) / r.width) * W;
     state.py = clamp((e.clientY - r.top) / r.height) * H;
     state.hover = true;
+    if (e.type === "pointerdown" && e.button === 0 && e.isPrimary) {
+      state.press = { x: state.px, y: state.py };
+    }
     if (!playing) inst.draw(0);
   };
   const down = (e: PointerEvent) => {

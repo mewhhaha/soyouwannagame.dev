@@ -86,12 +86,20 @@ let LAND = embed_shader("vert", """
             vec2 anchor=p.xz+(vec2(lo.w,dye.w)*255.-128.)/32.;
             vec4 field=textureLod(altitude,anchor/vec2(24.,18.)+.5,0.);
             p.y+=dot(field.rg,vec2(256.,1.))*(255./8192.)-2.;
-            if(kind==3)p.x+=.107*rest.y*sin(2.2*t+anchor.x+anchor.y*.7);
+            if(kind==3){
+                float wind=sin(2.2*t+anchor.x+anchor.y*.7);
+                p.x+=.107*rest.y*wind;
+                if(shot.y==3.)p.xz+=rest.y*vec2(.19,.12)*sin(dot(p.xz,vec2(2.3,.81))-3.2*t);
+            }
         } else if(kind==5){
             p.y+=.013*sin(2.6*t+p.z*2.+p.x);
         } else if(kind==6){
             p*=object.z;
             p.xz+=object.xy;
+        } else if(kind>=60){
+            vec4 rock=poses[kind-60];
+            p*=rock.z;
+            p.xz+=rock.xy;
         } else if(kind>=30){
             vec4 leaf=poses[kind-30];
             p.xz=mat2(leaf.zw,-leaf.w,leaf.z)*p.xz+leaf.xy;
@@ -132,7 +140,7 @@ let SURFACE = embed_shader("frag", """
     layout(location=4) flat in int kind;
     layout(set=2,binding=0) uniform sampler2DShadow shadow;
     layout(set=2,binding=1) uniform sampler2D altitude;
-    layout(set=3,binding=0) uniform Day {vec4 eye; vec4 shot; vec4 object; vec4 options; vec4 fishPos[8];};
+    layout(set=3,binding=0) uniform Day {vec4 eye; vec4 shot; vec4 object; vec4 options; vec4 actors[8];};
     layout(location=0) out vec4 color;
 
     float hash(vec2 p){
@@ -160,11 +168,11 @@ let SURFACE = embed_shader("frag", """
         vec3 c=pigment;
         vec4 field=texture(altitude,p/vec2(24.,18.)+.5);
         float bed=dot(field.rg,vec2(256.,1.))*(255./8192.)-2.;
-        float wet=shot.y>1.5 ? bed+field.b*(255./72.)-pos.y : -pos.y;
+        float wet=shot.y==2. ? bed+field.b*(255./72.)-pos.y : -pos.y;
         if(kind==1){
             float rough=noise(3.6*p)+.5*noise(13.*p)+.21*noise(34.*p);
             float slope=1.-n.y;
-            if(shot.y>1.5){
+            if(shot.y==2.){
                 vec2 texel=1./vec2(96.,72.);
                 vec2 uv=p/vec2(24.,18.)+.5;
                 vec2 decode=vec2(256.,1.)*(255./8192.);
@@ -174,19 +182,25 @@ let SURFACE = embed_shader("frag", """
                 slope=1.-normal.y;
                 nl=max(0.,dot(normal,sun));
             }
-            float land=shot.y>1.5 ? .47+min(.21,.12*pos.y)-3.4*field.b : pos.y;
+            float land=shot.y==2. ? .47+min(.21,.12*pos.y)-3.4*field.b : pos.y;
             vec3 moss=mix(vec3(.14,.37,.22),vec3(.72,.76,.35),clamp(.17+rough*.5+.2*noise(p),0.,1.));
             vec3 sand=mix(vec3(.46,.31,.21),vec3(.95,.83,.57),rough*.76);
             c=mix(sand,moss,smoothstep(.04,.31,land+.24*(rough-.9)-.23*slope));
-            if(shot.y>1.5)c=mix(c,vec3(.54,.44,.38)*(.72+.29*rough),smoothstep(.13,.41,slope+.09*rough));
-            if(shot.y>1.5){
+            if(shot.y==2.)c=mix(c,vec3(.54,.44,.38)*(.72+.29*rough),smoothstep(.13,.41,slope+.09*rough));
+            if(shot.y==2.){
                 float band=fract(pos.y*4.+.39*noise(1.34*p)+.31*p.y);
                 float strata=smoothstep(.15,.43,slope);
                 c*=1.+strata*(.26*band+.16*rough-.19);
                 c+=vec3(.094,.057,.042)*strata;
             }
+            if(shot.y==3.){
+                float patchLight=noise(p*.81)+.17*rough;
+                vec3 turf=mix(vec3(.16,.39,.188),vec3(.61,.74,.24),smoothstep(.17,1.08,patchLight));
+                turf*=.84+.23*rough+.11*noise(p*vec2(117.,41.));
+                c=mix(sand,turf,smoothstep(.04,.31,land+.23*(rough-.9)));
+            }
             c*=.81+.25*rough;
-        } else if(kind==2||kind==6){
+        } else if(kind==2||kind==6||kind>=60){
             float seam=sin(21.*pos.y+6.*p.x+4.*p.y+noise(p*3.)*3.);
             c*=.84+.23*noise(p*7.+pos.y*3.)+.067*seam;
             c*=.64+.36*smoothstep(-.05,.25,rest.y);
@@ -200,7 +214,7 @@ let SURFACE = embed_shader("frag", """
         }
         vec3 light=vec3(.44,.55,.72)*(.81+.24*n.y)+vec3(.82,.68,.44)*vis*nl;
         if(kind==4||kind==7)light+=vec3(.18,.115,.08);
-        if(kind>=10)light=vec3(.75,.68,.67)+.48*nl;
+        if(kind>=10 && kind<60)light=vec3(.75,.68,.67)+.48*nl;
         if(kind==3 || kind==5)light+=vec3(.21,.18,.063);
         c*=light;
         if(wet>.015 && kind<10){
@@ -230,8 +244,8 @@ let RIVER = embed_shader("vert", """
         vec4 field=textureLod(altitude,p.xz/vec2(24.,18.)+.5,0.);
         float bed=dot(field.rg,vec2(256.,1.))*(255./8192.)-2.;
         depth=field.b*(255./72.);
-        p.y=shot.y>1.5?bed+depth:0.;
-        if(shot.y<1.5)p.y+=.008*sin(p.x*3.+p.z*5.-3.*shot.x);
+        p.y=shot.y==2.?bed+depth:0.;
+        if(shot.y!=2.)p.y+=.008*sin(p.x*3.+p.z*5.-3.*shot.x);
         world=p;
         clip=vp*vec4(p,1.);
         gl_Position=clip;
@@ -246,7 +260,8 @@ let WATER = embed_shader("frag", """
     layout(set=2,binding=0) uniform sampler2D scenery;
     layout(set=2,binding=1) uniform sampler2D zbuffer;
     layout(set=2,binding=2) uniform sampler2D current;
-    layout(set=3,binding=0) uniform Day { vec4 eye; vec4 shot; vec4 object; vec4 options; vec4 fishPos[8]; };
+    layout(set=2,binding=3) uniform sampler2D wakeMap;
+    layout(set=3,binding=0) uniform Day { vec4 eye; vec4 shot; vec4 object; vec4 options; vec4 actors[8]; };
     layout(location=0) out vec4 color;
     float hash(vec2 p){
         vec3 q=fract(p.xyx*vec3(.1031,.103,.0973));
@@ -262,6 +277,16 @@ let WATER = embed_shader("frag", """
     float foamAt(vec2 q){
         vec2 silk=q*vec2(12.,1.96)+.4*sin(q.yx*5.+q*2.4);
         return noise(silk)*.76+.24*noise(q*18.);
+    }
+    // XY is the tilt of each patch of water, Z is the bright, broken
+    // crest. Blend all three channels together before lighting the water.
+    vec3 stream(vec2 p){
+        vec2 q=p*vec2(2.8,5.1);
+        q+=.34*sin(p.yx*6.4+p*3.1)+.22*cos(p*13.4);
+        vec2 slope=vec2(noise(q),noise(q+16.9))-.5;
+        slope+=.25*(vec2(noise(2.9*q),noise(2.9*q+5.1))-.5);
+        float crest=noise(p*vec2(2.1,14.)+.32*sin(q.yx))*.77+.23*noise(21.*p);
+        return vec3(slope,crest);
     }
     float arrow(vec2 p){
         vec2 m=(floor(p/.80)+.5)*.8;
@@ -284,7 +309,8 @@ let WATER = embed_shader("frag", """
         float speed=length(velocity);
         vec2 a=p;
         vec2 d=p-object.xy;
-        bool valley=shot.y>1.5;
+        bool valley=shot.y==2.;
+        bool meadow=shot.y==3.;
         bool rapids=shot.y==1.;
         float rad=length(d);
         float obstruction=0.;
@@ -301,9 +327,29 @@ let WATER = embed_shader("frag", """
         vec2 shift=valley?velocity*.85:vec2(0.);
         if(!valley) q.y-=shot.w;
         vec2 facet=q*vec2(5.,2.8);
-        facet+=.41*sin(q.yx*6.2+t*.46)+.34*sin(q*8.2-t*.96);
-        vec2 slope=vec2(noise(facet)-.5,noise(facet+5.73)-.5);
-        slope+=.19*sin(facet*3.1+facet.yx*1.51+t*.41);
+        vec2 slope;
+        float froth;
+        if(meadow){
+            vec3 first=stream(p-velocity*object.x);
+            vec3 second=stream(p-velocity*object.y);
+            vec3 samplePair=mix(second,first,object.z);
+            slope=samplePair.xy;
+            froth=samplePair.z;
+        } else {
+            facet+=.41*sin(q.yx*6.2+t*.46)+.34*sin(q*8.2-t*.96);
+            slope=vec2(noise(facet)-.5,noise(facet+5.73)-.5);
+            slope+=.19*sin(facet*3.1+facet.yx*1.51+t*.41);
+            froth=foamAt(q-shift*phase);
+            if(valley)froth=mix(foamAt(q-shift*fract(phase+.5)),froth,1.-abs(phase*2.-1.));
+        }
+        vec3 cut=vec3(0.);
+        if(options.z>.5){
+            vec2 st=p*.1+.5;
+            cut=(texture(wakeMap,st).rgb*255.-128.)/85.;
+            cut*=1.-smoothstep(.46,.49,max(abs(st.x-.5),abs(st.y-.5)));
+            slope+=cut.xy*.67;
+            uv+=cut.xy*vec2(.007,-.009);
+        }
         float light=noise(p*.73+.04*t);
         vec4 bed=texture(scenery,uv+slope*vec2(.008,.012)*smoothstep(.02,.57,depth)*(shot.y<.5?.34:.88));
         if(bed.a<.001)bed=texture(scenery,uv);
@@ -311,6 +357,7 @@ let WATER = embed_shader("frag", """
         float distance=mix(max(.01,bed.a*4.),.058,fish);
         vec3 glass=valley?vec3(.04,.59,.77):vec3(.019,.54,.56);
         glass=mix(glass,vec3(.023,.22,.33),smoothstep(.16,1.42,distance));
+        if(meadow)glass=mix(vec3(.018,.73,.68),vec3(.019,.234,.37),smoothstep(.03,1.45,distance));
         float absorption=valley?3.9:1.04;
         vec3 c=mix(glass,bed.rgb,exp(-distance*absorption*vec3(2.61,1.14,.91)));
         c*=.92+.19*light;
@@ -319,12 +366,10 @@ let WATER = embed_shader("frag", """
         c+=vec3(.34,.66,.82)*(.033+.24*sky)*(.54+light)*gloss;
         float shine=dot(slope-vec2(-.37,.37),slope-vec2(-.37,.37));
         c+=vec3(1.,.98,.71)*(.72*exp(-shine*290.)+.09*exp(-shine*34.))*gloss;
-        float froth=foamAt(q-shift*phase);
-        if(valley)froth=mix(foamAt(q-shift*fract(phase+.5)),froth,1.-abs(phase*2.-1.));
         if(shot.y<.5){
             float shadow=0.;
             for(int i=0;i<8;i++){
-                vec4 f=fishPos[i];
+                vec4 f=actors[i];
                 vec2 q=p-f.xy-vec2(.21,.32);
                 vec2 spot=vec2(dot(q,f.zw),dot(q,vec2(-f.w,f.z)));
                 shadow+=exp(-dot(spot*spot,vec2(4.,26.)));
@@ -334,6 +379,23 @@ let WATER = embed_shader("frag", """
         float shore=(1.-smoothstep(.02,.23,distance))*(1.-fish);
         float foam=shore*smoothstep(.23,.71,froth)*(valley?.59:.88);
         foam+=smoothstep(.68,.81,froth)*(.027+.23*min(speed,3.))*gloss;
+        if(meadow){
+            // Clear shallows, blue-green pools and a narrow line of
+            // white water where the current hits each mossy outcrop.
+            float rim=0.;
+            for(int i=0;i<3;i++){
+                vec3 stone=actors[i].xyz;
+                vec2 delta=p-stone.xy;
+                float r=length(delta)/stone.z;
+                rim+=1.-smoothstep(.04,.39,abs(r-1.));
+                c*=1.-.39*exp(-2.*length(delta/stone.z-vec2(.61,.42)));
+            }
+            float glimmer=smoothstep(.53,.81,froth);
+            foam+=rim*(.17+.91*glimmer);
+            foam+=.25*glimmer*smoothstep(.3,1.71,speed);
+            c+=vec3(.24,.43,.45)*smoothstep(.64,.74,froth);
+            if(options.y>.5)c=mix(c,vec3(.41+.21*velocity,.65),.74);
+        }
         if(valley){
             foam+=smoothstep(.6,.81,froth)*min(1.,speed*.83);
         }
@@ -347,6 +409,12 @@ let WATER = embed_shader("frag", """
             }
         }
         c=mix(c,vec3(.92,1.,.95),clamp(foam,0.,1.));
+        if(options.z>.5){
+            float lip=dot(cut.xy,vec2(.79,.61));
+            float crest=smoothstep(.04,.69,abs(lip)+.48*length(cut.xy)+.42*cut.z);
+            c*=1.-.27*smoothstep(.01,.78,-cut.z)*(1.-.69*fish);
+            c=mix(c,vec3(.69,.97,1.),crest*(.41+.19*sign(lip))*(.73+.27*noise(p*14.)));
+        }
         if(shot.y<.5 && object.w>0.){
             float ripple=abs(fract((rad-object.z)*2.95)-.5);
             c+=vec3(.84,.99,1.)*object.w*exp(-2.2*abs(rad-object.z))*(1.-smoothstep(.01,.097,ripple));
@@ -365,7 +433,7 @@ let COPY = embed_shader("frag", """
     """);
 
 struct View { vp: gfx::mat4, shot: float4, object: float4, poses: float4[24], gait: float4[8] }
-struct Day { eye: float4, shot: float4, object: float4, options: float4, fishPos: float4[8] }
+struct Day { eye: float4, shot: float4, object: float4, options: float4, actors: float4[8] }
 var poses = [float4 { 0, 0, 0, 0 }; 24];
 var gait = [float4 { 0, 0, 0, 0 }; 8];
 var mesh = gfx::Buffer { 0 };
@@ -380,6 +448,11 @@ var depth = gfx::Texture { 0 };
 var shade = gfx::Texture { 0 };
 var alt = gfx::Texture { 0 };
 var speed = gfx::Texture { 0 };
+var wake_map = gfx::Texture { 0 };
+fn upload_wake(side: i64, data: const u8[:]) {
+    if wake_map.id == 0 { wake_map = gfx::texture2d(side, side); }
+    gfx::update_texture(wake_map, data);
+}
 var linear = gfx::Sampler { 0 };
 var nearest = gfx::Sampler { 0 };
 var filter = gfx::Sampler { 0 };
@@ -420,6 +493,10 @@ fn begin(file: const u8[:]) -> bool {
     return true;
 }
 
+fn stone(i: i64, x: f64, z: f64, radius: f64) {
+    poses[i] = float4 { x as f32, z as f32, radius as f32, 0 };
+}
+
 fn leaf(i: i64, x: f64, z: f64, angle: f64) {
     poses[i] = float4 { x as f32, z as f32, cos(angle) as f32, sin(angle) as f32 };
 }
@@ -452,9 +529,9 @@ fn render(mode: i64, t: f64, travel: f64, object: float4, options: float4) {
     gfx::end_pass();
 
     view.shot.z = 0;
-    var fish_pos = [float4 { 0, 0, 0, 0 }; 8];
-    for i in 8 { fish_pos[i] = poses[i]; }
-    let day = Day { float4 { dir.x, dir.y, dir.z, 1 }, view.shot, object, options, fish_pos };
+    var actors = [float4 { 0, 0, 0, 0 }; 8];
+    for i in 8 { actors[i] = poses[i]; }
+    let day = Day { float4 { dir.x, dir.y, dir.z, 1 }, view.shot, object, options, actors };
     gfx::begin_pass(scene, depth, BLACK);
     gfx::bind(ground);
     gfx::uniforms(gfx::FRAGMENT, 0, day);
@@ -472,6 +549,7 @@ fn render(mode: i64, t: f64, travel: f64, object: float4, options: float4) {
     gfx::bind_texture(gfx::FRAGMENT, 0, scene, linear);
     gfx::bind_texture(gfx::FRAGMENT, 1, depth, nearest);
     gfx::bind_texture(gfx::FRAGMENT, 2, speed, linear);
+    gfx::bind_texture(gfx::FRAGMENT, 3, if wake_map.id > 0 { wake_map } else { speed }, linear);
     draw_set(view, (W-1)*(H-1)*6);
     gfx::end_pass();
     gpu_present();

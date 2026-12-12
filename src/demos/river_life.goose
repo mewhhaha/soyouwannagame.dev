@@ -14,7 +14,109 @@ var pool = false;
 var splash_x = 0.0;
 var splash_z = 0.0;
 var age = 10.0;
-var pointed = false;
+
+// Only a press can startle the fish. Movement dents a separate patch of
+// water, so a wake can cut across an expanding ring without restarting it.
+fn splash(x: f64, z: f64) {
+    splash_x = x;
+    splash_z = z;
+    age = 0;
+}
+
+// Two height fields on the water plane, 16 samples per world unit.
+let SIDE = 160;
+let AREA = 25600;
+var waves: f32[51200] = [0; 51200];
+var normals: u8[102400] = [0; 102400];
+var front = 0;
+var remaining = 0;
+var tracking = false;
+var last_px = 0.0;
+var last_py = 0.0;
+
+fn clear_wake() {
+    if remaining > 0 {
+        for i in waves.len { waves[i] = 0; }
+        remaining = 0;
+    }
+    tracking = false;
+}
+
+// Cut a shallow groove along the entire stroke, even between slow frames.
+fn cut(x: f64, z: f64, dx: f64, dz: f64) {
+    let len = hypot(dx, dz);
+    if len < 0.003 { return; }
+    let samples = ceil(len*24) as i64;
+    let strength = min(1.0, len*9);
+    for j in samples {
+        let u = (j+0.5)/samples;
+        let a = 79.5+16*(x+dx*u);
+        let b = 79.5+16*(z+dz*u);
+        if a < 3 || a >= 156 || b < 3 || b >= 156 { continue; }
+        let x0 = (a as i64)-2;
+        let z0 = (b as i64)-2;
+        for row in z0..(z0+6) {
+            for col in x0..(x0+6) {
+                let r = max(0, 1-((col-a)*(col-a)+(row-b)*(row-b))/6.25);
+                let i = front+row*SIDE+col;
+                waves[i] = min(waves[i], (-strength*r*r) as f32);
+            }
+        }
+        remaining = 66;
+    }
+}
+
+fn propagate() {
+    if remaining == 0 { return; }
+    remaining -= 1;
+    if remaining == 0 {
+        for i in waves.len { waves[i] = 0; }
+        return;
+    }
+    // Neighbours pull each sample towards their level. Damping keeps the
+    // side crests short enough for individual strokes to stay legible.
+    let back = AREA-front;
+    for row in 1..(SIDE-1) {
+        for col in 1..(SIDE-1) {
+            let i = row*SIDE+col;
+            let j = front+i;
+            let h = waves[j];
+            let laplacian = waves[j-1]+waves[j+1]+waves[j-SIDE]+waves[j+SIDE]-4*h;
+            waves[back+i] = 0.989*h + 0.876*(h-waves[back+i]) + 0.246*laplacian;
+        }
+    }
+    front = back;
+}
+
+fn wake(px: f64, py: f64, hover: bool, steps: i64) {
+    if steps > 66 { clear_wake(); }
+    let moving = tracking && hover && (px != last_px || py != last_py);
+    if moving || remaining > 0 {
+        // Project both endpoints with this frame's camera. The gentle
+        // camera orbit must not draw a wake under a motionless cursor.
+        let x, z = brook::pick(last_px, last_py, 0);
+        let u, v = brook::pick(px, py, 0);
+        let n = clamp(steps, 1, 66);
+        let dx = (u-x)/n;
+        let dz = (v-z)/n;
+        for k in n {
+            if steps > 0 { propagate(); }
+            if moving { cut(x+dx*k, z+dz*k, dx, dz); }
+        }
+        if remaining > 0 {
+            for i in SIDE..(AREA-SIDE) {
+                let j = front+i;
+                normals[4*i] = clamp(128+85*(waves[j-1]-waves[j+1]), 1, 255) as u8;
+                normals[4*i+1] = clamp(128+85*(waves[j-SIDE]-waves[j+SIDE]), 1, 255) as u8;
+                normals[4*i+2] = clamp(128+65*waves[j], 1, 255) as u8;
+            }
+            brook::upload_wake(SIDE, normals[..]);
+        }
+    }
+    tracking = hover;
+    last_px = px;
+    last_py = py;
+}
 
 fn start() {
     for i in 8 {
@@ -22,7 +124,7 @@ fn start() {
         koi[i] = Fish { 1.5*cos(a), 1.75*sin(a), 0.7*cos(a), -0.8, 2*a, atan2(-0.8, 0.7*cos(a)) };
     }
     age = 10;
-    pointed = false;
+    clear_wake();
     tick = 0;
 }
 
@@ -89,20 +191,18 @@ export "river-life" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     let group = number_control("school", 0.8);
     let avoid = toggle("flee");
     if tick < 0 || goal < tick { start(); }
-    let x, z = brook::pick(px, py, 0);
-    if hover && (!pointed || hypot(x-splash_x, z-splash_z) > 0.62) {
-        splash_x = x;
-        splash_z = z;
-        age = 0;
-    }
-    pointed = hover;
+    let press = press_x();
+    if press >= 0 { tracking = false; }
+    wake(px, py, hover, goal-tick);
+    // Only the recorded breakdown and cover supply a scripted splash.
+    let cue = floor(number_control("splashAt", -1)*60+0.001) as i64;
     while tick < goal {
-        if !hover && (tick == 204 || tick == 636) {
-            splash_x = if tick == 204 { 0.6 } else { -0.38 };
-            splash_z = if tick == 204 { -0.68 } else { 1.02 };
-            age = 0;
-        }
+        if tick == cue { splash(0.6, -0.68); }
         step(group, avoid);
+    }
+    if press >= 0 {
+        let x, z = brook::pick(press, press_y(), 0);
+        if brook::bed_at(x, z) < 0 { splash(x, z); }
     }
     let swim = toggle("tails");
     for i in 8 {
@@ -110,5 +210,6 @@ export "river-life" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
         let flick = if swim { 0.69+0.26*hypot(f.u, f.v) } else { 0.0 };
         brook::actor(i, f.x, f.z, f.heading, 1.04+0.19*cos(i*2.5), f.phase, flick, -0.31+0.048*cos(4*i+t*2));
     }
-    brook::render(0, t, t*0.24, float4 { splash_x as f32, splash_z as f32, (age*1.9) as f32, max(0, 1-age*0.47) as f32 }, float4 { 0, 0, 0, 0 });
+    let ring = float4 { splash_x as f32, splash_z as f32, (age*1.9) as f32, max(0, 1-age*0.47) as f32 };
+    brook::render(0, t, t*0.24, ring, float4 { 0, 0, if remaining > 0 { 1 } else { 0 }, 0 });
 }

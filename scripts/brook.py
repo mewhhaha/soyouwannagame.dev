@@ -1,4 +1,4 @@
-"""Generate indexed WebGL scenery for three interactive river studies. Run from repo root."""
+"""Generate indexed WebGL scenery for interactive river studies. Run from repo root."""
 
 import struct
 from math import cos, sin, tau
@@ -363,12 +363,182 @@ def crossing():
     plank(x + 0.45, 1.81, z - 0.07, 0.23, 0.06, 0.22, "d4a47d")
 
 
+def meadow():
+    """A spring creek. Root offsets keep the plants on the sloping banks."""
+    global kind, root
+
+    def edge(x, z):
+        return abs(z + 1.53 * sin(x * 0.58)) - 2.21 - 0.27 * cos(0.91 * x + 0.16)
+
+    # Root each cluster in one spot. The shared wind bends only its tips.
+    for _ in range(2850):
+        x, z = r(-8.8, 8.8), r(-7.7, 7.7)
+        shore = edge(x, z)
+        if shore < 0.17:
+            continue
+        if shore > 1.92 and r(0, 1) < 0.47:
+            continue
+        kind = 3
+        base = choice(["439145", "559f41", "73aa34", "91bd35", "b6c944"])
+        h = r(0.16, 0.44) * (1.14 + 0.27 * sin(x * 3.0 + z))
+        for _ in range(7):
+            a, b = x + r(-0.18, 0.18), z + r(-0.19, 0.19)
+            root = a, b
+            height = h * r(0.58, 1.3)
+            width = 0.019 + height * 0.065
+            wind = r(-0.36, 0.71) * height
+            indices.extend(
+                [
+                    point(a - width, -0.053, b, tone(base, 0.42)),
+                    point(a + width, -0.025, b + 0.024, tone(base, 0.63)),
+                    point(a + wind, height, b + r(-0.13, 0.14), tone(base, r(1.11, 1.56))),
+                ]
+            )
+
+    stones = ["a99e84", "828181", "96978a", "747477", "9f998e"]
+    for _ in range(530):
+        x, z = r(-8.5, 8.5), r(-6.9, 6.9)
+        shore = edge(x, z)
+        if abs(shore) > 0.7 and r(0, 1) < 0.65:
+            continue
+        kind = 2
+        root = x, z
+        w = r(0.065, 0.24)
+        if -0.5 < shore < 0.19 and r(0, 1) < 0.36:
+            w *= 2.02
+        mound(x, w * 0.16, z, w, w * r(0.34, 0.81), w * r(0.61, 1.18), choice(stones), 6, 0.22)
+
+    # Gravel bars and higher worn blocks interrupt the shoreline.
+    for j in range(49):
+        x = r(-8, 8)
+        side = choice([-1, 1])
+        z = -1.53 * sin(x * 0.58) + side * (2.21 + 0.27 * cos(0.91 * x + 0.16) + r(-0.21, 0.57))
+        root = x, z
+        kind = 2
+        w = r(0.20, 0.75)
+        mound(
+            x, 0.06, z, w, 0.73 * w, w * 0.84, choice(stones), 7, 0.22, choice(["789539", "96a84d", "879165"])
+        )
+        if j % 2 == 0:
+            grass(x, z + 0.24, 0.73)
+    # Buttercups, white daisies and the upright spires of lupines.
+    for j in range(147):
+        x, z = r(-8.3, 8.3), r(-6.5, 6.5)
+        if edge(x, z) < 0.14:
+            continue
+        kind = 3
+        c = choice(["ffe83e", "ffd425", "fffbea", "fffbea", "ff9620"])
+        for _ in range(5):
+            a, b = x + r(-0.31, 0.31), z + r(-0.31, 0.31)
+            root = a, b
+            h = r(0.17, 0.43)
+            w = r(0.044, 0.094)
+            indices.extend(
+                [
+                    point(a - 0.018, -0.015, b, tone("45712d", 0.6)),
+                    point(a + 0.018, 0, b, tone("73861f", 0.88)),
+                    point(a + 0.02, h, b, tone("799231", 1)),
+                ]
+            )
+            if j % 4 == 0:
+                h *= 1.28
+                for i in range(4):
+                    width = w * (1.16 - 0.17 * i)
+                    mound(
+                        a + 0.03 * i,
+                        h + w * 1.1 * i,
+                        b,
+                        width,
+                        width,
+                        width,
+                        ["5f44ad", "8760ec", "a776fe", "d5a3f6"][i],
+                        4,
+                        0.11,
+                    )
+            else:
+                petals = [
+                    point(
+                        a + w * cos(i * tau / 10),
+                        h + 0.024 * (i % 2),
+                        b + w * sin(i * tau / 10),
+                        tone(c, 1 if i % 2 else 0.82),
+                    )
+                    for i in range(10)
+                ]
+                crown(petals, point(a, h + 0.017, b, tone("ff9d02", 1)))
+
+    # Three boulders use the same positions and radii as the vector field.
+    kind = 60
+    mound(0, -0.04, 0, 1.08, 0.87, 0.94, "786e61", 9, 0.14, "aca08c")
+    mound(0.47, 0.02, -0.64, 0.52, 0.57, 0.56, "857966", 7, 0.14)
+    mound(-0.28, 0.17, 0.56, 0.58, 0.43, 0.48, "665f60", 6, 0.21, "788b39")
+    kind = 61
+    mound(0, -0.09, 0, 1.04, 1.15, 0.96, "6a6661", 10, 0.13, "9d9786")
+    mound(-0.25, 0.55, -0.11, 0.82, 0.62, 0.78, "71726c", 8, 0.13, "87953c")
+    mound(0.51, 0.21, 0.26, 0.56, 0.47, 0.59, "73767c", 8, 0.18)
+    for _ in range(22):
+        a = r(0, tau)
+        reach = r(0.1, 0.66)
+        mound(
+            -0.23 + reach * cos(a),
+            1.13 - 0.27 * reach,
+            -0.13 + 0.84 * reach * sin(a),
+            0.16,
+            0.11,
+            0.14,
+            choice(["88aa32", "6d9336", "91ad40"]),
+            5,
+            0.22,
+        )
+    kind = 62
+    mound(0, -0.07, 0, 0.98, 0.79, 1.03, "62666c", 9, 0.18, "848273")
+    mound(-0.43, 0.34, 0.19, 0.54, 0.60, 0.74, "636268", 7, 0.19, "909076")
+    mound(0.27, 0.44, -0.25, 0.63, 1.05, 0.64, "6d7071", 7, 0.15, "939d54")
+    mound(0.78, 0.03, 0.38, 0.54, 0.41, 0.62, "6b6870", 7, 0.18)
+
+    # A stretch of split-rail fence running along the upper meadow.
+    kind = 7
+    for i in range(7):
+        x = -7.55 + 1.14 * i
+        z = -3.68 - 0.24 * x
+        plank(x, 0.06, z, 0.167, r(1.38, 1.53), 0.168, "885332", 0.02)
+        plank(x, 1.41, z, 0.171, 0.062, 0.17, "ca9552", 0.02)
+        if i < 6:
+            for h in (0.90, 1.25):
+
+                def end(q, h=h, x=x, z=z):
+                    return [
+                        point(x + q, h + v, z - 0.24 * q + d, tone("b77b44", k))
+                        for v, d, k in [
+                            (0, -0.05, 0.65),
+                            (0.124, -0.05, 1.07),
+                            (0.124, 0.05, 1.14),
+                            (0, 0.05, 0.79),
+                        ]
+                    ]
+
+                join(end(0), end(1.14))
+
+
 def scenery(scene):
-    global root, kind
     seed(781 + scene)
     vertices.clear()
     indices.clear()
     floor_mesh()
+    if scene == 3:
+        meadow()
+    else:
+        riverbank(scene)
+    count = len(vertices) // 12
+    assert count < 65536
+    name = ["lotus", "rapids", "headwaters", "meadow"][scene]
+    data = struct.pack("<I", count) + vertices + struct.pack(f"<{len(indices)}H", *indices)
+    Path(f"src/engine/art/meshes/{name}.bin").write_bytes(data)
+    print(name, count, len(indices) // 3, len(data))
+
+
+def riverbank(scene):
+    global root, kind
     stones = ["89766b", "676264", "59555a", "84928c", "7d7868", "8c8a83"]
     for _ in range(730 if scene < 2 else 510):
         x, z = r(-8, 8), r(-8, 8)
@@ -456,13 +626,7 @@ def scenery(scene):
                 maple(0, 0, 0, r(0.105, 0.18), choice(["ffbc27", "ec4812", "ff7f0a", "ffca24"]), r(0, tau))
             for x, z in [(-6.43, 0.88), (6.27, -1.62), (4.83, 6.12), (-4.5, -5.7)]:
                 foliage(x, z, 1 if x < 0 else -1)
-    count = len(vertices) // 12
-    assert count < 65536
-    name = ["lotus", "rapids", "headwaters"][scene]
-    data = struct.pack("<I", count) + vertices + struct.pack(f"<{len(indices)}H", *indices)
-    Path(f"src/engine/art/meshes/{name}.bin").write_bytes(data)
-    print(name, count, len(indices) // 3, len(data))
 
 
-for scene in range(3):
+for scene in range(4):
     scenery(scene)

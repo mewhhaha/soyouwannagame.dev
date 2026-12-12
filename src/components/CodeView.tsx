@@ -55,7 +55,7 @@ export function CodeView(props: { demo: string; initialHtml?: string }) {
         <div class="code-body" innerHTML={props.initialHtml!} />
       </Show>
       <p class="code-note">
-        {["river-life", "water-flow", "dynamic-river-flow"].includes(props.demo) && (
+        {["river-life", "water-flow", "dynamic-river-flow", "flow-maps"].includes(props.demo) && (
           <>
             <a href={blob("src/demos/brook.goose")}>3D river renderer</a> ·{" "}
             <a href={blob("scripts/brook.py")}>Scenery and models</a> ·{" "}
