@@ -106,7 +106,7 @@ export function CodeView(props: { demo: string; initialHtml?: string }) {
             <a href={blob("src/demos/moonvale.goose")}>Waterfall and dithering</a> ·{" "}
           </>
         )}
-        {["hit-stop", "hitbox", "crt-phosphors"].includes(props.demo) && (
+        {["hit-stop", "hitbox"].includes(props.demo) && (
           <>
             <a href={blob("src/demos/sparring.goose")}>Fighter animation</a> ·{" "}
           </>

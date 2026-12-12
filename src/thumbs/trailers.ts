@@ -126,7 +126,7 @@ export const TRAILERS: Record<string, Trailer> = {
         d: 2.5,
         at: 0.4,
         speed: 0,
-        set: { tube: false, zoom: 1, scan: false, cascade: true },
+        set: { tube: false, zoom: 1, scan: false },
         tag: "320 × 240",
         say: "Blue columns alternate with the fox.",
       },

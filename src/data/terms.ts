@@ -1914,10 +1914,9 @@ export const TERMS: Term[] = [
     body: "Pause with the fox behind the waterfall and turn CRT off. In the middle of the falls, one column draws blue water and the next shows the scene behind it. The game never asks for a half-transparent pixel. As the display scans each row, limited video bandwidth softens those abrupt changes in voltage. The blue and orange meet before the voltage becomes light. That is why the stripe colours matter. The shader raises the softened signal to a power of 2.45, then spreads bright spots over more of the next row. A few white dots become glints in the spray. Light scattered through the glass adds a wider glow. Zoom in to see the red, green and blue phosphors. Slow scan stretches one 60 Hz sweep to four seconds and uses a single decay time for all three colours. This model approximates a colour CRT. A sharper monitor will reveal more of the stripes.",
     prompt:
       "Pause as the fox crosses the water. Switch CRT off to find the stripes. Turn it back on and toggle Blend columns to compare two video bandwidths. Now try Beam width and watch the gaps between rows. Which control helps the water look transparent?",
-    hint: "Zoom in and move the pointer to inspect the glass. Turn off Waterfall to try the arcade fight.",
+    hint: "Zoom in and move the pointer over the waterfall to inspect the phosphors.",
     controls: [
       toggle("tube", "CRT"),
-      toggle("cascade", "Waterfall"),
       toggle("bandwidth", "Blend columns"),
       range("zoom", "Zoom ×", 1, 16, 1, 1),
       range("mask", "Mask", 0, 2, 1, 2),

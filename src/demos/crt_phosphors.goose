@@ -1,6 +1,5 @@
 namespace crt_phosphors_lesson;
 import stage;
-import sparring;
 import moonvale;
 import math;
 import std;
@@ -191,17 +190,7 @@ export "crt-phosphors" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool
         glass = gfx::texture2d(320,240,gfx::RGBA8,gfx::SAMPLED|gfx::COLOR_TARGET);
     }
     let scan = toggle("scan");
-    if toggle("cascade") {
-        if !moonvale::paint(signal,if scan { 0.39 } else { time }) { return; }
-    } else {
-        buffer_start(320,240,2);
-        scale(1,1.2);
-        let t = time%2.8;
-        let action = if t<1 { t } else { max(1.0,t-0.22) };
-        sparring::exchange(if scan { 1.0 } else { action });
-        buffer_end();
-        gpu_upload_buffer(signal.id);
-    }
+    if !moonvale::paint(signal,if scan { 0.39 } else { time }) { return; }
     if toggle("tube") && number_control("scatter",0.12)>0 {
         spread(signal,row,float4 { 1.0/320.0,0,2.45,0 });
         spread(row,glass,float4 { 0,1.0/240.0,2,0 });
