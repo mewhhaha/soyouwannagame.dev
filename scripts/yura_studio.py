@@ -208,6 +208,29 @@ def draw_nose(face, axis, scale):
         patch.materials.append(mat)
 
 
+def drive_portrait(head, camera, keys):
+    # Express the camera position in head space. A local transform
+    # constraint keeps these standard Blender drivers usable offline.
+    sight = bpy.data.objects.new("Camera in head space", None)
+    head.users_collection[0].objects.link(sight)
+    sight.parent = head
+    sight.empty_display_size = 0.01
+    sight.constraints.new("COPY_LOCATION").target = camera
+    for key in keys:
+        driver = key.driver_add("value").driver
+        for axis in "xyz":
+            variable = driver.variables.new()
+            variable.name = axis
+            variable.type = "TRANSFORMS"
+            src = variable.targets[0]
+            src.id = sight
+            src.transform_type = "LOC_" + axis.upper()
+            src.transform_space = "LOCAL_SPACE"
+        # Blender looks along -Y with Z up. Fade out at the profile.
+        dist = "max(0.001,sqrt(x*x+y*y+z*z))"
+        driver.expression = f"smoothstep(.16,.72,-z/{dist})*smoothstep(.26,.65,-y/{dist})"
+
+
 def material(m, i, key):
     tree = m.node_tree
     save = next((n.image for n in tree.nodes if n.type == "TEX_IMAGE"), None)
@@ -390,7 +413,7 @@ def framing(i):
         span = 0.895 - 0.453 * push - 0.211 * snap + 0.068 * catch
         focus = (
             0.089 - 0.029 * push - 0.045 * snap,
-            0.567 + 0.042 * push + 0.041 * snap,
+            0.589 + 0.042 * push + 0.041 * snap,
             -0.09 + 0.056 * snap,
         )
         # Rise with the chin on "such" before banking into the close-up.

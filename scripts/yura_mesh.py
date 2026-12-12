@@ -19,7 +19,9 @@ class Geometry:
     def add(self, data):
         # UV and material seams need distinct vertices. Flat shading doesn't
         # require a split, since derivatives give the actual deformed plane.
-        self.corners.append(self.vertices.setdefault(data, len(self.vertices)))
+        index = self.vertices.setdefault(data, len(self.vertices))
+        self.corners.append(index)
+        return index
 
     def export(self, folder, rig, head, source):
         if len(self.vertices) >= 65535:

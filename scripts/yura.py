@@ -170,13 +170,13 @@ def from_sheet(x, y, depth):
 tie_socket = from_sheet(376, 52, -27)
 base = pivot("Pelvis", mark(331, 365, 0))
 rib = pivot("Spine", mark(332, 330, 0), base)
-neck_pivot = mark(292.5, 110.8, -33.5)
+neck_pivot = mark(292.5, 102, -30.5)
 # The head was built in its own coordinates from the enlarged portrait.
 head = pivot("Head", (0, 653, -4), rib)
 fringe = pivot("Side locks", (0, 712, 15), head)
 tail = pivot("Ponytail", tie_socket, head)
 stream = pivot("Silk streamers", tie_socket, head)
-ears = [pivot("Pendant", (s * 34, 655, 9.5), head) for s in (-1, 1)]
+ears = [pivot("Pendant", (s * 31.7, 656, 9.5), head) for s in (-1, 1)]
 arm = pivot("Sleeve", mark(373, 181, -63), rib)
 wrist = pivot("Forearm", mark(439, 287, -67), arm)
 palm = pivot("Palm", mark(500, 169, -16), wrist)
@@ -305,7 +305,7 @@ def makeup(name, skin, rows, material, mirror=False, cols=8):
     verts, faces, coords = [], [], []
     # Match the spacing of the eyes in the head's frame. Transform both
     # the origin and direction of the ray so the ink stays on the sculpt.
-    projection = Matrix.Diagonal((0.916, 1, 1))
+    projection = Matrix.Diagonal((0.851, 1, 1))
     ray = projection @ -hero.row[2]
     for i, (left, right, y) in enumerate(rows):
         for j in range(cols + 1):
@@ -494,11 +494,11 @@ def portrait():
     # before the contour rises towards the ears.
     # height, half-width, front, side, back, nose projection, nose radius
     contours = [
-        (626.7, 1.85, 33.25, 32, 31, 0, 4),
-        (627.3, 3.7, 34.5, 30, 27, 0, 4),
-        (628.8, 6, 35.5, 26, 22, 0, 4),
-        (632.3, 9.9, 36.6, 20, 14, 0, 4),
-        (636.5, 14.3, 37.4, 15, 7, 0, 4),
+        (628, 2.15, 33.25, 32, 31, 0, 4),
+        (628.6, 4.1, 34.5, 30, 27, 0, 4),
+        (630, 6.7, 35.5, 26, 22, 0, 4),
+        (632.9, 10.3, 36.6, 20, 14, 0, 4),
+        (636.6, 14.6, 37.4, 15, 7, 0, 4),
         (641, 18.7, 38, 10, 0, 0, 4),
         (644, 21.5, 39.3, 6, -6.5, 0, 4),
         (646, 23.2, 39.6, 3, -12, 0, 4),
@@ -543,10 +543,14 @@ def portrait():
                 cheek = math.exp(-(((u - 20) / 13) ** 2) - ((y - 662) / 7.6) ** 2)
                 z += 1.35 * cheek - 1.6 * socket
                 z -= 1.5 * math.exp(-(((u - 13) / 8) ** 2) - ((y - 647) / 7) ** 2)
-            # Sweep the underside up toward the ear and into the nape.
-            # Keep the lips and cheek marks on the same curved surface.
-            underside = ease((32 - z) / 44) * ease((674 - y) / 22)
-            pts.append((x, y + 5.2 * underside, z))
+            # Taper the jaw in plan as well as in front. Keep the nose
+            # and mouth forward while the ramus turns up to the ears.
+            lower = ease((701 - y) / 30)
+            flank = ease((39 - z) / 30)
+            x *= 1 - (0.048 + 0.066 * flank) * lower * (0.25 + 0.75 * ease((y - 636) / 25))
+            z -= 3.55 * ease((645 - y) / 17) * ease((z - 10) / 21)
+            underside = ease((30 - z) / 44) * ease((681 - y) / 34)
+            pts.append((x, y + 8.8 * underside, z))
     me = surface(
         "Portrait • cheek and jaw", pts, grid(n, len(contours)), [0] * ((len(contours) - 1) * n + 2), head
     )
@@ -555,9 +559,9 @@ def portrait():
     jaw = me.attributes.new("Jaw contour", "FLOAT", "POINT")
     for datum, (x, y, z) in zip(jaw.data, pts):
         # Round the tip, then steepen the sides behind the cheeks.
-        rise = 0.59 * (math.hypot(x, 2.5) - 2.5) + 0.011 * x * x
-        retreat = 0.46 * (34 - z) + 0.36 * max(24 - z, 0)
-        datum.value = y - 627.15 - rise - retreat
+        rise = 0.564 * (math.hypot(x, 2.9) - 2.9) + 0.0105 * x * x
+        retreat = 0.45 * (30.4 - z) + 0.33 * max(24 - z, 0)
+        datum.value = y - 628.35 - rise - retreat
     skin = tree(me, head)
     for r in (False, True):
         makeup(
@@ -625,6 +629,34 @@ def portrait():
 lips = portrait()
 
 
+def low_angle_offset(p):
+    # A second sculpt for the view under the chin. Move the cheeks in
+    # towards the nose, then open a little space between eyes and lips.
+    # Fade to the original skull behind the ears. Units match the sheet.
+    x, y, z = p
+    front = ease((z - 6) / 27)
+    lower = 1 - ease((y + 24) / 44)
+    taper = (0.165 + 0.026 * lower) * ease((z + 25) / 33)
+    lift = -3.6 + 6.8 * ease((y - 4) / 19)
+    return V((-x * taper, front * lift, -2 * front * lower))
+
+
+def low_angle_key(ob):
+    if not ob.data.shape_keys:
+        ob.shape_key_add(name="Rest")
+    key = ob.shape_key_add(name="Low angle", from_mix=False)
+    key.value = 0.0  # Bake the dialogue without the camera correction.
+    for vertex, target in zip(ob.data.vertices, key.data):
+        delta = low_angle_offset(C.transposed() @ vertex.co / scale)
+        target.co = vertex.co + C @ delta * scale
+    return key
+
+
+# Skin, projected makeup and the animated mouth share the correction.
+# Keep the ear anchors and hair in their original head coordinates.
+correctives = {ob: low_angle_key(ob) for ob, _ in parts}
+
+
 def ear(side):
     # The helix curls out of the side of the skull, folding back
     # towards the lobe. Recess the concha inside the rim.
@@ -652,7 +684,7 @@ def ear(side):
     lobe = from_sheet(439, 372, 39)
     anchor = joints[ears[int(side > 0)]][1]
     bend = rotation(-0.64)
-    pts, uv, fs, m = [], [], [], []
+    pts, uv, fs = [], [], []
     n = len(rim)
     for i, (r, h) in enumerate(
         ((0.65, -9), (1, 0), (0.93, 2.1), (0.74, 2.4), (0.59, 0.5), (0.34, -2), (0.065, -2.5))
@@ -667,7 +699,7 @@ def ear(side):
                 a = (i - 1) * n + j
                 b = (i - 1) * n + (j + 1) % n
                 fs.append((a, a + n, b + n, b))
-                m.append(1 if i <= 1 else 27)
+    m = [27] * len(fs)
     fs.extend((tuple(range(n)), tuple(reversed(range(6 * n, 7 * n)))))
     m.extend((2, 27))
     if side == 1:
@@ -975,7 +1007,13 @@ sheet_lock(
 )
 lock(
     "Cheek • hook",
-    [(-30, 690, 30, 1), (-31, 677, 29, 2), (-29, 659, 30, 1.4), (-24, 645, 35, 0.6), (-18, 638, 38, 0)],
+    [
+        (-29, 690, 30, 2),
+        (-28, 677, 30, 2.2),
+        (-25.5, 660, 31.7, 1.64),
+        (-21.5, 648, 33, 0.83),
+        (-14, 640, 36, 0),
+    ],
     head,
     map_to=plume,
 )
@@ -993,14 +1031,14 @@ sheet_lock(
 )
 lock(
     "Cheek • jade",
-    [(-34, 688, 21, 1.6), (-32, 652, 22, 3.7), (-29, 628, 22, 3.4), (-35, 609, 14, 1.9), (-46, 595, 8, 0)],
+    [(-34, 688, 25, 1.6), (-30.8, 652, 29, 3.8), (-26, 628, 25, 3.4), (-35, 609, 14, 1.9), (-46, 595, 8, 0)],
     fringe,
     5,
     guide=(-0.65, 0.0, 0.76),
 )
 lock(
     "Cheek • curl",
-    [(-32, 663, 20, 1), (-30, 647, 24, 2), (-30, 627, 26, 1.5), (-37, 615, 21, 0.9), (-43, 606, 11, 0)],
+    [(-32, 663, 25, 1), (-31, 647, 28, 2), (-30, 627, 26, 1.5), (-37, 615, 21, 0.9), (-43, 606, 11, 0)],
     fringe,
     5,
 )
@@ -1017,21 +1055,21 @@ sheet_lock(
 # the pendant needs room to swing between the cheek and the collar.
 lock(
     "Temple • right",
-    [(31, 695, 26, 7.6), (37, 673, 24, 7.2), (42, 650, 21, 5.9), (46, 628, 18, 3.4), (50, 614, 23, 0)],
+    [(31, 695, 26, 7.6), (38, 673, 24, 7.2), (42, 650, 21, 5.9), (46, 628, 18, 3.4), (50, 614, 23, 0)],
     fringe,
     map_to=silk,
     guide=(0.95, 0, 0.4),
 )
 lock(
     "Right curl",
-    [(32, 694, 28, 2.5), (31, 660, 28, 3.1), (31, 645, 29, 1.7), (28, 638, 30, 0)],
+    [(31, 694, 28, 2.5), (27.5, 662, 29, 3.4), (28.5, 646, 31, 2.1), (26.5, 640, 33, 0)],
     fringe,
     5,
     guide=(0.7, 0.0, 0.8),
 )
 lock(
     "Ocean sweep",
-    [(35, 683, 20, 3.4), (36, 657, 26, 5.6), (37, 636, 29, 4.1), (41, 620, 31, 2.3), (49, 611, 29, 0)],
+    [(34, 683, 20, 3.4), (34, 657, 26, 5.6), (34, 636, 29, 4.1), (41, 620, 31, 2.3), (49, 611, 29, 0)],
     fringe,
     5,
     guide=(0.58, 0, 0.8),
@@ -1047,7 +1085,7 @@ lock(
 
 lock(
     "Nape • down",
-    [(36, 674, 15, 2.2), (39, 654, -5, 7.6), (21, 630, -2, 4.4), (5, 605, 5, 0)],
+    [(36, 674, 15, 2.2), (39, 654, -5, 7.6), (35, 630, -11, 4.6), (33, 614, -14, 0)],
     fringe,
     5,
 )
@@ -1596,30 +1634,35 @@ def sections(name, rows, owner, paint, back=11, *, n=32, shape=None, print_at=No
     return surface(name, pts, faces, colors + [colors[n // 2], colors[-n // 2]], owner, uv)
 
 
-# Both edges of the collar tuck underneath the jaw. The high side of
-# the ribcage sits over the planted leg, the pelvis tips the other way.
+# A shallow hollow under each ear leads into a flared base. End the
+# throat inside the collar before the suit widens into the shoulders.
 sections(
     "Neck",
     [
-        (93, 272, 312, -35, 19, 3),
-        (111, 275, 309, -33, 19, 2),
-        (130, 272, 310, -27, 20, 3),
-        (145, 266, 315, -25, 24, 4),
-        (167, 253, 340, -26, 32, 14),
+        (83, 275, 311, -30, 18, 1),
+        (95, 275.4, 310, -29, 17.6, 1),
+        (102, 278, 307.5, -29.8, 16, 1.5),
+        (110, 279.5, 305.5, -31, 14.5, 2),
+        (117, 278.6, 305.6, -31, 14.7, 2),
+        (125, 276.2, 306.3, -30, 16, 2),
+        (134, 275.8, 306.8, -29, 17, 2),
     ],
     rib,
     1,
     1,
-    n=20,
+    n=24,
 )
 
 # The fore and aft depths vary independently. Model the clavicle,
 # rib cage, side plane, tucked waist and hip in a continuous surface.
 torso = [
-    (124, 267, 311, -28, 24, 3),
-    (128, 266, 312, -28, 25, 3),
-    (137, 266, 312, -27, 25, 4),
-    (146, 262, 318, -25, 27, 5),
+    # Round the edge back into the cloth, with a narrow seam below it.
+    (124.2, 273.8, 308.2, -29.9, 18.2, 2),
+    (124.9, 272.5, 309.5, -29.9, 19.5, 2),
+    (125.9, 273, 309, -29.9, 19, 2),
+    (127.5, 272.4, 310, -29.5, 19.9, 2.4),
+    (137, 270.6, 312, -28, 22.5, 3),
+    (146, 264, 317, -25, 26, 5),
     (151, 248, 337, -24, 31, 20),
     (155, 230, 352, -24, 36, 32),
     (161, 221, 361, -21, 40, 41),
@@ -1646,26 +1689,27 @@ torso = [
 
 
 def fit(p, i, u, v):
+    if i < 6:
+        # Tilt the entire neck opening. Ease into the skew at the shoulders.
+        p.y -= 2.3 * v + 1.5 * u
     if v > 0:
         w = p.x + 294
         # The jacket opening follows the two domed front panels, then
         # the darts turn in towards the side of the ribs.
-        arc = [0, 0, 0, 0, 1, 2, 4, 8, 16, 24, 30, 29, 18, 6, 3, 2, 2, 3, 4, 6, 7, 9, 10, 9, 7, 6][i]
+        arc = [0, 0, 0, 0, 0, 0, 1, 2, 4, 8, 16, 24, 30, 29, 18, 6, 3, 2, 2, 3, 4, 6, 7, 9, 10, 9, 7, 6][i]
         prominence = math.exp(-(((w - 318) / 27) ** 2)) + 0.98 * math.exp(-(((w - 369) / 24) ** 2))
         p.z += arc * prominence * (1 - (1 - v) ** 3)
-        p.z += 10 * max(0, u) * v
-        if i >= 13:
+        p.z += (0, 0, 0, 0, 1.2, 4, 10)[min(i, 6)] * max(0, u) * v
+        if i >= 15:
             p.z -= 2 * math.exp(-(((w - 355) / 5) ** 2))
-        if i < 4:
-            p.y -= 2.2 * v + 1.9 * u
     else:
         p.z += 4 * v
     return p
 
 
 def suit_paint(i, j, a):
-    if i < 4:
-        return 11
+    if i < 6:
+        return 49 if i == 3 else 11
     return 11 if sin(a) < -0.54 else 39
 
 
@@ -1758,7 +1802,7 @@ stitch(
     "Collar facing",
     49,
     [
-        ((273, 129), (296, 129)),
+        ((276, 129), (296, 129)),
         ((278, 143), (296, 140)),
         ((280, 147), (295, 150)),
         ((286, 151), (297, 154)),
@@ -1768,7 +1812,7 @@ stitch(
     "High light",
     41,
     [
-        ((299, 130), (303, 130)),
+        ((299, 131), (302, 131)),
         ((306, 144), (310, 144)),
         ((314, 151), (321, 153)),
     ],
@@ -1867,7 +1911,7 @@ stitch(
 )
 for seam in (
     [
-        (295, 127),
+        (295, 130.4),
         (295, 138),
         (296, 146),
         (298, 151),
@@ -1887,8 +1931,11 @@ for seam in (
         (330, 320),
     ],
     [
-        (312, 143),
-        (315, 148),
+        (303, 131),
+        (306, 138),
+        (309, 142),
+        (312, 145),
+        (319, 151),
         (321, 153),
         (334, 162),
         (345, 168),
@@ -3407,12 +3454,13 @@ for i in range(frames + 1):
             k = hair.index(parent)
             rot = breeze(k, i, 0).transposed() @ breeze(k, i, 1)
         elif j == ears[1]:
-            # The far drop slides over the raised collar as she turns away.
-            lift = ease((i - 58) / 8) * ease((frames - i) / 5)
-            rot = rotation(
+            # Hang both drops in world space. As the shoulder rises
+            # let the far one swing forward over the lapel.
+            slip = ease((i - 43) / 8) * ease((63 - i) / 5)
+            rot = gaze.transposed() @ rotation(
                 0.19 * sin(2 * a),
-                -0.44 + 0.065 * sin(3 * a + j) - 0.28 * lift,
-                -0.37 + 0.060 * sin(3 * a + j),
+                -0.30 - 0.055 * sin(2 * a) - 0.18 * show - 0.26 * slip + 0.15 * release,
+                -0.155 + 0.046 * sin(3 * a + j) - 0.15 * slip,
             )
         elif j == ears[0]:
             rot = gaze.transposed() @ rotation(
@@ -3713,6 +3761,7 @@ visibility = bake_visibility()
 
 scene.frame_set(1)
 geometry = yura_mesh.Geometry()
+low_angle = {}
 custom = {}
 for ob, j in parts:
     me = ob.data
@@ -3791,8 +3840,11 @@ for ob, j in parts:
             elif mat in (6, 15, 38) or ob.name.startswith("Stitch") or j in (bird, *wings, pad):
                 shade = (1, 1, 1, 1)
             elif mat == 1 and j == rib and bind.y > 581:
-                cast = bind.y - 635 + bind.x * 0.5 + (bind.z + 24) * 0.18 + 5
-                shade = (0.042, 0.016, 0.028, 1) if cast > 0 else (0.86, 0.70, 0.70, 1)
+                # Paint the transition into the jaw shadow on the neck.
+                # The player moves the hard edge with the key light.
+                cut = bind.y - 645.3 + 0.64 * (bind.x + 2.5) + 0.17 * (bind.z + 17)
+                contact = ease((cut + 2.7) / 16)
+                shade = (0.93 - 0.89 * contact, 0.78 - 0.76 * contact, 0.73 - 0.70 * contact, 1)
             else:
                 r = min(1, max(0, (ambient - 0.06) / 0.91))
                 t = r * r * (3 - 2 * r)
@@ -3811,7 +3863,7 @@ for ob, j in parts:
                 extra = lo[1]  # unused fourth byte of the weight attribute
             else:
                 direction, extra = pack(clean), 0
-            geometry.add(
+            index = geometry.add(
                 bytes(
                     (
                         *high,
@@ -3832,15 +3884,21 @@ for ob, j in parts:
                     )
                 )
             )
+            if ob in correctives and index not in low_angle:
+                delta = correctives[ob].data[vert.index].co - vert.co
+                low_angle[index] = C.transposed() @ delta / scale
 
 
 # Four high bytes and four low bytes per transform column group,
-# then the evaluated shape keys, then a final row of palette colours.
+# then the evaluated lips. The last 128 columns hold one corrective
+# shared across all poses. A final row stores the palette.
+corrective_start = W - 128
 if (
     8 * len(joints) > yura_mesh.LIP_START
-    or yura_mesh.LIP_START + 8 * math.ceil(len(lips.data.vertices) / 4) > W
+    or yura_mesh.LIP_START + 8 * math.ceil(len(lips.data.vertices) / 4) > corrective_start
+    or max(low_angle) >= 64 * frames
 ):
-    raise ValueError("Pose exceeds the shader's transform or mouth allocation")
+    raise ValueError("Yura's transforms, lips or corrective exceed the animation texture")
 rig = np.zeros((frames + 1, W, 3), dtype=np.uint8)
 
 
@@ -3864,6 +3922,16 @@ for i in range(frames):
         hi, lo = split(C.transposed() @ vertex.co / scale / 400)
         put(index, i, hi)
         put(index + 4, i, lo)
+# MODEL uses the same vertex index for colour and ink. Give this small
+# displacement a range of ±8 sheet units, a hundredth of the pose range.
+for index, offset in low_angle.items():
+    if max(map(abs, offset)) > 8:
+        raise ValueError("Low-angle shape exceeds the encoded displacement range")
+    row, slot = divmod(index, 64)
+    x = corrective_start + slot // 4 * 8 + slot % 4
+    hi, lo = split(offset / 4)
+    put(x, row, hi)
+    put(x + 4, row, lo)
 for i, (_, c) in paints.items():
     put(i, -1, bytes.fromhex(c))
 
@@ -3875,4 +3943,9 @@ geometry.export(root / "src/engine/art/meshes", rig, head, root / "src/demos/ani
 yura_studio.setup(
     scene, cam, mats, parts, custom, root / "public/art/bg/yura-city.webp", C, scale, floor_offset
 )
+# Match the nose accents that only exist in the Cycles preview.
+for ob in groups[0].objects:
+    if ob.name.startswith("Nose •"):
+        correctives[ob] = low_angle_key(ob)
+yura_studio.drive_portrait(joints[head][0], cam, correctives.values())
 bpy.ops.wm.save_as_mainfile(filepath=str(root / "art-source/yura/Yura.blend"), compress=True)

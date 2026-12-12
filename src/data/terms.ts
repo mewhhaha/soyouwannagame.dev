@@ -1770,12 +1770,12 @@ export const TERMS: Term[] = [
     area: "light",
     game: "Guilty Gear Strive",
     aka: ["Anime 3D", "2D look in 3D", "Limited animation", "Guilty Gear Xrd"],
-    kw: "Arc System Works Guilty Gear Xrd Blender anime cel shaded toon fighting game hand drawn limited animation on twos threes inverted hull outline vertex normals",
+    kw: "Arc System Works Guilty Gear Xrd Blender anime cel shaded toon fighting game hand drawn limited animation on twos threes inverted hull outline vertex normals foreshortening corrective shape keys",
     short:
       "The camera swings around Yura as she says “You’re such a punk.” Move the light to see how her cheek changes shape while her eyeliner stays sharp.",
-    body: "Decide which lines to paint and which to let the light draw. Yura’s eyeliner and cheek marks come from her character sheet. They follow the curve of her face as she turns. The shadow moves independently. At each point, the shader compares the light direction with a surface direction called a normal. Cross a threshold and the paint switches from light to dark. Give each triangle its own normal and the cheek breaks into wedges. Shape the normals so the light wraps over the cheekbone and turns under the jaw. Even from below, you can tell where the chin ends and the neck begins. A softer shadow baked under the bangs gives the hair some depth. To draw the outline, render the back faces of a slightly inflated copy of the model. Only the edges peek out. Watch the timing, too. Her eyes move first. Then she turns her head and the ends of her ponytail catch up. The camera pushes in as her lips close for the P in “punk.” Each of the 72 poses lasts three frames at 27 frames per second. Turn off Hold poses to see the player blend between them.",
+    body: "Decide which lines to paint and which to let the light draw. Yura’s eyeliner and cheek marks come from her character sheet. They follow the curve of her face as she turns. The shadow moves independently. The shader compares the light direction with a surface direction called a normal. Cross a threshold and the paint switches from light to dark. Give each triangle its own normal and the cheek breaks into wedges. Shape the normals so the light wraps over the cheekbone and turns under the jaw. To draw the outline, render the back faces of a slightly inflated copy of the model. Only the edges peek out. Now look up at her chin. Foreshortening makes the distance from her eyes to her chin shrink on screen. In Inspect model, a second sculpt called a shape key draws her cheeks in and lifts her eyes a little as the camera drops. It fades out as you turn to profile. Watch the timing, too. Her eyes move first, then her head, then the ends of her ponytail. The camera pushes in as her lips close for the P in “punk.” Each of the 72 poses lasts three frames at 27 frames per second. Turn off Hold poses to see the player blend between them.",
     prompt:
-      "Pause on the smirk just after two seconds. Move the light across her face, then switch off Clean up the normals and try again. Where do the triangles show through? Switch the clean normals back on. In Inspect model, tilt the camera below her chin. Follow the shadow along her jaw as you turn her to profile.",
+      "Pause on the smirk just after two seconds. Move the light across her cheek with Clean up the normals on and off. Then open Inspect model. Set Orbit to 35°, Tilt to −22° and Zoom to 100%. Switch Low-angle correction off and on. What happens to her jaw while the camera stays still?",
     hint: "Move the pointer to aim the light. Inspect model lets you rotate and zoom.",
     controls: [
       toggle("tone", "Hard two-tone shading", true),
@@ -1788,6 +1788,7 @@ export const TERMS: Term[] = [
       { ...range("yaw", "Orbit (°)", -180, 180, 1, 0), disables: "spin", view: "model" },
       { ...range("elevation", "Tilt (°)", -35, 40, 1, 0), view: "model" },
       { ...range("zoom", "Zoom (%)", 0, 100, 1, 90), view: "model" },
+      { ...toggle("correct", "Low-angle correction"), view: "model" },
     ],
     related: ["cel-lighting", "toon-outline", "ink-wash"],
   },

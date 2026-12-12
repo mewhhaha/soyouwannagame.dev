@@ -7,7 +7,7 @@ import vec;
 import gfx;
 
 // Yura and the Sunbird. Share an indexed mesh across all three shots.
-// A small texture holds the transforms, lip shapes and palette.
+// A small texture holds the transforms, lip shapes, corrective and palette.
 // Follow the lesson in FACE below. Compare the normal of a triangle
 // (raw) with the direction painted in Blender (normal). The MODEL
 // shader poses both the geometry and its lighting before that comparison.
@@ -15,13 +15,13 @@ struct Range { offset: i64, turn: i64, flight: i64, landing: i64, orbit: i64 }
 let MESH_W = 1024;
 // Blender export. Byte offset and index counts for turn, flight, landing and free orbit.
 let MESH_H = 73;
-let VERTEX_BYTES = 913944;
-let CAMERA_OFFSET = 1488450;
-let MODEL_BYTES = 1495074;
-let FACE_RANGE = Range { 0, 12447, 13443, 14115, 16320 };
-let CURL_RANGE = Range { 32640, 31311, 35085, 36075, 54588 };
-let CEL_RANGE = Range { 141816, 33828, 46449, 63138, 83607 };
-let INK_RANGE = Range { 309030, 62982, 77844, 93483, 132738 };
+let VERTEX_BYTES = 919080;
+let CAMERA_OFFSET = 1497474;
+let MODEL_BYTES = 1504098;
+let FACE_RANGE = Range { 0, 12630, 13662, 14388, 16728 };
+let CURL_RANGE = Range { 33456, 31254, 35070, 36069, 54588 };
+let CEL_RANGE = Range { 142632, 32775, 46923, 63744, 84363 };
+let INK_RANGE = Range { 311358, 62196, 78120, 94140, 133518 };
 // End export
 let SS_W = 1440;
 let SS_H = 900;
@@ -78,7 +78,17 @@ let MODEL = embed_shader("vert", """
             rot=rot*(1.-weights.b)+tip*weights.b;
         }
         if(mat>=54)local*=3.;
-        vec3 world=rot*local+columnBetween(start+3,a,b);
+        // Blend the low-angle shape key in head space. The last 128
+        // texels per row hold 64 offsets each, in vertex buffer order.
+        // Leave local alone so the ink and highlights stay on the skin.
+        vec3 shaped=local;
+        if(pose.w>1. && (mat==0 || (mat>=23 && mat<=26) || (mat>=50 && mat<=53))){
+            int id=gl_VertexIndex;
+            int x=textureSize(mesh,0).x-128+((id/4)%16)*8+id%4;
+            // Offsets use a hundredth of the actor's position range.
+            shaped+=columnAt(x,id/64)*(.01*(pose.w-1.));
+        }
+        vec3 world=rot*shaped+columnBetween(start+3,a,b);
         viewDir=normalize(eye.xyz-world);
         worldPos=world;
         if(mat==0 || (mat>=23 && mat<=27) || (mat>=50 && mat<=53)){
@@ -302,15 +312,21 @@ let FACE = embed_shader("frag", """
         }
         if(mat==1 && local.y>.39){
             vec3 p=local*400.+vec3(38.,0.,0.);
-            float edge=p.y-204.+p.x*.50+(p.z+24.)*.18+6.*l.x;
-            float castShadow=cel?smoothstep(-.48,.5,edge):smoothstep(-11.,10.,edge);
-            float soft=smoothstep(153.,205.,p.y+p.x*.47);
-            vec3 sun=vec3(.995,.77,.641);
-            vec3 halfTone=vec3(.656,.34,.283);
-            vec3 umbra=vec3(.125,.068,.09);
-            vec3 neck=mix(halfTone,sun,.47+.53*shade);
-            neck=mix(neck,mix(halfTone,umbra,.25+.75*soft),castShadow);
-            neck=mix(neck,vec3(.18,.068,.07),.18*(1.-ao));
+            // The jaw casts a wedge across the throat.
+            vec2 q=vec2(p.x+2.5,p.y-203.);
+            float cut=q.y-11.3+q.x*.64+.17*(p.z+17.)+2.2*l.x;
+            float castShadow=cel?smoothstep(-.38,.38,cut):smoothstep(-6.,6.,cut);
+            float contact=smoothstep(-1.,15.,cut);
+            float tendon=abs(q.x-1.)-.44*q.y-2.8;
+            float facing=smoothstep(-.15,.84,dot(n,l));
+            float arc=smoothstep(-1.6,.8,tendon);
+            vec3 sun=vec3(.984,.738,.613);
+            vec3 halfTone=vec3(.67,.338,.293);
+            vec3 umbra=vec3(.19,.052,.098);
+            vec3 neck=mix(halfTone,sun,.48+.37*shade+.15*facing);
+            neck=mix(neck,mix(halfTone,umbra,.08+.92*contact),castShadow);
+            neck*=.84+.16*ao;
+            neck*=1.-.17*arc*smoothstep(-30.,-18.,p.z);
             color=vec4(neck,1.);
             return;
         }
@@ -774,6 +790,24 @@ fn load_geometry() -> bool {
     return true;
 }
 
+fn smoothstep(a: f64, b: f64, x: f64) -> f64 {
+    let v=clamp((x-a)/(b-a),0.0,1.0);
+    return v*v*(3.0-2.0*v);
+}
+
+// Follow the head through its turn and bank. A fixed world-space
+// tilt would also change the cheek in profile. See drive_portrait.
+fn low_angle(eye: float3, f: i64, blend: f64) -> f32 {
+    let up=vector(f,14,blend);
+    let forward=vector(f,17,blend);
+    // Undo the offset from neck pivot to portrait centre in yura_mesh.py.
+    let pivot=vector(f,8,blend)-up*((19.0/400.0) as f32)-forward*((7.0/400.0) as f32);
+    let sight=normalize(eye-pivot);
+    let low=smoothstep(0.16,0.72,-dot(sight,up) as f64);
+    let front=smoothstep(0.26,0.65,dot(sight,forward) as f64);
+    return (low*front) as f32;
+}
+
 fn geometry(range: Range, key: i64) {
     var count=range.orbit;
     if key<72 {
@@ -851,7 +885,9 @@ export "anime-3d" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     let yaw=(number_control("yaw",0)+turn)*PI/180.0;
     let elevation=number_control("elevation",0)*PI/180.0;
     let zoom=number_control("zoom",90)*0.01;
-    let flags = (if two_tone { 1 } else { 0 }) + (if tidy { 2 } else { 0 }) + (if outline { 4 } else { 0 }) + (if studio { 8 } else { 0 });
+    let correct=studio && toggle("correct");
+    let flags = (if two_tone { 1 } else { 0 }) + (if tidy { 2 } else { 0 }) + (if outline { 4 } else { 0 })
+        + (if studio { 8 } else { 0 }) + (if correct { 16 } else { 0 });
     if pt == last_pose && x == last_x && y == last_y && flags == last_flags && yaw == last_yaw && elevation == last_tilt && zoom == last_zoom {
         present(pt);
         return;
@@ -869,7 +905,6 @@ export "anime-3d" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     let frame = t*9.0;
     let f = (floor(frame+0.00001) as i64)%72;
     let blend = if hold { 0.0 } else { max(0.0,frame-floor(frame+0.00001)) };
-    let pose = float4 { f as f32, ((f+1)%72) as f32, blend as f32, if studio { 1 } else { 0 } };
     let key=if studio { 72 } else { f };
     let mix=if f==23 || f==51 || f==71 { 0.0 } else { blend };
     var focus=vector(f,0,mix);
@@ -890,6 +925,10 @@ export "anime-3d" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
         dist=5.8;
     }
     let eye=focus+float3 { (sin(arc)*cos(tilt)*dist) as f32, (sin(tilt)*dist) as f32, (cos(arc)*cos(tilt)*dist) as f32 };
+    // Zero for the film. In Inspect model the last channel runs
+    // from one (rest) to two (full corrective).
+    let shape=if correct { low_angle(eye,f,blend) } else { 0 as f32 };
+    let pose = float4 { f as f32, ((f+1)%72) as f32, blend as f32, if studio { 1+shape } else { 0 } };
     let view=gfx::look_at(eye,focus,float3 {(-cos(arc)*sin(roll)) as f32,cos(roll) as f32,(sin(arc)*sin(roll)) as f32});
     let proj=gfx::perspective((2*atan(span/(2.0*dist))) as f32,1.6,0.12,12);
     let vp=gfx::mul(proj,view);
