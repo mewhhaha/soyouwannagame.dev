@@ -1801,18 +1801,19 @@ export const TERMS: Term[] = [
   },
   {
     id: "dramatic-lighting",
+    timeline: { seconds: 16, fps: 60 },
     name: "Dramatic low-key lighting",
-    problem: "Light a scene with one strong pool of light",
+    problem: "How do you keep a character visible in the dark?",
     area: "light",
     game: "INSIDE",
     aka: ["Low-key lighting", "Motivated lighting", "Cinematic lighting"],
-    kw: "Playdead dark moody film noir chiaroscuro key light rim light backlight volumetric fog atmosphere cinematography contrast",
+    kw: "Playdead dark moody film noir chiaroscuro key light rim light backlight volumetric fog atmosphere cinematography contrast searchlight shadow map",
     short:
-      "Look at the edges of the figure as it moves into shadow. A narrow rim can separate it from the room even with very little fill light.",
-    body: "INSIDE’s lighting follows the same recipe as film lighting. First, turn the ambient light almost off, because a scene lit evenly from everywhere has no shape. Second, add one strong key light that comes from a place the scene explains, such as a lamp or a window, and put it to the side or behind so the shadows run long across the floor. Third, add a rim light so the character separates from the dark background. Fourth, let fog catch the light, so the beam itself becomes visible, and so the pillars cut it into stripes. Finally, keep the colour muted, with one accent. Here that is a warm lamp and a red shirt. Start with the ambient slider high and everything else off, then switch the pieces on one at a time. Silhouette lighting covers the related trick of lighting the wall behind a dark figure.",
+      "Watch the rust-coloured coat cross a pool of light. When the beam swings away, a glint on the shoulder still gives the walker away.",
+    body: "A bright floor can tell you where to look before the character even gets there. In this spillway, the key light hangs high behind the walkway. When the walker crosses the beam, her shadow stretches towards the camera. The renderer draws the hall from the lamp’s point of view first, storing the nearest surface at each pixel. This shadow map tells us which parts of the floor the lamp can reach. It also tells us which pockets of fog can scatter light towards the camera. The beam and its bright patch on the ground now belong to the same space. Outside that patch, a cool rim catches the edge of the walker’s hair and coat. Raise the ambient light and the pipes, railings and distant walls all start competing for your attention.",
     prompt:
-      "Start with ambient at full and everything else off. Turn the key on, then lower the ambient. Which of the four pieces changes the picture most?",
-    hint: "Point to move the lamp.",
+      "Pause as the walker steps into the beam. Turn Fog off. What stays lit on the floor? Now steer the beam away and toggle Rim light. Which part of the silhouette disappears first?",
+    hint: "Move across the floor to aim the lamp. Leave the picture to let it sweep on its own.",
     controls: [
       range("ambient", "Flat ambient", 0, 1, 0.01, 0.08),
       toggle("key", "Key light", true),

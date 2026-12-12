@@ -94,6 +94,12 @@ export function CodeView(props: { demo: string; initialHtml?: string }) {
             <a href={blob("src/demos/diorama.goose")}>3D renderer</a> ·{" "}
           </>
         )}
+        {props.demo === "dramatic-lighting" && (
+          <>
+            <a href={blob("art-source/sluice/ThirdShift.blend")}>Blender scene</a> ·{" "}
+            <a href={blob("scripts/sluice.py")}>Hall and walk cycle</a> ·{" "}
+          </>
+        )}
         {["pixelated-3d", "crt-phosphors"].includes(props.demo) && (
           <>
             <a href={blob("src/demos/sunspire.goose")}>Courier renderer</a> ·{" "}
