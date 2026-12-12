@@ -118,7 +118,7 @@ extern fn pixel_buffer(ptr: const u8[:], w: i32, h: i32);
 // ---- drawing with the GPU ----
 // A lesson can hand the whole picture to a fragment shader: a small program the graphics
 // card runs once for every pixel, all at the same time. The card draws into a hidden canvas
-// six times the stage's size (960 × 600), and gpu_present copies that onto the stage.
+// at 960 × 600 by default, and gpu_present copies that onto the stage.
 extern fn gpu_present();
 extern fn gpu_upload_art(tex_id: u32, name: const u8[:]) -> bool;
 extern fn gpu_upload_buffer(tex_id: u32);
@@ -143,10 +143,10 @@ fn gpu_complain() {
 }
 
 var gpu_tried = false;
-fn gpu_ready() -> bool {
+fn gpu_ready(width: i32 = 960, height: i32 = 600) -> bool {
     if !gpu_tried {
         gpu_tried = true;
-        gpu_opened = gfx::open("lesson", 960, 600);
+        gpu_opened = gfx::open("lesson", width, height);
         if !gpu_opened { gpu_complain(); }
     }
     return gpu_opened;

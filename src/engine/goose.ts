@@ -444,6 +444,12 @@ function player(canvas: engine.Ctx, state: DemoState, id: string) {
     },
     // Copy the frame the lesson just drew with the GPU onto the stage.
     gpu_present: () => {
+      // Preserve the native resolution when a lesson opens a larger GPU surface.
+      if (gpuCanvas.width > ctx.canvas.width && ctx === canvas) {
+        ctx.canvas.width = gpuCanvas.width;
+        ctx.canvas.height = gpuCanvas.height;
+        ctx.scale(gpuCanvas.width / engine.W, gpuCanvas.height / engine.H);
+      }
       const smooth = ctx.imageSmoothingEnabled;
       ctx.imageSmoothingEnabled = true;
       ctx.drawImage(gpuCanvas, 0, 0, 160, 100);

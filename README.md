@@ -33,7 +33,7 @@ The normal build uses the checked-in assets. Run these commands from the repo ro
 - `python3 -B scripts/motion.py` draws the side-view characters and effects as animated GIFs in `art-source/motion/`. It decodes each exposure with transparency and packs lossless WebP strips into `src/engine/art/` and `public/art/motion/`. Use `--split-only` to preserve hand-edited GIFs. The eight run exposures play in order. Vault exposures are indexed by the action names in `stage.goose` so a jump can change direction or land at any time.
 - `python3 -B scripts/sparring.py` draws the two fighters and impact spark as GIFs, then decodes them into frame sheets. Use `--split-only` after editing a GIF. Hit stop, hitboxes and the CRT lesson share the poses in `sparring.goose`.
 - `python3 -B scripts/costume.py` adds costume geometry to the skinned mesh in `art-source/meshes/` and updates the vertex counts for Anime 3D.
-- `python3 -B scripts/camera_model.py` generates the Lumen camera atlas, its group bounds and vertex counts. The exploded view uses those bounds to keep the parts in frame as you rotate.
+- `python3 -B scripts/camera_model.py` generates the Lumen mesh with smooth normals, the lens and dial markings, group bounds and vertex counts. The markings use DejaVu Sans Bold (`DejaVuSans-Bold.ttf`). The exploded view uses those bounds to keep the parts in frame as you rotate.
 
 With `pnpm run dev` running, use `node scripts/covers.mjs http://localhost:5173 --gallery [id ...]` to capture the live demos into `public/covers/<id>.webp`. The gallery uses the scene times in `scripts/cover-times.json`, with 2.5 seconds as the default. Omit `--gallery` to capture a watch page with custom timing or keyboard input.
 

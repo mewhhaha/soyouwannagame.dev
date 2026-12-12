@@ -192,7 +192,7 @@ export function mount(canvas: HTMLCanvasElement, demo: Demo, opts: MountOptions 
         state.px = W / 2 + Math.cos(state.t * 0.7) * 52;
         state.py = H / 2 + Math.sin(state.t * 1.1) * 26;
       }
-      ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
+      ctx.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
       ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = "source-over";
       ctx.imageSmoothingEnabled = false;
@@ -202,7 +202,7 @@ export function mount(canvas: HTMLCanvasElement, demo: Demo, opts: MountOptions 
       } catch (e) {
         if (!failed) console.error(e);
         failed = true;
-        ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
+        ctx.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
         rect(ctx, 0, 0, W, 2, C.red);
       }
       if (!ready && !waitingForArt(state.redraw)) {
