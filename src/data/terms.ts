@@ -10,7 +10,7 @@ export type AreaId =
   | "look"
   | "tiles";
 export type Area = { id: AreaId; guide: string; name: string; kw: string };
-export type Control =
+export type Control = { view?: "scene" | "model" } & (
   | { key: string; label: string; type: "toggle"; def: boolean }
   | {
       key: string;
@@ -21,7 +21,8 @@ export type Control =
       max: number;
       step: number;
       disables?: string;
-    };
+    }
+);
 export type Term = {
   id: string;
   /** the technique that answers the problem */
@@ -31,6 +32,8 @@ export type Term = {
   area: AreaId;
   /** demo to show, when it is not the word's own */
   demo?: string;
+  /** Scrubber length and frame-step rate for a choreographed loop. */
+  timeline?: { seconds: number; fps: number };
   film?: {
     slug: string;
     title: string;
@@ -1761,23 +1764,30 @@ export const TERMS: Term[] = [
   },
   {
     id: "anime-3d",
+    timeline: { seconds: 8, fps: 27 },
     name: "Anime shading and held poses",
-    problem: "Why does this 3D courier look hand-drawn?",
+    problem: "How do you make a 3D face look hand-drawn?",
     area: "light",
     game: "Guilty Gear Strive",
     aka: ["Anime 3D", "2D look in 3D", "Limited animation", "Guilty Gear Xrd"],
-    kw: "Arc System Works Guilty Gear Xrd cel shaded toon fighting game hand drawn limited animation on twos threes inverted hull outline vertex normals",
+    kw: "Arc System Works Guilty Gear Xrd Blender anime cel shaded toon fighting game hand drawn limited animation on twos threes inverted hull outline vertex normals",
     short:
-      "Watch Yura send a golden paper crane over the rooftops. As she turns, a single shape of shadow slides across dozens of strands of hair.",
-    body: "Pause on Yura’s face and move the light. Each point on the model has a direction called a normal. The shader compares it to the light direction and picks one of two paint colours. If each triangle uses its own normal, the shadow breaks into little wedges. The edited normals make neighbouring locks catch the light together. For the ink line, the renderer draws the back faces of a slightly inflated copy of the model. Only the edges peek out. Timing finishes the illusion. This six-second Blender animation has 54 poses. Hold poses shows each for a ninth of a second. Switch it off and the player blends between the same poses. Look at the tips of the crane’s wings to spot the difference.",
+      "The camera swings around Yura as she says “You’re such a punk.” Move the light to see how her cheek changes shape while her eyeliner stays sharp.",
+    body: "Decide which lines to paint and which to let the light draw. Yura’s eyeliner and cheek marks come from her character sheet. They follow the curve of her face as she turns. The shadow moves independently. At each point, the shader compares the light direction with a surface direction called a normal. Cross a threshold and the paint switches from light to dark. Give each triangle its own normal and the cheek breaks into wedges. Edit the normals to follow one broad curve and the shadow reads as a single shape. To draw the outline, render the back faces of a slightly inflated copy of the model. Only the edges peek out. Watch the timing, too. Her eyes move first. Then she turns her head and the ends of her ponytail catch up. The camera pushes in as her lips close for the P in “punk.” Each of the 72 poses lasts three frames at 27 frames per second. Turn off Hold poses to see the player blend between them.",
     prompt:
-      "Pause on the close-up, move the light and switch Clean up the normals off. Where do the triangles show through? Press play and try Hold poses as the crane takes off.",
-    hint: "Move the pointer to aim the light.",
+      "Pause on the smirk just after two seconds. Move the light across her face, then switch off Clean up the normals and try again. Where do the triangles show through? Choose Inspect model and turn her to profile to see how the eyeliner fits the sculpt.",
+    hint: "Move the pointer to aim the light. Inspect model lets you rotate and zoom.",
     controls: [
       toggle("tone", "Hard two-tone shading", true),
       toggle("normals", "Clean up the normals", true),
       toggle("outline", "Outline", true),
       toggle("hold", "Hold poses", true),
+      toggle("inspect", "Inspect model", false),
+      { ...toggle("subtitles", "Subtitles", true), view: "scene" },
+      { ...toggle("spin", "Auto orbit", true), view: "model" },
+      { ...range("yaw", "Orbit (°)", -180, 180, 1, 0), disables: "spin", view: "model" },
+      { ...range("elevation", "Tilt (°)", -35, 40, 1, 0), view: "model" },
+      { ...range("zoom", "Zoom (%)", 0, 100, 1, 90), view: "model" },
     ],
     related: ["cel-lighting", "toon-outline", "ink-wash"],
   },

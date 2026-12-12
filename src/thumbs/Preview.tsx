@@ -62,6 +62,7 @@ export function Preview(props: { term: Term; captions: boolean; paused?: boolean
         });
         handle = rt.mount(el, rt.gooseDemo(demoOf(term)), {
           values: Object.fromEntries((term.controls ?? []).map((c) => [c.key, c.def])),
+          authoredLoop: !!term.timeline,
           onTick: tick,
           backdrop: BACKDROP[term.area],
         });

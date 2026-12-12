@@ -244,9 +244,9 @@ export function studioFloor(c: Context, y: number) {
   c.drawImage(scenery, 480, 521, 480, 72, 0, y, 160, 100 - y);
 }
 
-// These PNGs carry packed vertex data. Vite fingerprints the URL so an old
-// browser cache cannot pair new shader constants with a previous mesh layout.
-const meshes = import.meta.glob<string>("./art/meshes/*.png", {
+// Fingerprint both the pose textures and the vertex/index buffers. A cached
+// layout paired with the wrong shader can send vertices to unrelated joints.
+const meshes = import.meta.glob<string>("./art/meshes/*.{png,bin}", {
   eager: true,
   query: "?url",
   import: "default",
@@ -259,6 +259,7 @@ export function isMesh(name: string) {
 /* ---------- high-res custom art & spritesheet cache ---------- */
 type ArtEntry = {
   source?: HTMLImageElement | HTMLCanvasElement;
+  bytes?: Uint8Array;
   loading: boolean;
   waiters: Set<() => void>;
 };
@@ -286,6 +287,39 @@ export function getStageCanvas(name: StageArt): HTMLCanvasElement {
   return cv;
 }
 
+function requestArt(name: string, onReady?: () => void) {
+  let entry = customArt.get(name);
+  if (!entry) {
+    const pending: ArtEntry = { loading: true, waiters: new Set() };
+    entry = pending;
+    customArt.set(name, pending);
+    const url = meshes[`./art/${name}`] ?? `${import.meta.env.BASE_URL}art/${name}`;
+    async function load() {
+      if (isMesh(name) && name.endsWith(".bin")) {
+        const response = await fetch(url);
+        if (!response.ok) throw new Error(`Mesh request failed (${response.status})`);
+        pending.bytes = new Uint8Array(await response.arrayBuffer());
+      } else {
+        const image = await decode(url);
+        pending.source = name.endsWith(".svg") ? await rasterize(image, 2) : image;
+      }
+    }
+    void load()
+      .catch(() => console.warn(`Could not load artwork ${name}`))
+      .finally(() => {
+        pending.loading = false;
+        for (const cb of pending.waiters) cb();
+        pending.waiters.clear();
+      });
+  }
+  if (onReady && entry.loading) entry.waiters.add(onReady);
+  return entry;
+}
+
+export function getMeshData(name: string, onReady: () => void) {
+  return requestArt(name, onReady).bytes;
+}
+
 export function getArtSource(
   name: string,
   onReady?: () => void,
@@ -293,28 +327,7 @@ export function getArtSource(
   if ((stages as readonly string[]).includes(name)) {
     return artLoaded ? getStageCanvas(name as StageArt) : undefined;
   }
-  let entry = customArt.get(name);
-  if (!entry) {
-    entry = { loading: true, waiters: new Set() };
-    customArt.set(name, entry);
-    const url = meshes[`./art/${name}`] ?? `${import.meta.env.BASE_URL}art/${name}`;
-    void decode(url)
-      .then((img): Promise<HTMLImageElement | HTMLCanvasElement> | HTMLImageElement =>
-        name.endsWith(".svg") ? rasterize(img, 2) : img,
-      )
-      .then((src) => {
-        entry!.source = src;
-      })
-      .catch(() => console.warn(`Could not load artwork ${name}`))
-      .finally(() => {
-        entry!.loading = false;
-        for (const cb of entry!.waiters) cb();
-        entry!.waiters.clear();
-      });
-  }
-  if (entry.source) return entry.source;
-  if (onReady && entry.loading) entry.waiters.add(onReady);
-  return undefined;
+  return requestArt(name, onReady).source;
 }
 
 export function drawCustomImage(

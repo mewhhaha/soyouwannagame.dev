@@ -103,6 +103,7 @@ async function gallery() {
     const term = byId[id];
     const canvas = document.createElement("canvas");
     const values = Object.fromEntries((term.controls ?? []).map((c) => [c.key, c.def]));
+    if ("subtitles" in values) values.subtitles = false;
     const wait = () => new Promise(requestAnimationFrame);
     const errors = [];
     const previous = console.error;

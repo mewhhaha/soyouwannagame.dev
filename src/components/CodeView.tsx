@@ -55,6 +55,13 @@ export function CodeView(props: { demo: string; initialHtml?: string }) {
         <div class="code-body" innerHTML={props.initialHtml!} />
       </Show>
       <p class="code-note">
+        {props.demo === "anime-3d" && (
+          <>
+            <a href={blob("art-source/yura/Yura.blend")}>Blender scene</a> ·{" "}
+            <a href={blob("scripts/yura.py")}>Model and animation</a> ·{" "}
+            <a href={blob("scripts/yura_mesh.py")}>Mesh exporter</a> ·{" "}
+          </>
+        )}
         {[
           "drift-boost",
           "tire-grip",

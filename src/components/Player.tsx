@@ -17,22 +17,24 @@ import {
   TheaterIcon,
 } from "./Icons";
 
-/** The timeline loops every LOOP seconds; the demo itself runs forever. */
-const LOOP = 30;
-const START = 1.3;
 const SPEEDS = [0.25, 0.5, 1, 1.5, 2];
-const FRAME = 1 / 30;
 const clock = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+const wrapAngle = (angle: number) => ((((Math.round(angle) + 180) % 360) + 360) % 360) - 180;
 
 /** The watch-page player: the demo with video-player controls that really drive it. */
 export function Player(props: { term: Term; next?: Term; playlist?: string }) {
+  // An authored loop starts on its first exposure. Keep free-running demos
+  // on the usual timeline, with the opening instant already in motion.
+  const loop = props.term.timeline?.seconds ?? 30;
+  const start = props.term.timeline ? 0 : 1.3;
+  const frame = 1 / (props.term.timeline?.fps ?? 30);
   const navigate = useNavigate();
   const router = useRouter();
   const { theater, setTheater } = usePrefs();
   const [playing, setPlaying] = createSignal(true);
   const [values, setValues] = createSignal<Record<string, Value>>({});
   const [speed, setSpeed] = createSignal(1);
-  const [now, setNow] = createSignal(clock(START));
+  const [now, setNow] = createSignal(clock(start));
   const [fullscreen, setFullscreen] = createSignal(false);
   const [idle, setIdle] = createSignal(false);
   let handle: DemoHandle | undefined;
@@ -44,9 +46,39 @@ export function Player(props: { term: Term; next?: Term; playlist?: string }) {
 
   const initial = () => Object.fromEntries((props.term.controls ?? []).map((c) => [c.key, c.def]));
   const value = (key: string, def: Value) => values()[key] ?? def;
-  const set = (key: string, v: Value) => {
-    setValues((all) => ({ ...all, [key]: v }));
-    handle?.set(key, v);
+  const set = (changes: Record<string, Value>) => {
+    setValues((all) => ({ ...all, ...changes }));
+    handle?.setMany(changes);
+  };
+  // The model viewer turns once per loop. When a drag takes over,
+  // start at the displayed angle so it doesn't snap to the front.
+  const inspecting = () => !!value("inspect", false);
+  const [heading, setHeading] = createSignal(0);
+  const degrees = (t: number) => ((t % loop) / loop) * 360;
+  const toggle = (key: string, on: boolean) => {
+    if (key === "spin" || (key === "inspect" && value("spin", true))) {
+      const yaw = on ? Number(value("yaw", 0)) : heading();
+      const origin = degrees(handle?.time ?? pendingSeek ?? start);
+      setHeading(yaw);
+      set({ [key]: on, yaw, origin });
+    } else set({ [key]: on });
+  };
+  const display = (key: string, def: number) =>
+    key === "yaw" && inspecting() && value("spin", true) ? heading() : Number(value(key, def));
+  let drag: { x: number; y: number; yaw: number; tilt: number } | undefined;
+  const grab = (e: PointerEvent & { currentTarget: HTMLDivElement }) => {
+    if (!e.isPrimary || e.button !== 0) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const yaw = display("yaw", 0);
+    drag = { x: e.clientX, y: e.clientY, yaw, tilt: Number(value("elevation", 0)) };
+    if (value("spin", true)) set({ spin: false, yaw });
+  };
+  const turn = (e: PointerEvent & { currentTarget: HTMLDivElement }) => {
+    if (!drag || !e.isPrimary || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
+    const yaw = wrapAngle(drag.yaw + (270 * (drag.x - e.clientX)) / e.currentTarget.clientWidth);
+    const tilt = Math.round(drag.tilt + (105 * (e.clientY - drag.y)) / e.currentTarget.clientHeight);
+    const elevation = Math.min(40, Math.max(-35, tilt));
+    if (yaw !== value("yaw", 0) || elevation !== value("elevation", 0)) set({ yaw, elevation });
   };
   const togglePlay = () => {
     const next = !playing();
@@ -54,7 +86,10 @@ export function Player(props: { term: Term; next?: Term; playlist?: string }) {
     handle?.setPlaying(next);
   };
   const seek = (t: number) => {
-    const wrapped = ((t % LOOP) + LOOP) % LOOP;
+    // Adding the duration to a positive fraction loses enough precision
+    // for a single step back to land just before zero.
+    const position = t - Math.floor(t / loop) * loop;
+    const wrapped = loop - position < 1e-9 ? 0 : position;
     if (handle) {
       handle.seek(wrapped);
       onFrame(handle.time);
@@ -64,13 +99,14 @@ export function Player(props: { term: Term; next?: Term; playlist?: string }) {
     }
   };
   const onFrame = (t: number) => {
-    const p = t % LOOP;
+    const p = t % loop;
+    if (inspecting() && value("spin", true))
+      setHeading(wrapAngle(Number(value("yaw", 0)) + degrees(t) - Number(value("origin", 0))));
     if (scrub && !scrubbing) {
       scrub.value = String(p);
-      scrub.style.setProperty("--progress", String(p / LOOP));
+      scrub.style.setProperty("--progress", String(p / loop));
     }
-    const label = clock(p);
-    if (label !== now()) setNow(label);
+    setNow(clock(p));
   };
   const toggleFullscreen = () =>
     document.fullscreenElement ? document.exitFullscreen() : root?.requestFullscreen();
@@ -108,12 +144,12 @@ export function Player(props: { term: Term; next?: Term; playlist?: string }) {
       if (props.term.play && e.code in PAD_KEYS) return;
       const key = e.key.toLowerCase();
       if (key === " " && t.closest("button, a, summary")) return;
-      const step = (by: number) => (e.preventDefault(), seek((handle?.time ?? pendingSeek ?? START) + by));
+      const step = (by: number) => (e.preventDefault(), seek((handle?.time ?? pendingSeek ?? start) + by));
       if (key === "k" || key === " ") (e.preventDefault(), togglePlay());
       else if (key === "j" || e.key === "ArrowLeft") step(-5);
       else if (key === "l" || e.key === "ArrowRight") step(5);
-      else if (e.key === "," && !playing()) step(-FRAME);
-      else if (e.key === "." && !playing()) step(FRAME);
+      else if (e.key === "," && !playing()) step(-frame);
+      else if (e.key === "." && !playing()) step(frame);
       else if (key === "f") (e.preventDefault(), toggleFullscreen());
       else if (key === "t" && !fullscreen()) (e.preventDefault(), setTheater(!theater()));
       else if (e.key === "N" && e.shiftKey && props.next)
@@ -152,13 +188,15 @@ export function Player(props: { term: Term; next?: Term; playlist?: string }) {
         <DemoCanvas
           demo={demoOf(props.term)}
           active
+          start={start}
+          authoredLoop={!!props.term.timeline}
           values={initial()}
           label={`Animated demo of ${props.term.name}. ${props.term.short}`}
           keyboard={!!props.term.play}
           onFrame={onFrame}
           onHandle={(h) => {
             handle = h;
-            for (const [k, v] of Object.entries(values())) h.set(k, v);
+            if (Object.keys(values()).length) h.setMany(values());
             h.setSpeed(speed());
             if (pendingSeek !== undefined) {
               h.seek(pendingSeek);
@@ -168,6 +206,15 @@ export function Player(props: { term: Term; next?: Term; playlist?: string }) {
             h.setPlaying(playing() && !reducedMotion());
           }}
         />
+        <Show when={inspecting()}>
+          <div
+            class="model-orbit"
+            aria-hidden="true"
+            onPointerDown={grab}
+            onPointerMove={turn}
+            onLostPointerCapture={() => (drag = undefined)}
+          />
+        </Show>
       </div>
 
       <div class="chrome">
@@ -177,7 +224,7 @@ export function Player(props: { term: Term; next?: Term; playlist?: string }) {
               <Show when={props.term.play}>
                 <span class="play-badge">Playable</span>
               </Show>
-              {hint()}
+              {inspecting() ? "Drag to turn the model. Zoom out to see her full stance." : hint()}
             </p>
           )}
         </Show>
@@ -186,17 +233,17 @@ export function Player(props: { term: Term; next?: Term; playlist?: string }) {
           class="scrubber"
           type="range"
           min="0"
-          max={LOOP}
+          max={loop}
           step="any"
-          defaultValue={String(START)}
-          style={{ "--progress": String(START / LOOP) }}
+          defaultValue={String(start)}
+          style={{ "--progress": String(start / loop) }}
           aria-label="Seek"
-          aria-valuetext={`${now()} of ${clock(LOOP)}`}
+          aria-valuetext={`${now()} of ${clock(loop)}`}
           onPointerDown={() => (scrubbing = true)}
           onPointerUp={() => (scrubbing = false)}
           onInput={(e) => {
             const t = Number(e.currentTarget.value);
-            e.currentTarget.style.setProperty("--progress", String(t / LOOP));
+            e.currentTarget.style.setProperty("--progress", String(t / loop));
             if (handle) handle.seek(t);
             else {
               pendingSeek = t;
@@ -228,42 +275,44 @@ export function Player(props: { term: Term; next?: Term; playlist?: string }) {
               )}
             </Show>
             <span class="time">
-              {now()} / {clock(LOOP)}
+              {now()} / {clock(loop)}
             </span>
           </div>
 
           <Show when={props.term.controls?.length}>
             <div class="chrome-controls">
               <For each={props.term.controls ?? []}>
-                {(c) =>
-                  c.type === "toggle" ? (
-                    <button
-                      type="button"
-                      class="chrome-toggle"
-                      aria-pressed={value(c.key, c.def) ? "true" : "false"}
-                      onClick={() => set(c.key, !value(c.key, c.def))}
-                    >
-                      {c.label}
-                    </button>
-                  ) : (
-                    <label class="chrome-range">
-                      <span>{c.label}</span>
-                      <input
-                        type="range"
-                        aria-label={c.label}
-                        min={c.min}
-                        max={c.max}
-                        step={c.step}
-                        defaultValue={c.def}
-                        onInput={(e) => {
-                          if (c.disables) set(c.disables, false);
-                          set(c.key, Number(e.currentTarget.value));
-                        }}
-                      />
-                      <output>{String(value(c.key, c.def))}</output>
-                    </label>
-                  )
-                }
+                {(c) => (
+                  <Show when={!c.view || c.view === (inspecting() ? "model" : "scene")}>
+                    {c.type === "toggle" ? (
+                      <button
+                        type="button"
+                        class="chrome-toggle"
+                        aria-pressed={value(c.key, c.def) ? "true" : "false"}
+                        onClick={() => toggle(c.key, !value(c.key, c.def))}
+                      >
+                        {c.label}
+                      </button>
+                    ) : (
+                      <label class="chrome-range">
+                        <span>{c.label}</span>
+                        <input
+                          type="range"
+                          aria-label={c.label}
+                          min={c.min}
+                          max={c.max}
+                          step={c.step}
+                          value={display(c.key, c.def)}
+                          onInput={(e) => {
+                            const change = { [c.key]: Number(e.currentTarget.value) };
+                            set(c.disables ? { [c.disables]: false, ...change } : change);
+                          }}
+                        />
+                        <output>{display(c.key, c.def)}</output>
+                      </label>
+                    )}
+                  </Show>
+                )}
               </For>
             </div>
           </Show>

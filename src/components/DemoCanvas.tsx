@@ -6,6 +6,8 @@ import { reducedMotion } from "../lib/site";
 
 type Props = {
   demo: string;
+  start: number;
+  authoredLoop: boolean;
   /** draw frames while true */
   active: boolean;
   values?: Record<string, Value>;
@@ -32,7 +34,8 @@ export function DemoCanvas(props: Props) {
       if (dead) return;
       handle = rt.mount(el, rt.gooseDemo(props.demo), {
         values: props.values,
-        start: 1.3,
+        start: props.start,
+        authoredLoop: props.authoredLoop,
         playing: !reducedMotion(),
         keyboard: props.keyboard,
         onFrame: (t) => props.onFrame?.(t),

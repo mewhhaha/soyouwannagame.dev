@@ -6,6 +6,7 @@ import {
   drawCustomImage,
   drawCustomFrame,
   getArtSource,
+  getMeshData,
   isArtReady,
   isMesh,
   loadArt,
@@ -179,6 +180,12 @@ function player(canvas: engine.Ctx, state: DemoState, id: string) {
     read_art: (name: bigint, dest: bigint) => {
       const bytes = new Uint8Array(memory.buffer, Number(dest & 0xffffffffn), Number(dest >> 32n));
       bytes.set(texture(str(name) as StageArt));
+    },
+    mesh_size: (name: bigint) => BigInt(getMeshData(str(name), state.redraw)?.length ?? 0),
+    read_mesh: (name: bigint, dest: bigint) => {
+      const data = getMeshData(str(name), state.redraw);
+      if (!data || data.length !== Number(dest >> 32n)) throw new Error(`Unexpected mesh size for ${id}`);
+      new Uint8Array(memory.buffer, Number(dest & 0xffffffffn), data.length).set(data);
     },
     rect: (x: number, y: number, w: number, h: number, color: bigint) =>
       engine.rect(ctx, x, y, w, h, str(color)),
@@ -371,6 +378,23 @@ function player(canvas: engine.Ctx, state: DemoState, id: string) {
       ctx.strokeStyle = str(color);
       ctx.setLineDash([dash, 2]);
       ctx.strokeRect(x, y, w, h);
+      ctx.restore();
+    },
+    // Keep dialogue sharp over the rendered scene, including on repeated held poses.
+    subtitle: (text: bigint) => {
+      const line = decoder.decode(
+        new Uint8Array(memory.buffer, Number(text & 0xffffffffn), Number(text >> 32n)),
+      );
+      ctx.save();
+      ctx.font = 'bold 5px "Arial", "Helvetica", sans-serif';
+      ctx.textBaseline = "alphabetic";
+      ctx.textAlign = "center";
+      ctx.lineWidth = 0.97;
+      ctx.lineJoin = "round";
+      ctx.strokeStyle = "#170f20";
+      ctx.fillStyle = "#fffbf2";
+      ctx.strokeText(line, 80, 93);
+      ctx.fillText(line, 80, 93);
       ctx.restore();
     },
     // Text is read fresh every call: a lesson may reuse one buffer for changing words.

@@ -1196,6 +1196,15 @@ canvas.demo {
 .screen canvas.demo {
   touch-action: pan-y;
 }
+.model-orbit {
+  position: absolute;
+  inset: 0;
+  cursor: grab;
+  touch-action: none;
+}
+.model-orbit:active {
+  cursor: grabbing;
+}
 .player.fullscreen.idle:not(.paused) {
   cursor: none;
 }

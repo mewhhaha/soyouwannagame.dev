@@ -107,7 +107,7 @@ let last = 0;
 function frame(now: number) {
   raf = 0;
   // the first frame after a start can carry a timestamp from just before it: never run time backwards
-  const dt = clamp((now - last) / 1000 || 0, 0, 0.05);
+  const dt = clamp((now - last) / 1000 || 0, 0, 0.5);
   last = now;
   for (const inst of live) inst.draw(dt);
   if (live.size) raf = requestAnimationFrame(frame);
@@ -122,6 +122,8 @@ export type DemoHandle = {
   setVisible(v: boolean): void;
   setPlaying(v: boolean): void;
   set(key: string, v: Value): void;
+  /** Apply a linked set of controls in a single draw, even while paused. */
+  setMany(values: Record<string, Value>): void;
   /** jump to a time, in seconds */
   seek(t: number): void;
   /** playback speed; 1 is normal, 0.25 is slow motion */
@@ -138,6 +140,8 @@ export type DemoHandle = {
 type MountOptions = {
   values?: Record<string, Value>;
   start?: number;
+  /** Wait for the opening pose, then sample the animation by elapsed time. */
+  authoredLoop?: boolean;
   playing?: boolean;
   /** called after every drawn frame with the demo's time */
   onFrame?: (t: number) => void;
@@ -179,6 +183,12 @@ export function mount(canvas: HTMLCanvasElement, demo: Demo, opts: MountOptions 
 
   const inst: Instance = {
     draw(dt) {
+      if (opts.authoredLoop) {
+        if (dt && !ready) return;
+      } else {
+        // Live simulations still need a small step for stable physics.
+        dt = Math.min(dt, 0.05);
+      }
       if (opts.onTick && !ticking) {
         ticking = true;
         opts.onTick(dt);
@@ -255,6 +265,10 @@ export function mount(canvas: HTMLCanvasElement, demo: Demo, opts: MountOptions 
     },
     set(key, v) {
       state.v[key] = v;
+      if (!ticking && (!playing || !visible)) inst.draw(0);
+    },
+    setMany(values) {
+      Object.assign(state.v, values);
       if (!ticking && (!playing || !visible)) inst.draw(0);
     },
     seek(t) {

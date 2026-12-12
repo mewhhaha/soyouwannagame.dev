@@ -89,6 +89,7 @@ extern fn dash_box(x: f64, y: f64, w: f64, h: f64, color: const u8[:], dash: f64
 // Words and numbers on the stage. (x, y) is the top of the text; size is the letter height in
 // stage units. align: 0 starts at x, 1 is centred on x, 2 ends at x.
 extern fn label(text: const u8[:], x: f64, y: f64, color: const u8[:], size: f64 = 5.0, align: f64 = 0.0);
+extern fn subtitle(text: const u8[:]);
 extern fn label_number(value: f64, decimals: f64, x: f64, y: f64, color: const u8[:], size: f64 = 5.0, align: f64 = 0.0);
 extern fn number_control(name: const u8[:], fallback: f64) -> f64;
 extern fn toggle(name: const u8[:]) -> bool;
@@ -122,6 +123,9 @@ extern fn pixel_buffer(ptr: const u8[:], w: i32, h: i32);
 extern fn gpu_present();
 extern fn gpu_upload_art(tex_id: u32, name: const u8[:]) -> bool;
 extern fn gpu_upload_buffer(tex_id: u32);
+// Indexed geometry is loaded on demand, alongside the other lesson art.
+extern fn mesh_size(name: const u8[:]) -> i64;
+extern fn read_mesh(name: const u8[:], dest: u8[:]);
 
 // One triangle big enough to cover the screen. uv runs from (0, 0) at the top left to (1, 1).
 let SCREEN_VS = embed_shader("vert", """

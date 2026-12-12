@@ -4,9 +4,8 @@ blender -b --factory-startup -t 6 --python-exit-code 1 -P scripts/yura.py
 
 import math
 import os
-import re
-import struct
-import zlib
+import sys
+from itertools import pairwise
 from math import cos, pi, sin, tau
 from pathlib import Path
 
@@ -18,13 +17,22 @@ root = Path.cwd()
 if not bpy.app.background or bpy.data.filepath:
     raise RuntimeError("Run with --background --factory-startup in a fresh session")
 bpy.ops.wm.read_factory_settings(use_empty=True)
+sys.path.insert(0, str(root / "scripts"))
+sys.dont_write_bytecode = True
+import numpy as np
+import yura_mesh
+import yura_studio
+
 scene = bpy.context.scene
 scene.name = "Yura • Sundown dispatch"
 scene.render.fps = 27
 scene.frame_start = 1
-scene.frame_end = 162
+scene.frame_end = 216
 # Model with Y up, Z forward. The Blender scene uses metres and Z up.
-scale = 0.0024
+# One model unit is one pixel on the standing study, about 1.84 mm.
+# Both studies share an eye line. The sole offset puts the figure on Z = 0.
+scale = 0.00184
+floor_offset = 232
 C = Matrix(((1, 0, 0), (0, 0, -1), (0, 1, 0)))
 V = Vector
 X, Y, Z = V((1, 0, 0)), V((0, 1, 0)), V((0, 0, 1))
@@ -41,61 +49,64 @@ groups = [
     group(s)
     for s in ("01 • Portrait", "02 • Hair", "03 • Flight suit", "04 • Jacket", "05 • Hands", "06 • Crane")
 ]
-mats = []
-names = [
-    "Porcelain",
-    "Apricot",
-    "Rose",
-    "Indigo",
-    "Violet",
-    "Peacock",
-    "Jade",
-    "Signal",
-    "Scarlet",
-    "Oxblood",
-    "Graphite",
-    "Carbon",
-    "Ivory",
-    "Brass",
-    "Gold",
-    "Sunlight",
-    "Ink",
-    "Amber",
-    "Plum",
-    "Sole",
-    "Blush",
-    "Feather",
-    "Silk",
-]
-colors = [
-    "ffdbca",
-    "ffd8bd",
-    "de796c",
-    "27213e",
-    "55487c",
-    "13889d",
-    "61fff7",
-    "f42c39",
-    "ad142e",
-    "650f29",
-    "37354e",
-    "1b172d",
-    "fff1e3",
-    "f69d33",
-    "ffdb64",
-    "fffac6",
-    "110c20",
-    "ff731e",
-    "765477",
-    "514861",
-    "974151",
-    "ffc634",
-    "d3beeb",
-]
-face_img = bpy.data.images.load(str(root / "public/art/blender/yura-face.webp"))
-face_img.pack()
-for i, c in enumerate(colors):
-    m = bpy.data.materials.new(names[i])
+# These stable IDs are also used by the lighting branches in anime_3d.goose.
+paints = {
+    0: ("Porcelain", "f4bea3"),
+    1: ("Apricot", "edb89e"),
+    2: ("Rose", "de796c"),
+    3: ("Indigo", "27213e"),
+    4: ("Violet", "55487c"),
+    5: ("Peacock", "13889d"),
+    6: ("Jade", "61fff7"),
+    7: ("Signal", "f42c39"),
+    8: ("Scarlet", "ad142e"),
+    9: ("Oxblood", "650f29"),
+    10: ("Graphite", "37354e"),
+    11: ("Carbon", "1b172d"),
+    12: ("Ivory", "fff1e3"),
+    13: ("Brass", "f69d33"),
+    14: ("Gold", "ffdb64"),
+    15: ("Sunlight", "fffac6"),
+    16: ("Ink", "110c20"),
+    17: ("Amber", "ff731e"),
+    19: ("Sole", "514861"),
+    20: ("Scarlet satin", "974151"),
+    21: ("Feather", "ffc634"),
+    23: ("Eye", "ffccbb"),
+    24: ("Lips", "ffccbb"),
+    25: ("Brows", "ffccbb"),
+    26: ("Arrows", "ffccbb"),
+    27: ("Ear", "ffccbb"),
+    30: ("Sky", "38b7c8"),
+    32: ("Lapel", "ed2439"),
+    33: ("Lining", "671120"),
+    34: ("Silk twill", "df2436"),
+    35: ("Zip", "f0c98e"),
+    36: ("Webbing", "171222"),
+    37: ("Leather", "211d32"),
+    38: ("Beacon", "fffce5"),
+    39: ("Suit • graphite", "393249"),
+    40: ("Suit • tights", "342b41"),
+    41: ("Stretch • violet", "635674"),
+    42: ("Panel • twill", "e23748"),
+    43: ("Side seam • pearl", "ebd6e0"),
+    45: ("Stitch • ash", "8f80a0"),
+    46: ("Stitch • carbon", "151122"),
+    47: ("Stitch • blue", "4ed1dc"),
+    48: ("Stitch • white", "fff0e9"),
+    49: ("Binding • plum", "463a59"),
+    50: ("Wine liner", "31151e"),
+    51: ("Ivory teeth", "fff4e8"),
+    52: ("Mouth • interior", "4f1427"),
+    53: ("Mouth • tongue", "bb4354"),
+}
+mats = {}
+sheet = bpy.data.images.load(str(root / "public/art/blender/yura-paint.webp"))
+if tuple(sheet.size) != (1536, 1024):
+    raise ValueError("The character sheet UVs require the 1536 × 1024 artwork")
+sheet.pack()
+for i, (name, c) in paints.items():
+    m = bpy.data.materials.new(name)
     if m.node_tree is None:
         m.use_nodes = True
     bs = next(n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
@@ -103,12 +114,14 @@ for i, c in enumerate(colors):
     m.diffuse_color = col
     bs.inputs["Base Color"].default_value = col
     bs.inputs["Roughness"].default_value = 0.73
-    if i == 0:
+    if 23 <= i <= 27 or i in (3, 5, 20, 30) or 32 <= i <= 35 or i in (40, 42):
         tex = m.node_tree.nodes.new("ShaderNodeTexImage")
-        tex.image = face_img
+        tex.image = sheet
         tex.location = (-530, 150)
         m.node_tree.links.new(tex.outputs["Color"], bs.inputs["Base Color"])
-    mats.append(m)
+    mats[i] = m
+
+paint_id = {m: i for i, m in mats.items()}
 
 joints = []
 
@@ -126,18 +139,40 @@ def pivot(name, pos, parent=None):
     return len(joints) - 1
 
 
-base = pivot("Pelvis", (0, 400, 0))
-rib = pivot("Spine", (0, 450, 0), base)
-head = pivot("Head", (0, 635, 0), rib)
+# The right-hand study is the bind pose for the clothes, arms and legs.
+# Measure the visible landmarks there and construct the depth separately.
+def mark(x, row, depth):
+    return V((x - 294, 761 - row, depth))
+
+
+def rotation(yaw=0, pitch=0, roll=0):
+    return Matrix.Rotation(yaw, 3, Y) @ Matrix.Rotation(pitch, 3, X) @ Matrix.Rotation(roll, 3, Z)
+
+
+hero = rotation(0.758, -0.397, -0.322)
+origin = V((0, 674, 0))
+
+
+def from_sheet(x, y, depth):
+    return origin + hero.transposed() @ V(((x - 548) / 5, (329 - y) / 5, depth))
+
+
+tie_socket = from_sheet(376, 52, -27)
+base = pivot("Pelvis", mark(331, 365, 0))
+rib = pivot("Spine", mark(332, 330, 0), base)
+neck_pivot = mark(292.5, 110.8, -33.5)
+# The head was built in its own coordinates from the enlarged portrait.
+head = pivot("Head", (0, 653, -4), rib)
 fringe = pivot("Side locks", (0, 712, 15), head)
-tail = pivot("Ponytail", (-19, 713, -37), head)
-stream = pivot("Silk streamers", (-19, 713, -37), head)
-ears = [pivot("Pendant", (s * 46, 650, 21), head) for s in (-1, 1)]
-arm = pivot("Sleeve", (77, 566, 0), rib)
-wrist = pivot("Forearm", (126, 466, 5), arm)
-palm = pivot("Palm", (178, 542, 73), wrist)
+tail = pivot("Ponytail", tie_socket, head)
+stream = pivot("Silk streamers", tie_socket, head)
+ears = [pivot("Pendant", (s * 38, 648, 11), head) for s in (-1, 1)]
+arm = pivot("Sleeve", mark(373, 181, -63), rib)
+wrist = pivot("Forearm", mark(439, 287, -67), arm)
+palm = pivot("Palm", mark(500, 169, -16), wrist)
 bird = pivot("Sunbird", (206, 604, 80))
-wings = [pivot("Fold", (206, 606, 80), bird) for _ in range(2)]
+wings = [pivot("Fold", (206, 605, 80), bird) for _ in range(2)]
+
 parts = []
 layer = 0
 
@@ -158,9 +193,9 @@ def surface(label, pts, faces, paint, joint, uv=None):
         f.use_smooth = True
     if uv:
         uvs = me.uv_layers.new(name="Portrait")
-        for l in me.loops:
-            a, b = uv[l.vertex_index]
-            uvs.data[l.index].uv = (a, 1 - b)
+        for loop in me.loops:
+            a, b = uv[loop.vertex_index]
+            uvs.data[loop.index].uv = (a, 1 - b)
     parts.append((ob, joint))
     return me
 
@@ -239,743 +274,3203 @@ def sweep(name, knots, widths, mat, joint, steps=10, aspect=0.46, axis=X, n=8, s
     loft(name, rows, mat, joint, n, axis, shade)
 
 
-# Jaw, cheeks, recessed temples, and a narrow nose ridge. Keep the two
-# outside columns of the portrait off the ears, including at a three-quarter angle.
-def portrait():
-    contours = [
-        (626, 3, 33, 26, 0),
-        (629, 10, 37, 11, 0),
-        (634, 19, 39, -6, 0),
-        (640, 26, 40, -20, 0),
-        (645, 30, 40, -29, 0.5),
-        (649, 33, 39.7, -34, 1),
-        (655, 36, 40, -39, 6),
-        (658, 37, 40, -41, 7),
-        (664, 39, 39.4, -43, 3.8),
-        (671, 40, 39, -45, 2),
-        (678, 40, 39.7, -46, 1.3),
-        (685, 40, 41, -46, 0),
-        (696, 39, 40, -45, 0),
-        (707, 36, 36, -42, 0),
-        (719, 30, 29, -35, 0),
-        (729, 18, 18, -22, 0),
-        (733, 3, 3, -7, 0),
+# The left portrait on the model sheet is our colour source and our pose guide.
+# The fitted view looks up at the jaw. Units for landmarks are artwork pixels
+# and signed depth in model units. All surfaces are built in head space.
+def bake_uv(x, y):
+    return (x / 1536, y / 1024)
+
+
+def tree(me, j):
+    return BVHTree.FromPolygons(
+        [C.transposed() @ v.co / scale + joints[j][1] for v in me.vertices],
+        [list(p.vertices) for p in me.polygons],
+    )
+
+
+# A conforming makeup pass. Cast an artist-defined UV patch onto the sculpted
+# volume. Only its ink is borrowed from the sheet. No background, hair or
+# silhouette is printed on the face. The two eyes share the near-eye island.
+def makeup(name, skin, rows, material, mirror=False, cols=8):
+    verts, faces, coords = [], [], []
+    for i, (left, right, y) in enumerate(rows):
+        for j in range(cols + 1):
+            t = j / cols
+            x = left + (right - left) * t
+            hit, n, _, _ = skin.ray_cast(from_sheet(x, y, 120), -hero.row[2])
+            if hit is None:
+                raise ValueError(f"{name} outside the sculpt at {x},{y}")
+            hit += n * 0.18
+            if mirror:
+                hit.x = -hit.x
+            verts.append(hit)
+            coords.append(bake_uv(x, y))
+            if i and j:
+                k = i * (cols + 1) + j
+                q = (k - cols - 2, k - 1, k, k - cols - 1)
+                faces.append(tuple(reversed(q)) if mirror else q)
+    surface(name, verts, faces, [material] * len(faces), head, coords)
+
+
+# Opening, rounding, left corner lift and lip seal for the dialogue.
+# Let the P close fully before landing on the open vowel.
+speech = [
+    (0, 0.05, 0.05, 0, 0.25),
+    (3, 0.04, 0, 0, 0.66),
+    (4, 0.17, 0.35, 0, 0),
+    (5, 0.54, 0.88, 0, 0),
+    (6, 0.61, 0.90, 0, 0),
+    (7, 0.34, 0.43, 0.09, 0),  # You're
+    (8, 0.04, 0, 0.08, 0.08),
+    (9, 0.42, 0, 0.08, 0),
+    (10, 0.62, 0, 0.08, 0),  # such
+    (11, 0, 0, 0, 0),
+    (12, 0.35, 0.27, 0, 0),
+    (13, 0.55, 0.16, 0, 0),  # a
+    (14, 0, 0.22, 0.07, 1),
+    (15, 0, 0.19, 0.12, 1),  # P
+    (16, 0.96, 0.08, 0.29, 0),
+    (17, 0.76, 0, 0.38, 0),
+    (18, 0.19, 0, 0.63, 0),
+    (19, 0.01, 0, 0.94, 0.22),
+    (20, 0, 0, 1, 0.6),
+    (22, 0, 0, 0.84, 0.64),
+    (24, 0, 0, 0.32, 0.55),
+    (29, 0, 0, 0, 0),
+    (50, 0, 0, 0, 0),
+    (56, 0, 0, 0.78, 0.62),
+    (64, 0, 0, 0.55, 0.39),
+    (72, 0.05, 0.05, 0, 0.25),
+]
+
+
+def mouth(skin):
+    # The upper and lower lip have separate UV rails. Trace their
+    # inside edges, then set the teeth, recess and tongue between them.
+    # Use the long side of the upper lip to paint a centred bow. The
+    # bottom lip keeps its asymmetric glint as it follows the jaw.
+    upper_uv = [
+        (624, 362),
+        (629, 362),
+        (636, 362.5),
+        (643, 362),
+        (650, 361.5),
+        (657, 361),
+        (664, 359),
+        (671, 358),
+        (676, 357),
+        (670, 358),
     ]
-    n = 40
-    uv = []
-    pts = []
-    for y, w, front, back, bump in contours:
-        for j in range(n):
-            a = tau * j / n
-            x = w * sin(a)
-            z = (front + back + (front - back) * cos(a)) / 2
-            if cos(a) > 0:
-                z += bump * math.exp(-((x / 4.7) ** 2)) + 2.5 * sin(a) ** 2 * cos(a)
-            pts.append((x, y, z))
-            # The face artwork has the eye line at 44% and lips at 79%.
-            u = 0.5 + math.asin(sin(a)) * 40 / 69 if cos(a) > 0 else (1 if x > 0 else 0)
-            uv.append((max(0, min(1, u)), max(0, min(1, 0.44 + (674 - y) / 84))))
-    surface(
-        "Portrait • painted features",
-        pts,
-        grid(n, len(contours)),
-        [0] * ((len(contours) - 1) * n + 2),
-        head,
-        uv,
-    )
+    lower_uv = [
+        (625, 362),
+        (629, 363),
+        (634, 363),
+        (640, 364),
+        (646, 363),
+        (652, 362),
+        (658, 362),
+        (664, 363),
+        (670, 364),
+        (675, 366),
+        (680, 367),
+        (685, 369),
+        (690, 371),
+        (695, 373),
+        (699, 376),
+        (702, 379),
+        (704, 382),
+        (707, 384),
+        (710, 386),
+    ]
+    uv, faces, paint = [], [], []
 
+    def profile(opening, rounding, lift, seal):
+        points = []
+        for i in range(len(lower_uv)):
+            t = (i - 9) / 9
+            edge_weight = 1 - abs(t) ** 1.56
+            corner = max(0, -t) ** 1.9 + 0.43 * max(0, t) ** 2
+            x = t * 11.87 * (1 - 0.39 * rounding + 0.11 * lift)
+            spread = edge_weight**0.79 * opening
+            tooth = min(1.0, max(0.0, (0.63 - abs(t)) * 6))
+            rise = 3.65 * lift * corner + 0.32 * lift
+            bow = 0.61 * math.exp(-(((abs(t) - 0.22) / 0.28) ** 2))
+            edge = 647.6 + bow + 0.24 * edge_weight + 1.06 * spread + rise
+            gap = (0.20 + 1.3 * edge_weight**2.25) * (1 - seal) ** 2 + 6.28 * spread
+            bottom = edge - gap
+            enamel = min(gap * 0.68, tooth * (0.74 * (1 - seal) + 1.11 * spread))
+            teeth = edge - enamel - gap * 0.085
+            tongue = bottom + 0.30 * spread * gap
+            arch = 0.06 + 0.44 * opening + 0.67 * rounding
+            rows = [
+                (edge + 3.89, 0.02),
+                (edge + 1.64, 0.78),
+                (edge + 0.37, 1.3),
+                (edge, 1.27),
+                (edge - gap * 0.085, 0.99),
+                (teeth, 0.75),
+                (teeth * 0.53 + tongue * 0.47, 0.45),
+                (tongue, 0.45),
+                (bottom + gap * 0.028, 0.82),
+                (bottom, 1.24),
+                (bottom - 0.89, 1.71),
+                (bottom - 2.23, 1.45),
+                (bottom - 3.54, 0.48),
+                (bottom - 5.31, 0.1),
+                (bottom - 7.06, 0),
+            ]
+            for y, depth in rows:
+                hit = skin.ray_cast(V((x, y, 90)), -Z)[0]
+                points.append(hit + Z * (0.27 + edge_weight * (depth + arch)))
+        return points
 
-portrait()
-loft(
-    "Neck",
-    [(0, 575, -4, 25, 24), (0, 605, -4, 18, 20), (0, 641, -4, 17, 19), (0, 654, -2, 21, 21)],
-    1,
-    rib,
-    18,
-)
-for s in (-1, 1):
-    orb("Ear", (s * 39, 659, 5), (6, 11, 7), 1, head)
-    orb("Ear fold", (s * 40, 659, 9), (3.8, 7.3, 4), 2, head)
-    j = ears[int(s > 0)]
-    x = 46 * s
-    orb("Stud", (x, 652, 20), (3.4, 4.4, 3.4), 14, head, 8)
-    pipe("Drop", [(x, 652, 20), (x, 644, 23)], 1.2, 13, j)
-    for k in [-1, 1]:
-        pipe("Kite frame", [(x, 645, 23), (x + k * 7, 629, 25), (x, 611, 27)], 0.96, 14, j)
-    loft(
-        "Light shard", [(x, 616, 26, 0.15, 0.1), (x, 629, 25, 4, 3), (x, 640, 24, 0.15, 0.1)], [14, 15], j, 4
-    )
-layer = 1
-# A swept cap follows the part line. Never let the rear hair mass cover the eyes.
-cap = []
-for t in (0, 0.16, 0.32, 0.5, 0.68, 0.82, 0.94, 0.995):
-    for j in range(24):
-        a = j * tau / 24
-        low = 651 + 50 * max(0, cos(a)) ** 2 - 15 * max(0, -cos(a))
-        b = math.asin((low - 686) / 57)
-        phi = b + (pi / 2 - b) * t
-        cap.append((46 * sin(a) * cos(phi), 686 + 57 * sin(phi), -4 + 49 * cos(a) * cos(phi)))
-surface("Crown", cap, grid(24, 8), [3] * 170, head)
-
-
-def tuft(name, points, w, joint=head, mat=3, axis=X, aspect=0.43):
-    def colour(i, j, m):
-        if j in (3, 4, 5):
-            return 5 if mat == 5 else 16
-        if mat == 3 and j == 7 and i <= 6:
-            return 4
-        return m
-
-    sweep(name, points, w, mat, joint, 11, aspect, axis, 8, colour)
-
-
-# Wind combs the hair from the right temple across the brow.
-for s in (-1, 1):
-    for i in range(3):
-        tuft(
-            "Swept temple",
+    for i, (x, lower) in enumerate(lower_uv):
+        u, upper = upper_uv[9 - abs(i - 9)]
+        for r, texel in enumerate(
             [
-                (s * (4 + i * 6), 739 - 3 * i, 12 - 7 * i),
-                (s * 46, 731, 30 - 12 * i),
-                (s * (52 + 3 * i), 695, -16 - 5 * i),
-                (s * (14 + 3 * i), 666 - 10 * i, -42),
+                (u, upper - 17),
+                (u, upper - 7),
+                (u, upper - 1.6),
+                (u, upper),
+                (u, upper),
+                (u, upper),
+                (x, lower),
+                (x, lower),
+                (x, lower),
+                (x, lower),
+                (x, lower + 4),
+                (x, lower + 10),
+                (x, lower + 16),
+                (x, lower + 24),
+                (x, lower + 32),
+            ]
+        ):
+            uv.append(bake_uv(*texel))
+            if r and i:
+                a = len(uv) - 1
+                faces.append((a - 16, a - 15, a, a - 1))
+                fill = {
+                    4: 50,
+                    5: 51 if 5 <= i <= 14 else 50,
+                    6: 52,
+                    7: 52,
+                    8: 53 if 5 <= i <= 14 else 52,
+                    9: 50,
+                }
+                paint.append(fill.get(r, 24))
+    surface("Lacquered lips", profile(0, 0, 0, 0), faces, paint, head, uv)
+    ob = parts[-1][0]
+    ob.shape_key_add(name="Rest")
+    for n, name in enumerate(("Jaw", "Round", "Smirk", "Seal")):
+        key = ob.shape_key_add(name=name)
+        positions = profile(*[int(i == n) for i in range(4)])
+        for vert, point in zip(key.data, positions):
+            vert.co = C @ (point - joints[head][1]) * scale
+        for line in speech:
+            key.value = line[n + 1]
+            key.keyframe_insert(data_path="value", frame=1 + 3 * line[0])
+    return ob
+
+
+def portrait():
+    # Sculpt the head in its own axes. Control the jaw in three views:
+    # front half-width, depth at the chin/philtrum, turn into the side of
+    # the jaw, then the back of the skull. The chin rounds underneath
+    # before the contour rises towards the ears.
+    # height, half-width, front, side, back, nose projection, nose radius
+    contours = [
+        (627.5, 1.7, 33, 32, 31, 0, 4),
+        (628.1, 3.8, 34.5, 30, 27, 0, 4),
+        (629.4, 6.4, 35.8, 26, 22, 0, 4),
+        (632.7, 11.6, 37, 20, 14, 0, 4),
+        (636.5, 16.3, 37.6, 15, 7, 0, 4),
+        (641, 21.4, 38, 10, 0, 0, 4),
+        (644, 25.3, 39.3, 6, -6.5, 0, 4),
+        (646, 27.5, 39.6, 3, -12, 0, 4),
+        (648, 29.7, 39.7, 1, -18, 0, 4),
+        (650, 31.7, 39.8, 0, -23, 0, 4),
+        (654, 34.6, 39.5, -1, -31, 0.75, 4),
+        (656, 35.5, 39.7, -1.5, -34, 2.4, 4.5),
+        (658.2, 36.3, 39.85, -2, -36, 7.6, 5.3),
+        (659, 36.5, 39.9, -2, -37, 8, 5.3),
+        (661, 37.3, 40, -2, -39, 6.7, 5.2),
+        (665, 38.6, 40, -2, -42, 4.2, 5.1),
+        (670, 39.5, 39.6, -2, -44, 2.4, 4.9),
+        (675, 39.6, 39.3, -2, -46, 1.2, 5),
+        (679, 39.4, 40, -2, -46, 0.5, 5.8),
+        (684, 39.3, 41.4, -2, -46, 0, 6),
+        (689, 39.1, 42, -2, -46, 0, 6),
+        (695, 38.5, 41, -2, -45, 0, 6),
+        (702, 36.6, 38, -2, -43, 0, 6),
+        (710, 33.3, 34, -2, -39, 0, 6),
+        (717, 28.5, 29, -2, -34, 0, 6),
+        (723, 22.2, 22, -2, -27, 0, 6),
+        (728, 14, 13, -2, -18, 0, 6),
+        (730, 8, 6, -2, -11, 0, 6),
+        (731, 2, 0, -2, -5, 0, 6),
+    ]
+    n = 48
+    pts = []
+    for y, w, front, side, back, bump, radius in contours:
+        for j in range(n):
+            # Concentrate an extra pair of loops on either side of the
+            # bridge, where an oblique view shows the smallest planes.
+            a = tau * j / n
+            a -= 0.13 * sin(3 * a) * math.exp(-2 * (1 - cos(a)))
+            x = w * sin(a)
+            c = cos(a)
+            z = side + c * ((front - side) if c > 0 else (side - back))
+            if c > 0:
+                u = abs(x)
+                z += bump * math.exp(-((x / radius) ** 2))
+                z += 3.1 * sin(a) ** 2 * c
+                socket = math.exp(-(((u - 17) / 10) ** 2) - ((y - 676) / 6) ** 2)
+                cheek = math.exp(-(((u - 20) / 13) ** 2) - ((y - 662) / 7.6) ** 2)
+                z += 1.35 * cheek - 1.6 * socket
+                z -= 1.5 * math.exp(-(((u - 13) / 8) ** 2) - ((y - 647) / 7) ** 2)
+            pts.append((x, y, z))
+    me = surface(
+        "Portrait • cheek and jaw", pts, grid(n, len(contours)), [0] * ((len(contours) - 1) * n + 2), head
+    )
+    # Interpolate distance before cutting the shadow, as in the FACE shader.
+    # Painting dark vertices here would imprint the triangle edges on her chin.
+    plane = me.attributes.new("Jaw plane", "FLOAT", "POINT")
+    for datum, (x, y, z) in zip(plane.data, pts):
+        datum.value = y - 674 + 0.485 * z + 28.75 - 0.125 * abs(x)
+    skin = tree(me, head)
+    for r in (False, True):
+        makeup(
+            "Brows",
+            skin,
+            [
+                (556, 596, 168),
+                (544, 622, 171),
+                (535, 638, 176),
+                (528, 651, 182),
+                (557, 653, 187),
+                (592, 655, 191),
+                (617, 658, 197),
+                (634, 661, 204),
+                (644, 661, 210),
+                (654, 662, 214),
+                (661, 663, 216),
             ],
-            [6, 21, 11, 0],
-            head,
-            3,
-            Y,
+            25,
+            r,
         )
-    tuft(
-        "Ocean lining",
-        [(s * 32, 701, 19), (s * 49, 659, 8), (s * 29, 634, 16), (s * 36, 592, 33)],
-        [5, 11, 6, 0],
-        fringe,
+        makeup(
+            "Eyes • cinnabar liner",
+            skin,
+            [
+                (532, 573, 191),
+                (523, 598, 195),
+                (514, 616, 199),
+                (511, 626, 203),
+                (514, 637, 208),
+                (515, 645, 213),
+                (515, 653, 218),
+                (520, 658, 224),
+                (521, 660, 230),
+                (533, 661, 236),
+                (545, 662, 242),
+                (563, 664, 248),
+                (606, 665, 253),
+                (639, 664, 259),
+            ],
+            23,
+            r,
+            12,
+        )
+        makeup(
+            "Twin cheek arrows",
+            skin,
+            [
+                (522, 532, 251),
+                (521, 556, 256),
+                (522, 581, 261),
+                (525, 588, 267),
+                (529, 577, 274),
+                (533, 570, 281),
+                (535, 565, 287),
+                (552, 561, 296),
+            ],
+            26,
+            r,
+            6,
+        )
+    return mouth(skin)
+
+
+lips = portrait()
+
+
+def ear(side):
+    # The helix curls out of the side of the skull, folding back
+    # towards the lobe. Recess the concha inside the rim.
+    rim = [
+        (382, 334, 36),
+        (382, 317, 35),
+        (388, 301, 36),
+        (402, 287, 36),
+        (414, 283, 34),
+        (430, 285, 32),
+        (445, 294, 31),
+        (455, 307, 31),
+        (461, 330, 32),
+        (462, 346, 32),
+        (462, 365, 35),
+        (455, 380, 36),
+        (446, 385, 37),
+        (431, 383, 39),
+        (418, 373, 40),
+        (399, 359, 40),
+        (386, 348, 39),
+    ]
+    centre = V((427, 336, 37))
+    pts, uv, fs, m = [], [], [], []
+    n = len(rim)
+    for i, (r, h) in enumerate(
+        ((0.65, -9), (1, 0), (0.93, 2.1), (0.74, 2.4), (0.59, 0.5), (0.34, -2), (0.065, -2.5))
+    ):
+        for j, q in enumerate(rim):
+            u, v, d = centre.lerp(V(q), r)
+            p = from_sheet(u, v, d + h)
+            p.x *= -side
+            pts.append(p)
+            uv.append(bake_uv(u, v))
+            if i:
+                a = (i - 1) * n + j
+                b = (i - 1) * n + (j + 1) % n
+                fs.append((a, a + n, b + n, b))
+                m.append(1 if i <= 1 else 27)
+    fs.extend((tuple(range(n)), tuple(reversed(range(6 * n, 7 * n)))))
+    m.extend((2, 27))
+    if side == 1:
+        fs = [tuple(reversed(f)) for f in fs]
+    surface("Ear • helix", pts, fs, m, head, uv)
+
+
+def earrings():
+    for s in (-1, 1):
+        # The lobe and hook share an anchor. The two earring drops swing
+        # on independent joints and are plumb in the hero pose.
+        ear(s)
+        j = ears[int(s > 0)]
+        a = joints[j][1]
+        orb("Stud", a, (2.3, 2.4, 2.3), 13, head, 8)
+        pipe("Hook", [a, a - Y * 4 + Z * 1.6, a - Y * 7], 1.02, 13, j)
+        for k in (-1, 1):
+            pipe("Kite frame", [a - Y * 6, a + X * k * 5.2 - Y * 18, a - Y * 32], 0.95, 14, j)
+        loft(
+            "Light shard",
+            [(*a - Y * 29, 0.15, 0.1), (*a - Y * 18, 3, 2.1), (*a - Y * 9, 0.15, 0.1)],
+            [38, 38],
+            j,
+            4,
+        )
+
+
+earrings()
+
+
+layer = 1
+
+
+def curve(knots, t):
+    # Catmull-Rom interpolation through the section centres.
+    i = min(int(t), len(knots) - 2)
+    a, b, c, d = (V(knots[min(max(0, k), len(knots) - 1)]) for k in (i - 1, i, i + 1, i + 2))
+    t -= i
+    return b + 0.5 * t * ((c - a) + t * ((2 * a - 5 * b + 4 * c - d) + t * (3 * (b - c) + d - a)))
+
+
+# Reuse small swatches of directional brushwork along the growth direction.
+# Each row sets the left and right rails of an island on the original sheet.
+silk = [
+    (616, 32, 658, 23),
+    (626, 66, 699, 48),
+    (649, 119, 732, 82),
+    (678, 171, 779, 136),
+    (710, 215, 805, 176),
+    (757, 266, 822, 249),
+    (800, 313, 840, 302),
+    (843, 376, 853, 361),
+]
+plume = [
+    (555, 70, 578, 99),
+    (510, 56, 537, 112),
+    (470, 72, 497, 136),
+    (417, 104, 448, 145),
+    (380, 145, 396, 187),
+    (352, 187, 372, 222),
+]
+sea = [
+    (1040, 112, 1050, 121),
+    (1023, 125, 1035, 128),
+    (1016, 141, 1029, 145),
+    (1013, 156, 1024, 160),
+    (1018, 179, 1025, 179),
+    (1024, 187, 1026, 187),
+]
+glacier = [
+    (730, 473, 763, 473),
+    (734, 495, 756, 497),
+    (738, 508, 752, 509),
+    (741, 541, 749, 543),
+    (742, 589, 750, 588),
+    (746, 603, 751, 601),
+]
+broad = [
+    (215, 115, 231, 173),
+    (171, 126, 207, 199),
+    (141, 170, 170, 232),
+    (99, 204, 115, 236),
+    (48, 204, 67, 239),
+    (8, 217, 14, 240),
+]
+gloss = [
+    (201, 208, 216, 218),
+    (162, 226, 183, 247),
+    (110, 229, 149, 283),
+    (65, 233, 90, 286),
+    (13, 237, 17, 278),
+]
+
+
+# A swept scalp with a widow's peak and a raised temple over the ear.
+cap = []
+for t in (0, 0.12, 0.27, 0.46, 0.66, 0.82, 0.94, 0.995):
+    for j in range(32):
+        a = j * tau / 32
+        low = 655 + 52 * max(0, cos(a)) ** 2 - 16 * max(0, -cos(a))
+        b = math.asin((low - 683) / 55)
+        phi = b + (pi / 2 - b) * t
+        cap.append((43 * sin(a) * cos(phi), 683 + 55 * sin(phi), -4 + 48 * cos(a) * cos(phi)))
+# Lay the brushwork diagonally across the crown, sweeping from
+# the base of the tie towards the forehead between the bangs.
+scalp_uv = []
+for x, y, z in cap:
+    u = min(0.97, max(0.03, 0.55 + 0.013 * (z - 0.62 * x)))
+    t = min(0.91, max(0.04, 0.39 + 0.0086 * (x + 0.62 * z)))
+    left, top, right, bottom = curve(plume, t * (len(plume) - 1))
+    scalp_uv.append(bake_uv(left + (right - left) * u, top + (bottom - top) * u))
+surface("Crown", cap, grid(32, 8), [3] * 226, head, scalp_uv)
+
+
+# Cross sections follow the spine of each lock, with a steep dark underside
+# and a shallow ridge on the painted side. Use a constant guide for the
+# section axes to prevent flips at the inflections.
+def lock(name, knots, joint=head, mat=3, *, map_to=None, depth=0.46, guide=None, steps=3, n=8):
+    if guide is None:
+        guide = hero.row[2]
+    if mat == 5 and not map_to:
+        map_to = sea if name.startswith(("Nape", "Ear", "Wind", "Right")) else glacier
+    guide = V(guide)
+    pts, uv, paint = [], [], []
+    count = steps * (len(knots) - 1)
+    for i in range(count + 1):
+        t = i / count
+        k = t * (len(knots) - 1)
+        data = curve(knots, k)
+        centre = V(data[:3])
+        width = max(data.w, 0.065)
+        tangent = (
+            curve(knots, min(k + 0.05, len(knots) - 1)) - curve(knots, max(0, k - 0.05))
+        ).xyz.normalized()
+        across = guide.cross(tangent).normalized()
+        out = tangent.cross(across)
+        if map_to:
+            left, top, right, bottom = curve(map_to, t * (len(map_to) - 1))
+        for j in range(n):
+            angle = tau * j / n
+            u, v = sin(angle), cos(angle)
+            p = centre + width * (across * u + out * v * depth)
+            pts.append(p)
+            side = u * 0.5 + 0.5
+            if map_to:
+                uv.append(bake_uv(left + (right - left) * side, top + (bottom - top) * side))
+            else:
+                uv.append((side, t))
+            if i:
+                is_back = cos(angle + pi / n) < 0
+                paint.append((16 if mat != 5 else 30) if is_back else mat)
+    return surface(
+        name, pts, [tuple(reversed(f)) for f in grid(n, count + 1)], paint + [paint[0], paint[-1]], joint, uv
+    )
+
+
+def sheet_lock(name, path, *args, **kwargs):
+    lock(name, [(*from_sheet(x, y, d), w / 5) for x, y, d, w in path], *args, **kwargs)
+
+
+# Sweep the fringe across the temple in head space. A dark inner
+# lock leads to the bridge. The larger sections leave the eye and the
+# mouth clear when viewed from the far side.
+lock(
+    "Brow • silk",
+    [
+        (-14, 719, 31, 5),
+        (-12, 704, 43.5, 8),
+        (-7, 692, 46, 5.1),
+        (-3, 678, 47, 2.1),
+        (1, 670, 46, 1.05),
+        (5, 664, 44, 0),
+    ],
+    fringe,
+    map_to=silk,
+    guide=(0, 0, 1),
+)
+lock(
+    "Bangs • arch",
+    [
+        (-8, 726, 25, 4),
+        (-10, 720, 38, 8.5),
+        (1, 708, 48, 11),
+        (14, 698, 47, 10),
+        (24, 689, 42, 6.6),
+        (32, 681, 34, 3),
+        (37, 671, 28, 0),
+    ],
+    fringe,
+    map_to=silk,
+    guide=(0.36, 0.1, 1),
+)
+lock(
+    "Bangs • blade",
+    [
+        (-4, 732, 19, 5.5),
+        (-3, 725, 36, 10),
+        (12, 711, 46, 12.5),
+        (28, 695, 42, 11),
+        (39, 678, 30, 7),
+        (45, 653, 24, 2.5),
+        (53, 642, 26, 0),
+    ],
+    fringe,
+    map_to=silk,
+    guide=(0.59, 0.05, 0.97),
+)
+lock(
+    "Bangs • quill",
+    [
+        (-1, 735, 16, 4),
+        (7, 727, 33, 8),
+        (22, 709, 42, 9),
+        (38, 693, 36, 7),
+        (48, 676, 28, 3.8),
+        (53, 665, 18, 0),
+    ],
+    fringe,
+    map_to=silk,
+    guide=(0.6, 0.15, 0.95),
+)
+lock(
+    "Fine lock",
+    [(-2, 728, 26, 1), (14, 720, 43, 3.1), (32, 705, 48, 2.3), (44, 688, 41, 1.15), (46, 677, 36, 0)],
+    fringe,
+    map_to=plume,
+    guide=(0.52, 0.05, 0.89),
+)
+lock(
+    "Fine lock",
+    [(19, 716, 38, 1), (40, 701, 42, 2), (56, 680, 33, 1.7), (58, 657, 21, 0.9), (50, 651, 18, 0)],
+    fringe,
+    map_to=plume,
+    guide=(0.86, 0, 0.7),
+)
+sheet_lock(
+    "Ink point", [(582, 42, -7, 12), (605, 3, 1, 16), (643, -44, -1, 7), (725, -63, -4, 0)], head, map_to=silk
+)
+
+# Combed temple, two ribbon-fine stray hairs, dark lashes of hair at the cheek.
+sheet_lock(
+    "Temple • inner",
+    [
+        (598, 80, 16, 24),
+        (545, 114, 24, 26),
+        (476, 155, 28, 31),
+        (390, 248, 32, 28),
+        (342, 336, 33, 12),
+        (348, 412, 38, 0),
+    ],
+    head,
+    map_to=plume,
+)
+sheet_lock(
+    "Temple • sweep",
+    [
+        (590, 94, 20, 14),
+        (532, 84, 21, 32),
+        (441, 120, 21, 41),
+        (365, 190, 24, 34),
+        (309, 260, 26, 11),
+        (257, 288, 29, 0),
+    ],
+    head,
+    map_to=plume,
+)
+sheet_lock(
+    "Temple • flow",
+    [
+        (585, 108, 21, 3),
+        (535, 131, 28, 19),
+        (492, 171, 31, 26),
+        (427, 230, 34, 32),
+        (362, 289, 36, 19),
+        (312, 403, 41, 0),
+    ],
+    head,
+    map_to=plume,
+)
+sheet_lock(
+    "Temple • arch",
+    [(590, 109, 20, 3), (552, 91, 26, 21), (476, 102, 28, 24), (416, 132, 28, 13), (353, 189, 33, 0)],
+    head,
+    map_to=plume,
+)
+sheet_lock(
+    "Temple • crest",
+    [(563, 96, 23, 17), (549, 56, 18, 15), (505, 66, 13, 16), (461, 103, 16, 0)],
+    head,
+    map_to=plume,
+)
+sheet_lock(
+    "Loose strand",
+    [(587, 105, 24, 4), (530, 88, 30, 7), (432, 151, 35, 3), (329, 247, 40, 1.3), (265, 256, 43, 0)],
+    head,
+    map_to=plume,
+    depth=0.6,
+    n=6,
+)
+sheet_lock(
+    "Loose strand",
+    [(540, 151, 26, 4), (459, 231, 35, 7), (337, 303, 40, 3), (270, 317, 44, 0)],
+    head,
+    map_to=plume,
+    n=6,
+)
+sheet_lock(
+    "Cheek • hook",
+    [(542, 155, 29, 5), (506, 210, 36, 9), (520, 293, 45, 7), (552, 354, 53, 2.4), (589, 385, 56, 0)],
+    head,
+    map_to=plume,
+)
+sheet_lock(
+    "Cheek • blade",
+    [(522, 185, 32, 4), (488, 234, 43, 14), (480, 299, 48, 16), (485, 370, 52, 10), (478, 454, 56, 0)],
+    fringe,
+    map_to=silk,
+)
+sheet_lock(
+    "Temple • tip",
+    [(538, 146, 31, 3), (494, 203, 39, 10), (442, 289, 44, 9), (363, 369, 46, 0)],
+    head,
+    map_to=plume,
+)
+lock(
+    "Cheek • jade",
+    [(-36, 675, 23, 1.9), (-36, 652, 22, 3.7), (-32, 628, 22, 3.4), (-35, 609, 14, 1.9), (-46, 595, 8, 0)],
+    fringe,
+    5,
+    guide=(-0.65, 0.0, 0.76),
+)
+lock(
+    "Cheek • curl",
+    [(-35, 663, 20, 1), (-33, 647, 24, 2), (-33, 627, 26, 1.5), (-37, 615, 21, 0.9), (-43, 606, 11, 0)],
+    fringe,
+    5,
+)
+sheet_lock(
+    "Ear • curl",
+    [(384, 259, 27, 2), (352, 339, 33, 17), (347, 405, 41, 6), (391, 481, 48, 0)],
+    fringe,
+    map_to=plume,
+)
+sheet_lock(
+    "Ear • lining", [(340, 261, 8, 15), (339, 370, 16, 27), (371, 486, 23, 12), (428, 558, 31, 0)], fringe, 5
+)
+lock(
+    "Temple • right",
+    [(32, 695, 26, 7.6), (40, 673, 19, 7.2), (40, 650, 16, 5.9), (45, 628, 17, 3.4), (50, 614, 23, 0)],
+    fringe,
+    map_to=silk,
+    guide=(0.95, 0, 0.4),
+)
+lock(
+    "Right curl",
+    [(33, 683, 24, 2.2), (37, 657, 22, 3.2), (35, 642, 23, 1.7), (29, 637, 23, 0)],
+    fringe,
+    5,
+    guide=(0.7, 0.0, 0.8),
+)
+lock(
+    "Ocean sweep",
+    [(36, 681, 20, 3.4), (37, 657, 20, 5.6), (37, 636, 26, 4.1), (41, 620, 31, 2.3), (49, 611, 29, 0)],
+    fringe,
+    5,
+    guide=(0.58, 0, 0.8),
+)
+sheet_lock(
+    "Fine jade", [(750, 285, -3, 3), (746, 382, -8, 8), (681, 524, 4, 12), (592, 663, 36, 0)], fringe, 5
+)
+lock(
+    "Quill",
+    [(34, 699, 31, 2), (42, 675, 26, 3.7), (48, 648, 19, 2.2), (44, 633, 21, 1), (37, 630, 27, 0)],
+    fringe,
+    map_to=plume,
+    guide=(0.68, 0, 0.81),
+)
+
+sheet_lock(
+    "Nape • down",
+    [(738, 350, -10, 11), (686, 465, -10, 38), (649, 535, 16, 22), (590, 626, 34, 0)],
+    fringe,
+    5,
+)
+sheet_lock(
+    "Nape • lift", [(715, 317, -17, 8), (726, 428, -16, 42), (723, 526, -8, 22), (782, 671, 11, 0)], fringe, 5
+)
+sheet_lock(
+    "Flare", [(765, 268, -4, 3), (773, 404, -2, 9), (752, 530, 7, 5), (764, 680, 16, 0)], fringe, map_to=plume
+)
+sheet_lock("Sideburn", [(781, 328, 0, 9), (752, 424, 5, 14), (723, 479, 6, 9), (710, 543, -2, 0)], fringe, 5)
+sheet_lock(
+    "Ear • thread", [(422, 256, 26, 6), (367, 357, 44, 8), (360, 427, 46, 3), (421, 485, 53, 0)], fringe, 5
+)
+sheet_lock("Brow • point", [(564, 93, 26, 15), (571, 101, 27, 17), (601, 121, 27, 0)], head, map_to=plume)
+sheet_lock("Brow • point", [(575, 41, 21, 8), (587, 93, 30, 19), (618, 128, 31, 0)], head, map_to=silk)
+lock(
+    "Flight",
+    [(9, 704, 51, 0.7), (28, 693, 46, 1.6), (41, 680, 37, 1), (49, 659, 30, 0.6), (48, 643, 24, 0)],
+    fringe,
+    map_to=plume,
+    guide=(0.47, 0.05, 0.98),
+)
+# Enclose the back of the head. Plait smaller locks into the tie.
+for s in (-1, 1):
+    lock(
+        "Nape • crown",
+        [
+            (s * 14, 729, -23, 10),
+            (s * 34, 709, -25, 19),
+            (s * 41, 685, -24, 18),
+            (s * 35, 662, -19, 12),
+            (s * 40, 643, -12, 0),
+        ],
+        head,
+        map_to=plume,
+        guide=(s * 0.84, 0.1, -0.60),
+    )
+    lock(
+        "Nape • comb",
+        [
+            (s * 9, 725, -33, 8),
+            (s * 22, 713, -41, 18),
+            (s * 33, 691, -41, 17),
+            (s * 26, 665, -38, 11),
+            (s * 24, 646, -26, 0),
+        ],
+        head,
+        map_to=silk,
+        guide=(s * 0.56, 0.19, -0.84),
+    )
+    lock(
+        "Sides",
+        [(s * 13, 730, -16, 11), (s * 34, 711, -6, 16), (s * 42, 686, -7, 13), (s * 47, 651, -8, 0)],
+        map_to=plume,
+        guide=(s * 0.9, 0, 0.2),
+    )
+# Narrow combed sections on the reverse keep the hair dimensional
+# below the tie and between the sideburns and the crown.
+for side in (-1, 1):
+    lock(
+        "Nape • plait",
+        [
+            (5 * side, 716, -45, 6),
+            (15 * side, 696, -53, 14),
+            (14 * side, 675, -52, 10),
+            (8 * side, 660, -44, 5),
+            (12 * side, 648, -36, 0),
+        ],
+        head,
+        map_to=silk,
+        guide=(0.21 * side, 0, -1),
+    )
+    lock(
+        "Nape • streak",
+        [
+            (22 * side, 718, -34, 0.1),
+            (38 * side, 703, -36, 2.4),
+            (45 * side, 688, -35, 2.9),
+            (43 * side, 674, -32, 1.8),
+            (32 * side, 659, -27, 0),
+        ],
+        head,
+        5,
+        guide=(0.75 * side, 0, -0.7),
+        n=6,
+    )
+    lock(
+        "Braid",
+        [
+            (17 * side, 731, 8, 10),
+            (31 * side, 718, 16, 12),
+            (41 * side, 699, 14, 11),
+            (46 * side, 686, 9, 7),
+            (49 * side, 674, 6, 0),
+        ],
+        head,
+        map_to=plume,
+        guide=(side, 0.41, 0.42),
+    )
+
+# Two inset triangular clips follow the curvature of the temple.
+for i in range(2):
+    x, y, d = [(423, 144, 43), (400, 180, 45)][i]
+
+    def pin(u, v, x=x, y=y, d=d):
+        return from_sheet(x + u, y + v, d - 0.032 * u + 0.038 * v)
+
+    def plate(label, points, material, thickness):
+        panel(label, [pin(*q) for q in points], material, head, hero.row[2], thickness)
+
+    panel(
+        "Clip • back",
+        [pin(*q) - hero.row[2] * 0.73 for q in [(0, 1), (68, 31), (61, 46), (10, 32)]],
+        11,
+        head,
+        hero.row[2],
+        4,
+    )
+    plate("Clip • enamel", [(2, 3), (66, 32), (62, 42), (12, 25)], 13, 3.1)
+    pipe("Top edge", [pin(0, 0) + hero.row[2] * 0.5, pin(66, 31) + hero.row[2] * 0.5], 0.51, 14, head, 5)
+    pipe("Bezel", [pin(0, 0), pin(13, 28), pin(31, 14)], 0.50, 14, head, 5)
+    panel(
+        "Triangular inset",
+        [pin(7, 6) + hero.row[2] * 0.49, pin(23, 14) + hero.row[2] * 0.49, pin(15, 22) + hero.row[2] * 0.49],
+        11,
+        head,
+        hero.row[2],
+    )
+# Lacquer on the tie is held between two polished brass rims.
+p0 = from_sheet(419, 115, -19)
+p1 = from_sheet(365, 35, -29)
+across = (p1 - p0).normalized().cross(hero.row[2]).normalized()
+axis = (p1 - p0).normalized()
+rim = across.cross(axis)
+
+
+lock(
+    "Tied hair",
+    [
+        (*from_sheet(467, 203, -22), 18),
+        (*from_sheet(422, 152, -22), 17),
+        (*from_sheet(402, 100, -22), 15),
+        (*tie_socket, 15),
+    ],
+    head,
+    3,
+    map_to=plume,
+    depth=0.82,
+)
+
+
+def cuff_pt(t, a, r):
+    return p0.lerp(p1, t) + r * (across * sin(a) + rim * cos(a))
+
+
+tie = [
+    (0, 12),
+    (0.1, 19),
+    (0.17, 19.5),
+    (0.3, 19.5),
+    (0.31, 18.75),
+    (0.72, 18.75),
+    (0.73, 19.5),
+    (0.85, 19.5),
+    (0.86, 19.1),
+    (1, 18),
+]
+loft(
+    "Lacquered hair tie",
+    [(*p0.lerp(p1, t), r, r) for t, r in tie],
+    [16, 13, 14, 13, 8, 13, 14, 13, 16],
+    head,
+    24,
+    across,
+)
+for i in range(10):
+    a = tau * i / 10
+    pipe(
+        "Filigree",
+        [cuff_pt(0.27, a, 19), cuff_pt(0.76, a + pi / 10, 19.7), cuff_pt(0.27, a + 2 * pi / 10, 19)],
+        0.71,
+        13,
+        head,
         5,
     )
-    tuft(
-        "Side lock",
-        [(s * 19, 724, 28), (s * 54, 704, 19), (s * 27, 654, 30), (s * 44, 620, 26)],
-        [9, 17, 5, 0],
-        fringe,
+# The ponytail leaves the ferrule in a fan. Separate rolls of jade
+# undersilk peek through the much darker top. Leave the negative spaces
+# inside the two low curls open even when the head turns.
+mane = pivot("High plumes", tie_socket, head)
+lining = pivot("Jade lining", tie_socket, head)
+ribbon = pivot("Free streamer", tie_socket, head)
+hair = (mane, tail, lining, stream, ribbon)
+
+
+def curl(j, rows, mat, map_to, root=7, depth=0.46, steps=3, n=8):
+    bind = hero.transposed()
+    position = neck_pivot + rotation(0.704, -0.397, -0.322) @ (tie_socket - joints[head][1])
+    points = [(*tie_socket, root)]
+    for x, y, z, width in rows:
+        at = tie_socket + bind @ (mark(x, y, z) - position)
+        points.append((*at, width))
+    lock(
+        "Wind • " + joints[j][0].name,
+        points,
+        j,
+        mat,
+        depth=depth,
+        guide=bind @ Z,
+        map_to=map_to,
+        steps=steps,
+        n=n,
     )
-    tuft(
-        "Cheek strand",
-        [(s * 31, 701, 32), (s * 28, 666, 31), (s * 32, 648, 32), (s * 22, 638, 43)],
-        [4, 3.8, 1, 0],
-        fringe,
-        3,
-    )
-    tuft(
-        "Back locks",
-        [(s * 11, 730, -15), (s * 49, 695, -28), (s * 42, 650, -34), (s * 55, 634, -16)],
-        [13, 26, 12, 0],
-        head,
-    )
-tuft(
-    "Sweep",
-    [(-16, 733, 21), (-5, 760, 49), (21, 695, 54), (37, 663, 40)],
-    [5, 26, 10, 0],
-    fringe,
+
+
+# Topknot and ribbons of light at the crown.
+curl(
+    mane,
+    [(237, 18, -65, 15), (209, 7, -73, 14), (171, -1, -64, 10), (121, 14, -83, 3), (89, 39, -92, 0)],
     3,
-    (1, 0.56, 0),
-    0.57,
+    silk,
 )
-tuft(
-    "Part",
-    [(-19, 732, 28), (1, 734, 60), (-4, 697, 61), (19, 668, 46)],
-    [5, 16, 6, 0],
-    fringe,
+curl(
+    mane,
+    [(235, 20, -72, 10), (215, 11, -77, 9), (178, 7, -75, 5), (147, 12, -99, 3), (132, 42, -120, 0)],
     3,
-    (1, 0.37, 0),
+    broad,
 )
-tuft(
-    "Quiff",
-    [(-15, 734, 23), (24, 747, 43), (48, 713, 41), (49, 685, 29)],
-    [4, 19, 10, 0],
-    fringe,
-    3,
-    (1, 0.7, 0),
-)
-tuft(
-    "Flyaway",
-    [(1, 737, 26), (41, 727, 48), (70, 690, 32), (48, 665, 38)],
-    [3, 4, 1, 0],
-    fringe,
-    3,
-    (1, 0.6, 0),
-)
-tuft(
-    "Brow",
-    [(-13, 734, 23), (-31, 731, 45), (-25, 696, 44), (-41, 678, 27)],
-    [5, 17, 6, 0],
-    head,
-    3,
-    (1, -0.3, 0),
-)
-tuft(
-    "Lower fringe",
-    [(-17, 727, 35), (-16, 702, 66), (0, 690, 50), (5, 681, 46)],
-    [6, 9, 3, 0],
-    fringe,
-    3,
-    (1, 0.6, 0),
-)
-tuft(
-    "Fringe shine",
-    [(-18, 725, 41), (-17, 704, 65), (-5, 695, 54), (-1, 687, 52)],
-    [1, 3, 1, 0],
-    fringe,
-    4,
-    (1, 0.55, 0),
-)
-tuft(
-    "Side flyaway", [(-19, 737, 28), (-73, 703, 18), (-53, 666, 21), (-80, 637, 34)], [2, 4, 1, 0], fringe, 3
-)
-tuft("Cowlick", [(-9, 734, 22), (-1, 752, 32), (12, 764, 24), (27, 757, 11)], [4, 3, 1, 0], head, 3, Y)
-for i in range(2):
-    a = V((-45, 696 + i * 8, 34))
-    b = V((-25, 690 + i * 8, 48))
-    pipe("Barrette", [a, b], 1.53, 14, head)
-    pipe("Wing", [a, (a + b) * 0.5 - Y * 7, b], 0.92, 13, head)
-# Hair tie and broad tails with asymmetric pointed tips.
-loft(
-    "Clasp",
-    [(-10, 710, -33, 23, 23), (-15, 717, -38, 26, 26), (-21, 724, -43, 26, 26), (-25, 729, -48, 23, 23)],
-    [14, 7, 14],
-    head,
-    16,
-    X,
-)
-for i, (y, z, x, h) in enumerate(
+curl(mane, [(240, 12, -60, 7), (225, 4, -69, 5), (201, 2, -74, 1.3), (169, -4, -70, 0)], 3, gloss, n=6)
+curl(
+    mane,
     [
-        (805, -98, -278, 669),
-        (754, -61, -312, 519),
-        (733, -129, -291, 428),
-        (681, -70, -206, 482),
-        (777, -115, -218, 573),
-        (722, -134, -315, 688),
-        (742, -43, -281, 550),
-    ]
-):
-    tuft(
-        "Tail lock",
-        [(-23, 721, -48), (-88, y, z), (x - 43, h + (133 if i % 2 else -94), z + 26), (x, h, z + 57)],
-        [14, 43 if i < 4 else 23, 20, 0],
-        tail,
-        5 if i in (2, 4) else 3,
-        (0.12, 1, 0.05),
-        0.66,
-    )
-for i in range(4):
-    tuft(
-        "Whip",
-        [
-            (-27, 723, -48),
-            (-126, 842 - i * 32, -75),
-            (-320, 670 - i * 45, -39),
-            (-334 + i * 34, 617 - i * 59, -12),
-        ],
-        [4, 9, 3, 0],
-        tail,
-        3 if i % 2 == 0 else 5,
-        Y,
-    )
-for i in range(3):
-    tuft(
-        "Ocean wisp",
-        [(-27, 723, -48), (-136, 538 - i * 25, -88), (-305, 689 - i * 49, 10), (-328, 508 - i * 72, 40)],
-        [3, 12, 8, 0],
-        tail,
-        5 if i != 1 else 3,
-        Y,
-    )
-for k in range(2):
-    sweep(
-        "Scarlet tape",
-        [
-            (-23, 720, -35),
-            (-69, 731 - 52 * k, -31),
-            (-145, 611 - k * 20, 18),
-            (-204 + k * 31, 666 - 85 * k, -33),
-        ],
-        [6, 10, 10, 0.4],
-        7,
-        stream,
-        13,
-        0.13,
-        Y,
-    )
+        (236, 18, -72, 17),
+        (197, 28, -90, 26),
+        (154, 47, -91, 18),
+        (110, 32, -75, 9),
+        (91, 34, -66, 6),
+        (71, 45, -61, 2),
+        (66, 65, -56, 0),
+    ],
+    3,
+    plume,
+)
+curl(
+    mane,
+    [(225, 15, -52, 11), (201, 12, -40, 9), (168, 18, -35, 7), (143, 38, -27, 4), (118, 54, -38, 0)],
+    3,
+    silk,
+    steps=4,
+)
+# Black outer loop. The fine tip folds back towards the underside.
+curl(
+    tail,
+    [
+        (234, 27, -59, 18),
+        (198, 30, -60, 25),
+        (151, 64, -51, 22),
+        (93, 83, -43, 15),
+        (45, 125, -18, 12),
+        (36, 166, -12, 9),
+        (46, 205, -14, 7),
+        (68, 232, -16, 3.8),
+        (92, 244, -21, 2.4),
+        (108, 232, -25, 0),
+    ],
+    3,
+    broad,
+)
+curl(
+    tail,
+    [
+        (225, 38, -70, 11),
+        (174, 55, -70, 17),
+        (121, 67, -54, 16),
+        (52, 71, -47, 7),
+        (24, 85, -38, 4),
+        (13, 107, -34, 3),
+        (22, 126, -30, 0),
+    ],
+    3,
+    silk,
+    steps=4,
+)
+curl(
+    lining,
+    [
+        (235, 34, -48, 8),
+        (196, 47, -45, 15),
+        (142, 76, -57, 20),
+        (93, 95, -56, 18),
+        (69, 107, -58, 11),
+        (70, 140, -71, 4),
+        (91, 148, -83, 0),
+    ],
+    5,
+    sea,
+)
+curl(
+    tail,
+    [
+        (232, 33, -29, 11),
+        (189, 49, -18, 18),
+        (147, 61, -27, 13),
+        (110, 69, -30, 10),
+        (82, 84, -20, 8),
+        (59, 116, -7, 0),
+    ],
+    3,
+    gloss,
+)
+curl(
+    mane,
+    [
+        (217, 40, -23, 10),
+        (170, 53, -42, 11),
+        (131, 88, -35, 9),
+        (77, 111, -6, 5),
+        (34, 145, 3, 2),
+        (12, 181, -8, 0),
+    ],
+    3,
+    plume,
+    n=6,
+)
+# Loose inner blades. One curls towards the viewer, one away.
+curl(
+    tail,
+    [
+        (231, 35, -48, 16),
+        (200, 63, -44, 23),
+        (155, 94, -36, 23),
+        (119, 132, -16, 15),
+        (110, 167, -15, 9),
+        (124, 196, -21, 4),
+        (141, 199, -28, 0),
+    ],
+    3,
+    plume,
+)
+curl(
+    tail,
+    [
+        (238, 33, -25, 13),
+        (205, 36, -20, 14),
+        (166, 66, -10, 12),
+        (127, 110, -6, 11),
+        (114, 156, -2, 6),
+        (132, 186, 4, 0),
+    ],
+    3,
+    silk,
+)
+curl(
+    lining,
+    [
+        (229, 54, -71, 12),
+        (180, 70, -55, 19),
+        (146, 96, -45, 22),
+        (119, 137, 2, 14),
+        (108, 159, 9, 7),
+        (125, 186, 15, 0),
+    ],
+    5,
+    glacier,
+)
+curl(
+    tail,
+    [(245, 43, -88, 15), (205, 80, -93, 17), (190, 108, -96, 16), (157, 135, -91, 6), (133, 152, -93, 0)],
+    3,
+    broad,
+)
+curl(
+    mane,
+    [(245, 53, -94, 8), (206, 80, -122, 9), (188, 94, -109, 6), (182, 127, -103, 3), (151, 155, -96, 0)],
+    3,
+    plume,
+    n=6,
+)
+# The sea-green lining sweeps out of the shade and towards the sun.
+curl(lining, [(242, 57, -80, 9), (217, 85, -87, 10), (194, 94, -98, 8), (172, 113, -97, 0)], 5, sea)
+curl(
+    lining,
+    [
+        (238, 49, -92, 8),
+        (192, 74, -120, 14),
+        (151, 83, -102, 11),
+        (99, 111, -93, 9),
+        (44, 142, -60, 7),
+        (25, 164, -55, 0),
+    ],
+    5,
+    glacier,
+)
+curl(
+    lining,
+    [
+        (245, 51, -71, 9),
+        (215, 76, -63, 8),
+        (191, 119, -59, 7),
+        (155, 147, -65, 10),
+        (102, 162, -56, 10),
+        (48, 189, -54, 10),
+        (19, 223, -40, 7),
+        (23, 249, -34, 4),
+        (47, 269, -28, 0),
+    ],
+    5,
+    sea,
+    steps=4,
+)
+curl(
+    lining,
+    [
+        (224, 58, -84, 5),
+        (185, 124, -97, 6),
+        (121, 164, -99, 10),
+        (84, 171, -86, 10),
+        (51, 202, -73, 9),
+        (39, 241, -61, 6),
+        (50, 284, -55, 3),
+        (81, 299, -40, 0),
+    ],
+    5,
+    glacier,
+    steps=4,
+)
+curl(
+    tail,
+    [
+        (235, 50, -101, 7),
+        (216, 70, -108, 8),
+        (194, 120, -95, 8),
+        (179, 154, -98, 5),
+        (150, 166, -92, 3),
+        (133, 157, -75, 0),
+    ],
+    3,
+    silk,
+)
+curl(
+    tail,
+    [
+        (230, 60, -53, 7),
+        (175, 122, -59, 5),
+        (115, 154, -56, 3.5),
+        (62, 180, -51, 3.6),
+        (25, 194, -43, 2.4),
+        (11, 223, -25, 1.8),
+        (20, 247, -24, 0),
+    ],
+    3,
+    broad,
+    n=6,
+)
+
+# A loose wisp peels off the tied mass, just above the head.
+curl(mane, [(237, 24, -63, 3.2), (192, 16, -32, 3.1), (145, 11, -45, 1.8), (122, 3, -50, 0)], 3, silk, n=6)
+curl(
+    lining,
+    [(218, 55, -86, 4), (165, 97, -58, 7), (75, 96, -46, 4), (19, 115, -26, 1.7), (8, 150, -23, 0)],
+    5,
+    sea,
+    n=6,
+    steps=4,
+)
+satin = [
+    (202, 295, 181, 320),
+    (155, 299, 162, 336),
+    (113, 311, 137, 336),
+    (62, 329, 102, 340),
+    (34, 354, 70, 372),
+    (6, 383, 40, 396),
+]
+curl(
+    stream,
+    [
+        (248, 46, -37, 4.2),
+        (233, 65, -5, 6),
+        (212, 68, 6, 7.6),
+        (190, 81, 12, 4.6),
+        (163, 84, 21, 6.6),
+        (132, 93, 26, 4.2),
+        (87, 83, 36, 0),
+    ],
+    20,
+    satin,
+    root=3,
+    depth=0.22,
+    n=6,
+    steps=4,
+)
+curl(
+    ribbon,
+    [
+        (244, 61, -22, 4),
+        (208, 79, -8, 5),
+        (198, 95, -6, 6),
+        (173, 102, 7, 7.6),
+        (149, 128, 9, 7),
+        (139, 143, 12, 0),
+    ],
+    20,
+    satin,
+    root=3,
+    depth=0.24,
+    n=6,
+    steps=4,
+)
 
 layer = 2
 
 
-# Contours of a sleeveless fitted flight suit. Soft darting across the front.
-def fit(p, i, a):
-    if 4 <= i <= 7 and cos(a) > 0:
-        p.z += math.exp(-(((abs(p.x) - 29) / 19) ** 2)) * cos(a) * [5, 12, 8, 2][i - 4]
+def ink_uv(x, y):
+    return bake_uv(x + 910, y)
+
+
+def sections(name, rows, owner, paint, back=11, *, n=32, shape=None, print_at=None):
+    """Sew curved cross sections from the full figure, top to bottom.
+
+    The rails locate the outside tangents of the silhouette. Depth, skew and
+    the seams inside each ring describe the volume even on its hidden side.
+    """
+    pts, uv, colors = [], [], []
+    for i, (y, left, right, depth, radius, skew) in enumerate(rows):
+        for j in range(n):
+            angle = tau * j / n
+            u, v = sin(angle), cos(angle)
+            x = (left + right) * 0.5 + (right - left) * 0.5 * u
+            z = depth + v * radius - u * skew
+            point = mark(x, y, z)
+            if shape:
+                point = shape(point, i, u, v)
+            pts.append(point)
+            if print_at:
+                a, b = print_at(point.x + 294, 761 - point.y, i, u, v)
+                uv.append(ink_uv(a, b))
+            if i:
+                front = cos(angle + pi / n) > 0
+                material = paint if front else back
+                if callable(material):
+                    material = material(i, j, angle + pi / n)
+                colors.append(material)
+    faces = [tuple(reversed(f)) for f in grid(n, len(rows))]
+    return surface(name, pts, faces, colors + [colors[n // 2], colors[-n // 2]], owner, uv)
+
+
+def between(x, a, b):
+    return min(b, max(a, x))
+
+
+# Both edges of the collar tuck underneath the jaw. The high side of
+# the ribcage sits over the planted leg, the pelvis tips the other way.
+sections(
+    "Neck",
+    [
+        (93, 272, 312, -35, 19, 3),
+        (111, 275, 309, -33, 19, 2),
+        (130, 272, 310, -27, 20, 3),
+        (145, 266, 315, -25, 24, 4),
+        (167, 253, 340, -26, 32, 14),
+    ],
+    rib,
+    1,
+    1,
+    n=20,
+)
+
+# The fore and aft depths vary independently. Model the clavicle,
+# rib cage, side plane, tucked waist and hip in a continuous surface.
+torso = [
+    (124, 267, 311, -28, 24, 3),
+    (128, 266, 312, -28, 25, 3),
+    (137, 266, 312, -27, 25, 4),
+    (146, 262, 318, -25, 27, 5),
+    (151, 248, 337, -24, 31, 20),
+    (155, 230, 352, -24, 36, 32),
+    (161, 221, 361, -21, 40, 41),
+    (168, 223, 368, -16, 48, 41),
+    (178, 238, 376, -13, 51, 32),
+    (188, 246, 382, -11, 52, 26),
+    (198, 250, 386, -9, 53, 22),
+    (208, 255, 384, -7, 51, 22),
+    (218, 260, 382, -5, 50, 21),
+    (225, 268, 377, -4, 49, 20),
+    (233, 275, 377, -3, 48, 17),
+    (246, 281, 376, -3, 48, 15),
+    (258, 296, 375, -4, 46, 13),
+    (269, 304, 375, -5, 44, 10),
+    (277, 306, 376, -4, 43, 9),
+    (286, 301, 378, -3, 44, 8),
+    (295, 295, 382, -3, 47, 9),
+    (306, 286, 385, -2, 49, 10),
+    (316, 275, 391, 0, 50, 12),
+    (329, 266, 398, 1, 52, 14),
+    (339, 263, 400, 2, 53, 13),
+    (347, 263, 400, 2, 53, 12),
+]
+
+
+def fit(p, i, u, v):
+    if v > 0:
+        w = p.x + 294
+        # The jacket opening follows the two domed front panels, then
+        # the darts turn in towards the side of the ribs.
+        arc = [0, 0, 0, 0, 1, 2, 4, 8, 16, 24, 30, 29, 18, 6, 3, 2, 2, 3, 4, 6, 7, 9, 10, 9, 7, 6][i]
+        prominence = math.exp(-(((w - 318) / 27) ** 2)) + 0.98 * math.exp(-(((w - 369) / 24) ** 2))
+        p.z += arc * prominence * (1 - (1 - v) ** 3)
+        p.z += 10 * max(0, u) * v
+        if i >= 13:
+            p.z -= 2 * math.exp(-(((w - 355) / 5) ** 2))
+        if i < 4:
+            p.y -= 2.2 * v + 1.9 * u
+    else:
+        p.z += 4 * v
     return p
 
 
-def suit(i, j, m):
-    if 2 <= i <= 9:
-        k = min(j, 31 - j)
-        if 4 <= k < 6:
-            return 12
-        if k >= 12:
-            return 11
-    return m
+def suit_paint(i, j, a):
+    if i < 4:
+        return 11
+    return 11 if sin(a) < -0.54 else 39
 
 
-loft(
-    "Pressure suit",
+fabric = sections("Pressure suit", torso, rib, suit_paint, 10, n=48, shape=fit)
+jersey = tree(fabric, rib)
+
+
+def on_form(bvh, x, y, offset=1):
+    pt, _, _, _ = bvh.ray_cast(mark(x, y, 210), -Z)
+    if pt is None:
+        raise ValueError(f"{x},{y} is off the fabric")
+    return pt + offset * Z
+
+
+def running_stitch(name, bvh, points, width, mat, owner):
+    seam = []
+    for a, b in pairwise(points):
+        steps = max(2, math.ceil((V(a) - V(b)).length / 4.7))
+        for i in range(steps):
+            seam.append(on_form(bvh, *V(a).lerp(V(b), i / steps), width * 0.7))
+    seam.append(on_form(bvh, *points[-1], width * 0.7))
+    pipe(name, seam, width, mat, owner, 5)
+
+
+# The close camera resolves the piping and the small double chevron
+# at several times the scale of the standing study. Trace them as
+# curved inlays fitted to the same triangles that receive the light.
+def stitched_surface(mesh, owner):
+    # Clip each motif against the actual triangles. Its depth then
+    # follows every fold, including points between the drawn corners.
+    mesh.calc_loop_triangles()
+    pts = [C.transposed() @ v.co / scale + joints[owner][1] for v in mesh.vertices]
+    triangles = []
+    for tri in mesh.loop_triangles:
+        a, b, c = (pts[k] for k in tri.vertices)
+        if (b - a).cross(c - a).z > 0:
+            corners = [a, b, c]
+            x, y, _ = zip(*corners)
+            triangles.append((corners, min(x), max(x), min(y), max(y)))
+
+    def motif(label, paint, sections, depth=0.68):
+        points, faces = [], []
+
+        def clip(path, edge, start):
+            clipped = []
+            prev = path[-1]
+            side = edge.cross(prev - start).z
+            for point in path:
+                new = edge.cross(point - start).z
+                if (new < 0) != (side < 0):
+                    clipped.append(prev.lerp(point, side / (side - new)))
+                if new >= 0:
+                    clipped.append(point)
+                prev, side = point, new
+            return clipped
+
+        for (start, end), (last, tip) in pairwise(sections):
+            for tri in [(start, end, last), (end, tip, last)]:
+                a, b, c = (mark(*pt, 0) for pt in tri)
+                if (b - a).cross(c - a).z < 0:
+                    b, c = c, b
+                left, top, _ = zip(a, b, c)
+                x0, x1, y0, y1 = min(left), max(left), min(top), max(top)
+                for corners, lx, hx, ly, hy in triangles:
+                    if lx > x1 or hx < x0 or ly > y1 or hy < y0:
+                        continue
+                    path = corners
+                    for u, v in [(a, b), (b, c), (c, a)]:
+                        path = clip(path, v - u, u)
+                        if len(path) < 3:
+                            break
+                    if len(path) < 3:
+                        continue
+                    start_at = len(points)
+                    points.extend(p + Z * (depth * 0.43) for p in path)
+                    for k in range(2, len(path)):
+                        if (path[k - 1] - path[0]).cross(path[k] - path[0]).z > 1e-4:
+                            faces.append((start_at, start_at + k - 1, start_at + k))
+
+        if not faces:
+            raise ValueError(f"{label} misses its surface")
+        surface("Stitch • " + label, points, faces, [paint] * len(faces), owner)
+
+    return motif
+
+
+stitch = stitched_surface(fabric, rib)
+
+stitch(
+    "Collar facing",
+    49,
     [
-        (0, 390, -2, 59, 39),
-        (0, 420, 0, 66, 43),
-        (0, 447, 0, 55, 36),
-        (0, 471, 0, 46, 34),
-        (0, 501, 0, 52, 36),
-        (0, 522, 2, 63, 41),
-        (0, 540, 2, 68, 42),
-        (0, 557, 0, 68, 36),
-        (0, 573, 0, 75, 31),
-        (0, 583, -1, 54, 23),
-        (0, 588, -2, 24, 21),
-        (0, 610, -2, 22, 22),
-        (0, 614, -2, 22, 22),
+        ((273, 129), (296, 129)),
+        ((278, 143), (296, 140)),
+        ((280, 147), (295, 150)),
+        ((286, 151), (297, 154)),
     ],
-    [10, 10, 10, 10, 10, 10, 10, 10, 10, 11, 11, 4],
-    rib,
-    32,
-    shade=suit,
-    shape=fit,
 )
-for s in (-1, 1):
-    pipe(
-        "Turquoise cord",
-        [
-            (s * 24, 443, 35),
-            (s * 18, 471, 32.6),
-            (s * 22, 501, 38),
-            (s * 26, 522, 53),
-            (s * 26, 540, 49),
-            (s * 20, 557, 38),
-            (s * 16, 573, 31.8),
-            (s * 14, 583, 22.9),
-            (s * 11, 588, 18.3),
-            (s * 11, 610, 18.3),
-        ],
-        1,
-        6,
-        rib,
-        5,
-    )
-    panel("Wing insignia", [(0, 551, 41), (s * 19, 565, 34), (s * 5, 561, 37), (0, 563, 36)], 12, rib)
+stitch(
+    "High light",
+    41,
+    [
+        ((299, 130), (303, 130)),
+        ((306, 144), (310, 144)),
+        ((314, 151), (321, 153)),
+    ],
+)
+stitch(
+    "Raglan",
+    43,
+    [
+        ((282, 180), (284, 182)),
+        ((283, 200), (292, 188)),
+        ((286, 213), (301, 207)),
+        ((294, 219), (312, 224)),
+        ((303, 223), (318, 225)),
+        ((317, 227), (323, 239)),
+        ((323, 238), (328, 242)),
+    ],
+)
+stitch(
+    "Raglan shade",
+    45,
+    [((286, 201), (293, 202)), ((287, 209), (301, 207)), ((299, 219), (313, 224)), ((307, 223), (317, 225))],
+    1.18,
+)
+stitch(
+    "Dart",
+    43,
+    [
+        ((298, 248), (318, 255)),
+        ((307, 266), (319, 266)),
+        ((308, 280), (316, 279)),
+        ((302, 289), (308, 292)),
+    ],
+)
+stitch(
+    "Vent",
+    43,
+    [
+        ((359, 177), (362, 178)),
+        ((376, 190), (381, 192)),
+        ((379, 201), (383, 203)),
+        ((377, 210), (381, 213)),
+        ((373, 219), (375, 223)),
+        ((373, 236), (375, 238)),
+    ],
+)
+stitch(
+    "Violet",
+    41,
+    [((295, 179), (312, 178)), ((301, 188), (332, 183)), ((315, 186), (345, 192)), ((336, 189), (348, 193))],
+)
+stitch(
+    "Turn",
+    41,
+    [
+        ((345, 173), (349, 174)),
+        ((341, 178), (362, 178)),
+        ((346, 181), (372, 186)),
+        ((359, 183), (375, 190)),
+    ],
+)
+stitch(
+    "Gather",
+    46,
+    [
+        ((302, 222), (316, 224)),
+        ((313, 224), (329, 218)),
+        ((326, 223), (345, 209)),
+        ((348, 208), (353, 201)),
+    ],
+)
+stitch(
+    "Bias",
+    49,
+    [
+        ((335, 224), (348, 215)),
+        ((343, 231), (357, 214)),
+        ((368, 219), (371, 218)),
+    ],
+)
+stitch(
+    "Panel",
+    49,
+    [((339, 238), (343, 233)), ((345, 253), (365, 237)), ((352, 260), (371, 243)), ((339, 296), (340, 291))],
+)
+stitch(
+    "Embroidered wing",
+    48,
+    [((305, 166), (306, 166)), ((315, 170), (327, 168)), ((328, 173), (332, 166))],
+    1.32,
+)
+stitch(
+    "Embroidered tail",
+    48,
+    [((312, 174), (314, 174)), ((322, 177), (330, 176)), ((336, 183), (338, 171))],
+    1.52,
+)
+for seam in (
+    [
+        (295, 127),
+        (295, 138),
+        (296, 146),
+        (298, 151),
+        (298, 156),
+        (296, 178),
+        (309, 185),
+        (318, 194),
+        (322, 202),
+        (324, 213),
+        (324, 224),
+        (326, 232),
+        (325, 244),
+        (331, 254),
+        (333, 269),
+        (331, 284),
+        (330, 302),
+        (330, 320),
+    ],
+    [
+        (312, 143),
+        (315, 148),
+        (321, 153),
+        (334, 162),
+        (345, 168),
+        (364, 176),
+        (373, 182),
+        (378, 191),
+        (378, 202),
+        (376, 209),
+        (371, 219),
+        (374, 229),
+        (374, 238),
+        (372, 253),
+        (372, 270),
+        (373, 285),
+        (375, 303),
+        (376, 325),
+    ],
+):
+    running_stitch("Stitch • piping", jersey, seam, 0.77, 47, rib)
+stitch("Chest reveal", 43, [((279, 169), (283, 171)), ((281, 181), (289, 177)), ((282, 201), (284, 185))])
+stitch("Crest", 45, [((301, 244), (314, 251)), ((307, 256), (318, 263)), ((306, 269), (313, 272))], 1.3)
+stitch(
+    "Turned edge",
+    13,
+    [((299, 291), (306, 292)), ((307, 293), (315, 303)), ((314, 307), (321, 311)), ((324, 325), (332, 324))],
+    1.7,
+)
+stitch(
+    "Shoulder flash", 13, [((378, 300), (381, 302)), ((374, 313), (378, 315)), ((370, 326), (374, 327))], 1.7
+)
+
+
+# The belt rides on the pelvis. It conceals the joint with the spine
+# during the turn. Fold the strap over the top of the left thigh.
+hips = [
+    (311, 281, 386, -2, 49, 10),
+    (324, 267, 397, -1, 53, 11),
+    (336, 257, 400, 0, 57, 12),
+    (349, 250, 404, -2, 60, 11),
+    (361, 245, 411, -3, 61, 11),
+    (373, 241, 419, -6, 62, 12),
+    (383, 246, 418, -7, 61, 12),
+    (394, 265, 402, -7, 58, 12),
+    (401, 290, 376, -7, 52, 10),
+    (408, 311, 360, -8, 44, 7),
+    (415, 320, 347, -10, 32, 4),
+    (422, 326, 343, -14, 23, 3),
+]
+
+
+def hip_uv(x, y, i, u, v):
+    return between(x, 319, 374), between(y, 355, 398)
+
+
+def hip_paint(i, j, a):
+    return 40 if -0.28 < sin(a) < 0.75 and i > 3 and i < 9 else 11
+
+
+sections("Hip yoke", hips, base, hip_paint, 10, print_at=hip_uv)
+waist = mark(331, 334, 2)
+belt_roll = rotation(0.37, 0, -0.093)
+
+
+def girdle(p, i, a):
+    return waist + belt_roll @ p
+
+
 loft(
-    "Waist",
-    [(0, 420, 0, 68, 45), (0, 424, 0, 69, 46), (0, 445, 0, 59, 40), (0, 448, 0, 58, 39)],
+    "Belt",
+    [(0, -14, 0, 79, 61), (0, -11, 0, 79, 62), (0, 11, 0, 73, 58), (0, 14, 0, 72, 57)],
     [11, 17, 11],
-    rib,
-    26,
+    base,
+    40,
+    shape=girdle,
 )
 
 
-def badge(name, x, y, z, w, h, m, joint):
-    panel(
-        name, [(x - w, y - h, z), (x + w, y - h, z), (x + w, y + h, z), (x - w, y + h, z)], m, joint, thick=4
-    )
-
-
-badge("Buckle", 0, 434, 49, 17, 12, 14, rib)
-badge("Buckle inset", 0, 434, 50, 13, 9, 9, rib)
-badge("Buckle tongue", -7, 434, 51, 9, 6, 17, rib)
-for s in (-1, 1):
-    badge("Belt loop", s * 34, 434, 42, 5, 14, 11, rib)
-    badge("Rivet", s * 34, 434, 43, 2, 2, 14, rib)
-    badge("Satchel", s * 72, 399, 13, 18, 24, 11, base)
-    badge("Flap", s * 72, 410, 15, 18, 9, 10, base)
-    badge("Clasp", s * 72, 402, 17, 6, 5, 13, base)
-
-    def stripe(i, j, m, side=s):
-        if m == 10 and (j if side == 1 else 19 - j) in (2, 3) and i in (4, 7, 8):
-            return 12
-        return m
-
-    loft(
-        "Leg",
-        [
-            (s * 62, 42, 0, 15, 15),
-            (s * 60, 105, -4, 17, 20),
-            (s * 56, 152, -9, 24, 25),
-            (s * 53, 197, 1, 23, 23),
-            (s * 52, 219, 6, 24, 26),
-            (s * 50, 242, 5, 25, 26),
-            (s * 46, 283, 3, 29, 30),
-            (s * 42, 301, 0, 33, 35),
-            (s * 36, 356, -2, 38, 41),
-            (s * 34, 396, -3, 38, 43),
-            (s * 31, 422, -3, 32, 34),
-        ],
-        10,
-        base,
-        20,
-        shade=stripe,
-    )
-    pipe(
-        "Seam",
-        [
-            (s * x, y, z)
-            for x, y, z in [
-                (21, 402, 39),
-                (19, 356, 36),
-                (25, 301, 31),
-                (34, 246, 28),
-                (39, 213, 27),
-                (44, 151, 15),
-                (53, 76, 15),
-            ]
-        ],
-        0.95,
-        5,
-        base,
-        5,
-    )
-    loft(
-        "High top",
-        [
-            (s * 70, 0, 17, 30, 51),
-            (s * 70, 6, 17, 31, 53),
-            (s * 69, 12, 17, 30, 52),
-            (s * 69, 23, 17, 29, 51),
-            (s * 68, 31, 14, 28, 44),
-            (s * 65, 46, 3, 25, 29),
-            (s * 62, 61, 0, 24, 22),
-            (s * 62, 68, 0, 30, 27),
-            (s * 62, 78, 0, 29, 27),
-            (s * 62, 81, 0, 19, 21),
-        ],
-        [16, 19, 12, 7, 11, 10, 13, 12, 11],
-        base,
-        14,
-    )
-    for i in range(4):
-        pipe(
-            "Lace",
-            [(s * 65 - 13, 33 + i * 6, 49 - i * 6), (s * 65 + 13, 33 + i * 6, 49 - i * 6)],
-            2,
-            12,
-            base,
-        )
-    panel("Tab", [(s * 62 - 11, 78, 28), (s * 62 + 11, 78, 28), (s * 62, 57, 32)], 13, base)
-panel("Belt tail", [(-38, 437, 52), (-53, 433, 51), (-82, 334, 57), (-58, 327, 60)], 17, base)
-layer = 3
-# Jacket body wraps the back, flat cut pieces leave the front open.
-loft(
-    "Jacket back",
-    [
-        (0, 480, -29, 67, 16),
-        (0, 485, -32, 70, 19),
-        (0, 531, -28, 76, 23),
-        (0, 577, -20, 86, 25),
-        (0, 588, -18, 54, 24),
-    ],
-    [11, 8, 7, 7],
-    rib,
-    18,
-)
-for s in (-1, 1):
-    points = [
-        (s * x, y, z)
-        for x, y, z in [
-            (38, 581, 27),
-            (72, 583, 20),
-            (91, 527, 19),
-            (78, 480, 26),
-            (57, 472, 45),
-            (55, 523, 46),
-        ]
+def leather(name, x, y, width, height, depth, thick, paint, b=2):
+    w, h = width * 0.5, height * 0.5
+    corners = [
+        (-w + b, -h),
+        (w - b, -h),
+        (w, -h + b),
+        (w, h - b),
+        (w - b, h),
+        (-w + b, h),
+        (-w, h - b),
+        (-w, -h + b),
     ]
-    panel("Bomber • front", points, 7, rib, thick=38)
-    pipe("Zipper", [points[4], points[5], points[0]], 2, 13, rib)
-    for i in range(10):
-        pipe("Tooth", [(s * 56, 479 + 4 * i, 48), (s * 61, 480 + 4 * i, 47)], 0.95, 14, rib, 4)
-    panel("Storm flap", [(s * 37, 583, 32), (s * 83, 574, 33), (s * 54, 541, 47)], 9, rib, thick=4)
-    pipe("Piping", [(s * 37, 583, 32.7), (s * 77, 575, 34), (s * 54, 541, 48)], 1.2, 13, rib)
-    orb("Snap", (s * 71, 570, 37), (3, 3, 2), 14, rib, 7)
-    panel(
-        "Standing collar",
-        [(s * 22, 588, 21), (s * 46, 632, -34), (s * 97, 615, -5), (s * 56, 567, 39)],
-        7,
-        rib,
-        thick=8,
-    )
-    panel(
-        "Collar facing", [(s * 27, 589, 21), (s * 45, 629, -30), (s * 86, 614, -3), (s * 51, 574, 37)], 9, rib
-    )
-    pipe("Collar trim", [(s * 44, 631, -34), (s * 97, 615, -4), (s * 56, 567, 40)], 2.3, 13, rib)
-    pipe("Insignia", [(s * 64, 596, 20), (s * 55, 609, 9), (s * 75, 608, 8), (s * 64, 596, 20)], 1.6, 14, rib)
-    owner = arm if s > 0 else rib
+    points = [
+        waist + belt_roll @ V((x + u, y + v, depth - 0.0055 * (x + u) ** 2 - 0.22 * v)) for u, v in corners
+    ]
+    panel(name, points, paint, base, belt_roll @ Z, thick)
 
-    # Bell sleeves with rumpled compression folds.
-    def fold(p, i, a):
-        p.y += sin(a * 3 + 0.6) * [0, 0, 2, 2, 3, 7, 6, 6, 4, 0, 0, 0, 0][i]
+
+leather("Buckle • bronze frame", 0, 0, 37, 29, 65, 6, 13)
+leather("Recess", 0, 0, 34, 25, 66, 2, 11)
+leather("Enamel", 0, 0, 28, 23, 67, 2, 17)
+for s in (-1, 1):
+    leather("Keep", s * 26, 0, 12, 30, 65, 4, 36)
+    leather("Stud", s * 26, 4, 4, 5, 66, 1, 13, 1)
+    leather("Catch", s * 15, 1, 4, 14, 69, 3, 14, 1)
+    leather("Latch", 0, s * 11, 12, 3, 69, 2, 14, 1)
+    leather("Belt loop", s * 36, 0, 3, 28, 64, 3, 9, 1)
+
+
+def luggage(s):
+    left = s < 0
+    centre = mark(*((247, 406, 54) if left else (416, 377, -2)))
+    rot = rotation(-0.57 if left else 1.03, -0.05, -0.135 if left else 0.29)
+
+    def bag(x, y, z):
+        return centre + rot @ V((x, y, z))
+
+    def tile(name, outline, at, mat, thick=2):
+        panel(name, [bag(x, y, at) for x, y in outline], mat, base, rot @ Z, thick)
+
+    def pocket(name, steps, mat):
+        pts = []
+        for y, w, d in steps:
+            pts.extend(
+                bag(x, y, z)
+                for x, z in [
+                    (-w + 4, d),
+                    (w - 4, d),
+                    (w, d - 4),
+                    (w, -d + 4),
+                    (w - 4, -d),
+                    (-w + 4, -d),
+                    (-w, -d + 4),
+                    (-w, d - 4),
+                ]
+            )
+        surface(name, pts, grid(8, len(steps)), [mat] * ((len(steps) - 1) * 8 + 2), base)
+
+    pocket("Messenger bag", [(-33, 19, 10), (-30, 23, 13), (19, 23, 13), (31, 20, 11)], 37)
+    pocket("Hinged flap", [(1, 24, 14), (18, 24, 15), (31, 23, 14), (34, 21, 11)], 11)
+    pocket("Hanger", [(17, 12, 9), (28, 11, 11), (38, 9, 8)], 36)
+    tile("Leather pinch", [(-7, 1), (6, 2), (11, 19), (5, 18)], 17, 11)
+    tile("Snap", [(-5, -6), (4, -4), (9, 14), (1, 12)], 19, 13)
+    for k in (-1, 1):
+        x = k * 19
+        tile("Binding", [(x - 3, -29), (x + 3, -29), (x + 3, 28), (x - 3, 28)], 14, 17)
+        pipe(
+            "Stitching",
+            [bag(21 * k, 27, 13), bag(22 * k, 8, 15), bag(17 * k, 3, 15), bag(2 * k, 3, 15)],
+            1.2,
+            13,
+            base,
+            5,
+        )
+    pipe("Loop", [bag(-23, 25, 9), bag(-23, 35, 3), bag(18, 35, 3), bag(25, 27, 0)], 1.6, 13, base, 6)
+    # A leather sling holds the bag clear of the hip.
+    if left:
+        a, b, c = mark(263, 388, 63), mark(295, 370, 75), mark(334, 342, 59)
+    else:
+        a, b, c = mark(426, 392, 10), mark(406, 371, 39), mark(385, 345, 46)
+    for k in (-1, 1):
+        pipe("Sling welt", [a + Y * k * 9, b + Y * k * 9, c + Y * k * 9], 1.2, 13, base, 6)
+    panel(
+        "Cross strap", [a + Y * 9, b + Y * 9, c + Y * 9, c - Y * 9, b - Y * 9, a - Y * 9], 11, base, thick=5
+    )
+
+
+for side in (-1, 1):
+    luggage(side)
+
+
+# Place the knee divots above the calf swell. The planted leg stays
+# nearly vertical. The other one sweeps back and turns out at the ankle.
+plant = [
+    (340, 271, 309, 7, 28, 3),
+    (357, 250, 317, 10, 45, 5),
+    (370, 244, 321, 12, 52, 6),
+    (392, 237, 325, 12, 55, 7),
+    (415, 234, 326, 13, 57, 7),
+    (442, 235, 323, 14, 56, 7),
+    (456, 237, 320, 16, 54, 6),
+    (480, 241, 316, 17, 52, 5),
+    (508, 246, 312, 17, 46, 5),
+    (529, 250, 309, 15, 40, 4),
+    (550, 252, 306, 13, 35, 2),
+    (570, 254, 303, 12, 32, 2),
+    (584, 254, 300, 11, 28, 1),
+    (594, 253, 298, 9, 28, 2),
+    (603, 250, 298, 7, 26, 2),
+    (615, 249, 297, 5, 23, 1),
+    (632, 246, 292, 2, 24, 2),
+    (648, 241, 291, -2, 28, 4),
+    (669, 234, 292, -6, 32, 4),
+    (689, 230, 293, -7, 34, 4),
+    (707, 231, 291, -5, 32, 4),
+    (728, 235, 287, -4, 30, 4),
+    (750, 240, 284, -3, 25, 3),
+    (782, 246, 281, -1, 22, 2),
+    (811, 251, 282, 3, 18, 1),
+    (838, 254, 285, 4, 17, 1),
+    (876, 254, 283, 3, 17, 1),
+]
+free = [
+    (341, 359, 397, -6, 29, 3),
+    (361, 348, 408, -10, 43, 5),
+    (380, 343, 419, -14, 50, 5),
+    (404, 337, 427, -15, 54, 6),
+    (430, 339, 433, -15, 55, 6),
+    (452, 342, 436, -14, 55, 6),
+    (469, 349, 438, -14, 51, 5),
+    (491, 357, 439, -12, 48, 3),
+    (512, 368, 440, -12, 43, 3),
+    (537, 381, 441, -14, 36, 3),
+    (561, 389, 443, -16, 33, 3),
+    (578, 393, 446, -18, 30, 3),
+    (591, 395, 449, -17, 30, 3),
+    (602, 397, 449, -16, 30, 4),
+    (615, 401, 450, -17, 27, 4),
+    (633, 405, 455, -21, 25, 3),
+    (651, 406, 462, -26, 28, 4),
+    (672, 406, 470, -32, 33, 4),
+    (690, 408, 475, -36, 37, 4),
+    (711, 415, 480, -39, 36, 4),
+    (732, 425, 484, -44, 32, 4),
+    (756, 437, 486, -49, 28, 4),
+    (781, 446, 489, -56, 24, 3),
+    (804, 456, 492, -62, 21, 3),
+    (830, 463, 498, -69, 19, 3),
+    (848, 468, 503, -75, 18, 3),
+    (874, 470, 504, -81, 18, 3),
+]
+
+
+def leg(rows, load):
+    def cut(p, i, u, v):
+        if 11 <= i <= 16:
+            if v < 0:
+                p.z -= 5 * v
+            if i in (12, 13, 14):
+                p.z += 5 * max(0, v) ** 3
         return p
 
-    def facing(i, j, m):
-        if 4 <= i <= 8 and j in [1, 14]:
+    def tights(x, y, i, u, v):
+        l, r = rows[i][1:3]
+        if load and i < 8:
+            if x < 307:
+                x = min(x, 272 if i <= 6 else 274)
+                if i <= 4:
+                    x = between(x, 248, 263)
+            else:
+                x = max(310, x)
+        return between(x, l + 3, r - 3), between(y, 364, 827)
+
+    def stripes(i, j, a):
+        if i <= 2:
             return 11
-        if 4 <= i <= 8 and j in [2, 13]:
+        if load and i < 8 and (-0.2 < sin(a) < 0.75 or i < 5):
+            return 10
+        if not load and i < 5:
+            return 39
+        if abs(sin(a)) > 0.97:
+            return 10
+        return 40
+
+    def reverse(i, j, a):
+        side = sin(a) * (-1 if load else 1)
+        if side > 0.91 and i in (7, 9, 19):
             return 12
-        if 4 <= i <= 8 and j in [4, 10]:
-            return 8
-        return m
+        if side < -0.87:
+            return 37
+        return 10 if side < 0.46 else 11
 
-    sleeve = loft(
-        "Airfoil sleeve",
-        [
-            (s * x, y, z, w, d)
-            for x, y, z, w, d in [
-                (126, 449, 4, 23, 25),
-                (125, 451, 4, 51, 48),
-                (125, 459, 5, 51, 48),
-                (124, 468, 6, 50, 48),
-                (122, 481, 6, 54, 52),
-                (109, 499, 6, 55, 48),
-                (114, 511, 4, 47, 45),
-                (102, 516, 4, 52, 45),
-                (99, 538, 3, 49, 44),
-                (94, 552, 2, 46, 43),
-                (88, 573, 0, 43, 38),
-                (80, 587, 0, 27, 26),
-                (76, 591, 0, 9, 10),
-            ]
-        ],
-        [11, 11, 13, 8, 7, 8, 7, 7, 12, 7, 7, 7],
-        owner,
-        16,
-        shade=facing,
-        shape=fold,
-    )
-    # Project the patches onto this sleeve's folds before parenting.
-    center = joints[owner][1]
-    bvh = BVHTree.FromPolygons(
-        [C.transposed() @ v.co / scale + center for v in sleeve.vertices],
-        [list(f.vertices) for f in sleeve.polygons],
-    )
+    mesh = sections("Leg • running tights", rows, base, stripes, reverse, n=28, shape=cut, print_at=tights)
 
-    def patch(x, y, bvh=bvh, s=s):
-        hit, _, _, _ = bvh.ray_cast(V((s * x, y, 100)), -Z)
-        return hit + Z * 1.35
-
-    pipe(
-        "Shoulder flash",
-        [patch(x, y) for x, y in [(66, 586), (79, 583), (90, 579), (100, 573)]],
-        2.35,
-        17,
-        owner,
-        5,
-    )
-    pipe(
-        "Sleeve seam",
-        [
-            patch(x, y)
-            for x, y in [(71, 582), (86, 569), (92, 560), (97, 539), (111, 517), (112, 508), (124, 483)]
-        ],
-        1.3,
-        9,
-        owner,
-    )
-    for i in range(3):
-        x = 95 + i * 8
-        panel(
-            "Racing bars",
-            [patch(x, 570), patch(x + 5.8, 570), patch(x + 12, 558), patch(x + 6.2, 558)],
-            12,
-            owner,
-            thick=1.6,
+    if load:
+        cloth = tree(mesh, base)
+        running_stitch(
+            "Racing seam",
+            cloth,
+            [(286, 345), (292, 369), (287, 393), (284, 422), (289, 447), (296, 466), (301, 483)],
+            0.9,
+            6,
+            base,
         )
-    badge("Sleeve tab", s * 149, 461, 48, 5, 12, 9, owner)
-    pipe(
-        "Pull",
-        [(s * 149, 452, 49), (s * 144, 428, 49), (s * 154, 428, 49), (s * 149, 452, 49)],
-        1.6,
-        14,
-        owner,
-        5,
+    else:
+        cloth = tree(mesh, base)
+        running_stitch(
+            "Racing seam",
+            cloth,
+            [(376, 350), (380, 360), (387, 370), (394, 381), (399, 393), (403, 406), (405, 418), (406, 430)],
+            0.98,
+            6,
+            base,
+        )
+
+
+leg(plant, True)
+leg(free, False)
+
+
+# Build the trainers on one last, then plant one and turn the other out.
+# The same seams, welt and overlapping straps continue around the heel.
+def trainer(foot, yaw):
+    turn = rotation(yaw)
+
+    def place(x, y, z):
+        return foot + turn @ V((x, y, z))
+
+    def tab(name, pts, mat, d=1.5, normal=Z):
+        panel("Trainer • " + name, [place(*p) for p in pts], mat, base, turn @ normal, d)
+
+    # Height, heel and toe distances, half width. Pull the instep
+    # tight under the webbing and flare the collar above the ankle.
+    last = [
+        (0, -48, 118, 39),
+        (7, -51, 124, 42),
+        (14, -51, 126, 43),
+        (19, -50, 125, 43),
+        (23, -49, 121, 42),
+        (26, -47, 120, 41),
+        (30, -46, 117, 40),
+        (37, -43, 110, 38),
+        (43, -40, 103, 36),
+        (46, -39, 97, 35),
+        (49, -37, 83, 33),
+        (54, -35, 76, 32),
+        (66, -32, 62, 29),
+        (76, -30, 53, 28),
+        (84, -29, 46, 28),
+        (103, -27, 34, 26),
+        (116, -26, 31, 26),
+        (132, -24, 29, 25),
+        (148, -22, 26, 23),
+        (158, -20, 22, 22),
+    ]
+    n = 20
+
+    def shape(y, u, v, margin=0):
+        i = next(i for i, row in enumerate(last[1:]) if row[0] >= y)
+        a, b = last[i], last[i + 1]
+        t = (y - a[0]) / (b[0] - a[0])
+        heel, toe, w = [x + (z - x) * t for x, z in zip(a[1:], b[1:])]
+        z = (heel + toe) * 0.5 + (toe - heel) * 0.5 * math.copysign(abs(v) ** 0.71, v)
+        narrow = 1 - 0.18 * max(0, -v) ** 0.5 * between((80 - y) / 32, 0, 1)
+        x = w * narrow * math.copysign(abs(u) ** 0.77, u)
+        if y < 42:
+            x *= 1 - 0.20 * math.exp(-(((z - 23) / 23) ** 2))
+        arch = math.exp(-(((z - 28) / 21) ** 2))
+        if y < 47:
+            y += (1 - y / 47) * (17 * arch + 7 * max(0, -v) ** 6 + 5 * max(0, v) ** 7)
+        if y > 110:
+            y += (y - 110) * (0.08 * u - 0.10 * v)
+        return place(x + u * margin, y, z + v * margin)
+
+    def material(i, j):
+        k = min(j, n - 1 - j)
+        if i == 1:
+            return 46
+        if i == 2:
+            return 16 if k in (0, 3, 6, 9) else 17 if k == 1 else 8 if k < 5 else 19
+        if i == 3:
+            return 19 if k in (0, 9) else 7 if k < 5 else 43
+        if i == 4:
+            return 19 if not k else 17 if k == 1 else 8 if k <= 3 else 12
+        if i == 5:
+            return 16 if k <= 2 else 12
+        if i < 9:
+            if k <= 1:
+                return 12
+            if k == 2:
+                return 43
+            if k == 3 and i < 8:
+                return 12
+            if k >= 8:
+                return 13 if i < 8 else 43
+            if k >= 4:
+                return 12 if i < 7 or k >= 7 else 11
+        if i == 9 and k < 3:
+            return 43
+        if i == 10 and k < 2:
+            return 12
+        if i < 14 and k == 3:
+            return 8 if i != 12 else 7
+        if 11 <= i <= 14 and k == 1:
+            return 43
+        if i > 14 and k == 3:
+            return 7
+        if i > 14 and k == 4:
+            return 9
+        if i > 14 and k == 2:
+            return 43 if i <= 16 else 7
+        if 9 <= i < 12 and k == 7:
+            return 45
+        if i < 16 and k < 1:
+            return 39
+        if k >= 8:
+            return 46
+        if i > 18:
+            return 9
+        return 11
+
+    pts, colors = [], []
+    for i, (y, *_) in enumerate(last):
+        for j in range(n):
+            angle = tau * j / n
+            pts.append(shape(y, sin(angle), cos(angle)))
+            if i:
+                colors.append(material(i, j))
+    surface("Trainer • running sole", pts, grid(n, len(last)), colors + [16, 11], base)
+
+    def wrap(name, path, lo, hi, paint, r=2):
+        # Both band edges are sampled directly on the instep.
+        p = []
+        faces = []
+        for j, (a, y) in enumerate(path):
+            for h in (lo, hi):
+                p.append(shape(y + h, sin(a), cos(a), r))
+            if j:
+                k = 2 * j
+                faces.append((k - 2, k, k + 1, k - 1))
+        surface("Trainer • " + name, p, faces, [paint] * len(faces), base)
+
+    for sign in (-1, 1):
+        across = [(j * pi / 12, 95 + sign * j * 4.15 - abs(j) * 1.12) for j in range(-8, 9)]
+        h = 2.4 + sign * 1.6
+        wrap("cross strap", across, -11, 11, 46, h)
+        wrap("binding", across, -9, 8, 43, h + 0.6)
+        wrap("racing stripe", across, -5, 6, 13, h + 1.3)
+        label = across[2:5] if sign > 0 else across[-5:-2]
+        wrap("label", label, -7, 7, 11, h + 2.3)
+        wrap("print", [(a + 0.061, y) for a, y in label], -2, 2, 14, h + 3.8)
+        # Laces disappear under the edges of the quarter panels.
+        for y in (58, 70):
+            wrap(
+                "laces", [(j * 0.21, y + sign * j * 2.7) for j in range(-2, 3)], -1.6, 1.6, 46, 3 + sign * 0.5
+            )
+        wrap(
+            "piping",
+            [(sign * x, y) for x, y in [(1.48, 41), (1.39, 55), (1.22, 66), (1.03, 81)]],
+            -4,
+            4,
+            8,
+            1.5,
+        )
+        wrap(
+            "heel cup",
+            [(sign * x, y) for x, y in [(1.67, 53), (2.05, 50), (2.48, 73), (3.14, 74)]],
+            -7,
+            1,
+            7,
+            1.7,
+        )
+    cuff = [(j * pi / 10, 124 - 9 * cos(j * pi / 10)) for j in range(-10, 11)]
+    for name, lo, hi, mat, margin in [
+        ("counter", -8, 11, 46, 6),
+        ("ankle clasp", -5, 10, 49, 7),
+        ("turned edge", 9, 12, 43, 7),
+        ("ankle lining", 11, 24, 48, 4),
+        ("binding", 23, 25, 11, 4.2),
+    ]:
+        wrap(name, cuff, lo, hi, mat, margin)
+    wrap("wing tips", cuff[7:14], -7, 10, 43, 7.5)
+    wrap("wing tips", cuff[8:13], -9, 11, 12, 8.0)
+    # A shaped tongue under the ankle wrap, and a raised brass clasp.
+    tab("tongue", [(-13, 137, 31), (13, 137, 31), (10, 163, 26), (-10, 163, 26)], 8, 13)
+    tab("lining", [(-9, 143, 31), (9, 143, 31), (8, 160, 29), (-8, 160, 29)], 11, 3)
+    tab("catch", [(-16, 129, 42), (16, 129, 42), (0, 102, 46)], 46, 10)
+    tab("badge", [(-14, 127, 43), (14, 127, 43), (0, 104, 47)], 13, 3)
+    tab("enamel", [(-10, 125, 44), (10, 125, 44), (0, 109, 48)], 11, 1.4)
+    tab("heel tape", [(-9, 35, -46), (9, 35, -46), (8, 140, -27), (-8, 140, -27)], 11, 6, -Z)
+    tab("reflector", [(-8, 53, -44), (8, 53, -44), (7, 69, -41), (-7, 69, -41)], 12, 4, -Z)
+    for mat, r, pad in [(46, 1.4, 1), (39, 2, 0.80)]:
+        cap = []
+        for y, w in [(0, 0.46), (8, 0.42), (24, 0.27), (27, 0.22)]:
+            for j in range(-2, 3):
+                a = w * pad * j * 0.5
+                cap.append(shape(y * pad, sin(a), cos(a), r))
+        faces = [(q, q + 1, q + 6, q + 5) for q in range(15) if q % 5 != 4]
+        surface("Trainer • toe guard", cap, faces, [mat] * len(faces), base)
+    wrap("toe seam", [(a * 0.29, 34 - 0.85 * abs(a)) for a in range(-4, 5)], -1.6, 0.6, 46, 0.7)
+    tab("arrow", [(-12, 49, 88), (12, 49, 88), (0, 57, 76)], 7, 2)
+    for z in (-29, -14, 65, 84, 100):
+        w = 21 if z < 0 else 30
+        tab("tread", [(-w, 0, z), (w, 0, z), (w - 2, 0, z + 12), (2 - w, 0, z + 12)], 16, 7, -Y)
+
+
+trainer(mark(271, 993, 3), 0.092)
+trainer(mark(482, 993, -78), 0.768)
+strap = [
+    ((302, 315, 88), (319, 318, 86)),
+    ((296, 354, 86), (314, 356, 84)),
+    ((290, 390, 86), (310, 393, 85)),
+    ((282, 437, 87), (306, 439, 86)),
+    ((274, 478, 85), (304, 481, 85)),
+]
+for (a, b), (c, d) in pairwise(strap):
+    panel("Belt tail", [mark(*v) for v in (a, b, d, c)], 17, base, thick=4)
+panel(
+    "Strap • loop",
+    [mark(*pos) for pos in [(288, 384, 89), (312, 387, 89), (310, 402, 90), (286, 399, 91)]],
+    36,
+    base,
+    thick=4,
+)
+pipe(
+    "Strap • seal",
+    [mark(*pos) for pos in [(291, 453, 90), (300, 469, 90), (279, 468, 90), (291, 453, 90)]],
+    2,
+    11,
+    base,
+    6,
+)
+
+
+layer = 3
+
+
+# Sew a curved piece of fabric between two rails. Only the outside
+# receives the embroidered fabric. Turn back and stitch the edges.
+def pattern(name, rows, mat, owner=rib, thickness=1.6, edge=8, cols=4):
+    pts, uv, faces, paint = [], [], [], []
+    for left, right, texL, texR, dart in rows:
+        for i in range(cols + 1):
+            t = i / cols
+            p = V(left).lerp(V(right), t)
+            p.z += dart * 4 * t * (1 - t)
+            pts.append(p)
+            a, b = V(texL).lerp(V(texR), t)
+            uv.append(bake_uv(a, b))
+    n = len(pts)
+    stride = cols + 1
+    pts.extend(p - Z * thickness for p in pts[:n])
+    uv *= 2
+    for j in range(len(rows) - 1):
+        for i in range(cols):
+            k = j * stride + i
+            faces.append((k, k + 1, k + stride + 1, k + stride))
+    paint.extend([mat] * len(faces))
+    faces.extend(tuple(k + n for k in reversed(f)) for f in faces[:])
+    paint.extend([9] * len(paint))
+    border = [
+        *range(cols),
+        *range(cols, n - stride, stride),
+        *range(n - 1, n - stride, -1),
+        *range(n - stride, 0, -stride),
+    ]
+    for i, a in enumerate(border):
+        b = border[(i + 1) % len(border)]
+        faces.append((b, a, a + n, b + n))
+        paint.append(edge)
+    if (pts[1] - pts[0]).cross(pts[stride] - pts[0]).z < 0:
+        faces = [tuple(reversed(f)) for f in faces]
+    return surface(name, pts, faces, paint, owner, uv)
+
+
+def cut_piece(name, rows, material=42, owner=rib, thickness=4, edge=9, cols=6):
+    pieces = []
+    for a, b, arc, *art in rows:
+
+        def uv(pt):
+            return (pt[0] + 910, pt[1])
+
+        ta, tb = art or (uv(a), uv(b))
+        pieces.append((mark(*a), mark(*b), ta, tb, arc))
+    return pattern(name, pieces, material, owner, thickness, edge, cols)
+
+
+def seam_path(name, points, width, mat, owner=rib):
+    pipe(name, [mark(*p) for p in points], width, mat, owner, 6)
+
+
+def inset(name, verts, paint, owner=rib, thick=2):
+    panel(name, [mark(*p) for p in verts], paint, owner, thick=thick)
+
+
+# Allow the shoulder line to tip away from the head. Hollow out the back
+# of the coat around the shoulder blades instead of bridging the sleeve gap.
+sections(
+    "Bomber • back",
+    [
+        (135, 254, 338, -65, 11, 23),
+        (145, 233, 363, -64, 21, 35),
+        (160, 214, 386, -59, 28, 44),
+        (178, 211, 394, -58, 30, 45),
+        (189, 216, 396, -61, 32, 44),
+        (207, 226, 389, -66, 30, 37),
+        (228, 235, 391, -67, 25, 32),
+        (249, 242, 391, -68, 22, 30),
+        (264, 240, 390, -71, 24, 28),
+        (268, 242, 390, -69, 23, 29),
+    ],
+    rib,
+    11,
+    7,
+)
+sections(
+    "Collar • nape",
+    [
+        (116, 242, 284, -62, 9, 16),
+        (121, 232, 349, -65, 17, 28),
+        (125, 219, 388, -64, 20, 45),
+        (134, 216, 392, -61, 19, 49),
+        (148, 223, 381, -58, 21, 47),
+        (153, 226, 377, -58, 23, 42),
+        (163, 224, 372, -57, 25, 38),
+    ],
+    rib,
+    9,
+    8,
+)
+
+
+# The wing motif wraps the back, following its curvature in depth.
+def crest(x, y):
+    return mark(x, y, -103 - (x - 306) * 0.467)
+
+
+for s in (-1, 1):
+    for name, color, points in [
+        ("Back yoke", 11, [(0, 214), (41, 176), (33, 203), (0, 228)]),
+        ("Courier wing", 12, [(0, 221), (39, 184), (30, 201), (0, 228)]),
+        ("Tail feather", 13, [(0, 248), (21, 217), (0, 233)]),
+    ]:
+        panel(name, [crest(306 + s * x, y) for x, y in points], color, rib, -Z, 3)
+    seam_path(
+        "Side dart",
+        [
+            (306 + s * 56, 178, -97 - s * 25),
+            (306 + s * 48, 205, -99 - s * 24),
+            (306 + s * 52, 232, -95 - s * 21),
+            (306 + s * 48, 263, -93 - s * 20),
+        ],
+        1.4,
+        9,
     )
-    orb("Shoulder snap", (s * 147, 465, 51), (2, 2, 2), 14, owner, 6)
-    badge("Zip pull", s * 57, 496, 50, 4, 9, 13, rib)
+seam_path(
+    "Hem",
+    [(243, 266, -49), (286, 266, -81), (310, 266, -94), (331, 266, -101), (360, 266, -107), (386, 266, -109)],
+    3,
+    11,
+)
+# Use the larger portrait for the triangle badge, the topstitching
+# and the brass facing. Match the edges to the standing study.
+cut_piece(
+    "Collar • scarlet turned edge",
+    [
+        ((209, 132, 7), (210, 134, 8), 0, (98, 534), (98, 542)),
+        ((221, 126, 2), (224, 137, 19), 1, (144, 514), (154, 570)),
+        ((231, 121, -2), (240, 143, 30), 1.6, (208, 485), (227, 592)),
+        ((242, 117, -9), (253, 148, 32), 2, (267, 464), (310, 616)),
+        ((249, 115, -12), (262, 154, 31), 2.6, (325, 439), (373, 647)),
+        ((253, 118, -11), (269, 160, 29), 1.8, (344, 445), (426, 678)),
+        ((256, 126, -6), (274, 166, 32), 1.4, (372, 533), (462, 701)),
+        ((264, 141, 7), (277, 171, 38), 1.5, (411, 604), (484, 717)),
+        ((275, 161, 23), (278, 176, 44), 1, (466, 679), (503, 735)),
+        ((278, 176, 44), (278, 179, 45), 0, (505, 733), (511, 742)),
+    ],
+    32,
+    thickness=4,
+)
+cut_piece(
+    "Lapel • folded lining",
+    [
+        ((210, 134, 6), (226, 151, 1), 2, (116, 558), (134, 568)),
+        ((222, 136, 18), (228, 158, 12), 2, (151, 571), (167, 660)),
+        ((239, 142, 25), (238, 165, 21), 2, (224, 587), (218, 686)),
+        ((251, 149, 30), (245, 172, 26), 1, (310, 610), (316, 697)),
+        ((262, 154, 29), (254, 176, 33), 1, (391, 651), (388, 747)),
+        ((271, 163, 31), (269, 179, 38), 0.7, (439, 680), (447, 769)),
+        ((277, 171, 41), (278, 181, 43), 0, (494, 722), (478, 760)),
+    ],
+    33,
+    thickness=9,
+    edge=11,
+)
+cut_piece(
+    "Collar • brass facing",
+    [
+        ((319, 125, -47), (405, 123, -90), 2, (829, 592), (1004, 627)),
+        ((320, 132, -36), (393, 137, -80), 2, (829, 610), (963, 675)),
+        ((331, 141, -23), (377, 155, -57), 2, (831, 650), (906, 736)),
+        ((342, 149, -11), (374, 165, -42), 3, (833, 695), (862, 778)),
+        ((356, 162, 2), (374, 178, -20), 1.2, (839, 745), (848, 804)),
+        ((374, 181, 5), (377, 184, 6), 0, (843, 780), (846, 801)),
+    ],
+    32,
+    thickness=4,
+    edge=11,
+)
+cut_piece(
+    "Collar • rolled edge",
+    [
+        ((404, 124, -94), (390, 142, -86), 0, (115, 556), (134, 569)),
+        ((391, 139, -82), (385, 155, -74), 1, (151, 571), (167, 660)),
+        ((377, 153, -63), (390, 173, -57), 1, (224, 587), (218, 686)),
+        ((374, 163, -40), (398, 182, -47), 1, (310, 610), (316, 697)),
+        ((374, 176, -19), (394, 198, -22), 1, (391, 651), (388, 747)),
+        ((373, 181, 2), (386, 204, -6), 0, (494, 722), (478, 760)),
+    ],
+    33,
+    thickness=8,
+    edge=11,
+)
+
+# Each half falls away from the rib cage along the zip, leaving a gap
+# between the back hem and the belt. The nearer side turns out to camera.
+cut_piece(
+    "Jacket • near side",
+    [
+        ((226, 158, 25), (261, 158, 29), 2),
+        ((213, 177, 28), (275, 170, 39), 8),
+        ((214, 193, 35), (279, 186, 57), 6),
+        ((222, 208, 37), (279, 206, 62), 5),
+        ((228, 227, 35), (274, 226, 60), 6),
+        ((228, 248, 33), (266, 250, 59), 6),
+        ((221, 269, 29), (259, 274, 58), 4),
+        ((221, 281, 25), (254, 294, 57), 3),
+    ],
+    thickness=21,
+    edge=11,
+    cols=10,
+)
+cut_piece(
+    "Jacket • far side",
+    [
+        ((374, 163, -28), (385, 168, -39), 2, (431, 698), (250, 695)),
+        ((376, 177, 7), (401, 178, -28), 3, (383, 750), (223, 713)),
+        ((386, 194, 12), (405, 188, -26), 6, (406, 786), (256, 734)),
+        ((388, 207, 14), (406, 206, -29), 6, (391, 826), (267, 755)),
+        ((386, 228, 15), (403, 225, -27), 6, (361, 892), (288, 850)),
+        ((386, 247, 14), (408, 246, -21), 6, (374, 935), (307, 923)),
+        ((388, 267, 13), (413, 264, -17), 4, (348, 957), (292, 887)),
+        ((387, 281, 14), (411, 285, -13), 3, (341, 994), (296, 936)),
+    ],
+    34,
+    thickness=17,
+    edge=11,
+)
+inset("Jacket • lower facing", [(387, 261, 17), (414, 265, -10), (411, 285, -8), (387, 281, 16)], 11, thick=4)
+seam_path("Pocket", [(396, 219, 8), (404, 244, -1), (412, 264, -9)], 1.2, 13)
+orb("Rivet", mark(397, 270, 9), (1.6, 2.1, 1.9), 13, rib, 8)
+cut_piece(
+    "Lapel • far point",
+    [
+        ((375, 162, -17), (377, 162, -19), 0, (844, 604), (853, 605)),
+        ((377, 174, 3), (390, 171, -8), 0.6, (847, 660), (922, 648)),
+        ((384, 188, 11), (401, 178, -14), 1, (856, 716), (974, 648)),
+        ((389, 199, 15), (394, 188, 1), 0.3, (856, 766), (916, 712)),
+        ((389, 203, 16), (391, 201, 11), 0.1, (842, 782), (849, 781)),
+    ],
+    32,
+    thickness=4,
+)
+seam_path("Fold", [(375, 163, -16), (399, 177, -12), (397, 183, -6), (390, 201, 15)], 1.24, 13)
+inset(
+    "Underlap • near",
+    [(224, 160, 25), (262, 161, 24), (273, 212, 36), (260, 252, 31), (250, 292, 41), (214, 272, 18)],
+    11,
+    thick=39,
+)
+inset(
+    "Underlap • far",
+    [(377, 173, -21), (401, 182, -39), (409, 272, -29), (386, 289, 1), (375, 262, 0), (379, 213, 0)],
+    11,
+    thick=57,
+)
+cut_piece(
+    "Point • turned lapel",
+    [
+        ((233, 179, 65), (234, 181, 66), 0, (829, 592), (831, 602)),
+        ((244, 177, 61), (251, 192, 69), 2, (849, 603), (932, 677)),
+        ((256, 173, 56), (262, 201, 72), 2, (885, 621), (942, 697)),
+        ((270, 167, 47), (274, 212, 69), 2, (935, 630), (906, 736)),
+        ((272, 170, 47), (275, 211, 68), 1.6, (947, 635), (905, 737)),
+        ((277, 180, 51), (276, 207, 66), 1.4, (914, 693), (884, 763)),
+    ],
+    32,
+    thickness=3,
+)
+seam_path(
+    "Lapel • edge",
+    [(268, 168, 53), (250, 176, 63), (233, 180, 67), (252, 192, 72), (265, 204, 73), (274, 218, 69)],
+    1.14,
+    13,
+)
+orb("Rivet", mark(248, 180, 70), (1.85, 1.8, 1.8), 14, rib, 7)
+for zipper in [
+    [
+        (374, 164, -19),
+        (379, 180, 9),
+        (387, 196, 16),
+        (388, 213, 16),
+        (386, 235, 16),
+        (386, 260, 17),
+        (388, 280, 17),
+    ],
+    [
+        (275, 166, 42),
+        (279, 179, 49),
+        (280, 201, 64),
+        (279, 214, 63),
+        (269, 244, 61),
+        (261, 270, 60),
+        (253, 295, 58),
+    ],
+]:
+    seam_path("Tape", zipper, 2.4, 11)
+    for a, b in pairwise(zipper):
+        steps = max(1, round((V(a) - V(b)).length / 4.7))
+        for i in range(steps):
+            c = mark(*V(a).lerp(V(b), i / steps)) + 2.15 * Z
+            pipe("Tooth", [c - X * 1.35, c + X * 1.35], 0.72, 13, rib, 4)
+    x, y, z = zipper[-1]
+    inset(
+        "Stop",
+        [(x - 3, y, z + 1), (x + 3, y, z + 1), (x + 3, y - 10, z + 3), (x - 3, y - 10, z + 3)],
+        13,
+        thick=4,
+    )
+    orb("Rivet", mark(x, y - 5, z + 4), (1.1, 1.4, 1), 11, rib, 7)
+seam_path("Pocket • binding", [(257, 204, 64), (246, 247, 54), (241, 267, 51)], 1.3, 13)
+seam_path("Pull", [(406, 279, -1), (406, 309, 0), (410, 317, 0), (404, 317, 0), (406, 309, 0)], 1.44, 13)
+inset("Snap", [(402, 277, 3), (409, 278, 2), (408, 303, 2), (403, 300, 3)], 11, thick=5)
+
+
+# Cut the two sleeves on different axes. The large open cuffs turn
+# back inside themselves. The last three rings form the dark lining.
+def sleeve(name, rings, owner, reverse=False):
+    n = 36
+    points, uv, colors = [], [], []
+    for i, (l, r, d, flare, material, inside) in enumerate(rings):
+        for j in range(n):
+            angle = tau * j / n
+            u, v = sin(angle), cos(angle)
+            x, y, z = V(l).lerp(V(r), 0.5 + 0.5 * u)
+            depth = d * v
+            crease = sin(3 * angle - 0.28 * i)
+            if 1 < i < len(rings) - 6:
+                depth += v * (3 * crease + 1.4 * sin(5 * angle + 0.3 * i))
+            y += flare * v
+            if len(rings) - 4 <= i:
+                depth *= 0.94
+            points.append(mark(x, y, z + depth))
+            # The broad race stripes come from the large portrait. On
+            # the folds under the arm use the smaller, curved side swatch.
+            if not reverse and i <= 6:
+                q = (u + 1) * 0.5
+                left, top, right, bottom = [
+                    (166, 713, 240, 727),
+                    (145, 717, 245, 734),
+                    (75, 735, 252, 754),
+                    (31, 748, 264, 773),
+                    (10, 781, 274, 816),
+                    (10, 825, 299, 860),
+                    (8, 879, 315, 907),
+                ][i]
+                uv.append(bake_uv(left + (right - left) * q, top + (bottom - top) * q))
+            elif reverse:
+                uv.append(ink_uv(between(x, 408, 486), between(y, 199, 314)))
+            else:
+                uv.append(ink_uv(between(x, 115, 239), between(y, 203, 309)))
+            if i:
+                dark = cos(angle + pi / n) < 0
+                hue = inside if dark else material
+                if hue == 42:
+                    if reverse:
+                        hue = 7 if u < 0.12 else 8
+                    else:
+                        hue = [11, 11, 7, 8, 7][i - 9]
+                colors.append(hue)
+    faces = grid(n, len(rings))
+    if not reverse:
+        faces = [tuple(reversed(f)) for f in faces]
+    return surface(name, points, faces, colors + [9, 11], owner, uv)
+
+
+near_sleeve = [
+    ((230, 156, 20), (243, 157, 15), 8, 0, 7, 9),
+    ((210, 161, 19), (249, 162, 20), 26, 0, 34, 8),
+    ((195, 168, 17), (251, 178, 22), 36, -2, 34, 7),
+    ((177, 181, 15), (247, 189, 25), 45, -3, 34, 7),
+    ((151, 204, 17), (246, 203, 30), 51, -7, 34, 7),
+    ((137, 221, 24), (242, 221, 32), 53, -11, 34, 12),
+    ((128, 234, 30), (234, 242, 35), 52, -16, 34, 7),
+    ((125, 239, 34), (232, 246, 39), 51, -18, 9, 9),
+    ((117, 250, 42), (230, 254, 45), 53, -21, 8, 7),
+    ((110, 268, 50), (235, 256, 51), 56, -23, 42, 7),
+    ((112, 276, 51), (237, 260, 52), 57, -24, 42, 11),
+    ((118, 297, 54), (237, 262, 53), 60, -25, 42, 7),
+    ((110, 312, 55), (241, 267, 57), 58, -28, 8, 7),
+    ((118, 323, 57), (244, 272, 59), 59, -30, 42, 8),
+    ((132, 337, 58), (245, 274, 62), 59, -35, 7, 7),
+    ((141, 354, 62), (244, 276, 62), 59, -36, 8, 8),
+    ((144, 367, 63), (244, 279, 66), 58, -34, 11, 11),
+    ((148, 362, 59), (240, 282, 61), 53, -30, 11, 11),
+    ((154, 342, 53), (232, 278, 52), 47, -24, 11, 11),
+    ((154, 301, 25), (211, 265, 24), 29, -11, 11, 11),
+]
+near_shell = sleeve("Near sleeve", near_sleeve, rib)
+trim = stitched_surface(near_shell, rib)
+trim(
+    "Sleeve fold",
+    9,
+    [((125, 244), (145, 221)), ((162, 229), (164, 224)), ((192, 224), (201, 226)), ((222, 231), (227, 235))],
+)
+trim(
+    "Sleeve • inset", 43, [((139, 269), (154, 266)), ((153, 242), (165, 244)), ((178, 220), (180, 225))], 1.4
+)
+trim(
+    "Sleeve • shadow",
+    9,
+    [((118, 309), (122, 300)), ((150, 287), (144, 289)), ((187, 272), (200, 266)), ((233, 254), (235, 256))],
+)
+trim("Sleeve • fold", 8, [((176, 246), (183, 242)), ((200, 239), (192, 240)), ((220, 245), (229, 252))])
+trim(
+    "Sleeve • cuff facing",
+    46,
+    [((143, 354), (151, 336)), ((159, 322), (172, 306)), ((199, 284), (223, 266)), ((238, 279), (241, 272))],
+)
+trim(
+    "Sleeve • gold strap",
+    13,
+    [((110, 276), (113, 288)), ((138, 267), (143, 281)), ((156, 263), (163, 275)), ((180, 256), (186, 268))],
+    2.2,
+)
+trim("Sleeve • contrast", 14, [((133, 269), (139, 282)), ((141, 267), (147, 279))], 2.9)
+trim(
+    "Sleeve • binding",
+    46,
+    [((149, 277), (161, 270)), ((159, 303), (173, 294)), ((170, 319), (184, 309))],
+    3.1,
+)
+trim(
+    "Sleeve • brass charm",
+    13,
+    [((151, 270), (161, 264)), ((160, 276), (165, 270)), ((164, 280), (166, 275))],
+    4.4,
+)
+trim(
+    "Sleeve • white binding",
+    12,
+    [((151, 279), (157, 276)), ((157, 291), (163, 288)), ((171, 314), (178, 310))],
+    4.55,
+)
+trim(
+    "Sleeve • piping", 13, [((183, 278), (187, 285)), ((200, 273), (205, 279)), ((212, 267), (213, 271))], 4.6
+)
+
+
+# The far arm disappears into a loose tube at the elbow.
+sections(
+    "Sleeve • far shoulder",
+    [
+        (164, 350, 380, -56, 13, 9),
+        (175, 347, 397, -61, 24, 10),
+        (188, 348, 408, -63, 31, 9),
+        (209, 352, 426, -64, 36, 7),
+        (228, 360, 439, -65, 38, 7),
+        (248, 375, 449, -66, 40, 4),
+        (269, 384, 457, -64, 41, 3),
+        (286, 393, 458, -66, 37, 2),
+        (299, 409, 452, -66, 30, 1),
+    ],
+    arm,
+    7,
+    8,
+)
+cut_piece(
+    "Stripe",
+    [
+        ((392, 179, -39), (398, 182, -38), 2),
+        ((398, 187, -27), (408, 192, -33), 1),
+        ((402, 194, -26), (417, 206, -34), 2),
+        ((408, 201, -25), (419, 211, -34), 1),
+    ],
+    12,
+    arm,
+)
+# Increasing height along the forearm reverses the winding of the tube.
+far_shell = sleeve(
+    "Raised sleeve",
+    [
+        ((395, 286, -55), (420, 313, -71), 25, 2, 8, 8),
+        ((398, 269, -53), (451, 326, -62), 37, 5, 8, 7),
+        ((403, 245, -54), (455, 307, -58), 44, 6, 9, 7),
+        ((399, 231, -50), (466, 297, -54), 48, 8, 42, 9),
+        ((418, 214, -47), (477, 294, -51), 49, 11, 42, 7),
+        ((429, 220, -45), (484, 291, -48), 46, 13, 9, 9),
+        ((441, 205, -41), (492, 286, -41), 50, 15, 42, 7),
+        ((448, 197, -39), (498, 282, -38), 52, 17, 42, 7),
+        ((453, 194, -37), (501, 279, -36), 54, 20, 13, 13),
+        ((461, 189, -33), (504, 275, -32), 53, 22, 11, 11),
+        ((468, 187, -32), (505, 271, -29), 52, 23, 11, 11),
+        ((468, 193, -34), (499, 269, -31), 48, 21, 11, 11),
+        ((454, 204, -41), (481, 274, -42), 41, 18, 11, 11),
+        ((424, 252, -58), (446, 280, -60), 25, 6, 11, 11),
+    ],
+    wrist,
+    True,
+)
+
+
+flap = stitched_surface(far_shell, wrist)
+flap("Lining", 9, [((409, 284), (409, 295)), ((426, 274), (421, 290)), ((439, 257), (449, 245))])
+flap("Sleeve • dart", 9, [((441, 210), (440, 215)), ((430, 235), (439, 282)), ((430, 242), (439, 262))])
+flap(
+    "Sleeve • underarm",
+    9,
+    [((422, 294), (417, 310)), ((437, 290), (451, 303)), ((461, 270), (455, 307))],
+    1.4,
+)
+
+
+def pull_tab(mesh, x, y, owner):
+    z = on_form(tree(mesh, owner), x, y).z
+    inset(
+        "Buckle • tab",
+        [(x - 5, y, z), (x + 6, y - 3, z), (x + 3, y + 51, z + 2), (x - 4, y + 50, z + 2)],
+        8,
+        owner,
+        thick=5,
+    )
+    for k in (-1, 1):
+        seam_path(
+            "Pull",
+            [(x, y + 50, z + 3), (x + 3 * k, y + 51, z + 3), (x + k * 4, y + 70, z + 3), (x, y + 70, z + 3)],
+            1.26,
+            13,
+            owner,
+        )
+    inset(
+        "Stop",
+        [(x - 4, y + 42, z + 3), (x + 3, y + 43, z + 3), (x + 4, y + 52, z + 4), (x - 4, y + 52, z + 4)],
+        13,
+        owner,
+        thick=5,
+    )
+    orb("Rivet", mark(x, y + 5, z + 2), (3, 3, 2), 13, owner, 8)
+
+
+pull_tab(near_shell, 143, 329, rib)
+pull_tab(far_shell, 472, 282, wrist)
+
 
 layer = 4
-loft(
+
+
+def limb(name, rows, mat, owner, n=14):
+    # Local X of each oval points toward the camera. The sides of the
+    # finger therefore turn around the bent knuckle without twisting.
+    return loft(name, [(*mark(x, y, z), d, w) for x, y, z, w, d in rows], mat, owner, n, Z)
+
+
+# The inside of the elbow is in the cuff. A slim wrist emerges from
+# the opening at an angle and rests on the raised hip.
+limb(
     "Left forearm",
-    [(-129, 480, 7, 21, 21), (-125, 451, 29, 20, 19), (-103, 438, 53, 16, 15), (-85, 430, 67, 12, 13)],
-    1,
-    rib,
-    12,
-    Y,
-)
-loft(
-    "Glove",
     [
-        (-101, 438, 53, 17, 17),
-        (-92, 433, 61, 17, 16),
-        (-86, 431, 67, 16, 16),
-        (-73, 429, 68, 17, 12),
-        (-53, 424, 63, 14, 9),
+        (166, 268, 47, 19, 21),
+        (181, 287, 64, 18, 19),
+        (197, 301, 88, 17, 17),
+        (209, 315, 99, 15, 16),
+        (225, 329, 109, 12, 13),
+        (239, 337, 112, 10, 10),
     ],
-    [11, 13, 11, 10],
+    1,
     rib,
-    12,
-    Y,
 )
-for i in range(4):
-    sweep(
-        "Glove finger",
-        [(-61, 433 - i * 6, 67), (-39, 433 - i * 6, 70), (-38, 425 - i * 6, 66), (-32, 420 - i * 6, 57)],
-        [4.3, 4, 3.8, 2],
-        11,
+limb(
+    "Wrist • ribbing",
+    [
+        (226, 329, 111, 12, 12),
+        (230, 332, 112, 14, 14),
+        (235, 336, 113, 15, 15),
+        (240, 338, 114, 14, 15),
+        (246, 338, 115, 13, 16),
+    ],
+    [11, 37, 37, 11],
+    rib,
+)
+limb(
+    "Glove • hand on hip",
+    [
+        (236, 337, 113, 11, 13),
+        (242, 339, 114, 14, 15),
+        (253, 337, 112, 14, 17),
+        (263, 331, 108, 17, 17),
+        (275, 324, 105, 19, 17),
+        (282, 321, 103, 16, 14),
+    ],
+    [11, 37, 37, 37, 11],
+    rib,
+)
+limb(
+    "Thumb • rest",
+    [
+        (247, 330, 103, 7, 9),
+        (259, 321, 93, 7, 9),
+        (273, 311, 86, 6, 6),
+        (283, 300, 75, 5, 5),
+        (293, 298, 67, 4, 4),
+    ],
+    11,
+    rib,
+    9,
+)
+
+
+def digit(name, knots, widths, owner):
+    rows = []
+    for i, w in enumerate(widths):
+        pt = curve(knots, i * (len(knots) - 1) / (len(widths) - 1))
+        rows.append((*pt, w, w * 1.04))
+    cloth = [37] * (len(rows) - 1)
+    cloth[0] = cloth[-2] = 11
+    return limb(name, rows, cloth, owner, 9)
+
+
+for i, (y, z, x, tip) in enumerate(
+    [(306, 96, 313, 316), (315, 106, 314, 331), (325, 113, 309, 340), (333, 115, 300, 348)]
+):
+    digit(
+        "Glove • curled finger",
+        [
+            (261, y + 10, z + 3),
+            (271, y + 3, z + 5),
+            (283, y, z + 6),
+            (x - 14, tip - 7, z + 1),
+            (x - 4, tip - 1, z - 6),
+            (x, tip, z - 9),
+        ],
+        [4, 5.1, 5.3, 5.1, 4.7, 4.5, 4.3, 4, 3.8, 3.5, 1.3],
         rib,
-        6,
-        0.86,
-        Y,
-        6,
     )
-pipe("Thumb", [(-74, 440, 64), (-64, 449, 60), (-54, 448, 53)], 5, 11, rib)
-loft(
+    seam_path(
+        "Glove • stitched knuckle", [(270, y, z + 8), (279, y - 3, z + 10), (287, y - 3, z + 11)], 0.6, 4
+    )
+seam_path("Glove • cuff seam", [(232, 343, 122), (236, 336, 129), (241, 330, 124), (245, 325, 121)], 1.2, 36)
+
+
+# Release hand. Give the middle finger the longest reach. The fingertips
+# describe a fan in plan and the palm is cupped, with its pad lower
+# than the metacarpals and the opposing thumb on the far side.
+limb(
     "Forearm",
-    [(125, 461, 9, 21, 22), (139, 480, 33, 21, 20), (159, 510, 57, 15, 16), (178, 544, 73, 11, 12)],
+    [
+        (438, 283, -66, 21, 23),
+        (447, 259, -59, 22, 22),
+        (456, 237, -49, 19, 21),
+        (466, 218, -38, 17, 18),
+        (478, 198, -27, 13, 14),
+        (490, 182, -19, 10.5, 11),
+        (501, 169, -16, 10, 10),
+    ],
     1,
     wrist,
-    14,
-    Z,
+    18,
 )
-loft(
-    "Cuff",
-    [(168, 522, 62, 15, 16), (169, 526, 65, 16, 17), (176, 539, 71, 15, 16), (180, 545, 74, 14, 14)],
-    [13, 11, 14],
+limb(
+    "Cuff • leather binding",
+    [
+        (493, 178, -18, 11, 11),
+        (495, 175, -17, 13, 13),
+        (499, 171, -16, 13, 14),
+        (502, 168, -15, 14, 14),
+        (503, 166, -14, 12, 11),
+    ],
+    [11, 37, 37, 11],
     wrist,
-    12,
-    Z,
 )
-loft(
-    "Open glove",
-    [(174, 538, 71, 10, 12), (182, 546, 74, 12, 13), (195, 550, 76, 9, 19), (208, 553, 80, 7, 16)],
-    10,
+limb(
+    "Glove • palm",
+    [
+        (496, 172, -16, 9, 10),
+        (503, 167, -15, 10, 14),
+        (510, 162, -15, 12, 17),
+        (521, 160, -15, 11, 21),
+        (532, 161, -15, 9, 22),
+        (540, 161, -15, 8, 19),
+        (545, 160, -15, 6, 15),
+    ],
+    [11, 37, 37, 11, 37, 11],
     palm,
-    12,
-    Y,
 )
-for i in range(4):
-    length = [31, 36, 32, 24][i]
-    z = 66 + i * 8
-    lift = [18, 13, 7, 4][i]
-    loft(
-        "Finger",
-        [
-            (201, 551 + i, z, 4.7, 4.4),
-            (216, 554 + i, z + 1, 4, 4),
-            (227 - i * 2, 555 + lift * 0.62, z + 2, 3.7, 3.6),
-            (209 + length, 554 + lift, z + 3, 3.4, 3),
-            (211 + length, 555 + lift, z + 3, 1.3, 2),
-        ],
-        [10, 11, 10, 11],
-        palm,
-        8,
-        Y,
+digits = []
+for i, (name, curve_pts) in enumerate(
+    [
+        ("Index", [(533, 158, -30), (544, 155, -29), (550, 148, -30), (554, 139, -32), (559, 136, -32)]),
+        ("Middle", [(537, 159, -21), (551, 155, -22), (560, 144, -22), (567, 137, -23), (574, 136, -24)]),
+        ("Ring", [(536, 161, -11), (550, 158, -10), (563, 149, -11), (575, 146, -9), (583, 148, -8)]),
+        ("Little", [(531, 164, -1), (543, 163, 1), (551, 158, 3), (558, 152, 6), (566, 151, 7)]),
+    ]
+):
+    joint = pivot(name, mark(*curve_pts[0]), palm)
+    digits.append(joint)
+    size = 1 - 0.12 * (i == 3)
+    digit(
+        "Glove • " + name,
+        curve_pts,
+        [size * v for v in [4.1, 4.9, 4.6, 4.3, 3.9, 3.7, 3.5, 3.1, 2.1, 1.2]],
+        joint,
     )
-    pipe("Gold trim", [(217, 555 + i, z + 1), (220, 556 + i, z + 2)], 4.15, 13, palm, 8)
-sweep(
-    "Thumb",
-    [(185, 549, 68), (195, 559, 59), (189, 568, 57), (205, 576, 54)],
-    [7, 6, 5, 2],
-    10,
-    palm,
-    8,
-    0.93,
-    Z,
+    if i == 2:
+        limb("Band", [(546, 159, -10, 4.85, 4.85), (549, 158, -10, 4.9, 4.9)], 13, joint, 10)
+thumb = pivot("Thumb", mark(505, 159, -24), palm)
+digit(
+    "Glove • thumb",
+    [(503, 164, -24), (511, 154, -29), (521, 150, -32), (531, 143, -37), (536, 136, -37)],
+    [7, 7.8, 7.4, 6.8, 6, 5.4, 5, 4.4, 3.9, 3, 1.6],
+    thumb,
 )
-panel("Gauntlet inlay", [(184, 546, 93), (196, 548, 97), (191, 552, 97)], 14, palm)
+seam_path("Glove • seam", [(509, 158, 0), (516, 154, 2), (530, 154, 3), (539, 156, 3)], 0.85, 4, palm)
+inset("Glove • inlay", [(510, 154, 1), (516, 150, 0), (528, 151, 3), (534, 155, 4)], 13, palm, 2)
+
 layer = 5
 
 
-def fold(name, pts, mat, j):
-    p = [V(v) + joints[bird][1] for v in pts]
-    panel(name, p, mat, j, (p[1] - p[0]).cross(p[2] - p[0]).normalized(), 0.3)
+def fold(name, pts, mat, j=bird):
+    p = [V(v) * 1.40 + joints[bird][1] for v in pts]
+    normal = (p[1] - p[0]).cross(p[2] - p[0]).normalized()
+    panel(name, p, mat, j, normal, 0.21)
 
 
+# Keep the creases sharp. Both roots meet on the common hinge along X,
+# and the front and back edges meet along the spine of the paper bird.
 for i, s in enumerate((-1, 1)):
-    fold("Breast", [(-15, -3, 0), (0, 10, 0), (13, 0, 0), (0, -6, 5 * s)], 21 if i else 13, bird)
-    fold("Keel", [(-15, -3, 0), (0, -6, 5 * s), (13, 0, 0)], 17, bird)
-    fold("Wing leading edge", [(-7, 1, 0), (8, 1, 0), (18, 26, 27 * s)], 15, wings[i])
-    fold("Wing underside", [(8, 1, 0), (17, 3, 10 * s), (18, 26, 27 * s)], 21, wings[i])
-    fold("Tail", [(5, 3, s * 3), (11, -1, 0), (35, 15, 0)], 14, bird)
-fold("Neck", [(-7, -3, 0), (-19, 22, 0), (-14, 21, 0), (0, 3, 0)], 14, bird)
-fold("Beak", [(-19, 22, 0), (-14, 21, 0), (-25, 13, 0)], 15, bird)
+    centre = (1, -2, 6 * s)
+    keel = (1, -8, 0)
+    throat = (-14, -2, 0)
+    tip = (14, 1, 0)
+    ridge = (1, 11, 0)
+    fold("Breast", [throat, centre, ridge], 21 if i else 13)
+    fold("Keel", [throat, centre, keel], 17)
+    fold("Flank", [ridge, centre, tip], 14)
+    fold("Breast • underside", [keel, centre, tip], 13)
+    # Valley fold and the two facets of the wing. Even edge-on, a
+    # sliver of dark amber separates the gold foil from the sunset.
+    lead = (-9, 0.89, 0)
+    aft = (10, 0.89, 0)
+    end = (16, 26, 29 * s)
+    middle = (2, 2, 9 * s)
+    elbow = (17, 4, 12 * s)
+    fold("Wing • root", [lead, middle, aft], 13, wings[i])
+    fold("Wing • foil", [lead, end, middle], 15, wings[i])
+    fold("Wing • fold", [middle, end, elbow], 14, wings[i])
+    fold("Wing • return", [middle, elbow, aft], 21, wings[i])
+    fold("Tail", [(4, 4, 0), (11, -1, 3 * s), (35, 15, 0)], 14)
+    fold("Tail • underside", [(11, -1, 3 * s), (14, -1, 0), (35, 15, 0)], 13)
+    fold("Neck", [(-11, 0, 0), (-19, 23, 0), (-15, 22, s * 1.6)], 14)
+    fold("Neck • inside", [(-11, 0, 0), (-15, 22, s * 1.6), (-3, 4, s * 2)], 21)
+    fold("Beak", [(-19, 23, 0), (-15, 22, s * 1.6), (-26, 13, 0)], 15)
+    fold("Throat", [(-15, 22, s * 1.6), (-18, 18, 0), (-26, 13, 0)], 17)
 
-# Six seconds at 27 fps. Author one cel every three frames and let the
-# runtime compare those 54 drawings with their interpolated poses.
-frames = 54
+# The third shot opens onto a landing pad. A thin warm edge, lit
+# seam and painted markings put the boots in contact with the roof.
+layer = 6
+groups.append(group("07 • Landing pad"))
+pad = pivot("Rooftop", (0, -floor_offset, 0))
+for i, (name, code) in enumerate(
+    (
+        ("Deck", "3d314a"),
+        ("Joint", "171326"),
+        ("Tar", "2b233b"),
+        ("Mauve", "48344d"),
+        ("Copper", "b36554"),
+        ("Sun strip", "ffbc68"),
+        ("Skylight", "67516b"),
+        ("Shadow", "201b31"),
+        ("Contact", "110f23"),
+        ("Reflector", "ffe6a4"),
+        ("Flare", "f18a5a"),
+        ("Night", "24182e"),
+    ),
+    54,
+):
+    paints[i] = (name, code)
+    mat = bpy.data.materials.new(name)
+    mat.diffuse_color = tuple((u / 255) ** 2.2 for u in bytes.fromhex(code)) + (1,)
+    if mat.node_tree is None:
+        mat.use_nodes = True
+    mats[i] = mat
+    paint_id[mat] = i
+
+
+def deck(points, coat, y=0):
+    pts = [V((x, y - floor_offset, z)) for x, z in points]
+    if (pts[1] - pts[0]).cross(pts[2] - pts[0]).y < 0:
+        pts.reverse()
+    surface("Landing pad", pts, [tuple(range(len(pts)))], [coat], pad)
+
+
+def slab(left, right, back, front, color, h=0):
+    deck([(left, back), (right, back), (right, front), (left, front)], color, h)
+
+
+def ledge(left, right, top, bottom, z, color):
+    points = [
+        (x, y - floor_offset, z) for x, y in [(left, bottom), (right, bottom), (right, top), (left, top)]
+    ]
+    surface("Edge", points, [(0, 1, 2, 3)], [color], pad)
+
+
+slab(-1600, 1600, -454, 810, 55, -1)
+for i in range(-4, 5):
+    x = 476 * i - 171
+    for j in range(3):
+        z = j * 370 - 444
+        slab(x, x + 471, z, z + 364, (54, 57, 54, 56)[(i + j) % 4])
+        slab(x, x + 470, z, z + 5, 60, 0.35)
+        slab(x - 1, x + 4, z, z + 364, 56, 0.48)
+        slab(x + 30, x + 82, z + 5, z + 13, 55, 0.52)
+        slab(x + 402, x + 436, z + 5, z + 13, 55, 0.52)
+    slab(x, x + 472, -473, -399, 56, 28)
+    ledge(x, x + 472, 29, -2, -399, 65)
+    ledge(x, x + 472, 30, 26, -398, 58)
+    ledge(x + 131, x + 346, 22, 12, -398, 55)
+    ledge(x + 145, x + 327, 19, 15, -397, 64)
+    ledge(x + 163, x + 310, 19, 16, -396, 63)
+    slab(x, x + 473, -473, -465, 59, 29)
+    for k in range(4):
+        offset = x + 237 + 22 * k
+        deck([(offset, -347), (offset + 12, -347), (offset + 50, -281), (offset + 38, -281)], 58, 0.88)
+slab(-1600, 1600, -380, -367, 58, 0.68)
+slab(-1600, 1600, -354, -351, 64, 0.78)
+slab(-1600, 1600, 260, 271, 58, 0.78)
+slab(-1600, 1600, 242, 246, 64, 0.88)
+
+# Cel cast shadows run away from the setting sun, softened at each sole.
+deck([(-55, -27), (9, -14), (-288, 380), (-286, 476), (-563, 720), (-822, 793)], 61, 1.3)
+deck([(149, -89), (212, -68), (-132, 440), (-695, 753), (-390, 422)], 61, 1.5)
+for u, v, angle in [(-23, 3, 0.092), (188, -78, 0.768)]:
+    for size, mat, h in [(1.26, 61, 1.7), (1, 62, 2.1)]:
+        pts = []
+        for k in range(16):
+            a = k * tau / 16
+            x = 44 * sin(a) * size
+            z = 87 * cos(a) * size + 37
+            pts.append((u + x * cos(angle) + z * sin(angle) - 6, v - x * sin(angle) + z * cos(angle) + 2))
+        deck(pts, mat, h)
+
+# The camera meets the painting at frame 34. Animate the shoulder, head
+# and eyes on different beats. Each key is exposed for three frames at 27 fps.
+frames = 72
+
+
+def ease(t):
+    t = between(t, 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def acting(i):
+    i %= frames
+    a = tau * (i - 11) / frames
+    phase = tau * i / frames
+    release = sin(pi * between((i - 24) / 26, 0, 1)) ** 2
+    flick = math.exp(-(((i - 27) / 2.4) ** 2)) - 0.50 * math.exp(-(((i - 23) / 1.8) ** 2))
+    address = ease((i - 12) / 6) * (1 - ease((i - 20) / 5))
+    # Start turned toward the bird. Lift the chin on "such", then
+    # lean into the camera on "punk". Recoil into the wrist flick.
+    wind_up = 1 - ease((i - 1) / 8) + ease((i - 62) / 10)
+    down = 1 - ease((i - 3) / 8) + ease((i - 62) / 10)
+    lead = ease((i - 1) / 4) * (1 - ease((i - 5) / 6))
+    settle = ease((i - 48) / 5) * (1 - ease((i - 58) / 10))
+    tense = ease((i - 22) / 4) * ease((33 - i) / 5)
+    gather = ease((i - 29) / 7) * ease((49 - i) / 6)
+    spine = rotation(
+        0.09 * sin(a) + 0.19 * wind_up - 0.15 * address - 0.43 * release + 0.15 * settle,
+        0.033 * sin(a * 2) + 0.089 * wind_up + 0.054 * address + 0.117 * gather,
+        -0.027 * sin(a) + 0.044 * wind_up - 0.04 * lead + 0.04 * address + 0.138 * release - 0.043 * settle,
+    )
+    gaze = rotation(
+        0.704
+        + 0.106 * sin(a)
+        + 0.23 * down
+        - 0.15 * lead
+        - 0.154 * address
+        - 0.78 * release
+        - 0.30 * settle
+        + 0.147 * tense,
+        -0.397
+        + 0.05 * sin(a)
+        + 0.33 * down
+        + 0.012 * lead
+        + 0.197 * address
+        - 0.09 * release
+        - 0.072 * flick
+        + 0.243 * tense
+        + 0.089 * gather
+        + 0.083 * settle,
+        -0.322 + 0.098 * sin(2 * a) + 0.27 * down + 0.165 * address + 0.39 * release - 0.052 * settle,
+    )
+    return a, phase, release, flick, spine, gaze
+
+
+# Each tuft has a second control, with a Hook weighted by distance
+# from the tie. Both the Blender scene and the vertex shader deform
+# the *same* continuous strands. No spring integration runs on the web.
+tip = {j: pivot(joints[j][0].name + " • ends", joints[j][1], j) for j in (*hair, fringe)}
+
+
+def tip_weight(j, vertex):
+    if j not in tip:
+        return 0
+    reach = vertex.co.length / scale
+    if j == fringe:
+        return ease((reach - 32) / 86)
+    if j in (ribbon, stream):
+        return ease((reach - 26) / 121)
+    return ease((reach - 63) / 195)
+
+
+for ob, j in parts:
+    if j not in tip:
+        continue
+    group_tip = ob.vertex_groups.new(name="Follow through")
+    for v in ob.data.vertices:
+        group_tip.add([v.index], tip_weight(j, v), "REPLACE")
+    flex = ob.modifiers.new("Follow through", "HOOK")
+    flex.object = joints[tip[j]][0]
+    flex.vertex_group = group_tip.name
+    flex.falloff_type = "NONE"
+    flex.matrix_inverse = Matrix.Identity(4)
+
+
+def wind_motion(k):
+    # A wind-loaded spring pulls two guides behind the moving tie.
+    # Integrate at 90 Hz, settling into a loop before sampling the keys.
+    # Light silk tracks the gusts faster than the lower heavy curls.
+    silk = k >= 3
+    mass = [1.0, 1.34, 1.55, 0.55, 0.69][k]
+    lengths = (80, 166 if silk else 240)
+    positions = [V(), V()]
+    speeds = [V(), V()]
+    out = []
+    dt = 1 / 90
+    for step in range(-frames * 20, frames * 10):
+        f = step / 10
+        a, _phase, release, flick, spine, gaze = acting(f)
+        anchor = joints[rib][1] + spine @ (
+            neck_pivot - joints[rib][1] + gaze @ (tie_socket - joints[head][1])
+        )
+        start = V((anchor.z, -anchor.y, 0))
+        shifts = []
+        for m, reach in enumerate(lengths):
+            lag = 0.47 * k + 0.74 * m
+            gust = 0.064 * sin(3 * a - lag) + 0.047 * cos(5 * a - lag * 1.6) + 0.02 * sin(7 * a - lag)
+            lift = gust * (1.55 if silk else 0.89) + 0.14 * release - 0.052 * flick
+            wind = 0.098 * sin(2 * a + k * 0.28 - 0.62 * m) + 0.05 * sin(4 * a - lag)
+            target = V((wind, -lift, 0))
+            if m:
+                target = target * 0.63 + shifts[0] * 0.37
+            goal = start + reach * target
+            if step == -frames * 20:
+                positions[m] = goal
+            freq = (14 - 6.1 * m) / math.sqrt(mass)
+            acceleration = (goal - positions[m]) * freq**2 - speeds[m] * 1.36 * freq
+            speeds[m] += acceleration * dt
+            positions[m] += speeds[m] * dt
+            shifts.append((positions[m] - start) / reach)
+        if step >= 0 and step % 10 == 0:
+            out.append(shifts)
+    return out
+
+
+responses = [wind_motion(k) for k in range(len(hair))]
+
+
+def breeze(k, i, m):
+    shifts = responses[k]
+    # The reference pose at 34 is also the neutral pose of the guides.
+    yaw, roll, _ = shifts[i % frames][m] - shifts[11][m]
+    yaw = between(yaw, -0.37, 0.37)
+    roll = between(roll, -0.34, 0.34)
+    return rotation(yaw, 0, roll) @ hero
+
+
 for i in range(frames + 1):
-    a = tau * i / frames
-    beat = (1 - cos(a)) / 2
-    release = sin(pi * max(0, min(1, (i - 14) / 32))) ** 2
+    a, phase, release, flick, spine, gaze = acting(i)
+    # Reach before she releases the crane. Fold the hand back across her
+    # chest on the bank, then turn the palm up and cushion the return.
+    show = ease((i - 20) / 5) * ease((32 - i) / 4)
+    gather = ease((i - 29) / 9) * ease((49 - i) / 7)
+    recover = ease((i - 43) / 6) * ease((59 - i) / 6)
+    catch = math.exp(-(((i - 53) / 2.1) ** 2)) - 0.43 * math.exp(-(((i - 49) / 2.6) ** 2))
     for j, (ob, v, parent) in enumerate(joints):
-        pitch = yaw = roll = 0
+        rot = Matrix.Identity(3)
         delta = V()
         if j == rib:
-            yaw = 0.13 + 0.22 * sin(a - 0.55)
-            roll = -0.041 + 0.061 * cos(a) - 0.055 * release
-            pitch = 0.028 * sin(a * 2)
+            rot = spine
             delta.y = 2 * sin(a * 2)
         elif j == head:
-            yaw = 0.11 + 0.146 * sin(a - 1.6) - 0.69 * release
-            roll = 0.06 * sin(2 * a + 0.5) - 0.08
-            pitch = 0.04 + 0.1 * sin(a) - 0.21 * release
+            rot = spine.transposed() @ gaze
+            delta = neck_pivot - v
         elif j == fringe:
-            roll = 0.042 * sin(a * 3 - 0.8)
-            pitch = 0.035 * cos(a * 3)
-        elif j == tail:
-            yaw = 0.045 + 0.115 * cos(a * 2 - 0.5)
-            roll = 0.05 - 0.12 * sin(a * 2 - 0.65) + 0.07 * cos(a * 3) - 0.03 * release
-            pitch = 0.09 * cos(a)
-        elif j == stream:
-            roll = 0.18 * sin(a * 3 + 0.4) + 0.09
-            yaw = -0.19 * cos(a * 2)
+            rot = rotation(0.045 * release, 0.032 * sin(3 * a), 0.031 * sin(3 * a) + 0.069 * release)
+        elif j == tip[fringe]:
+            sway = 0.063 * sin(3 * a - 0.64) - 0.061 * flick
+            rot = rotation(0.031 * sin(a * 2), 0.052 * sin(4 * a), sway + 0.09 * release)
+        elif j in hair:
+            rot = gaze.transposed() @ breeze(hair.index(j), i, 0)
+        elif parent in hair:
+            k = hair.index(parent)
+            rot = breeze(k, i, 0).transposed() @ breeze(k, i, 1)
         elif j in ears:
-            pitch = 0.12 * sin(a * 3 + j)
-            roll = 0.15 * sin(a * 3 - 0.45) + 0.05 * cos(a * 4 + j)
+            rot = gaze.transposed() @ rotation(
+                0.19 * sin(a * 2),
+                0.12 * sin(a * 3 + j) - 0.22,
+                0.124 * sin(a * 3 + j) - (0.118 if j == ears[1] else 0.031),
+            )
         elif j == arm:
-            roll = -0.05 + 0.19 * release + 0.04 * sin(a)
+            rot = rotation(
+                -0.21 * release - 0.095 * gather - 0.09 * show,
+                0.083 * flick - 0.05 * gather,
+                0.19 * flick + 0.19 * release + 0.041 * sin(a) - 0.105 * gather - 0.13 * catch,
+            )
         elif j == wrist:
-            roll = 0.18 * cos(a - 1.4) + 0.23 * release
-            yaw = -0.15 * sin(a - 0.5)
+            rot = rotation(
+                -0.14 * sin(a) - 0.23 * gather - 0.08 * show,
+                0.045 * sin(a) + 0.29 * gather + 0.095 * show,
+                0.061 * sin(a)
+                + 0.14 * flick
+                - 0.31 * release
+                + 0.51 * gather
+                + 0.16 * recover
+                - 0.12 * catch,
+            )
         elif j == palm:
-            roll = -0.1 + 0.11 * sin(a - 0.4) - 0.13 * release
+            rot = rotation(
+                -0.11 * release - 0.21 * gather,
+                -0.19 * flick + 0.09 * sin(a),
+                0.31 * flick
+                - 0.29 * release
+                + 0.07 * sin(a)
+                + 0.47 * gather
+                + 0.035 * recover
+                - 0.12 * catch,
+            )
+            rot = rot @ rotation(0, 0.88 * show + 0.43 * gather + 0.46 * recover, 0)
+        elif j in digits:
+            k = digits.index(j)
+            splay = (k - 1.5) * (0.13 * show + 0.09 * recover)
+            rot = rotation(
+                0.038 * (k - 1.5) * flick - splay,
+                0,
+                (-0.09 + 0.081 * k) * sin(a)
+                + (0.20 - 0.099 * k) * flick
+                - 0.11 * release
+                + (0.28 + 0.13 * k) * gather
+                - (0.10 + 0.093 * k) * recover
+                + 0.20 * catch,
+            )
+        elif j == thumb:
+            rot = rotation(
+                0.055 * sin(phase) + 0.28 * show,
+                0.06 + 0.06 * recover,
+                flick * 0.25 + 0.1 * sin(phase * 2) - 0.08 * show + 0.16 * gather,
+            )
         elif j == bird:
-            # Follow the palm until lift-off. Then fly above her brow in world space.
             bpy.context.view_layer.update()
             hand = joints[palm][0].matrix_world
-            at = C.transposed() @ (hand @ (C @ V((28, 62 + 7 * sin(3 * a), 7)) * scale)) / scale
-            lift = sin(pi * max(0, min(1, (i - 16) / 29)))
-            target = V((185 - 346 * release, 792 + 24 * cos(4 * a), 140 - 43 * sin(2 * a)))
-            at.x = at.x * (1 - lift) + target.x * lift
-            at.y += (target.y - at.y) * min(1, lift * 1.52)
-            at.z += (target.z - at.z) * lift
+            hold = C.transposed() @ (hand @ (C @ V((37, 21, 9)) * scale)) / scale
+            hold.y += 66 + 5 * sin(3 * phase) - floor_offset
+            # Throw from her moving palm. The bird makes a banked turn across
+            # the skyline. Keep the wings above the eyes on both crossings.
+            flight = [
+                hold,
+                V((205, 730, 51)),
+                V((89, 789, 102)),
+                V((-35, 796, 147)),
+                V((-156, 781, 220)),
+                V((-208, 784, 364)),
+                V((-139, 798, 476)),
+                V((-34, 798, 434)),
+                V((66, 794, 268)),
+                V((155, 751, 104)),
+                V((209, 686, 52)),
+                hold,
+            ]
+            u = 11 * max(0, min(1, (i - 26) / 26))
+            at = curve(flight, u)
+            turn = [-0.54, -0.27, 0.14, 0.26, 0.56, 1.44, 2.50, 2.93, 3.33, 3.83, 5.08, tau - 0.54]
+            yaw = curve([(r, 0, 0) for r in turn], u).x
             delta = at - v
-            roll = 0.13 * sin(a * 3)
-            yaw = -0.59 + 0.42 * sin(a) - pi * 0.63 * release
+            rise = math.exp(-(((i - 28) / 2.5) ** 2))
+            rot = rotation(
+                yaw,
+                0.13 * cos(3 * phase) + 0.56 * release,
+                0.16 * sin(phase * 3) - 0.12 * release - 0.35 * rise,
+            )
         elif j in wings:
-            pitch = (1 if j == wings[0] else -1) * (0.64 * sin(6 * a) + 0.19)
+            rot = rotation(0, (1 if j == wings[0] else -1) * (0.82 * sin(8 * phase) + 0.02), 0)
+        if parent is None:
+            delta.y += floor_offset
         ob.location = C @ (v - (joints[parent][1] if parent is not None else V()) + delta) * scale
-        rot = Matrix.Rotation(yaw, 3, Y) @ Matrix.Rotation(pitch, 3, X) @ Matrix.Rotation(roll, 3, Z)
-        ob.rotation_quaternion = (C @ rot @ C.transposed()).to_quaternion()
+        orient = (C @ rot @ C.transposed()).to_quaternion()
+        if orient.dot(ob.rotation_quaternion) < 0:
+            orient.negate()
+        ob.rotation_quaternion = orient
         for prop in ("location", "rotation_quaternion"):
             ob.keyframe_insert(data_path=prop, frame=i * 3 + 1)
 
+
+# Export the same held mouth shapes seen on the Blender timeline.
+yura_studio.hold_on_threes()
 scene.frame_set(1)
 scene.world = bpy.data.worlds.new("Softbox")
 scene.world.color = (0.55, 0.55, 0.55)
-studio = group("07 • Studio")
+studio = group("08 • Studio")
 
 
 def aim(ob, at):
@@ -988,8 +3483,8 @@ for p, w in [((-320, 1240, 650), 110), ((500, 890, -300), 160)]:
     lamp.size = 2.3
     o = bpy.data.objects.new("Softbox", lamp)
     studio.objects.link(o)
-    o.location = C @ V(p) * scale
-    aim(o, (0, 530, 0))
+    o.location = C @ (V(p) + Y * floor_offset) * scale
+    aim(o, (0, 530 + floor_offset, 0))
 cam = bpy.data.objects.new("Portrait", bpy.data.cameras.new("Portrait"))
 studio.objects.link(cam)
 scene.camera = cam
@@ -997,6 +3492,7 @@ cam.data.type = "ORTHO"
 
 
 def camera(angle, y, w, elev=0):
+    y += floor_offset
     cam.location = (
         C @ V((1250 * sin(angle) * cos(elev), y + 1250 * sin(elev), 1250 * cos(angle) * cos(elev))) * scale
     )
@@ -1004,15 +3500,7 @@ def camera(angle, y, w, elev=0):
     cam.data.ortho_scale = w * scale
 
 
-camera(-0.29, 598, 876)
-# Open on a framed, textured preview without lights and control axes in the way.
-for area in bpy.context.screen.areas:
-    if area.type == "VIEW_3D":
-        viewport = area.spaces.active
-        viewport.overlay.show_overlays = False
-        viewport.shading.color_type = "TEXTURE"
-        viewport.region_3d.view_perspective = "CAMERA"
-        viewport.region_3d.view_camera_zoom = 12
+camera(0, 598, 876)
 scene.render.resolution_percentage = 100
 scene.render.resolution_x = 960
 scene.render.resolution_y = 600
@@ -1023,8 +3511,9 @@ scene.render.film_transparent = True
 scene.render.image_settings.file_format = "PNG"
 scene.view_settings.view_transform = "Standard"
 bpy.context.preferences.filepaths.save_version = 0
-bpy.ops.wm.save_as_mainfile(filepath=str(root / "art-source/yura/Yura.blend"), compress=True)
 if os.getenv("CHECK_YURA"):
+    scene.frame_set(34)
+    groups[layer].hide_render = True
     folder = Path(os.environ["CHECK_YURA"])
     folder.mkdir(exist_ok=True, parents=True)
     scene.cycles.samples = 8
@@ -1032,18 +3521,29 @@ if os.getenv("CHECK_YURA"):
     scene.render.resolution_x = 420
     scene.render.resolution_y = 510
     clay = bpy.data.materials.new("Clay")
+    clay.diffuse_color = (0.315, 0.286, 0.337, 1)
+    if clay.node_tree is None:
+        clay.use_nodes = True
+    clay_bs = next(n for n in clay.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+    clay_bs.inputs["Base Color"].default_value = clay.diffuse_color
+    clay_bs.inputs["Roughness"].default_value = 0.82
     for mode in ("colour", "clay"):
         scene.view_layers[0].material_override = clay if mode == "clay" else None
         for i in range(10):
-            camera(i * pi / 4, 381, 866 if i < 8 else 798, 0 if i < 8 else (1 if i == 8 else -1) * 1.48)
+            camera(i * pi / 4, 265, 1094 if i < 8 else 946, 0 if i < 8 else (1 if i == 8 else -1) * 1.48)
             scene.render.filepath = str(folder / f"{mode}{i}.png")
             bpy.ops.render.render(write_still=True)
-        camera(-0.34, 666, 246)
+        camera(-0.035, 666, 246)
         scene.render.filepath = str(folder / f"{mode}detail.png")
         bpy.ops.render.render(write_still=True)
 
-# Export evaluated Blender triangles and sampled joint transforms together.
-# Two position bands, three normal fields and a joint/material/UV band.
+    scene.view_layers[0].material_override = None
+    groups[layer].hide_render = False
+    scene.render.resolution_x = 960
+    scene.render.resolution_y = 600
+    scene.render.filepath = "//"
+# One small RGB texture holds the rig and face keys. Geometry goes
+# into interleaved attributes so the GPU can reuse transformed vertices.
 W = 1024
 
 
@@ -1060,13 +3560,63 @@ def split(v):
     return bytes(x >> 8 for x in q), bytes(x & 255 for x in q)
 
 
+# Measure local visibility on the dressed model. A cosine-weighted
+# hemisphere darkens overlapping folds without painting in a key light.
+# The separate back-light visibility masks the bright sunset rim.
+def bake_visibility():
+    scene.frame_set(34)
+    points, triangles = [], []
+    for ob, j in parts:
+        if j in (bird, *wings, pad) or ob.name.startswith("Stitch"):
+            continue
+        start = len(points)
+        points.extend(ob.matrix_world @ v.co / scale for v in ob.data.vertices)
+        ob.data.calc_loop_triangles()
+        triangles.extend(tuple(k + start for k in t.vertices) for t in ob.data.loop_triangles)
+    bvh = BVHTree.FromPolygons(points, triangles, all_triangles=True)
+    rays = []
+    for i in range(24):
+        r = math.sqrt((i + 0.5) / 24)
+        angle = i * 2.39996323
+        rays.append(V((r * cos(angle), r * sin(angle), math.sqrt(1 - r * r))))
+    sun = C @ V((0.87, 0.31, -0.5)).normalized()
+
+    def sample(p, n):
+        at = p + n * 0.52
+        frame = Z.rotation_difference(n)
+        covered = 0.0
+        for ray in rays:
+            distance = bvh.ray_cast(at, frame @ ray, 24)[3]
+            if distance is not None:
+                covered += 1 - distance / 24
+        bright = bvh.ray_cast(at, sun, 98)[0] is None
+        return 1 - covered / len(rays), float(bright)
+
+    light = {}
+    for ob, j in parts:
+        basis = ob.matrix_world.to_3x3()
+        for v in ob.data.vertices:
+            if j in (bird, *wings) or v.normal.length < 0.05:
+                light[ob, v.index] = (1, 1)
+            else:
+                light[ob, v.index] = sample(ob.matrix_world @ v.co / scale, (basis @ v.normal).normalized())
+    return light
+
+
+visibility = bake_visibility()
+
 scene.frame_set(1)
-records = []
+geometry = yura_mesh.Geometry()
+custom = {}
 for ob, j in parts:
     me = ob.data
+    normals = [(0, 0, 0)] * len(me.loops)
+    widths = [0.0] * len(me.vertices)
+    colours = [(1, 1, 1, 1)] * len(me.vertices)
+    custom[ob] = normals, widths, colours
     me.calc_loop_triangles()
     for tri in me.loop_triangles:
-        mat = mats.index(me.materials[tri.material_index])
+        mat = paint_id[me.materials[tri.material_index]]
         if tri.area < 1e-12:
             continue
         for loop_index in tri.loops:
@@ -1076,84 +3626,128 @@ for ob, j in parts:
             raw = C.transposed() @ tri.normal
             hull = C.transposed() @ vert.normal
             clean = hull.copy()
-            if mat == 0:
+            if mat == 0 or 23 <= mat <= 27 or 50 <= mat <= 53:
                 # Broad cheek planes, independent of the tiny modeled nose.
                 clean = V((bind.x * 0.017, (bind.y - 673) * 0.008, 1)).normalized()
             elif j in (head, fringe) and mat in (3, 4, 5, 16):
                 cap = (bind - V((0, 681, 0))).normalized()
                 clean = (cap * 0.79 + hull * 0.21).normalized()
-            elif j == tail:
+            elif j in (tail, mane, lining):
                 clean = (hull * 0.55 + V((0, 0.3, 0.5))).normalized()
+            elif ob.name.startswith("Pressure suit"):
+                # Flow over the chest as one broad plane, controlling
+                # how quickly the shadow breaks around the side seam.
+                plane = V(((bind.x - 38) * 0.011, (bind.y - 555) * 0.016, 1)).normalized()
+                clean = (plane * 0.64 + hull * 0.36).normalized()
             elif j in (bird, *wings):
                 clean = raw
             u, v = 0, 0
-            if mat == 0:
+            if me.uv_layers.active:
                 u, v = me.uv_layers.active.data[loop_index].uv
                 v = 1 - v
-            records.append(
-                (
-                    *split(pos / 400),
-                    pack(raw),
-                    pack(clean),
-                    pack(hull),
-                    bytes((mat, unit(u), unit(v))),
-                    bytes((j, 0, 0)),
+            ambient, rim = visibility[ob, vert.index]
+            weight = 1.0
+            if mat in (13, 14, 15, 21, 36, 37):
+                weight = 0.6
+            if mat == 0:
+                weight = 0.27 if bind.z > 40 else 0.65
+            if mat in (3, 5, 16):
+                progress = vert.index / len(me.vertices)
+                weight = 0.82 * min(1, (1 - progress) * 5.5)
+                if ob.name.startswith(("Fine", "Cheek", "Loose", "Temple • tip")):
+                    weight *= 0.53
+            if j in (stream, ribbon):
+                weight = 0.39
+            if j in (bird, *wings):
+                weight = 0.52
+            if 23 <= mat <= 27 or mat >= 50 or ob.name.startswith("Stitch"):
+                weight = 0
+            normals[loop_index] = C @ clean
+            widths[vert.index] = weight
+            # The Blender preview stores the contact tint alongside the
+            # hand-shaped lighting normals on the original editable mesh.
+            if mat == 0 or 23 <= mat <= 27 or 50 <= mat <= 53:
+                cheek = math.exp(-(((abs(bind.x) - 18) / 16) ** 2) - ((bind.y - 666) / 9) ** 2)
+                shade = (1, 1 - 0.21 * cheek, 1 - 0.12 * cheek, 1)
+            elif mat in (6, 15, 38) or ob.name.startswith("Stitch") or j in (bird, *wings, pad):
+                shade = (1, 1, 1, 1)
+            elif mat == 1 and j == rib and bind.y > 581:
+                cast = bind.y - 635 + bind.x * 0.5 + (bind.z + 24) * 0.18 + 5
+                shade = (0.042, 0.016, 0.028, 1) if cast > 0 else (0.86, 0.70, 0.70, 1)
+            else:
+                r = min(1, max(0, (ambient - 0.06) / 0.91))
+                t = r * r * (3 - 2 * r)
+                shade = (0.09 + 0.98 * t, 0.055 + 0.98 * t, 0.11 + 0.94 * t, 1)
+            colours[vert.index] = shade
+            u, v = round(u * 65535), round(v * 65535)
+            high, low = split(pos / (1200 if j == pad else 400))
+            bend = (
+                (vert.index % 256, vert.index // 256)
+                if ob == lips
+                else (tip.get(j, 0), unit(tip_weight(j, vert)))
+            )
+            geometry.add(
+                bytes(
+                    (
+                        *high,
+                        mat,
+                        *low,
+                        j,
+                        *pack(clean),
+                        unit(ambient),
+                        *pack(hull),
+                        unit(rim),
+                        u >> 8,
+                        v >> 8,
+                        u & 255,
+                        v & 255,
+                        unit(weight),
+                        *bend,
+                        0,
+                    )
                 )
             )
-rows = math.ceil(len(records) / W)
-height = rows * 7 + frames + 1
-buf = bytearray(W * height * 3)
+
+
+# Four high bytes and four low bytes per transform column group,
+# then the evaluated shape keys, then a final row of palette colours.
+if (
+    8 * len(joints) > yura_mesh.LIP_START
+    or yura_mesh.LIP_START + 8 * math.ceil(len(lips.data.vertices) / 4) > W
+):
+    raise ValueError("Pose exceeds the shader's transform or mouth allocation")
+rig = np.zeros((frames + 1, W, 3), dtype=np.uint8)
 
 
 def put(x, y, b):
-    offset = (y * W + x) * 3
-    buf[offset : offset + 3] = b
+    rig[y, x] = tuple(b)
 
 
-for i, rec in enumerate(records):
-    for k, data in enumerate(rec):
-        put(i % W, i // W + rows * k, data)
 for i in range(frames):
     scene.frame_set(i * 3 + 1)
     for j, (ob, _, _) in enumerate(joints):
         world = ob.matrix_world
-        rotation = C.transposed() @ world.to_3x3() @ C
-        offset = (C.transposed() @ world.translation / scale - V((0, 400, 0))) / 400
-        for k, col in enumerate([*rotation.col, offset]):
+        basis = C.transposed() @ world.to_3x3() @ C
+        offset = (C.transposed() @ world.translation / scale - V((0, 400 + floor_offset, 0))) / 400
+        for k, col in enumerate([*basis.col, offset]):
             hi, lo = split(col)
-            put(j * 8 + k, 7 * rows + i, hi)
-            put(j * 8 + k + 4, 7 * rows + i, lo)
-for i, c in enumerate(colors):
-    put(i, height - 1, bytes.fromhex(c))
+            put(j * 8 + k, i, hi)
+            put(j * 8 + k + 4, i, lo)
+    evaluated = lips.evaluated_get(bpy.context.evaluated_depsgraph_get())
+    for q, vertex in enumerate(evaluated.data.vertices):
+        index = yura_mesh.LIP_START + q // 4 * 8 + q % 4
+        hi, lo = split(C.transposed() @ vertex.co / scale / 400)
+        put(index, i, hi)
+        put(index + 4, i, lo)
+for i, (_, c) in paints.items():
+    put(i, -1, bytes.fromhex(c))
 
 
-def chunk(tag, b):
-    return struct.pack(">I", len(b)) + tag + b + struct.pack(">I", zlib.crc32(tag + b))
+geometry.export(root / "src/engine/art/meshes", rig, head, root / "src/demos/anime_3d.goose")
 
 
-def write_atlas(dest):
-    raw = b"".join(b"\0" + buf[y * W * 3 : (y + 1) * W * 3] for y in range(height))
-    data = chunk(b"IHDR", struct.pack(">IIBBBBB", W, height, 8, 2, 0, 0, 0))
-    data += chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b"")
-    dest.write_bytes(b"\x89PNG\r\n\x1a\n" + data)
-
-
-write_atlas(root / "src/engine/art/meshes/yura.png")
-print(
-    "Yura",
-    len(records) // 3,
-    "triangles",
-    len(parts),
-    "parts",
-    len(colors),
-    "materials",
-    len(joints),
-    "joints",
-    height,
-    "rows",
+# Build the native preview only after exporting the original surfaces.
+yura_studio.setup(
+    scene, cam, mats, parts, custom, root / "public/art/bg/yura-city.webp", C, scale, floor_offset
 )
-source = root / "src/demos/anime_3d.goose"
-s = source.read_text()
-for key, value in [("MESH_H", height), ("NUM_VERTS", len(records))]:
-    s = re.sub(rf"let {key} = \d+;", f"let {key} = {value};", s)
-source.write_text(s)
+bpy.ops.wm.save_as_mainfile(filepath=str(root / "art-source/yura/Yura.blend"), compress=True)
