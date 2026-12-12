@@ -149,6 +149,15 @@ def rotation(yaw=0, pitch=0, roll=0):
     return Matrix.Rotation(yaw, 3, Y) @ Matrix.Rotation(pitch, 3, X) @ Matrix.Rotation(roll, 3, Z)
 
 
+def between(x, a, b):
+    return min(b, max(a, x))
+
+
+def ease(t):
+    t = between(t, 0, 1)
+    return t * t * (3 - 2 * t)
+
+
 hero = rotation(0.758, -0.397, -0.322)
 origin = V((0, 674, 0))
 
@@ -533,7 +542,10 @@ def portrait():
                 cheek = math.exp(-(((u - 20) / 13) ** 2) - ((y - 662) / 7.6) ** 2)
                 z += 1.35 * cheek - 1.6 * socket
                 z -= 1.5 * math.exp(-(((u - 13) / 8) ** 2) - ((y - 647) / 7) ** 2)
-            pts.append((x, y, z))
+            # Sweep the underside up toward the ear and into the nape.
+            # Keep the lips and cheek marks on the same curved surface.
+            underside = ease((32 - z) / 44) * ease((674 - y) / 22)
+            pts.append((x, y + 5.2 * underside, z))
     me = surface(
         "Portrait • cheek and jaw", pts, grid(n, len(contours)), [0] * ((len(contours) - 1) * n + 2), head
     )
@@ -541,7 +553,10 @@ def portrait():
     # Interpolate distance before cutting the shadow, as in the FACE shader.
     jaw = me.attributes.new("Jaw contour", "FLOAT", "POINT")
     for datum, (x, y, z) in zip(jaw.data, pts):
-        datum.value = y - 674 + 0.49 * z + 29.9 - 0.18 * abs(x) - 0.01 * x * x
+        # Round the tip, then steepen the sides behind the cheeks.
+        rise = 0.59 * (math.hypot(x, 2.5) - 2.5) + 0.011 * x * x
+        retreat = 0.46 * (34 - z) + 0.36 * max(24 - z, 0)
+        datum.value = y - 627.15 - rise - retreat
     skin = tree(me, head)
     for r in (False, True):
         makeup(
@@ -661,8 +676,7 @@ def ear(side):
 
 def earrings():
     for s in (-1, 1):
-        # The lobe and hook share an anchor. The two earring drops swing
-        # on independent joints and are plumb in the hero pose.
+        # The lobe and hook share an anchor, with a separate swing for each drop.
         ear(s)
         j = ears[int(s > 0)]
         a = joints[j][1]
@@ -998,30 +1012,30 @@ sheet_lock(
 sheet_lock(
     "Ear • lining", [(340, 261, 8, 15), (339, 370, 16, 27), (371, 486, 23, 12), (428, 558, 31, 0)], fringe, 5
 )
+# Part the locks in front of and behind the far ear. In the close-up
+# the pendant needs room to swing between the cheek and the collar.
 lock(
     "Temple • right",
-    [(31, 695, 26, 7.6), (36, 673, 19, 7.2), (36, 650, 16, 5.9), (43, 628, 17, 3.4), (50, 614, 23, 0)],
+    [(31, 695, 26, 7.6), (37, 673, 24, 7.2), (42, 650, 21, 5.9), (46, 628, 18, 3.4), (50, 614, 23, 0)],
     fringe,
     map_to=silk,
     guide=(0.95, 0, 0.4),
 )
 lock(
     "Right curl",
-    [(32, 694, 28, 2.5), (31, 660, 28, 3.1), (29, 645, 29, 1.7), (24, 636, 30, 0)],
+    [(32, 694, 28, 2.5), (31, 660, 28, 3.1), (31, 645, 29, 1.7), (28, 638, 30, 0)],
     fringe,
     5,
     guide=(0.7, 0.0, 0.8),
 )
 lock(
     "Ocean sweep",
-    [(35, 683, 20, 3.4), (35, 657, 20, 5.6), (35, 636, 25, 4.1), (41, 620, 31, 2.3), (49, 611, 29, 0)],
+    [(35, 683, 20, 3.4), (36, 657, 26, 5.6), (37, 636, 29, 4.1), (41, 620, 31, 2.3), (49, 611, 29, 0)],
     fringe,
     5,
     guide=(0.58, 0, 0.8),
 )
-sheet_lock(
-    "Fine jade", [(750, 285, -3, 3), (746, 382, -8, 8), (681, 524, 4, 12), (592, 663, 36, 0)], fringe, 5
-)
+lock("Fine jade", [(30, 682, 27, 0.6), (40, 668, 13, 1.6), (37, 637, -2, 2.4), (14, 597, 2, 0)], fringe, 5)
 lock(
     "Quill",
     [(34, 699, 31, 2), (42, 675, 26, 3.7), (48, 648, 19, 2.2), (44, 633, 21, 1), (37, 630, 27, 0)],
@@ -1030,19 +1044,22 @@ lock(
     guide=(0.68, 0, 0.81),
 )
 
-sheet_lock(
+lock(
     "Nape • down",
-    [(738, 350, -10, 11), (686, 465, -10, 38), (649, 535, 16, 22), (590, 626, 34, 0)],
+    [(36, 674, 15, 2.2), (39, 654, -5, 7.6), (21, 630, -2, 4.4), (5, 605, 5, 0)],
     fringe,
     5,
 )
 sheet_lock(
     "Nape • lift", [(715, 317, -17, 8), (726, 428, -16, 42), (723, 526, -8, 22), (782, 671, 11, 0)], fringe, 5
 )
-sheet_lock(
-    "Flare", [(765, 268, -4, 3), (773, 404, -2, 9), (752, 530, 7, 5), (764, 680, 16, 0)], fringe, map_to=plume
+lock(
+    "Flare",
+    [(32, 686, 30, 0.6), (45, 661, 23, 1.8), (46, 634, 17, 1), (54, 604, 13, 0)],
+    fringe,
+    map_to=plume,
 )
-sheet_lock("Sideburn", [(781, 328, 0, 9), (752, 424, 5, 14), (723, 479, 6, 9), (710, 543, -2, 0)], fringe, 5)
+lock("Sideburn", [(36, 673, 30, 1.8), (40, 654, 23, 2.8), (42, 644, 16, 1.8), (45, 628, 7, 0)], fringe, 5)
 sheet_lock(
     "Ear • thread", [(422, 256, 26, 6), (367, 357, 44, 8), (360, 427, 46, 3), (421, 485, 53, 0)], fringe, 5
 )
@@ -1576,10 +1593,6 @@ def sections(name, rows, owner, paint, back=11, *, n=32, shape=None, print_at=No
                 colors.append(material)
     faces = [tuple(reversed(f)) for f in grid(n, len(rows))]
     return surface(name, pts, faces, colors + [colors[n // 2], colors[-n // 2]], owner, uv)
-
-
-def between(x, a, b):
-    return min(b, max(a, x))
 
 
 # Both edges of the collar tuck underneath the jaw. The high side of
@@ -3212,14 +3225,33 @@ for u, v, angle in [(-23, 3, 0.092), (188, -78, 0.768)]:
             pts.append((u + x * cos(angle) + z * sin(angle) - 6, v - x * sin(angle) + z * cos(angle) + 2))
         deck(pts, mat, h)
 
-# The camera meets the painting at frame 34. Animate the shoulder, head
-# and eyes on different beats. Each key is exposed for three frames at 27 fps.
+# Animate the shoulder, head and eyes on different beats. Hold each
+# pose for three frames at 27 fps. Frame 34 is the first chin lift.
 frames = 72
 
 
-def ease(t):
-    t = between(t, 0, 1)
-    return t * t * (3 - 2 * t)
+def chin_pitch(i):
+    # A strong chin lift and a low camera together foreshorten the face.
+    # Key the pitch in degrees independently of shoulder and wrist motion.
+    keys = (
+        (0, -6),
+        (5, -3),
+        (11, -8.5),  # Lift on "such".
+        (16, -3),  # Dip into "punk".
+        (20, -7.2),
+        (23, -11),
+        (27, -8),
+        (35, -13),  # Follow the crane with the eyes leading.
+        (41, -12),
+        (50, -5),
+        (54, -9),
+        (64, 1),
+        (67, 4),
+        (frames, -6),
+    )
+    for (start, a), (end, b) in pairwise(keys):
+        if i <= end:
+            return math.radians(a + (b - a) * ease((i - start) / (end - start)))
 
 
 def acting(i):
@@ -3229,14 +3261,14 @@ def acting(i):
     release = sin(pi * between((i - 24) / 26, 0, 1)) ** 2
     flick = math.exp(-(((i - 27) / 2.4) ** 2)) - 0.50 * math.exp(-(((i - 23) / 1.8) ** 2))
     address = ease((i - 12) / 6) * (1 - ease((i - 20) / 5))
-    # Start turned toward the bird. Lift the chin on "such", then
-    # lean into the camera on "punk". Recoil into the wrist flick.
+    # Start turned toward the bird. Lead with the eyes and shoulder.
     wind_up = 1 - ease((i - 1) / 8) + ease((i - 62) / 10)
     down = 1 - ease((i - 3) / 8) + ease((i - 62) / 10)
     lead = ease((i - 1) / 4) * (1 - ease((i - 5) / 6))
     settle = ease((i - 48) / 5) * (1 - ease((i - 58) / 10))
     tense = ease((i - 22) / 4) * ease((33 - i) / 5)
     gather = ease((i - 29) / 7) * ease((49 - i) / 6)
+    challenge = ease((i - 3) / 7) * ease((19 - i) / 7)
     spine = rotation(
         0.09 * sin(a) + 0.19 * wind_up - 0.15 * address - 0.43 * release + 0.15 * settle,
         0.033 * sin(a * 2) + 0.089 * wind_up + 0.054 * address + 0.117 * gather,
@@ -3247,21 +3279,19 @@ def acting(i):
         + 0.106 * sin(a)
         + 0.23 * down
         - 0.15 * lead
+        - 0.053 * challenge
         - 0.154 * address
         - 0.78 * release
         - 0.30 * settle
         + 0.147 * tense,
-        -0.397
-        + 0.05 * sin(a)
-        + 0.33 * down
-        + 0.012 * lead
-        + 0.197 * address
-        - 0.09 * release
-        - 0.072 * flick
-        + 0.243 * tense
-        + 0.089 * gather
-        + 0.083 * settle,
-        -0.322 + 0.098 * sin(2 * a) + 0.27 * down + 0.165 * address + 0.39 * release - 0.052 * settle,
+        chin_pitch(i),
+        -0.322
+        + 0.04 * challenge
+        + 0.098 * sin(2 * a)
+        + 0.27 * down
+        + 0.165 * address
+        + 0.39 * release
+        - 0.052 * settle,
     )
     return a, phase, release, flick, spine, gaze
 
@@ -3341,7 +3371,7 @@ responses = [wind_motion(k) for k in range(len(hair))]
 
 def breeze(k, i, m):
     shifts = responses[k]
-    # The reference pose at 34 is also the neutral pose of the guides.
+    # The guides are neutral at the first chin lift (Blender frame 34).
     yaw, roll, _ = shifts[i % frames][m] - shifts[11][m]
     yaw = between(yaw, -0.37, 0.37)
     roll = between(roll, -0.34, 0.34)
@@ -3375,11 +3405,19 @@ for i in range(frames + 1):
         elif parent in hair:
             k = hair.index(parent)
             rot = breeze(k, i, 0).transposed() @ breeze(k, i, 1)
-        elif j in ears:
+        elif j == ears[1]:
+            # The far drop slides over the raised collar as she turns away.
+            lift = ease((i - 58) / 8) * ease((frames - i) / 5)
+            rot = rotation(
+                0.19 * sin(2 * a),
+                -0.44 + 0.065 * sin(3 * a + j) - 0.28 * lift,
+                -0.37 + 0.060 * sin(3 * a + j),
+            )
+        elif j == ears[0]:
             rot = gaze.transposed() @ rotation(
                 0.19 * sin(a * 2),
-                0.12 * sin(a * 3 + j) - (0.54 if j == ears[1] else 0.22),
-                0.124 * sin(a * 3 + j) - (0.118 if j == ears[1] else 0.031),
+                0.15 * sin(3 * a + j) - 0.15,
+                0.09 * sin(3 * a + j) - 0.09,
             )
         elif j == arm:
             rot = rotation(
@@ -3623,6 +3661,7 @@ for ob, j in parts:
     widths = [0.0] * len(me.vertices)
     colours = [(1, 1, 1, 1)] * len(me.vertices)
     custom[ob] = normals, widths, colours
+    contour = me.attributes.get("Jaw contour")
     me.calc_loop_triangles()
     for tri in me.loop_triangles:
         mat = paint_id[me.materials[tri.material_index]]
@@ -3663,6 +3702,9 @@ for ob, j in parts:
             if mat in (13, 14, 15, 21, 36, 37):
                 weight = 0.6
             if mat == 0:
+                # The skin has no texture. Carry the signed distance from
+                # Blender's jaw contour in its unused 16-bit U coordinate.
+                u = 0.5 + contour.data[vert.index].value / 256
                 weight = 0.27 if bind.z > 40 else 0.65
             if mat in (3, 5, 16):
                 progress = vert.index / len(me.vertices)

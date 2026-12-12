@@ -369,7 +369,8 @@ def cues(i):
     look = ease((i - 2) / 2) - ease((i - 22) / 3)
     bank = ease((i - 28) / 7) * ease((47 - i) / 9)
     glance = 7.1 - 12.4 * look + 3.1 * lean - 15.4 * bank
-    drop = 1.44 + 1.59 * turn - 7.82 * sweep - 1.59 * approach
+    returning = ease((i - 43) / 4) * ease((52 - i) / 3)
+    drop = 1.44 + 1.59 * turn - 7.82 * sweep - 6.2 * returning - 1.59 * approach
     return light, glance, drop
 
 
@@ -383,14 +384,14 @@ def framing(i):
         catch = ease((i - 17) / 6)
         span = 0.895 - 0.453 * push - 0.211 * snap + 0.068 * catch
         focus = (
-            0.089 - 0.038 * push - 0.038 * snap,
-            0.567 + 0.065 * push + 0.028 * snap,
+            0.089 - 0.029 * push - 0.045 * snap,
+            0.567 + 0.042 * push + 0.041 * snap,
             -0.09 + 0.056 * snap,
         )
-        # Leave the sharp chin lift at the start of the line. Settle
-        # just under eye level on the smirk, with room for the subtitle.
+        # Rise with the chin on "such" before banking into the close-up.
+        # Let the shoulder line sell the low angle as she looks down.
         arc = -0.31 + 0.31 * push + 0.252 * snap + 0.028 * catch
-        tilt = 0.056 - 0.062 * push - 0.037 * snap
+        tilt = 0.056 + 0.067 * push - 0.152 * snap + 0.108 * catch
         roll = -0.094 + 0.094 * push + 0.151 * snap - 0.082 * catch
         dist = 3.65 + 1.65 * push - 3.15 * snap
     elif i < 52:
@@ -402,11 +403,11 @@ def framing(i):
             (27, 0.72, 0.233, 0.652, 0.02, 0.56, 0.052, -0.065, 1.88),
             (30, 0.837, 0.131, 0.772, 0.03, 0.35, 0.035, 0.055, 2.25),
             (35, 0.97, -0.125, 0.813, 0.07, -0.19, 0.058, 0.197, 2.29),
-            (39, 0.912, -0.064, 0.818, 0.138, -0.27, 0.152, 0.04, 2.16),
-            (42, 0.843, 0.049, 0.836, 0.092, -0.198, 0.099, -0.145, 2.11),
-            (45, 0.936, 0.12, 0.824, 0.042, 0.024, -0.006, -0.119, 2.4),
-            (47, 0.96, 0.157, 0.693, 0.036, 0.158, -0.085, -0.081, 2.67),
-            (51, 0.972, 0.210, 0.501, 0, 0.276, -0.092, 0.036, 3.54),
+            (39, 0.912, -0.064, 0.818, 0.138, -0.27, 0.087, 0.04, 2.16),
+            (42, 0.843, 0.049, 0.836, 0.092, -0.198, 0.052, -0.145, 2.11),
+            (45, 0.936, 0.12, 0.824, 0.042, 0.024, 0.045, -0.119, 2.4),
+            (47, 0.96, 0.157, 0.693, 0.036, 0.158, 0.012, -0.081, 2.67),
+            (51, 0.972, 0.210, 0.501, 0, 0.276, 0.013, 0.036, 3.54),
         ]
         for a, b in pairwise(track):
             if a[0] <= i <= b[0]:
@@ -419,7 +420,7 @@ def framing(i):
         span = 2.97 - 0.16 * settle
         focus = (0.04 - 0.083 * settle, -0.345 + 0.03 * settle, 0)
         arc = 0.412 - 0.682 * settle
-        tilt = 0.126 - 0.215 * settle
+        tilt = 0.126 - 0.082 * settle
         roll = -0.068 + 0.068 * settle
         dist = 5.3
     return span, Vector(focus), arc, tilt, roll, dist
@@ -538,7 +539,8 @@ def setup(scene, cam, materials, parts, custom, sky, axis, scale, floor_offset):
         shot(cam, i, city, axis, scale, floor_offset)
     for label, frame in [
         ("Portrait", 1),
-        ("Sheet match", 34),
+        ("Chin lift", 34),
+        ("Smirk", 61),
         ("Blink", 70),
         ("Release", 73),
         ("Bank", 115),

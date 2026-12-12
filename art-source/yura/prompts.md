@@ -4,7 +4,9 @@ The character and the city are original GPT Image generations. The model ID was 
 
 ## From the sheet to the camera
 
-The [model sheet](../../public/art/blender/yura-paint.webp) doubles as a texture atlas. In [the Blender script](../../scripts/yura.py), `mark` uses coordinates from the standing study that starts 910 pixels from the left edge. One pixel is 1.84 mm. Match the silhouette at frame 34 with a straight-on orthographic camera. The shot camera adds perspective and crops to the portrait.
+The [model sheet](../../public/art/blender/yura-paint.webp) doubles as a texture atlas. In [the Blender script](../../scripts/yura.py), `mark` uses coordinates from the standing study that starts 910 pixels from the left edge. One pixel is 1.84 mm.
+
+Compare **Chin lift** at frame 34 with **Smirk** at frame 61. If the camera stays low as Yura lifts her chin, the distance from her eyes to her chin shrinks on screen and her face looks wider. The camera rises with her, then banks into the close-up. Adjust `chin_pitch` and the [camera framing](../../scripts/yura_studio.py) together. The `Jaw contour` attribute on **Portrait • cheek and jaw** sets the shadow edge in both Cycles and the web player.
 
 The enlarged portrait on the left supplies the linework. `from_sheet` places the landmarks relative to the head. `makeup` projects the eyeliner, brows and cheek marks onto the sculpt. The pupils move inside the eyeliner. `mouth` fits the lips, teeth and tongue to the same face and keys four shapes for the dialogue. In the **01 • Portrait** collection, select **Lacquered lips** to adjust the jaw, rounding, smirk or seal. Refitting the UVs is necessary if you change the painting.
 

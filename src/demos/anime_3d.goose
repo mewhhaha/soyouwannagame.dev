@@ -15,13 +15,13 @@ struct Range { offset: i64, turn: i64, flight: i64, landing: i64, orbit: i64 }
 let MESH_W = 1024;
 // Blender export. Byte offset and index counts for turn, flight, landing and free orbit.
 let MESH_H = 73;
-let VERTEX_BYTES = 913896;
-let CAMERA_OFFSET = 1488402;
-let MODEL_BYTES = 1495026;
-let FACE_RANGE = Range { 0, 13173, 14148, 14385, 16320 };
-let CURL_RANGE = Range { 32640, 31293, 35355, 36354, 54588 };
-let CEL_RANGE = Range { 141816, 33915, 47124, 63567, 83607 };
-let INK_RANGE = Range { 309030, 63237, 78237, 93774, 132738 };
+let VERTEX_BYTES = 913944;
+let CAMERA_OFFSET = 1488450;
+let MODEL_BYTES = 1495074;
+let FACE_RANGE = Range { 0, 12447, 13443, 14115, 16320 };
+let CURL_RANGE = Range { 32640, 31311, 35085, 36075, 54588 };
+let CEL_RANGE = Range { 141816, 33828, 46449, 63138, 83607 };
+let INK_RANGE = Range { 309030, 62982, 77844, 93483, 132738 };
 // End export
 let SS_W = 1440;
 let SS_H = 900;
@@ -105,7 +105,7 @@ let INK = embed_shader("frag", """
     layout(location=3) in vec3 tex;
     layout(location=0) out vec4 color;
     void main() {
-        vec3 ink=tex.x<1.5?vec3(.32,.08,.14):vec3(.046,.025,.096);
+        vec3 ink=tex.x<1.5?vec3(.136,.032,.072):vec3(.046,.025,.096);
         color=vec4(tex.x>127.?vec3(.55,.18,.04):ink,1.);
     }
     """);
@@ -220,9 +220,6 @@ let FACE = embed_shader("frag", """
             float lock=(1.-smoothstep(-.2,.3,band))*smoothstep(-9.,-7.,p.y);
             float crest=p.y+.58*abs(p.x+3.*hl.x)-21.+4.*hl.y;
             float crown=smoothstep(-.24,.25,crest);
-            // The broad face normal stops at the lower edge of the jaw.
-            // Trace that boundary in head space, even from below the chin.
-            float chin=p.y+.49*p.z+29.9-.18*abs(p.x)-.010*p.x*p.x;
             if(cel) shade*=1.-.49*max(under,max(lock,crown));
             if(mat==27)shade*=.84;
             // Keep the eye colour visible in shadow. Catch light on the
@@ -245,6 +242,9 @@ let FACE = embed_shader("frag", """
                 face=mix(face,vec3(.194,.068,.09),(1.-smoothstep(.06,.27,nostril))*smoothstep(-2.87,-2.36,q.x)*(1.-smoothstep(-1.25,-.94,q.x)));
             }
             if(mat==0) {
+                // Blender's jaw contour travels with the skin. Interpolate
+                // the distance first so the shadow edge stays crisp.
+                float chin=(tex.y-.5)*256.;
                 float jaw=1.-smoothstep(-.29,.21,chin);
                 vec3 throat=mix(vec3(.156,.063,.097),vec3(.43,.198,.188),shade);
                 face=mix(face,throat,jaw);

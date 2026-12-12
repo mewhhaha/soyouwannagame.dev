@@ -103,7 +103,18 @@ def world_vertices(v, pose):
     bend = (v[:, 22] > 0) & ~mouth
     target = matrices[v[bend, 21].astype(int), :3]
     flex[bend] += (target - flex[bend]) * v[bend, 22, None, None] / 255
-    return np.einsum("ni,nij->nj", local, flex) + joint[:, 3]
+    xyz = np.einsum("ni,nij->nj", local, flex) + joint[:, 3]
+    volume = np.einsum("ni,nij->nj", v[:, 12:15] * (2 / 255) - 1, flex)
+    volume /= np.maximum(np.linalg.norm(volume, axis=1, keepdims=True), 1e-8)
+    return xyz, volume * (v[:, 20:21] / 255)
+
+
+def facing(points, triangles):
+    a, b, c = points[triangles].transpose((1, 0, 2))
+    normal = np.cross(b - a, c - a)
+    dot = -np.einsum("ij,ij->i", normal, a)
+    margin = 0.12 * np.linalg.norm(normal, axis=1) * np.linalg.norm(a, axis=1)
+    return dot, margin
 
 
 def shot_lists(v, triangles, rig):
@@ -117,7 +128,7 @@ def shot_lists(v, triangles, rig):
         front = np.zeros(len(triangles), bool)
         back = np.zeros_like(front)
         for i in range(first, last + 1):
-            xyz = world_vertices(v, rig[i % 72].astype(np.float32))
+            xyz, ink = world_vertices(v, rig[i % 72].astype(np.float32))
             span, focus, yaw, pitch, roll, distance = framing(min(i, last - 1))
             sx, sy, sz = np.sin([pitch, yaw, roll])
             cx, cy, cz = np.cos([pitch, yaw, roll])
@@ -131,11 +142,13 @@ def shot_lists(v, triangles, rig):
             bounds = ndc[triangles]
             limits = [1.74, 1.14]
             visible = np.all((bounds.min(axis=1) < limits) & (-bounds.max(axis=1) < limits), axis=1)
-            a, b, c = p[triangles].transpose((1, 0, 2))
-            normal = np.cross(b - a, c - a)
-            dot = -np.einsum("ij,ij->i", normal, a)
-            margin = 0.12 * np.linalg.norm(normal, axis=1) * np.linalg.norm(a, axis=1)
+            dot, margin = facing(p, triangles)
             front |= visible & (dot >= -margin)
+            # The vertex shader expands the ink shell before culling. Thin
+            # triangles at hair tips and jewellery can flip in that step.
+            view_dir = -p / np.linalg.norm(p, axis=1, keepdims=True)
+            shell = p + (ink @ axes.T - view_dir * 0.34) * (0.0032 * span)
+            dot, margin = facing(shell, triangles)
             back |= visible & (dot <= margin) & outlined
         result[label] = (front, back)
     # A user rotating the camera can see any surface of the model.
