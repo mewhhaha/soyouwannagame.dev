@@ -2242,8 +2242,18 @@ export const ENGINES: Record<string, EngineDocs> = {
       ["PolygonCollider2D.SetPath", us("PolygonCollider2D.SetPath")],
     ],
   },
+  "river-life": {
+    note: "Keep one position and velocity per fish on the river’s horizontal plane. Add a short outward acceleration after a splash, then turn the mesh towards its new velocity. Bend the tail in the vertex shader.",
+    godot: [["Vector2.distance_to", gc("vector2", "method-distance-to")], SPATIAL_SHADERS],
+    unity: [["Vector2.Distance", us("Vector2.Distance")], SHADER_GRAPH],
+  },
+  "dynamic-river-flow": {
+    note: "Sample the velocity at each leaf, take half a step and sample again. Use that second velocity for the whole step. Pass the same rock centre and radius to the water shader.",
+    godot: [["Vector2.dot", gc("vector2", "method-dot")], SPATIAL_SHADERS],
+    unity: [["Vector2.Dot", us("Vector2.Dot")], SHADER_GRAPH],
+  },
   "water-flow": {
-    note: "Two float arrays, ground[] and water[]. Each fixed step, for every cell and each of its four neighbours, move min(water, share * (surface - neighbour surface)) when the neighbour is lower, writing into a second array so the order of cells never matters. Upload the grid as a texture and let a shader draw it as terrain.",
+    note: "Keep arrays for ground height and water depth. Accumulate transfers in a third array, limiting their sum to the water available in each cell. Upload the new heights and depths to displace the two grids for the valley and its water.",
     godot: [
       ["Image.set_pixel", gc("image", "method-set-pixel")],
       ["ImageTexture.update", gc("imagetexture", "method-update")],

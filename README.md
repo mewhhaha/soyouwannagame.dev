@@ -28,6 +28,7 @@ Playable lessons set `play` in `terms.ts`; their demos read the keyboard through
 
 The normal build uses the checked-in assets. Run these commands from the repo root with Python 3 and Pillow installed.
 
+- `python3 -B scripts/brook.py` builds the indexed koi pool, mountain valley and maple rapids meshes under `src/engine/art/meshes/`. These three lessons share [a WebGL renderer](src/demos/brook.goose). The 96 × 72 riverbed and water grids must come first in each mesh. The browser supplies their heights and current at runtime.
 - `python3 -B scripts/landscapes.py` builds the snow depth and water shading meshes.
 - `python3 -B scripts/courses.py` builds the five race courses, floating islands and articulated models. Both scripts write vertex data to lossless PNGs under `public/art/meshes/` and update vertex counts in the Goose sources. The six course lessons share the cameras, shadows and animation shaders in `src/demos/diorama.goose`.
 - `python3 -B scripts/motion.py` draws the side-view characters and effects as animated GIFs in `art-source/motion/`. It decodes each exposure with transparency and packs lossless WebP strips into `src/engine/art/` and `public/art/motion/`. Use `--split-only` to preserve hand-edited GIFs. The eight run exposures play in order. Vault exposures are indexed by the action names in `stage.goose` so a jump can change direction or land at any time.
