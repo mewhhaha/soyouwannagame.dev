@@ -39,13 +39,14 @@ var files_now = 0;
 // Manual destinations refer to the centre, so changing the final facing
 // never shifts the formation off the spot under the cursor.
 struct Order { active: bool, x: f64, y: f64, h: f64 }
-var orders: Order[3] = [Order {active: false, x: 0.0, y: 0.0, h: 0.0}; 3];
+let NO_ORDER = Order {active: false, x: 0.0, y: 0.0, h: 0.0};
+var orders: Order[3] = [NO_ORDER; 3];
 var selected = -1;
 var dragging = false;
 var in_place = false;
 var start_x = 0.0;
 var start_y = 0.0;
-var draft = Order {active: false, x: 0.0, y: 0.0, h: 0.0};
+var draft = NO_ORDER;
 
 fn colour(r: i64) -> const u8[:] { return match r { 0 => "#c83232", 1 => "#2e5ec8", _ => "#dca628" }; }
 fn colour_hi(r: i64) -> const u8[:] { return match r { 0 => "#ec5a56", 1 => "#588af0", _ => "#f6cc54" }; }
@@ -206,8 +207,8 @@ fn centre(r: i64) -> f64, f64 {
     return g.x-cos(g.h)*d, g.y-sin(g.h)*d;
 }
 
-// Turn about the centre for precise placement, even on a short move
-// inside the turning circle of the scripted corner wheel.
+// Leave space for the ranks to settle after turning on the approach.
+let SETTLE = 7.0;
 fn obey(r: i64) {
     var g = regs[r];
     let order = orders[r];
@@ -216,13 +217,27 @@ fn obey(r: i64) {
     let dx = order.x-x;
     let dy = order.y-y;
     let left = hypot(dx,dy);
-    let heading = if left > 0.001 { atan2(dy,dx) } else { order.h };
-    let diff = angle_delta(g.h,heading);
     let radius = hypot(depth,(files_now-1)*spacing*0.5);
-    let turn = MAN_MAX * DT / radius;
+    let travel = atan2(dy,dx);
+    // At marching speed the outside file can spend MAN_MAX-WALK on
+    // the arc. Begin the turn when that arc will fill the remaining walk.
+    let arc = radius*abs(angle_delta(travel,order.h));
+    let approach = left <= SETTLE + WALK*arc/(MAN_MAX-WALK);
+    let diff = angle_delta(g.h,if approach { order.h } else { travel });
+    var speed = 0.0;
+    if approach {
+        // Short orders may start mid-turn. Share the speed budget between
+        // closing the distance and rotating the slots about their centre.
+        let run = max(left-SETTLE,left*0.25);
+        speed = min(WALK,MAN_MAX*run/max(0.001,run+radius*abs(diff)));
+        speed = min(speed,max(1.6,left*3.6));
+    } else if abs(diff) < 0.05 {
+        speed = WALK;
+    }
+    let turn = (MAN_MAX-speed)*DT/radius;
     g.h += clamp(diff,-turn,turn);
-    if left > 0.001 && abs(diff) <= turn {
-        let pace = min(WALK*DT,left);
+    if left > 0.001 {
+        let pace = min(speed*DT,left);
         x += dx*pace/left;
         y += dy*pace/left;
     }
@@ -288,6 +303,8 @@ fn patrol(r: i64, files: i64) {
 
 fn move_men(r: i64, chase: bool, t: f64) {
     let g = regs[r];
+    let x,y = centre(r);
+    let closing = orders[r].active && hypot(orders[r].x-x,orders[r].y-y) <= SETTLE;
     for i in PER {
         var m = men[r * PER + i];
         if !m.alive { continue; }
@@ -314,9 +331,9 @@ fn move_men(r: i64, chase: bool, t: f64) {
             m.y = goal_y;
         }
         let speed = hypot(m.vx, m.vy);
-        // He faces the way he walks; when standing still he faces as the regiment does.
+        // In the last few steps, face down the file even when sidestepping.
         var look = g.h;
-        if chase && speed > 2.5 { look = atan2(m.vy, m.vx); }
+        if chase && !closing && speed > 2.5 { look = atan2(m.vy, m.vx); }
         m.face = m.face + angle_delta(m.face, look) * min(1.0, 8.0 * DT);
         let stride = if speed < 1.0 { 0.0 } else { speed };
         m.phase = m.phase + stride * DT * 2 * PI / PACE;
@@ -634,12 +651,35 @@ let CLOTH = embed_shader("frag", """
     }
     """);
 
+// A screen-space checker stays pixel-sized as the camera moves. Keep the
+// heraldry visible through the gaps without adding shadows to the meadow.
+let GHOST = embed_shader("frag", """
+    #version 450
+    layout(location=0) in vec2 uv;
+    layout(location=0) out vec4 color;
+    layout(set=2,binding=0) uniform sampler2D sheet;
+    void main(){
+        vec2 texel=1./vec2(textureSize(sheet,0));
+        vec4 c=texture(sheet,uv);
+        ivec2 pixel=ivec2(gl_FragCoord.xy);
+        if(c.a<.45 || ((pixel.x+pixel.y)&1)!=0)discard;
+        // A pale rim keeps helmets, shields and boots legible over grass.
+        float rim=1.-min(min(texture(sheet,uv+vec2(texel.x,0)).a,
+                            texture(sheet,uv-vec2(texel.x,0)).a),
+                        min(texture(sheet,uv+vec2(0,texel.y)).a,
+                            texture(sheet,uv-vec2(0,texel.y)).a));
+        vec3 cloth=clamp(1.6*c.rgb-.12,0.,1.);
+        color=vec4(mix(cloth,vec3(.85,.98,1.),.14+.72*rim),.82);
+    }
+    """);
+
 struct View { vp: gfx::mat4, sun: gfx::mat4, wind: float4 }
 struct Light { eye: float4, marks: float4[11] }
 struct Cards { vp: gfx::mat4, side: float4, roots: float4[64], poses: float4[64] }
 var landscape = gfx::Pipeline { 0 };
 var shadows = gfx::Pipeline { 0 };
 var infantry = gfx::Pipeline { 0 };
+var ghosts = gfx::Pipeline { 0 };
 var contact = gfx::Pipeline { 0 };
 var ground = gfx::Buffer { 0 };
 var index = gfx::Buffer { 0 };
@@ -893,8 +933,10 @@ fn load() -> bool {
     landscape = gfx::pipeline(FIELD, MEADOW, solid);
     shadows = gfx::pipeline(FIELD, DEPTH, solid);
     infantry = gfx::pipeline(CARD, CLOTH, gfx::PipelineDesc { depth_test: true, depth_write: true, .. });
-    contact = gfx::pipeline(CARD, CONTACT, gfx::PipelineDesc { depth_test: true, depth_write: false, blend: gfx::BLEND_ALPHA, .. });
-    if landscape.id == 0 || shadows.id == 0 || infantry.id == 0 || contact.id == 0 { gpu_complain(); return false; }
+    let translucent = gfx::PipelineDesc { depth_test: true, depth_write: false, blend: gfx::BLEND_ALPHA, .. };
+    contact = gfx::pipeline(CARD, CONTACT, translucent);
+    ghosts = gfx::pipeline(CARD, GHOST, translucent);
+    if landscape.id == 0 || shadows.id == 0 || infantry.id == 0 || contact.id == 0 || ghosts.id == 0 { gpu_complain(); return false; }
     plume = screen_shader(PLUME);
     particles = gfx::pipeline(BURST,CINDER,gfx::PipelineDesc { depth_test: true, depth_write: true, .. });
     if plume.id == 0 || particles.id == 0 { gpu_complain(); return false; }
@@ -923,17 +965,48 @@ fn terrain(view: View) {
     gfx::draw_indexed(count);
 }
 
+// The drag and the committed order share exactly the same projected ranks.
+fn order_preview() -> Order {
+    if selected < 0 { return NO_ORDER; }
+    if dragging && draft.active { return draft; }
+    let x,y = centre(selected);
+    var order = orders[selected];
+    if hypot(order.x-x,order.y-y) < 0.1 && abs(angle_delta(regs[selected].h,order.h)) < 0.01 {
+        order.active = false;
+    }
+    return order;
+}
+
+fn destination(order: Order) -> Regiment {
+    let depth = depth_of(selected);
+    var goal = regs[selected];
+    goal.h = order.h;
+    goal.x = order.x+depth*cos(order.h);
+    goal.y = order.y+depth*sin(order.h);
+    return goal;
+}
+
 // Choose the viewing angle separately for the sun and the eye so
 // rotating the camera never rotates the soldiers' shadows.
-fn draw_cards(t: f64, vp: gfx::mat4, side: float4, eye: float3, sun_pass: bool) {
+fn draw_cards(t: f64, vp: gfx::mat4, side: float4, eye: float3, sun_pass: bool, order: Order = NO_ORDER) {
+    let preview = order.active;
+    let goal = if preview { destination(order) } else { regs[0] };
     var cards = Cards {vp,side,[ZERO;64],[ZERO;64]};
-    var n = 60;
-    for i in 60 {
-        let m = men[i];
+    let total = if preview { PER } else { 60 };
+    var n = total;
+    for j in total {
+        let i = if preview { selected*PER+j } else { j };
+        var m = men[i];
         let r = i/PER;
-        if !m.alive {
-            cards.roots[i] = float4 {m.x as f32,0.09,m.y as f32,CARD_SIZE as f32};
-            cards.poses[i] = float4 {3,(r*17+10) as f32,0,-1};
+        if preview {
+            if !m.alive { continue; }
+            m.x = slot_x(goal,m);
+            m.y = slot_y(goal,m);
+            m.face = goal.h;
+            m.phase = 0;
+        } else if !m.alive {
+            cards.roots[j] = float4 {m.x as f32,0.09,m.y as f32,CARD_SIZE as f32};
+            cards.poses[j] = float4 {3,(r*17+10) as f32,0,-1};
             continue;
         }
         // Face 0 points right. Face 4 looks directly at the eye.
@@ -942,8 +1015,8 @@ fn draw_cards(t: f64, vp: gfx::mat4, side: float4, eye: float3, sun_pass: bool) 
         let frame = floor(m.phase*8/(2*PI))%8;
         let row = r*17+frame+(if m.bearer { 8 } else { 0 });
         let height = CARD_SIZE * (0.96 + 0.02*((i*7)%5));
-        cards.roots[i] = float4 {m.x as f32,0,m.y as f32,height as f32};
-        cards.poses[i] = float4 {col as f32,row as f32,0.5,0.90};
+        cards.roots[j] = float4 {m.x as f32,0,m.y as f32,height as f32};
+        cards.poses[j] = float4 {col as f32,row as f32,0.5,0.90};
         if m.bearer {
             let hand = -5*sin(col*PI/8);
             let flutter = floor(t*12+r*2)%8;
@@ -952,20 +1025,20 @@ fn draw_cards(t: f64, vp: gfx::mat4, side: float4, eye: float3, sun_pass: bool) 
             n += 1;
         }
     }
-    if !sun_pass {
+    if !sun_pass && !preview {
         cards.side = ZERO;
         gfx::bind(contact);
         gfx::uniforms(gfx::VERTEX,0,cards);
         gfx::draw(60*6);
         cards.side = side;
     }
-    gfx::bind(infantry);
+    gfx::bind(if preview { ghosts } else { infantry });
     gfx::uniforms(gfx::VERTEX,0,cards);
     gfx::bind_texture(gfx::FRAGMENT,0,atlas,linear);
     gfx::draw(n*6);
 }
 
-fn render(t: f64) {
+fn render(t: f64, preview: Order) {
     let up = float3 {0,1,0};
     let center = float3 {cx as f32,focus as f32,cz as f32};
     let dir = float3 {(cos(pitch)*sin(yaw)) as f32,sin(pitch) as f32,(cos(pitch)*cos(yaw)) as f32};
@@ -995,8 +1068,10 @@ fn render(t: f64) {
     gfx::bind_texture(gfx::FRAGMENT,2,leaves,linear);
     gfx::bind_texture(gfx::FRAGMENT,3,grain,repeat);
     terrain(View {vp,sun,wind});
-    draw_cards(t,vp,float4 {cos(yaw) as f32,0,(-sin(yaw)) as f32,CARD_SIZE as f32},eye,false);
+    let side = float4 {cos(yaw) as f32,0,(-sin(yaw)) as f32,CARD_SIZE as f32};
+    draw_cards(t,vp,side,eye,false);
     debris(vp,false);
+    if preview.active { draw_cards(t,vp,side,eye,false,preview); }
     gfx::end_pass();
     if smoke {
         let across = float3 {cos(yaw) as f32,0,(-sin(yaw)) as f32};
@@ -1037,8 +1112,7 @@ fn show_slots() {
     }
 }
 
-fn show_order(r: i64) {
-    let g = regs[r];
+fn show_order(r: i64, preview: Order) {
     // Mark the selected standard, leaving the marching sprites unobstructed.
     let m = men[r*PER+2];
     let bx, by, _ = project(m.x,m.y,GRIP+STANDARD_HEIGHT);
@@ -1047,32 +1121,20 @@ fn show_order(r: i64) {
     tri(bx-2.6,top+0.2,bx+2.6,top+0.2,bx,top+3.2,"#fff4aa");
     tri(bx-1.6,top+0.6,bx+1.6,top+0.6,bx,top+2.4,colour(r));
 
-    let x, y = centre(r);
-    let preview = dragging && draft.active;
-    let order = if preview { draft } else { orders[r] };
-    if !preview && hypot(order.x-x,order.y-y) < 0.1 && abs(angle_delta(g.h,order.h)) < 0.01 { return; }
+    if !preview.active { return; }
+    let goal = destination(preview);
+    let x,y = centre(r);
     let sx, sy, _ = project(x,y);
-    let tx, ty, _ = project(order.x,order.y);
-    line_w(sx,sy,tx,ty,INK,0.62,1.3,1.2);
-    line_w(sx,sy,tx,ty,"#fff4aa",0.31,1.3,1.2);
+    let tx, ty, _ = project(preview.x,preview.y);
+    line_w(sx,sy,tx,ty,INK,0.48,1.3,1.2);
+    line_w(sx,sy,tx,ty,"#fff4aa",0.24,1.3,1.2);
 
-    let depth = depth_of(r);
-    var goal = g;
-    goal.h = order.h;
-    goal.x = order.x+depth*cos(order.h);
-    goal.y = order.y+depth*sin(order.h);
-    for i in PER {
-        let soldier = men[r*PER+i];
-        if !soldier.alive { continue; }
-        let u, v, size = project(slot_x(goal,soldier),slot_y(goal,soldier));
-        ell(u,v,1.04*size,0.68*size,INK);
-        ell(u,v,0.80*size,0.48*size,"#fff4aa");
-    }
-    // A chevron beyond the first rank distinguishes front from back.
+    // Give the chevron clearance above the helmets when facing away.
+    let reach = 7+max(0,-sin(goal.h+yaw))*13;
+    let ax, ay, _ = project(goal.x+reach*cos(goal.h),goal.y+reach*sin(goal.h));
     for i in 2 {
         let side = if i == 0 { -4.0 } else { 4.0 };
-        let ax, ay, _ = project(goal.x+7*cos(goal.h),goal.y+7*sin(goal.h));
-        let ex, ey, _ = project(goal.x+3*cos(goal.h)-side*sin(goal.h),goal.y+3*sin(goal.h)+side*cos(goal.h));
+        let ex, ey, _ = project(goal.x+(reach-4)*cos(goal.h)-side*sin(goal.h),goal.y+(reach-4)*sin(goal.h)+side*cos(goal.h));
         line_w(ax,ay,ex,ey,INK,1.28);
         line_w(ax,ay,ex,ey,"#fff4aa",0.72);
     }
@@ -1095,7 +1157,8 @@ export "regiment-formation" fn draw(time: f64, dt: f64, px: f64, py: f64, hover:
     // Keep the ground fixed under the pointer throughout a gesture.
     if !dragging { camera(follow,angle); }
     command(px,py,hover);
-    render(sim);
+    let preview = order_preview();
+    render(sim,preview);
     if toggle("slots") { show_slots(); }
-    if selected >= 0 { show_order(selected); }
+    if selected >= 0 { show_order(selected,preview); }
 }
