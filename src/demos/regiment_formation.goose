@@ -36,6 +36,17 @@ var tick = -1;
 var loop_no = -1;
 var files_now = 0;
 
+// Manual destinations refer to the centre, so changing the final facing
+// never shifts the formation off the spot under the cursor.
+struct Order { active: bool, x: f64, y: f64, h: f64 }
+var orders: Order[3] = [Order {active: false, x: 0.0, y: 0.0, h: 0.0}; 3];
+var selected = -1;
+var dragging = false;
+var in_place = false;
+var start_x = 0.0;
+var start_y = 0.0;
+var draft = Order {active: false, x: 0.0, y: 0.0, h: 0.0};
+
 fn colour(r: i64) -> const u8[:] { return match r { 0 => "#c83232", 1 => "#2e5ec8", _ => "#dca628" }; }
 fn colour_hi(r: i64) -> const u8[:] { return match r { 0 => "#ec5a56", 1 => "#588af0", _ => "#f6cc54" }; }
 
@@ -125,15 +136,35 @@ fn assign(r: i64, files: i64) {
     }
 }
 
+fn depth_of(r: i64) -> f64 { return (ranks_of(r)-1)*spacing*0.5; }
+
+// Keep the centre of a commanded block fixed as its front rank moves.
+fn recenter(r: i64, old_depth: f64) {
+    if !orders[r].active { return; }
+    let shift = depth_of(r)-old_depth;
+    regs[r].x += cos(regs[r].h)*shift;
+    regs[r].y += sin(regs[r].h)*shift;
+}
+
 // Tighten very wide or deep formations so they clear the neighbouring lane.
 fn set_width(files: i64) {
     files_now = files;
     spacing = 4.8 - 0.25*abs(files-5);
 }
 
-fn initialize(files: i64) {
+fn initialize(files: i64, wrap: bool) {
+    if !wrap { selected = -1; dragging = false; }
+    let old = [depth_of(0),depth_of(1),depth_of(2)];
     set_width(files);
     for r in 3 {
+        // A new volley restores casualties, but keeps player orders in flight.
+        if wrap && orders[r].active {
+            for i in PER { men[r*PER+i].alive = true; }
+            assign(r,files);
+            recenter(r,old[r]);
+            continue;
+        }
+        orders[r].active = false;
         regs[r] = Regiment { x: wp_x(r, 0), y: wp_y(r, 0), h: 0.0, wp: 0, wheeling: false, about: false, px: 0.0, py: 0.0 };
         if r == 0 { regs[r].x -= 6; }
         if r == 1 { regs[r].x += 6; regs[r].h = PI; }
@@ -156,6 +187,7 @@ fn initialize(files: i64) {
 fn fall(r: i64, i: i64) {
     var m = men[r * PER + i];
     if !m.alive { return; }
+    let old = depth_of(r);
     m.alive = false;
     men[r * PER + i] = m;
     for j in PER {
@@ -165,16 +197,46 @@ fn fall(r: i64, i: i64) {
             men[r * PER + j] = o;
         }
     }
+    recenter(r,old);
 }
 
-// Orders only ever move the regiment: wheel, march or about-face.
-fn move_regiment(r: i64, files: i64, ordered: i64, gx: f64, gy: f64) {
+fn centre(r: i64) -> f64, f64 {
+    let g = regs[r];
+    let d = depth_of(r);
+    return g.x-cos(g.h)*d, g.y-sin(g.h)*d;
+}
+
+// Turn about the centre for precise placement, even on a short move
+// inside the turning circle of the scripted corner wheel.
+fn obey(r: i64) {
     var g = regs[r];
-    let hovered = r == ordered;
+    let order = orders[r];
+    let depth = depth_of(r);
+    var x, y = centre(r);
+    let dx = order.x-x;
+    let dy = order.y-y;
+    let left = hypot(dx,dy);
+    let heading = if left > 0.001 { atan2(dy,dx) } else { order.h };
+    let diff = angle_delta(g.h,heading);
+    let radius = hypot(depth,(files_now-1)*spacing*0.5);
+    let turn = MAN_MAX * DT / radius;
+    g.h += clamp(diff,-turn,turn);
+    if left > 0.001 && abs(diff) <= turn {
+        let pace = min(WALK*DT,left);
+        x += dx*pace/left;
+        y += dy*pace/left;
+    }
+    g.x = x+cos(g.h)*depth;
+    g.y = y+sin(g.h)*depth;
+    g.wheeling = false;
+    regs[r] = g;
+}
+
+fn patrol(r: i64, files: i64) {
+    var g = regs[r];
     var tx = wp_x(r, g.wp);
     var ty = wp_y(r, g.wp);
-    if hovered { tx = gx; ty = gy; }
-    if !hovered && hypot(tx - g.x, ty - g.y) < 3.0 {
+    if hypot(tx - g.x, ty - g.y) < 3.0 {
         g.wp = (g.wp + 1) % wp_count(r);
         tx = wp_x(r, g.wp);
         ty = wp_y(r, g.wp);
@@ -262,31 +324,24 @@ fn move_men(r: i64, chase: bool, t: f64) {
     }
 }
 
-fn step(chase: bool, files: i64, hover: bool, gx: f64, gy: f64) {
+fn step(chase: bool, files: i64) {
     tick += 1;
     let t = tick * DT;
     if files != files_now {
+        let old = [depth_of(0),depth_of(1),depth_of(2)];
         set_width(files);
-        for r in 3 { assign(r, files); }
+        for r in 3 {
+            assign(r,files);
+            recenter(r,old[r]);
+        }
     }
     for k in shot_count() {
         if floor(shot_time(k) * 30 + 0.5) as i64 == tick { fall(shot_reg(k), shot_man(k)); }
     }
-    let ordered = if hover { nearest_regiment(gx, gy) } else { -1 };
     for r in 3 {
-        move_regiment(r, files, ordered, gx, gy);
+        if orders[r].active { obey(r); } else { patrol(r,files); }
         move_men(r, chase, t);
     }
-}
-
-fn nearest_regiment(x: f64, z: f64) -> i64 {
-    var near = 0;
-    var best = 1.0e9;
-    for r in 3 {
-        let d = hypot(regs[r].x - x, regs[r].y - z);
-        if d < best { best = d; near = r; }
-    }
-    return near;
 }
 
 // World X and Z are the map's x and y. Fit both feet and standards inside
@@ -306,10 +361,9 @@ fn camera(follow: bool, angle: f64) {
     focus = 0;
     distance = 133;
     if follow {
-        let g = regs[2];
-        let back = (ranks_of(2)-1)*spacing*0.5;
-        cx = g.x - cos(g.h)*back;
-        cz = g.y - sin(g.h)*back;
+        let x, z = centre(2);
+        cx = x;
+        cz = z;
         focus = 4;
         distance = 57;
     }
@@ -330,14 +384,12 @@ fn camera(follow: bool, angle: f64) {
     }
 }
 
-// Intersect the pointer ray with the parade ground. The terrain rises
-// beyond the drill area, so keep orders inside the meadow.
+// Intersect both ends of a drag with the same ground plane before clipping.
 fn pick(x: f64, y: f64) -> f64, f64 {
     let v = (y-50)/LENS;
     let along = (v*(distance+focus*sin(pitch))-focus*cos(pitch)) / max(0.01, sin(pitch)+v*cos(pitch));
     let across = (x-80)*(distance-along*cos(pitch)+focus*sin(pitch))/LENS;
-    return clamp(cx+across*cos(yaw)+along*sin(yaw),10,150),
-           clamp(cz-across*sin(yaw)+along*cos(yaw),6,103);
+    return cx+across*cos(yaw)+along*sin(yaw), cz-across*sin(yaw)+along*cos(yaw);
 }
 
 fn project(x: f64, z: f64, height: f64 = 0.0) -> f64, f64, f64 {
@@ -345,6 +397,64 @@ fn project(x: f64, z: f64, height: f64 = 0.0) -> f64, f64, f64 {
     let along = (x-cx)*sin(yaw)+(z-cz)*cos(yaw);
     let size = LENS/max(1.0,distance-along*cos(pitch)-(height-focus)*sin(pitch));
     return 80+across*size, 50+(along*sin(pitch)-(height-focus)*cos(pitch))*size, size;
+}
+
+// Hit the visible bodies and standards, including the small gaps between
+// files. The largest projected figure is in front when two groups overlap.
+fn regiment_at(x: f64, y: f64) -> i64 {
+    var hit = -1;
+    var front = 0.0;
+    for i in 60 {
+        let m = men[i];
+        if !m.alive { continue; }
+        let bx, by, size = project(m.x,m.y,3.2);
+        if size <= front { continue; }
+        var inside = abs(x-bx) <= 2.5*size && abs(y-by) <= 3.4*size;
+        if m.bearer {
+            let fx, fy, scale = project(m.x,m.y,GRIP+STANDARD_HEIGHT*0.7);
+            inside = inside || (x >= fx-2*scale && x <= fx+9*scale && abs(y-fy) <= 3.2*scale);
+        }
+        if inside { hit = i/PER; front = size; }
+    }
+    return hit;
+}
+
+fn command(px: f64, py: f64, hover: bool) {
+    if !hover { dragging = false; return; }
+    if press_x() >= 0 {
+        start_x = press_x();
+        start_y = press_y();
+        let hit = regiment_at(start_x,start_y);
+        if hit >= 0 {
+            selected = hit;
+            if !orders[hit].active {
+                let x, y = centre(hit);
+                orders[hit] = Order {active: true, x: x, y: y, h: regs[hit].h};
+            }
+        }
+        if selected < 0 { return; }
+        in_place = hit >= 0;
+        dragging = true;
+        let gx, gy = pick(start_x,start_y);
+        draft.x = clamp(gx,10,150);
+        draft.y = clamp(gy,6,103);
+    }
+    if !dragging { return; }
+    let cx0, cy0 = centre(selected);
+    if in_place { draft.x = cx0; draft.y = cy0; }
+    let pulled = hypot(px-start_x,py-start_y) > 1.25;
+    draft.active = !in_place || pulled;
+    if pulled {
+        let x, y = pick(start_x,start_y);
+        let ex, ey = pick(px,py);
+        draft.h = atan2(ey-y,ex-x);
+    } else {
+        draft.h = atan2(draft.y-cy0,draft.x-cx0);
+    }
+    if !pointer_down() {
+        if draft.active { orders[selected] = draft; }
+        dragging = false;
+    }
 }
 
 // The mesh from scripts/marchfield.py uses two bytes per coordinate.
@@ -927,6 +1037,47 @@ fn show_slots() {
     }
 }
 
+fn show_order(r: i64) {
+    let g = regs[r];
+    // Mark the selected standard, leaving the marching sprites unobstructed.
+    let m = men[r*PER+2];
+    let bx, by, _ = project(m.x,m.y,GRIP+STANDARD_HEIGHT);
+    let top = max(by-4.5,0.5);
+    tri(bx-3,top,bx+3,top,bx,top+3.8,INK);
+    tri(bx-2.6,top+0.2,bx+2.6,top+0.2,bx,top+3.2,"#fff4aa");
+    tri(bx-1.6,top+0.6,bx+1.6,top+0.6,bx,top+2.4,colour(r));
+
+    let x, y = centre(r);
+    let preview = dragging && draft.active;
+    let order = if preview { draft } else { orders[r] };
+    if !preview && hypot(order.x-x,order.y-y) < 0.1 && abs(angle_delta(g.h,order.h)) < 0.01 { return; }
+    let sx, sy, _ = project(x,y);
+    let tx, ty, _ = project(order.x,order.y);
+    line_w(sx,sy,tx,ty,INK,0.62,1.3,1.2);
+    line_w(sx,sy,tx,ty,"#fff4aa",0.31,1.3,1.2);
+
+    let depth = depth_of(r);
+    var goal = g;
+    goal.h = order.h;
+    goal.x = order.x+depth*cos(order.h);
+    goal.y = order.y+depth*sin(order.h);
+    for i in PER {
+        let soldier = men[r*PER+i];
+        if !soldier.alive { continue; }
+        let u, v, size = project(slot_x(goal,soldier),slot_y(goal,soldier));
+        ell(u,v,1.04*size,0.68*size,INK);
+        ell(u,v,0.80*size,0.48*size,"#fff4aa");
+    }
+    // A chevron beyond the first rank distinguishes front from back.
+    for i in 2 {
+        let side = if i == 0 { -4.0 } else { 4.0 };
+        let ax, ay, _ = project(goal.x+7*cos(goal.h),goal.y+7*sin(goal.h));
+        let ex, ey, _ = project(goal.x+3*cos(goal.h)-side*sin(goal.h),goal.y+3*sin(goal.h)+side*cos(goal.h));
+        line_w(ax,ay,ex,ey,INK,1.28);
+        line_w(ax,ay,ex,ey,"#fff4aa",0.72);
+    }
+}
+
 export "regiment-formation" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     if !load() { return; }
     let chase = toggle("chase");
@@ -937,31 +1088,14 @@ export "regiment-formation" fn draw(time: f64, dt: f64, px: f64, py: f64, hover:
     let which = floor(time / LOOP) as i64;
     let target = floor(sim * 30) as i64;
     if tick < 0 || target < tick || which != loop_no {
-        initialize(files);
+        initialize(files,loop_no >= 0 && which == loop_no+1);
         loop_no = which;
     }
-    while tick < target {
-        let order = hover && target-tick <= 2;
-        if order {
-            camera(follow,angle);
-            let gx, gy = pick(px,py);
-            step(chase,files,true,gx,gy);
-        } else {
-            step(chase,files,false,0,0);
-        }
-    }
-    camera(follow,angle);
+    while tick < target { step(chase,files); }
+    // Keep the ground fixed under the pointer throughout a gesture.
+    if !dragging { camera(follow,angle); }
+    command(px,py,hover);
     render(sim);
     if toggle("slots") { show_slots(); }
-    if hover {
-        let gx, gy = pick(px,py);
-        let near = nearest_regiment(gx,gy);
-        let x, y, _ = project(regs[near].x,regs[near].y);
-        let tx, ty, _ = project(gx,gy);
-        line_w(x,y,tx,ty,colour_hi(near),0.65,2.2,2);
-        ring_w(tx,ty,2.4,"#fff6d6",0.7);
-        line_w(tx,ty,tx,ty-8.5,"#f5f4e8",0.8);
-        let fw = sin(time*7)*0.5;
-        quad(tx,ty-8.5,tx+5.8,ty-6.8+fw,tx+4.8,ty-5.4+fw,tx,ty-5,colour(near));
-    }
+    if selected >= 0 { show_order(selected); }
 }

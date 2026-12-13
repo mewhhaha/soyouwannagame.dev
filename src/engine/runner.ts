@@ -153,6 +153,8 @@ type MountOptions = {
   backdrop?: string;
   /** let the arrow keys, Space, Z, X and Shift steer the demo */
   keyboard?: boolean;
+  /** Deliver both ends of a primary drag, even between frames or outside the canvas. */
+  capturePointer?: boolean;
 };
 
 export function mount(canvas: HTMLCanvasElement, demo: Demo, opts: MountOptions = {}): DemoHandle {
@@ -231,7 +233,9 @@ export function mount(canvas: HTMLCanvasElement, demo: Demo, opts: MountOptions 
       kick();
     } else live.delete(inst);
   };
+  let captured: number | undefined;
   const point = (e: PointerEvent) => {
+    if (captured !== undefined && captured !== e.pointerId) return;
     const r = canvas.getBoundingClientRect();
     state.px = clamp((e.clientX - r.left) / r.width) * W;
     state.py = clamp((e.clientY - r.top) / r.height) * H;
@@ -239,16 +243,32 @@ export function mount(canvas: HTMLCanvasElement, demo: Demo, opts: MountOptions 
     if (e.type === "pointerdown" && e.button === 0 && e.isPrimary) {
       state.press = { x: state.px, y: state.py };
     }
-    if (!playing) inst.draw(0);
+    if (!playing || (opts.capturePointer && e.type !== "pointermove")) inst.draw(0);
   };
   const down = (e: PointerEvent) => {
+    if (opts.capturePointer) {
+      if (!e.isPrimary || e.button !== 0 || captured !== undefined) return;
+      captured = e.pointerId;
+      canvas.setPointerCapture(captured);
+    }
     state.down = true;
     point(e);
   };
-  const up = () => {
+  const up = (e: PointerEvent) => {
+    if (opts.capturePointer && captured !== e.pointerId) return;
     state.down = false;
+    if (opts.capturePointer) {
+      captured = undefined;
+      if (e.type === "pointerup") point(e);
+      else {
+        state.hover = false;
+        state.press = undefined;
+        inst.draw(0);
+      }
+    }
   };
   const leave = () => {
+    if (captured !== undefined) return;
     state.hover = false;
     state.down = false;
   };
@@ -256,6 +276,7 @@ export function mount(canvas: HTMLCanvasElement, demo: Demo, opts: MountOptions 
   canvas.addEventListener("pointerdown", down);
   canvas.addEventListener("pointerup", up);
   canvas.addEventListener("pointercancel", up);
+  if (opts.capturePointer) canvas.addEventListener("lostpointercapture", up);
   canvas.addEventListener("pointerleave", leave);
   inst.draw(0);
 
@@ -309,6 +330,7 @@ export function mount(canvas: HTMLCanvasElement, demo: Demo, opts: MountOptions 
       canvas.removeEventListener("pointerdown", down);
       canvas.removeEventListener("pointerup", up);
       canvas.removeEventListener("pointercancel", up);
+      if (opts.capturePointer) canvas.removeEventListener("lostpointercapture", up);
       canvas.removeEventListener("pointerleave", leave);
     },
   };

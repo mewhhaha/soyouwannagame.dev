@@ -14,6 +14,7 @@ type Props = {
   label?: string;
   /** let the keyboard play the demo */
   keyboard?: boolean;
+  capturePointer?: boolean;
   onHandle?: (h: DemoHandle) => void;
   onFrame?: (t: number) => void;
 };
@@ -38,6 +39,7 @@ export function DemoCanvas(props: Props) {
         authoredLoop: props.authoredLoop,
         playing: !reducedMotion(),
         keyboard: props.keyboard,
+        capturePointer: props.capturePointer,
         onFrame: (t) => props.onFrame?.(t),
       });
       handle.setVisible(activeState);
@@ -74,6 +76,7 @@ export function DemoCanvas(props: Props) {
       {(rt) => (
         <canvas
           class="demo"
+          style={props.capturePointer ? { "touch-action": "none", cursor: "crosshair" } : undefined}
           role={props.label ? "img" : undefined}
           aria-label={props.label}
           aria-hidden={props.label ? undefined : "true"}
