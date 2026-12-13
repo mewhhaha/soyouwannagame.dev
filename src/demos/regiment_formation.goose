@@ -20,17 +20,17 @@ let MAN_MAX = 21.0; // the fastest any single soldier can run
 
 // Each 48-pixel card carries a 32-pixel figure.
 let CARD_SIZE = 10.0;
-let STEP_SPEED = 1.6; // ignore the small corrections around a stationary slot
+let STEP_SPEED = 1.6; // small shifts of weight do not need a full step
 let STANDARD_HEIGHT = 12.5;
 let GRIP = CARD_SIZE * 17/48;
 
 // The regiment is the only thing that is ordered about.
 struct Regiment { x: f64, y: f64, h: f64, wp: i64, wheeling: bool, about: bool, px: f64, py: f64 }
 // A soldier only knows his slot: which rank, and how far from the centre line.
-struct Man { x: f64, y: f64, vx: f64, vy: f64, rank: i64, lat: f64, gait: i64, phase: f64, face: f64, alive: bool, bearer: bool }
+struct Man { x: f64, y: f64, vx: f64, vy: f64, rank: i64, lat: f64, gait: i64, phase: f64, face: f64, alive: bool, bearer: bool, guarding: bool }
 
 var regs: Regiment[3] = [Regiment { x: 0.0, y: 0.0, h: 0.0, wp: 0, wheeling: false, about: false, px: 0.0, py: 0.0 }; 3];
-var men: Man[60] = [Man { x: 0.0, y: 0.0, vx: 0.0, vy: 0.0, rank: 0, lat: 0.0, gait: 0, phase: 0.0, face: 0.0, alive: true, bearer: false }; 60];
+var men: Man[60] = [Man { x: 0.0, y: 0.0, vx: 0.0, vy: 0.0, rank: 0, lat: 0.0, gait: 0, phase: 0.0, face: 0.0, alive: true, bearer: false, guarding: false }; 60];
 var tick = -1;
 var loop_no = -1;
 var files_now = 0;
@@ -180,7 +180,7 @@ fn initialize(files: i64, wrap: bool) {
             let id = r*PER+i;
             let gait = if i == 2 { 0 } else { floor(variation(id)*3) as i64 - 1 };
             men[id] = Man { x: 0.0, y: 0.0, vx: 0.0, vy: 0.0, rank: 0, lat: i as f64,
-                gait: gait, phase: variation(id+60)*2*PI, face: regs[r].h, alive: true, bearer: i == 2 };
+                gait: gait, phase: variation(id+60)*2*PI, face: regs[r].h, alive: true, bearer: i == 2, guarding: false };
         }
         assign(r, files);
         for i in PER {
@@ -199,6 +199,7 @@ fn fall(r: i64, i: i64) {
     if !m.alive { return; }
     let old = depth_of(r);
     m.alive = false;
+    m.guarding = false;
     men[r * PER + i] = m;
     for j in PER {
         var o = men[r * PER + j];
@@ -313,7 +314,13 @@ fn patrol(r: i64, files: i64) {
 fn move_men(r: i64, chase: bool, t: f64) {
     let g = regs[r];
     let x,y = centre(r);
-    let closing = orders[r].active && hypot(orders[r].x-x,orders[r].y-y) <= SETTLE;
+    let order = orders[r];
+    let left = hypot(order.x-x,order.y-y);
+    let closing = order.active && left <= SETTLE;
+    let holding = closing && left <= 0.001 && abs(angle_delta(g.h,order.h)) < 0.001;
+    // The wobble belongs to the march. Bring its amplitude to zero as
+    // the formation closes, so a stopped soldier has a stationary target.
+    let wobble = 0.35 * (if closing { left/SETTLE } else { 1.0 });
     for i in PER {
         var m = men[r * PER + i];
         if !m.alive { continue; }
@@ -321,8 +328,8 @@ fn move_men(r: i64, chase: bool, t: f64) {
         let goal_y = slot_y(g, m);
         if chase {
             // Each man aims for his slot, a little unsteadily, at a capped speed, with some lag.
-            let jx = 0.35 * sin(t * 3.1 + i * 1.9 + r);
-            let jy = 0.35 * sin(t * 2.3 + i * 2.7 + r * 2);
+            let jx = wobble * sin(t * 3.1 + i * 1.9 + r);
+            let jy = wobble * sin(t * 2.3 + i * 2.7 + r * 2);
             var wx = (goal_x + jx - m.x) * 7.0;
             var wy = (goal_y + jy - m.y) * 7.0;
             let want = hypot(wx, wy);
@@ -338,6 +345,18 @@ fn move_men(r: i64, chase: bool, t: f64) {
             m.vy = (goal_y - m.y) / DT;
             m.x = goal_x;
             m.y = goal_y;
+        }
+        // Let stragglers and replacements reach their own slots before
+        // planting both feet. A changed order or slot releases them again.
+        m.guarding = holding && hypot(goal_x-m.x,goal_y-m.y) < 0.06;
+        if m.guarding {
+            m.x = goal_x;
+            m.y = goal_y;
+            m.vx = 0;
+            m.vy = 0;
+            m.face = g.h;
+            men[r * PER + i] = m;
+            continue;
         }
         let speed = hypot(m.vx, m.vy);
         // In the last few steps, face down the file even when sidestepping.
@@ -618,7 +637,7 @@ let CARD = embed_shader("vert", """
         int i=gl_VertexIndex/6,k=gl_VertexIndex%6;
         vec2 st=vec2(k==1||k==2||k==4?1:0,k==2||k==4||k==5?0:1);
         vec4 root=roots[i], pose=poses[i];
-        uv=(pose.xy+st)/vec2(32,51);
+        uv=(pose.xy+st)/vec2(32,54);
         vec3 p=root.xyz;
         if(side.w==0.) {
             // Contact shade beneath each pair of boots, on the ground plane.
@@ -960,7 +979,7 @@ fn load() -> bool {
     if !gpu_upload_art(grain.id,"meshes/march-noise.png") { return false; }
     leaves = gfx::texture2d(512,512);
     if !gpu_upload_art(leaves.id,"meshes/march-leaves.png") { return false; }
-    atlas = gfx::texture2d(1536,2448);
+    atlas = gfx::texture2d(1536,2592);
     turf = gfx::texture2d(1024,1024);
     if !gpu_upload_art(atlas.id,"meshes/regiment.png") || !gpu_upload_art(turf.id,"meshes/marchfield.png") { return false; }
     shade = gfx::depth_target(1536,1536);
@@ -1015,10 +1034,9 @@ fn draw_cards(t: f64, vp: gfx::mat4, side: float4, eye: float3, sun_pass: bool, 
             m.x = slot_x(goal,m);
             m.y = slot_y(goal,m);
             m.face = goal.h;
-            m.phase = 0;
         } else if !m.alive {
             cards.roots[j] = float4 {m.x as f32,0.09,m.y as f32,CARD_SIZE as f32};
-            cards.poses[j] = float4 {3,(r*17+10) as f32,0,-1};
+            cards.poses[j] = float4 {3,(r*18+10) as f32,0,-1};
             continue;
         }
         // Face 0 points right. Face 4 looks directly at the eye.
@@ -1026,10 +1044,14 @@ fn draw_cards(t: f64, vp: gfx::mat4, side: float4, eye: float3, sun_pass: bool, 
         let col = floor(4+angle_delta(toward,m.face)*16/(2*PI)+16.5)%16;
         let frame = floor(m.phase*8/(2*PI))%8;
         // Left half: ordinary march and bearer. Right: high step and long stride.
-        let planted = !m.bearer && (preview || m.vx*m.vx+m.vy*m.vy < STEP_SPEED*STEP_SPEED);
-        let view = col+(if planted || m.gait != 0 { 16 } else { 0 });
+        let planted = !m.bearer && m.vx*m.vx+m.vy*m.vy < STEP_SPEED*STEP_SPEED;
         let cycle = if m.bearer || m.gait > 0 { 8 } else { 0 };
-        let row = r*17+(if planted { 16 } else { cycle+frame });
+        var view = col+(if planted || m.gait != 0 { 16 } else { 0 });
+        var row = r*18+(if planted { 16 } else { cycle+frame });
+        if preview || m.guarding {
+            view = col+(if m.bearer { 16 } else { 0 });
+            row = r*18+17;
+        }
         let height = CARD_SIZE * (0.96 + 0.02*((i*7)%5));
         cards.roots[j] = float4 {m.x as f32,0,m.y as f32,height as f32};
         cards.poses[j] = float4 {view as f32,row as f32,0.5,0.90};
@@ -1037,7 +1059,7 @@ fn draw_cards(t: f64, vp: gfx::mat4, side: float4, eye: float3, sun_pass: bool, 
             let hand = -5*sin(col*PI/8);
             let flutter = floor(t*12+r*2)%8;
             cards.roots[n] = float4 {m.x as f32,GRIP as f32,m.y as f32,STANDARD_HEIGHT as f32};
-            cards.poses[n] = float4 {flutter as f32,(r*17+16) as f32,((7-hand)/48) as f32,1};
+            cards.poses[n] = float4 {flutter as f32,(r*18+16) as f32,((7-hand)/48) as f32,1};
             n += 1;
         }
     }

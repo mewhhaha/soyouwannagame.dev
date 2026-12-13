@@ -21,20 +21,26 @@ HOUSES = {
 }
 
 
-# Gait, standard bearer, atlas column and row within each regiment.
+# Walk or stationary pose, standard bearer, atlas column and row.
+STAND = "stand"
+GUARD = "guard"
+ROWS = 18
 # Negative gait takes short, high steps. Positive leans into a longer stride.
 POSES = [
     (0, False, 0, 0),
     (0, True, 0, 8),
     (-1, False, 16, 0),
     (1, False, 16, 8),
-    (None, False, 16, 16),
+    (STAND, False, 16, 16),
+    (GUARD, False, 0, 17),
+    (GUARD, True, 16, 17),
 ]
 
 
 def soldier(colors, angle, step, gait, bearer):
     """Project a 32-pixel figure with the hip halfway between the sole and helmet."""
-    standing = gait is None
+    guard = gait == GUARD
+    standing = guard or gait == STAND
     if standing:
         step, gait = 0, 0
     deep, shade, cloth, shine = colors
@@ -48,6 +54,11 @@ def soldier(colors, angle, step, gait, bearer):
     # Transfer weight over the supporting boot. The feet stay planted.
     roll = abs(gait) * 0.85 * sin(step)
     lean = max(0, gait) * (1.7 + 0.4 * cos(2 * step))
+
+    if guard:
+        # A lower silhouette, with weight over the forward foot.
+        bob = -1 if bearer else -2
+        lean = 1 if bearer else 2.4
 
     def at(fwd, side, up):
         return 24 + round(fwd * c - side * s), 42 + round(
@@ -69,15 +80,18 @@ def soldier(colors, angle, step, gait, bearer):
         # cycle travels four times the reach of a boot from the hip.
         extent = 0 if standing else 6 + gait
         reach = extent * (side * sway if phase > 0.5 else 1 - 4 * phase)
+        if guard:
+            reach = -side * (2 if bearer else 4)
+        width = 3 if guard else 1.9
         hip = body(0, side * 1.6, 16)
         knee = at(
-            1 + reach * 0.46 + (2.7 - gait) * lift,
-            side * 1.8 + roll * 0.5,
+            (3 if guard else 1) + reach * 0.46 + (2.7 - gait) * lift,
+            side * (2.5 if guard else 1.8) + roll * 0.5,
             8.5 + (1.6 - 1.35 * gait) * lift,
         )
         heel = reach - (1.6 + 0.5 * gait) * lift
-        ankle = at(heel, side * 1.9, 1.5 + (3 - gait) * lift)
-        toe = at(heel + 2, side * 1.9, 0.5 + (2 - gait) * lift)
+        ankle = at(heel, side * width, 1.5 + (3 - gait) * lift)
+        toe = at(heel + 2, side * width, 0.5 + (2 - gait) * lift)
         line([hip, knee], INK, 4)
         line([hip, knee], DARK, 2)
         line([knee, ankle, toe], INK, 3)
@@ -93,6 +107,9 @@ def soldier(colors, angle, step, gait, bearer):
         shoulder = body(-0.45 * gait * sway * side, side * 4, 25)
         elbow = body(-1 - swing * side, side * 4.5, 20 - gait)
         hand = body(3 - swing * side, side * 5, 19 - gait)
+        if guard and side < 0:
+            elbow = body(2, -4.5, 21)
+            hand = body(6, -3, 23)
         line([shoulder, elbow, hand], INK, 4)
         line([shoulder, elbow, hand], DARK, 2)
         line([elbow, hand], STEEL)
@@ -105,15 +122,20 @@ def soldier(colors, angle, step, gait, bearer):
                 x = 24 - round(5 * s)
                 line([elbow, (x, y)], BOOT, 2)
             else:
-                tilt = 3 * gait - 0.8 * (swing - sway)
-                end = body(11 - swing + tilt, 5, 39 - gait + round(3 * s))
-                if gait:
-                    end = end[0], max(3, end[1])
-                butt = body(-3 - swing - tilt * 0.8, 5, 3 - gait)
+                if guard:
+                    end = at(19, 5, 26)
+                    butt = at(-12, 5, 9)
+                    tip = at(22, 5, 28)
+                else:
+                    tilt = 3 * gait - 0.8 * (swing - sway)
+                    end = body(11 - swing + tilt, 5, 39 - gait + round(3 * s))
+                    if gait:
+                        end = end[0], max(3, end[1])
+                    butt = body(-3 - swing - tilt * 0.8, 5, 3 - gait)
+                    tip = (end[0] + round(c * 2), max(0, end[1] - 4))
                 line([butt, end], "#372a23", 2)
                 line([butt, end], "#956a3c")
                 ex, ey = end
-                tip = (ex + round(c * 2), max(0, ey - 4))
                 d.polygon(
                     [(ex - 1, ey - 1), tip, (ex + 1, ey - 1), (ex, ey + 1)], STEEL
                 )
@@ -123,9 +145,16 @@ def soldier(colors, angle, step, gait, bearer):
             d.point((x - 1, y - 1), GOLD)
             return
 
-        # A curved heater shield sits diagonally across the left forearm.
-        x, y = body(4 + swing, -4.5, 18 - 1.5 * gait)
-        w = round(1 + 3.5 * abs(0.78 * c - 0.63 * s))
+        if not shield_in_front:
+            shield()
+
+    def shield():
+        if guard:
+            x, y = body(7, -2.5, 23)
+            w = round(1 + 4 * abs(0.25 * c - 0.97 * s))
+        else:
+            x, y = body(4 + swing, -4.5, 18 - 1.5 * gait)
+            w = round(1 + 3.5 * abs(0.78 * c - 0.63 * s))
         d.polygon(
             [
                 (x - w, y - 5),
@@ -169,6 +198,8 @@ def soldier(colors, angle, step, gait, bearer):
                 shine if side < 0 else cloth,
             )
 
+    # Seen head on, a raised shield covers the chest even on the far arm.
+    shield_in_front = guard and s > 0.5
     near = 1 if c > 0 else -1
     leg(-near)
     leg(near)
@@ -203,6 +234,8 @@ def soldier(colors, angle, step, gait, bearer):
     if s < 0:
         cloak()
     arm(near)
+    if shield_in_front:
+        shield()
 
     # A narrow steel cap catches the light along the left side of its brim.
     x, y = body(1, 0, 29)
@@ -265,7 +298,7 @@ def standard(colors, house, step):
 
 def bake():
     SOURCE.mkdir(parents=True, exist_ok=True)
-    sheet = Image.new("RGBA", (48 * 32, 48 * 17 * len(HOUSES)))
+    sheet = Image.new("RGBA", (48 * 32, 48 * ROWS * len(HOUSES)))
     banner_y = 48 * 2 * len(POSES)
     for house, (name, colors) in enumerate(HOUSES.items()):
         frames = []
@@ -293,10 +326,10 @@ def bake():
             for i in range(8):
                 gif.seek(i)
                 frame = gif.convert("RGBA")
-                base = 48 * house * 17
-                # The last row shares the banner frames and the planted pose.
+                base = 48 * house * ROWS
+                # The standing pose shares a row with the banner animation.
                 for cycle, (gait, _, col, row) in enumerate(POSES):
-                    if gait is None and i != 0:
+                    if gait in (STAND, GUARD) and i != 0:
                         continue
                     for half in range(2):
                         y = 48 * (cycle * 2 + half)
