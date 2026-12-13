@@ -13,10 +13,17 @@ import binary;
 
 let DT = 1.0 / 30.0;
 let LOOP = 36.0;   // the battle starts over every 36 seconds
-var spacing = 6.5;
+var spacing = 4.8;
 let PER = 20;      // soldiers in each regiment
 let WALK = 10.0;   // how fast a regiment marches
 let MAN_MAX = 21.0; // the fastest any single soldier can run
+
+// Each 48-pixel card carries a 32-pixel figure. One full pace moves
+// the body four times the six-pixel reach of the planted foot.
+let CARD_SIZE = 10.0;
+let PACE = CARD_SIZE * 24/48;
+let STANDARD_HEIGHT = 12.5;
+let GRIP = CARD_SIZE * 17/48;
 
 // The regiment is the only thing that is ordered about.
 struct Regiment { x: f64, y: f64, h: f64, wp: i64, wheeling: bool, about: bool, px: f64, py: f64 }
@@ -124,7 +131,7 @@ fn assign(r: i64, files: i64) {
 // Tighten very wide or deep formations so they clear the neighbouring lane.
 fn set_width(files: i64) {
     files_now = files;
-    spacing = 6.5 - 0.55*abs(files-5);
+    spacing = 4.8 - 0.25*abs(files-5);
 }
 
 fn initialize(files: i64) {
@@ -257,7 +264,7 @@ fn move_men(r: i64, chase: bool, t: f64) {
         if chase && speed > 2.5 { look = atan2(m.vy, m.vx); }
         m.face = m.face + angle_delta(m.face, look) * min(1.0, 8.0 * DT);
         let stride = if speed < 1.0 { 0.0 } else { speed };
-        m.phase = m.phase + stride * DT * 0.9;
+        m.phase = m.phase + stride * DT * 2 * PI / PACE;
         men[r * PER + i] = m;
     }
 }
@@ -310,16 +317,16 @@ fn camera(follow: bool, angle: f64) {
         let back = (ranks_of(2)-1)*spacing*0.5;
         cx = g.x - cos(g.h)*back;
         cz = g.y - sin(g.h)*back;
-        focus = 6;
-        distance = 73;
+        focus = 4;
+        distance = 57;
     }
     for i in 60 {
         let m = men[i];
         if !m.alive || (follow && i < 40) { continue; }
         let across = (m.x-cx)*cos(yaw) - (m.y-cz)*sin(yaw);
         let along = (m.x-cx)*sin(yaw) + (m.y-cz)*cos(yaw);
-        let top = (if m.bearer { 22.0 } else { 11.0 })-focus;
-        let width = if m.bearer { 10.0 } else { 4.0 };
+        let top = (if m.bearer { GRIP+STANDARD_HEIGHT } else { CARD_SIZE })-focus;
+        let width = if m.bearer { CARD_SIZE*0.9 } else { CARD_SIZE*0.4 };
         let depth = along*cos(pitch);
         // Solve for the minimum distance to each of the four screen edges.
         let side = (abs(across)+width)*LENS/76;
@@ -413,14 +420,28 @@ let CARD = embed_shader("vert", """
         vec4 root=roots[i], pose=poses[i];
         uv=(pose.xy+st)/vec2(16,51);
         vec3 p=root.xyz;
-        if(pose.w<0.) {
+        if(side.w==0.) {
+            // Contact shade beneath each pair of boots, on the ground plane.
+            uv=st*2.-1.;
+            p.xz+=uv*2.15;
+            p.y=.045;
+        }else if(pose.w<0.) {
             p.xz+=vec2(.6-st.y,st.x-.5)*root.w;
         }else{
-            float width=mod(pose.y,17.)==16.?14.:root.w;
-            p+=side.xyz*(st.x-pose.z)*width;
+            p+=side.xyz*(st.x-pose.z)*side.w;
             p.y+=(pose.w-st.y)*root.w;
         }
         gl_Position=vp*vec4(p,1.);
+    }
+    """);
+
+let CONTACT = embed_shader("frag", """
+    #version 450
+    layout(location=0) in vec2 uv;
+    layout(location=0) out vec4 color;
+    void main(){
+        float fade=max(0.,1.-dot(uv,uv));
+        color=vec4(.085,.074,.09,.55*fade*fade);
     }
     """);
 
@@ -430,9 +451,15 @@ let CLOTH = embed_shader("frag", """
     layout(location=0) out vec4 color;
     layout(set=2,binding=0) uniform sampler2D sheet;
     void main(){
-        vec4 c=texture(sheet,uv);
+        // Filter just the texel boundaries. Thin details stay visible at
+        // a distance and the centres of magnified pixels stay sharp.
+        vec2 size=vec2(textureSize(sheet,0));
+        vec2 p=uv*size;
+        vec2 edge=floor(p+.5);
+        vec2 q=clamp((p-edge)/max(.7*fwidth(p),vec2(.001)),-.5,.5);
+        vec4 c=texture(sheet,(edge+q)/size);
         if(c.a<.5)discard;
-        color=c;
+        color=vec4(c.rgb,1.);
     }
     """);
 
@@ -441,13 +468,13 @@ struct Cards { vp: gfx::mat4, side: float4, roots: float4[64], poses: float4[64]
 var landscape = gfx::Pipeline { 0 };
 var shadows = gfx::Pipeline { 0 };
 var infantry = gfx::Pipeline { 0 };
+var contact = gfx::Pipeline { 0 };
 var ground = gfx::Buffer { 0 };
 var index = gfx::Buffer { 0 };
 var count = 0;
 var atlas = gfx::Texture { 0 };
 var turf = gfx::Texture { 0 };
 var shade = gfx::Texture { 0 };
-var nearest = gfx::Sampler { 0 };
 var linear = gfx::Sampler { 0 };
 var filter = gfx::Sampler { 0 };
 let ZERO = float4 { 0,0,0,0 };
@@ -472,12 +499,12 @@ fn load() -> bool {
     landscape = gfx::pipeline(FIELD, MEADOW, solid);
     shadows = gfx::pipeline(FIELD, DEPTH, solid);
     infantry = gfx::pipeline(CARD, CLOTH, gfx::PipelineDesc { depth_test: true, depth_write: true, .. });
-    if landscape.id == 0 || shadows.id == 0 || infantry.id == 0 { gpu_complain(); return false; }
+    contact = gfx::pipeline(CARD, CONTACT, gfx::PipelineDesc { depth_test: true, depth_write: false, blend: gfx::BLEND_ALPHA, .. });
+    if landscape.id == 0 || shadows.id == 0 || infantry.id == 0 || contact.id == 0 { gpu_complain(); return false; }
     atlas = gfx::texture2d(768,2448);
     turf = gfx::texture2d(1024,1024);
     if !gpu_upload_art(atlas.id,"meshes/regiment.png") || !gpu_upload_art(turf.id,"meshes/marchfield.png") { return false; }
     shade = gfx::depth_target(1536,1536);
-    nearest = gfx::sampler(gfx::NEAREST,gfx::CLAMP);
     linear = gfx::sampler(gfx::LINEAR,gfx::CLAMP);
     filter = gfx::shadow_sampler();
     count = (size-at)/2;
@@ -491,11 +518,46 @@ fn terrain(view: View) {
     gfx::draw_indexed(count);
 }
 
-fn draw_cards(cards: Cards, amount: i64) {
+// Choose the viewing angle separately for the sun and the eye so
+// rotating the camera never rotates the soldiers' shadows.
+fn draw_cards(t: f64, vp: gfx::mat4, side: float4, eye: float3, sun_pass: bool) {
+    var cards = Cards {vp,side,[ZERO;64],[ZERO;64]};
+    var n = 60;
+    for i in 60 {
+        let m = men[i];
+        let r = i/PER;
+        if !m.alive {
+            cards.roots[i] = float4 {m.x as f32,0.09,m.y as f32,CARD_SIZE as f32};
+            cards.poses[i] = float4 {3,(r*17+10) as f32,0,-1};
+            continue;
+        }
+        // Face 0 points right. Face 4 looks directly at the eye.
+        let toward = if sun_pass { atan2(eye.z,eye.x) } else { atan2(eye.z-m.y,eye.x-m.x) };
+        let col = floor(4+angle_delta(toward,m.face)*16/(2*PI)+16.5)%16;
+        let frame = floor(m.phase*8/(2*PI))%8;
+        let row = r*17+frame+(if m.bearer { 8 } else { 0 });
+        let height = CARD_SIZE * (0.96 + 0.02*((i*7)%5));
+        cards.roots[i] = float4 {m.x as f32,0,m.y as f32,height as f32};
+        cards.poses[i] = float4 {col as f32,row as f32,0.5,0.90};
+        if m.bearer {
+            let hand = -5*sin(col*PI/8);
+            let flutter = floor(t*12+r*2)%8;
+            cards.roots[n] = float4 {m.x as f32,GRIP as f32,m.y as f32,STANDARD_HEIGHT as f32};
+            cards.poses[n] = float4 {flutter as f32,(r*17+16) as f32,((7-hand)/48) as f32,1};
+            n += 1;
+        }
+    }
+    if !sun_pass {
+        cards.side = ZERO;
+        gfx::bind(contact);
+        gfx::uniforms(gfx::VERTEX,0,cards);
+        gfx::draw(60*6);
+        cards.side = side;
+    }
     gfx::bind(infantry);
     gfx::uniforms(gfx::VERTEX,0,cards);
-    gfx::bind_texture(gfx::FRAGMENT,0,atlas,nearest);
-    gfx::draw(amount*6);
+    gfx::bind_texture(gfx::FRAGMENT,0,atlas,linear);
+    gfx::draw(n*6);
 }
 
 fn render(t: f64) {
@@ -506,38 +568,12 @@ fn render(t: f64) {
     let view = gfx::look_at(eye,center,up);
     let vp = gfx::mul(gfx::perspective((2*atan(50/LENS)) as f32,1.6,1,600),view);
     let field = float3 {80,0,54};
-    let sun = gfx::mul(gfx::ortho(-124,124,-124,124,1,490),gfx::look_at(field+float3 {-126,150,-76.5},field,up));
-    var cards = Cards {sun, float4 {-0.519,0,0.855,0}, [ZERO;64], [ZERO;64]};
-    var n = 0;
-    for i in 60 {
-        let m = men[i];
-        let r = i/PER;
-        if !m.alive {
-            cards.roots[n] = float4 {m.x as f32,0.09,m.y as f32,10};
-            cards.poses[n] = float4 {3,(r*17+10) as f32,0,-1};
-            n += 1;
-            continue;
-        }
-        // Face 0 points right. Face 4 looks directly at the eye.
-        let toward = atan2(eye.z-m.y,eye.x-m.x);
-        let col = floor(4+angle_delta(toward,m.face)*16/(2*PI)+16.5)%16;
-        let frame = floor(m.phase*8/(2*PI))%8;
-        let row = r*17+frame+(if m.bearer { 8 } else { 0 });
-        cards.roots[n] = float4 {m.x as f32,0,m.y as f32,14};
-        cards.poses[n] = float4 {col as f32,row as f32,0.5,0.923};
-        n += 1;
-        if m.bearer {
-            let hand = -5*sin(col*PI/8)*14/48;
-            let flutter = floor(t*12+r*2)%8;
-            cards.roots[n] = float4 {m.x as f32,4,m.y as f32,18};
-            cards.poses[n] = float4 {flutter as f32,(r*17+16) as f32,(7.0/48-hand/14) as f32,1};
-            n += 1;
-        }
-    }
+    let light = float3 {-126,150,-76.5};
+    let sun = gfx::mul(gfx::ortho(-124,124,-124,124,1,490),gfx::look_at(field+light,field,up));
     gfx::begin_pass(gfx::Texture {0},shade,ZERO);
     gfx::bind(shadows);
     terrain(View {sun,sun});
-    draw_cards(cards,n);
+    draw_cards(t,sun,float4 {-0.519,0,0.855,CARD_SIZE as f32},light,true);
     gfx::end_pass();
 
     gfx::begin_screen(float4 {0.69,0.78,0.83,1});
@@ -546,9 +582,7 @@ fn render(t: f64) {
     gfx::bind_texture(gfx::FRAGMENT,0,shade,filter);
     gfx::bind_texture(gfx::FRAGMENT,1,turf,linear);
     terrain(View {vp,sun});
-    cards.vp = vp;
-    cards.side = float4 {cos(yaw) as f32,0,(-sin(yaw)) as f32,0};
-    draw_cards(cards,n);
+    draw_cards(t,vp,float4 {cos(yaw) as f32,0,(-sin(yaw)) as f32,CARD_SIZE as f32},eye,false);
     gfx::end_pass();
     gpu_present();
 }
