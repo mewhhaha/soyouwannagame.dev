@@ -1468,14 +1468,16 @@ export const TERMS: Term[] = [
     kw: "Warhammer Dark Omen Mindscape regiment formation troops soldiers army block ranks files slots wheel wheeling about-face march billboard sprites real-time tactics unit group movement RTS crowd steering",
     short:
       "Watch the outside edge of the formation. Each unit pursues a moving slot, and the outer ranks have farther to travel on a turn.",
-    body: "Warhammer: Dark Omen (1998) is a real-time tactics game on a 3D battlefield where every regiment is a block of sprite soldiers. Here is how you build that. The regiment is the unit: one position, one facing, a width in files and a depth in ranks. Each soldier owns a slot, a rank and a file, and his target is the regiment's position plus his slot's offset, turned to the regiment's facing. Every frame he walks toward that target with a capped speed, a little lag and a little jitter. That is why the block ripples like marching men instead of sliding like a tile. Orders only move the regiment. It marches forward. It wheels, pivoting about one front corner, so the outer file walks a long arc while the inner file marks time, and the turn rate is limited by how fast the outer man can walk. It about-faces. When a soldier falls, the men behind him in his file step up, so the front rank stays full. Each soldier is a billboard sprite that picks its frame from the direction he is walking. Boids work the other way round: no slots, and the shape emerges from neighbours. Here the shape is decided first and the men fit into it.",
+    body: "Warhammer: Dark Omen (1998) is a real-time tactics game on a 3D battlefield where every regiment is a block of sprite soldiers. Here is how you build that. The regiment is the unit: one position, one facing, a width in files and a depth in ranks. Each soldier owns a slot, a rank and a file, and his target is the regiment's position plus his slot's offset, turned to the regiment's facing. Every frame he walks toward that target with a capped speed, a little lag and a little jitter. That is why the block ripples like marching men instead of sliding like a tile. Orders only move the regiment. It marches forward. It wheels, pivoting about one front corner, so the outer file walks a long arc while the inner file marks time, and the turn rate is limited by how fast the outer man can walk. It about-faces. When a soldier falls, the men behind him in his file step up, so the front rank stays full. Each soldier is a flat sprite in a 3D scene. The camera sees one of sixteen views of the soldier, chosen by comparing the direction of travel with the line of sight. Distance walked selects one of eight poses, so the outside file takes more steps on a turn. Boids work the other way round: no slots, and the shape emerges from neighbours. Here the shape is decided first and the men fit into it.",
     prompt:
       "Switch off Soldiers chase slots, then watch a corner. What does the block look like when it wheels? Switch it back on and look at the inner and outer files.",
-    hint: "Move over the field: the nearest regiment wheels and marches to the pointer.",
+    hint: "Point at the field to order the nearest regiment. Follow gold and turn the camera to see the marching poses.",
     controls: [
       toggle("chase", "Soldiers chase slots"),
-      toggle("slots", "Show slots"),
+      toggle("slots", "Show slots", false),
       range("files", "Files", 3, 8, 1, 5),
+      range("orbit", "Camera angle", -180, 180, 5, 0),
+      toggle("follow", "Follow gold", false),
     ],
     related: ["billboard-sprites", "boids", "attack-tokens"],
   },

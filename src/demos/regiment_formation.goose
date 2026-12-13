@@ -2,58 +2,50 @@ namespace regiment_formation_lesson;
 import stage;
 import std;
 import math;
+import gfx;
+import vec;
+import binary;
 
 // Warhammer: Dark Omen regiment formation marching, wheeling & closing ranks:
 // Orders move only the regiment (position, facing, ranks and files). Every soldier owns
 // a slot and marches toward it with capped speed, lag and slight jitter, so blocks ripple
 // organically as they wheel, about-face, and step up to fill fallen gaps.
 
-let TILT = 0.62;
-let TOP = 30.0;
 let DT = 1.0 / 30.0;
 let LOOP = 36.0;   // the battle starts over every 36 seconds
-let SP = 6.5;      // space between neighbouring soldiers
+var spacing = 6.5;
 let PER = 20;      // soldiers in each regiment
 let WALK = 10.0;   // how fast a regiment marches
 let MAN_MAX = 21.0; // the fastest any single soldier can run
 
 // The regiment is the only thing that is ordered about.
-struct Regiment { x: f64, y: f64, h: f64, wp: i64, moving: bool, wheeling: bool, about: bool, px: f64, py: f64 }
+struct Regiment { x: f64, y: f64, h: f64, wp: i64, wheeling: bool, about: bool, px: f64, py: f64 }
 // A soldier only knows his slot: which rank, and how far from the centre line.
 struct Man { x: f64, y: f64, vx: f64, vy: f64, rank: i64, lat: f64, phase: f64, face: f64, alive: bool, bearer: bool }
-struct Mark { x: f64, y: f64, h: f64, tick: i64 }
+struct Mark { x: f64, y: f64, tick: i64 }
 
-var regs: Regiment[3] = [Regiment { x: 0.0, y: 0.0, h: 0.0, wp: 0, moving: false, wheeling: false, about: false, px: 0.0, py: 0.0 }; 3];
+var regs: Regiment[3] = [Regiment { x: 0.0, y: 0.0, h: 0.0, wp: 0, wheeling: false, about: false, px: 0.0, py: 0.0 }; 3];
 var men: Man[60] = [Man { x: 0.0, y: 0.0, vx: 0.0, vy: 0.0, rank: 0, lat: 0.0, phase: 0.0, face: 0.0, alive: true, bearer: false }; 60];
-var dead: Mark[24] = [Mark { x: 0.0, y: 0.0, h: 0.0, tick: -1 }; 24];
-var puffs: Mark[8] = [Mark { x: 0.0, y: 0.0, h: 0.0, tick: -1000 }; 8];
-var dead_n = 0;
+var puffs: Mark[8] = [Mark { x: 0.0, y: 0.0, tick: -1000 }; 8];
 var puff_n = 0;
 var tick = -1;
 var loop_no = -1;
 var files_now = 0;
 
 fn colour(r: i64) -> const u8[:] { return match r { 0 => "#c83232", 1 => "#2e5ec8", _ => "#dca628" }; }
-fn colour_dark(r: i64) -> const u8[:] { return match r { 0 => "#7d1c22", 1 => "#1b3a84", _ => "#966c14" }; }
 fn colour_hi(r: i64) -> const u8[:] { return match r { 0 => "#ec5a56", 1 => "#588af0", _ => "#f6cc54" }; }
 
 // Waypoints, written as where the front centre of the block should arrive.
 fn wp_count(r: i64) -> i64 { return if r == 2 { 2 } else { 4 }; }
 fn wp_x(r: i64, i: i64) -> f64 {
-    let xs = match r {
-        0 => [40.0, 40.0, 22.0, 22.0],
-        1 => [122.0, 122.0, 140.0, 140.0],
-        _ => [80.0, 80.0, 80.0, 80.0],
-    };
-    return xs[i];
+    if r == 2 { return 80; }
+    // Wider blocks sweep a longer arc, so give the flanks more room.
+    let lane = (if i < 2 { 44.0 } else { 54.0 }) + max(0, files_now-5)*4;
+    return if r == 0 { 80-lane } else { 80+lane };
 }
 fn wp_y(r: i64, i: i64) -> f64 {
-    let ys = match r {
-        0 => [26.0, 80.0, 80.0, 26.0],
-        1 => [26.0, 80.0, 80.0, 26.0],
-        _ => [42.0, 82.0, 42.0, 82.0],
-    };
-    return ys[i];
+    if r == 2 { return if i == 0 { 93.0 } else { 47.0 }; }
+    return if i == 0 || i == 3 { 36.0 } else { 73.0 };
 }
 
 // Scripted cannon shots: when they land, which regiment, which soldier.
@@ -71,9 +63,6 @@ fn shot_man(k: i64) -> i64 {
     return m[k];
 }
 
-fn sx(x: f64) -> f64 { return x; }
-fn sy(y: f64) -> f64 { return TOP + y * TILT; }
-
 fn ranks_of(r: i64) -> i64 {
     var top = 0;
     for i in PER {
@@ -86,10 +75,10 @@ fn ranks_of(r: i64) -> i64 {
 // The ground position of a slot: the regiment's position, plus the slot's offset
 // turned to the regiment's facing.
 fn slot_x(g: Regiment, m: Man) -> f64 {
-    return g.x - cos(g.h) * m.rank * SP - sin(g.h) * m.lat * SP;
+    return g.x - cos(g.h) * m.rank * spacing - sin(g.h) * m.lat * spacing;
 }
 fn slot_y(g: Regiment, m: Man) -> f64 {
-    return g.y - sin(g.h) * m.rank * SP + cos(g.h) * m.lat * SP;
+    return g.y - sin(g.h) * m.rank * spacing + cos(g.h) * m.lat * spacing;
 }
 
 // Hand out the slots, rank by rank, to whoever is still alive. The standard bearer takes the front centre.
@@ -132,12 +121,19 @@ fn assign(r: i64, files: i64) {
     }
 }
 
+// Tighten very wide or deep formations so they clear the neighbouring lane.
+fn set_width(files: i64) {
+    files_now = files;
+    spacing = 6.5 - 0.55*abs(files-5);
+}
+
 fn initialize(files: i64) {
+    set_width(files);
     for r in 3 {
-        regs[r] = Regiment { x: wp_x(r, 0), y: wp_y(r, 0), h: 0.0, wp: 0, moving: false, wheeling: false, about: false, px: 0.0, py: 0.0 };
-        if r == 0 { regs[r].x = 22.0; regs[r].y = 26.0; regs[r].h = 0.0; regs[r].wp = 0; }
-        if r == 1 { regs[r].x = 140.0; regs[r].y = 26.0; regs[r].h = PI; regs[r].wp = 0; }
-        if r == 2 { regs[r].x = 80.0; regs[r].y = 82.0; regs[r].h = -PI / 2; regs[r].wp = 0; }
+        regs[r] = Regiment { x: wp_x(r, 0), y: wp_y(r, 0), h: 0.0, wp: 0, wheeling: false, about: false, px: 0.0, py: 0.0 };
+        if r == 0 { regs[r].x -= 6; }
+        if r == 1 { regs[r].x += 6; regs[r].h = PI; }
+        if r == 2 { regs[r].y = 68; regs[r].h = PI / 2; }
         for i in PER {
             men[r * PER + i] = Man { x: 0.0, y: 0.0, vx: 0.0, vy: 0.0, rank: 0, lat: i as f64, phase: i * 1.7 + r, face: regs[r].h, alive: true, bearer: i == 2 };
         }
@@ -149,10 +145,7 @@ fn initialize(files: i64) {
             men[r * PER + i] = m;
         }
     }
-    files_now = files;
-    for i in 24 { dead[i].tick = -1; }
     for i in 8 { puffs[i].tick = -1000; }
-    dead_n = 0;
     puff_n = 0;
     tick = 0;
 }
@@ -163,9 +156,7 @@ fn fall(r: i64, i: i64) {
     if !m.alive { return; }
     m.alive = false;
     men[r * PER + i] = m;
-    dead[dead_n % 24] = Mark { x: m.x, y: m.y, h: r as f64, tick: tick };
-    dead_n += 1;
-    puffs[puff_n % 8] = Mark { x: m.x, y: m.y, h: r as f64, tick: tick };
+    puffs[puff_n % 8] = Mark { x: m.x, y: m.y, tick: tick };
     puff_n += 1;
     for j in PER {
         var o = men[r * PER + j];
@@ -188,22 +179,20 @@ fn move_regiment(r: i64, files: i64, ordered: i64, gx: f64, gy: f64) {
         tx = wp_x(r, g.wp);
         ty = wp_y(r, g.wp);
     }
-    g.moving = false;
     g.wheeling = false;
     if hypot(tx - g.x, ty - g.y) >= 3.0 {
         let diff = angle_delta(g.h, atan2(ty - g.y, tx - g.x));
         let ranks = ranks_of(r);
-        let half_width = (files - 1) / 2.0 * SP;
+        let half_width = (files - 1) / 2.0 * spacing;
         // The outer rear man walks furthest when the block wheels. He may only walk at the
         // regiment's speed, so that sets how fast the whole block may turn.
-        let outer = hypot(files * SP, ranks_of(r) * SP);
+        let outer = hypot(files * spacing, ranks * spacing);
         let omega = 12.0 / outer;
-        g.moving = true;
         if abs(diff) > 2.4 { g.about = true; }
         if abs(diff) < 0.05 { g.about = false; }
         if g.about {
             // About-face: turn on the spot around the middle of the block.
-            let depth = (ranks - 1) * SP / 2.0;
+            let depth = (ranks - 1) * spacing / 2.0;
             let cx = g.x - cos(g.h) * depth;
             let cy = g.y - sin(g.h) * depth;
             g.h = g.h + clamp(diff, -2.0 * DT, 2.0 * DT);
@@ -267,9 +256,7 @@ fn move_men(r: i64, chase: bool, t: f64) {
         var look = g.h;
         if chase && speed > 2.5 { look = atan2(m.vy, m.vx); }
         m.face = m.face + angle_delta(m.face, look) * min(1.0, 8.0 * DT);
-        var stride = speed;
-        if g.moving && chase { stride = max(speed, 9.0); }
-        if g.moving && !chase { stride = 9.0; }
+        let stride = if speed < 1.0 { 0.0 } else { speed };
         m.phase = m.phase + stride * DT * 0.9;
         men[r * PER + i] = m;
     }
@@ -279,286 +266,315 @@ fn step(chase: bool, files: i64, hover: bool, gx: f64, gy: f64) {
     tick += 1;
     let t = tick * DT;
     if files != files_now {
+        set_width(files);
         for r in 3 { assign(r, files); }
-        files_now = files;
     }
     for k in shot_count() {
         if floor(shot_time(k) * 30 + 0.5) as i64 == tick { fall(shot_reg(k), shot_man(k)); }
     }
-    // The pointer is an order for the nearest regiment.
-    var ordered = -1;
-    if hover {
-        var best = 1.0e9;
-        for r in 3 {
-            let d = hypot(regs[r].x - gx, regs[r].y - gy);
-            if d < best { best = d; ordered = r; }
-        }
-    }
+    let ordered = if hover { nearest_regiment(gx, gy) } else { -1 };
     for r in 3 {
         move_regiment(r, files, ordered, gx, gy);
         move_men(r, chase, t);
     }
 }
 
-// ---- Warhammer: Dark Omen sunlit medieval fantasy meadow & ranked infantry ----
-
-fn draw_pine(x: f64, y: f64, s: f64) {
-    // Ground cast shadow
-    ell(x + 1.4 * s, y + 0.6 * s, 3.6 * s, 1.3 * s, "rgba(22, 46, 20, 0.36)");
-    // Trunk
-    rect(x - 0.65 * s, y - 3.6 * s, 1.3 * s, 3.8 * s, "#4f3622");
-    // Three tiered Old World spruce bough crowns (shaded east, sunlit west!)
-    tri(x - 4.2 * s, y - 2.4 * s, x, y - 8.2 * s, x + 4.2 * s, y - 2.4 * s, "#1f4e2a");
-    tri(x - 3.5 * s, y - 5.2 * s, x, y - 10.8 * s, x + 3.5 * s, y - 5.2 * s, "#266033");
-    tri(x - 2.4 * s, y - 7.8 * s, x, y - 12.6 * s, x + 2.4 * s, y - 7.8 * s, "#31763d");
-    // Sunlit left bough edge
-    tri(x - 3.6 * s, y - 2.6 * s, x, y - 8.0 * s, x - 0.2 * s, y - 2.6 * s, "#3c8848");
-    tri(x - 2.2 * s, y - 7.8 * s, x, y - 12.5 * s, x - 0.1 * s, y - 7.8 * s, "#52a256");
+fn nearest_regiment(x: f64, z: f64) -> i64 {
+    var near = 0;
+    var best = 1.0e9;
+    for r in 3 {
+        let d = hypot(regs[r].x - x, regs[r].y - z);
+        if d < best { best = d; near = r; }
+    }
+    return near;
 }
 
-fn scenery() {
-    // 1. Sunlit Old World fantasy sky & warm horizon mist
-    grad_rect(0.0, 0.0, 160.0, 32.0, "#558bc4", "#d6e6dc", false);
-    radial_glow(34.0, 12.0, 44.0, "rgba(255, 246, 210, 0.42)", "rgba(255, 246, 210, 0.0)");
-
-    // Soft sunlit cumulus clouds
-    ell(26.0, 9.0, 14.0, 3.0, "#d7e4ef");
-    ell(24.0, 8.0, 11.0, 2.5, "#f4f8fc");
-    ell(33.0, 8.6, 8.5, 2.0, "#f4f8fc");
-    ell(112.0, 13.0, 18.0, 3.4, "#d2e0ec");
-    ell(109.0, 12.0, 14.0, 2.8, "#f2f6fb");
-    ell(121.0, 12.6, 10.0, 2.2, "#eef4fa");
-
-    // 2. Distant hazy Old World mountain ridges along the horizon
-    tri(-8.0, 31.0, 22.0, 17.0, 56.0, 31.0, "#7f99ac");
-    tri(-8.0, 31.0, 22.0, 17.0, 24.0, 31.0, "#9ab2c2");
-    tri(38.0, 31.0, 68.0, 20.0, 100.0, 31.0, "#7590a4");
-    tri(94.0, 31.0, 132.0, 15.0, 172.0, 31.0, "#7a94a8");
-    tri(94.0, 31.0, 132.0, 15.0, 134.0, 31.0, "#98b0c0");
-
-    // Distant rolling green meadow foothills
-    ell(28.0, 32.0, 58.0, 7.2, "#638c52");
-    ell(124.0, 32.0, 60.0, 6.8, "#568049");
-    ell(78.0, 33.0, 46.0, 5.2, "#6c9754");
-
-    // 3. Rich sunlit medieval meadow with rolling hill contours & dappled sunlight
-    grad_rect(0.0, TOP, 160.0, 70.0, "#5c9242", "#3e6c2d", false);
-
-    // Sweeping rolling hill contour swells across the valley
-    opacity(0.32);
-    ell(36.0, 44.0, 62.0, 11.0, "#79ad4c");
-    ell(128.0, 56.0, 68.0, 13.0, "#73a848");
-    ell(52.0, 76.0, 74.0, 15.0, "#2f5724");
-    ell(136.0, 88.0, 64.0, 12.0, "#6fa346");
-    opacity(1.0);
-
-    // Warm dappled sunlight pools filtering through clouds onto the grass
-    radial_glow(32.0, 52.0, 30.0, "rgba(220, 236, 120, 0.22)", "rgba(220, 236, 120, 0.0)");
-    radial_glow(118.0, 48.0, 34.0, "rgba(220, 236, 120, 0.20)", "rgba(220, 236, 120, 0.0)");
-    radial_glow(78.0, 82.0, 36.0, "rgba(216, 232, 118, 0.16)", "rgba(216, 232, 118, 0.0)");
-
-    // 4. Winding sunlit dirt battlefield road curving from the horizon pass across the meadow
-    for s in 0..16 {
-        let u0 = s / 16.0;
-        let u1 = (s + 1) / 16.0;
-        let y0 = TOP + u0 * 70.0;
-        let y1 = TOP + u1 * 70.0;
-        let cx0 = 78.0 + 16.0 * sin(u0 * 4.2 + 0.3) - 10.0 * u0;
-        let cx1 = 78.0 + 16.0 * sin(u1 * 4.2 + 0.3) - 10.0 * u1;
-        let w0 = 2.6 + u0 * 7.2;
-        let w1 = 2.6 + u1 * 7.2;
-        // Soft sandy border & warm ochre wagon road surface
-        quad(cx0 - w0 - 1.1, y0, cx0 + w0 + 1.1, y0, cx1 + w1 + 1.1, y1, cx1 - w1 - 1.1, y1, "#847c48");
-        quad(cx0 - w0, y0, cx0 + w0, y0, cx1 + w1, y1, cx1 - w1, y1, "#b89966");
-        // Sunlit center crown & subtle darker wagon wheel ruts
-        quad(cx0 - w0 * 0.45, y0, cx0 + w0 * 0.45, y0, cx1 + w1 * 0.45, y1, cx1 - w1 * 0.45, y1, "#c7aa76");
-        line_w(cx0 - w0 * 0.5, y0, cx1 - w1 * 0.5, y1, "rgba(116, 86, 48, 0.45)", 0.55);
-        line_w(cx0 + w0 * 0.5, y0, cx1 + w1 * 0.5, y1, "rgba(116, 86, 48, 0.45)", 0.55);
+// World X and Z are the map's x and y. Fit both feet and standards inside
+// the perspective frustum, even when changing the number of files.
+let LENS = 154.0;
+var yaw = 0.0;
+var pitch = 0.0;
+var cx = 80.0;
+var cz = 54.0;
+var distance = 145.0;
+var focus = 0.0;
+fn camera(follow: bool, angle: f64) {
+    yaw = angle * PI / 180;
+    pitch = if follow { 0.42 } else { 0.61 };
+    cx = 80;
+    cz = 54;
+    focus = 0;
+    distance = 133;
+    if follow {
+        let g = regs[2];
+        let back = (ranks_of(2)-1)*spacing*0.5;
+        cx = g.x - cos(g.h)*back;
+        cz = g.y - sin(g.h)*back;
+        focus = 6;
+        distance = 73;
     }
-
-    // Subtle meadow wildflower & grass blade tufts
-    for f in 0..18 {
-        let fx = ((f * 47 + 13) % 152) as f64 + 4.0;
-        let fy = 36.0 + ((f * 29 + 7) % 58) as f64;
-        ell(fx, fy, 0.55, 0.4, if f % 3 == 0 { "#f7ec9c" } else { "#88be5c" });
-    }
-
-    // 5. Lush Old World pine groves framing the ridge & battlefield flanks
-    let gx = [6.0, 12.0, 19.0, 26.0, 56.0, 63.0, 94.0, 102.0, 134.0, 141.0, 148.0, 154.0];
-    let gs = [0.95, 1.15, 0.85, 0.72, 0.78, 0.92, 0.82, 0.70, 0.85, 1.05, 1.15, 0.90];
-    for i in 12 {
-        draw_pine(gx[i], TOP + 1.2 + (i % 2) * 1.4, gs[i]);
-    }
-    // Two foreground flank pine clusters at edges
-    draw_pine(5.0, 52.0, 1.05);
-    draw_pine(155.0, 56.0, 1.08);
-}
-
-fn draw_pike(x: f64, y: f64, dx: f64, dy: f64) {
-    let tip_x = x + dx * 6.8;
-    let tip_y = y - 4.4 + dy * 3.4 - 2.0;
-    // Ashwood pike shaft
-    line_w(x - dx * 1.6, y - 2.6 - dy * 0.8, tip_x, tip_y, "#5c3f26", 0.65);
-    // Glinting silver steel spearhead tip!
-    let px = tip_x - x;
-    let py = tip_y - (y - 3.6);
-    let len = max(hypot(px, py), 0.001);
-    let ux = px / len;
-    let uy = py / len;
-    let nx = -uy * 0.85;
-    let ny = ux * 0.85;
-    tri(tip_x + ux * 2.1, tip_y + uy * 2.1, tip_x - ux * 0.4 + nx, tip_y - uy * 0.4 + ny, tip_x - ux * 0.4 - nx, tip_y - uy * 0.4 - ny, "#eef4ff");
-    ell(tip_x + ux * 0.8, tip_y + uy * 0.8, 0.55, 0.55, "#ffffff");
-}
-
-fn draw_man(m: Man, r: i64, time: f64) {
-    let x = sx(m.x);
-    let y = sy(m.y);
-    let dx = cos(m.face);
-    let dy = sin(m.face);
-    let step_a = max(0.0, sin(m.phase));
-    let step_b = max(0.0, -sin(m.phase));
-
-    // Soft elliptical ground shadow
-    ell(x + 0.4, y + 0.3, 2.6, 1.05, "rgba(18, 36, 16, 0.44)");
-
-    // Pike drawn behind soldier when marching away
-    if dy < 0.0 { draw_pike(x, y, dx, dy); }
-
-    // Striding legs & leather boots
-    rect(x - 1.45, y - 2.2 - step_a * 0.9, 1.05, 2.2 + step_a * 0.9, "#362822");
-    rect(x + 0.40, y - 2.2 - step_b * 0.9, 1.05, 2.2 + step_b * 0.9, "#362822");
-
-    // Armored regimental surcoat, steel breastplate highlight & war belt
-    round_rect(x - 1.9, y - 5.8, 3.8, 3.8, 0.7, colour(r));
-    rect(x - 1.5, y - 5.6, 1.5, 2.4, colour_hi(r));
-    rect(x - 1.9, y - 3.3, 3.8, 0.75, "#3a2a20");
-    rect(x - 0.45, y - 3.3, 0.9, 0.75, "#e6c35a");
-
-    // Heraldic Heater Shield carried on the soldier's flank
-    let sh_x = x - dx * 0.5 - dy * 1.9;
-    let sh_y = y - 4.1 + dx * 0.4;
-    quad(sh_x - 1.45, sh_y - 1.5, sh_x + 1.45, sh_y - 1.5, sh_x + 1.15, sh_y + 0.8, sh_x - 1.15, sh_y + 0.8, "#c2cad8");
-    tri(sh_x - 1.15, sh_y + 0.8, sh_x + 1.15, sh_y + 0.8, sh_x, sh_y + 2.1, "#c2cad8");
-    quad(sh_x - 1.05, sh_y - 1.15, sh_x + 1.05, sh_y - 1.15, sh_x + 0.82, sh_y + 0.65, sh_x - 0.82, sh_y + 0.65, colour_dark(r));
-    line_w(sh_x - 0.9, sh_y - 0.9, sh_x + 0.7, sh_y + 0.8, "#f3f4ff", 0.55);
-
-    // Steel Kettle / Morion Helmet with sunlit specular glint & warm face
-    ell(x, y - 6.7, 1.45, 1.25, "#788296");
-    if dy > -0.35 {
-        ell(x + dx * 0.5, y - 6.1, 0.95, 0.75, "#e8b990");
-    }
-    ell(x, y - 7.1, 1.75, 0.85, "#a6b0c4");
-    ell(x - 0.45, y - 7.5, 0.75, 0.42, "#eef4ff");
-
-    // Pike drawn in front when marching toward viewer
-    if dy >= 0.0 { draw_pike(x, y, dx, dy); }
-
-    // Waving multi-segment regimental war standard!
-    if m.bearer {
-        let px_pole = x + 1.9;
-        let top = y - 18.5;
-        line_w(px_pole, y - 2.6, px_pole, top - 1.2, "#5c4228", 0.8);
-        // Gilded lance finial
-        tri(px_pole, top - 2.8, px_pole - 0.9, top - 0.8, px_pole + 0.9, top - 0.8, "#ffe06e");
-
-        // 3-segment undulating heraldic banner with swallowtail pennant notch!
-        let bh = 5.6;
-        let w1 = sin(time * 5.6 + r * 1.4) * 0.75;
-        let w2 = sin(time * 5.6 + r * 1.4 - 1.1) * 1.15;
-        let w3 = sin(time * 5.6 + r * 1.4 - 2.2) * 1.45;
-        let x0 = px_pole;
-        let x1 = px_pole + 2.8;
-        let x2 = px_pole + 5.6;
-        let x3 = px_pole + 8.6;
-        let y0 = top;
-        let y1 = top + 0.3 + w1;
-        let y2 = top + 0.6 + w2;
-        let y3 = top + 0.9 + w3;
-        // Cloth segments with subtle wind-fold shading
-        quad(x0, y0, x1, y1, x1, y1 + bh, x0, y0 + bh, colour(r));
-        quad(x1, y1, x2, y2, x2, y2 + bh, x1, y1 + bh, colour_hi(r));
-        // Swallowtail tip
-        quad(x2, y2, x3, y3, x3 - 1.5, y3 + bh * 0.5, x2, y2 + bh * 0.5, colour(r));
-        quad(x2, y2 + bh * 0.5, x3 - 1.5, y3 + bh * 0.5, x3, y3 + bh, x2, y2 + bh, colour_dark(r));
-        // Crisp cream heraldic horizontal stripe & emblem cross
-        quad(x0, y0 + 2.1, x1, y1 + 2.1, x1, y1 + 3.4, x0, y0 + 3.4, "#f5f4e8");
-        quad(x1, y1 + 2.1, x2, y2 + 2.1, x2, y2 + 3.4, x1, y1 + 3.4, "#ffffff");
-        quad(x0 + 1.5, y0 + 0.4, x0 + 2.5, y0 + 0.5 + w1 * 0.5, x0 + 2.5, y0 + bh - 0.3 + w1 * 0.5, x0 + 1.5, y0 + bh - 0.4, "#f5f4e8");
+    for i in 60 {
+        let m = men[i];
+        if !m.alive || (follow && i < 40) { continue; }
+        let across = (m.x-cx)*cos(yaw) - (m.y-cz)*sin(yaw);
+        let along = (m.x-cx)*sin(yaw) + (m.y-cz)*cos(yaw);
+        let top = (if m.bearer { 22.0 } else { 11.0 })-focus;
+        let width = if m.bearer { 10.0 } else { 4.0 };
+        let depth = along*cos(pitch);
+        // Solve for the minimum distance to each of the four screen edges.
+        let side = (abs(across)+width)*LENS/76;
+        let above = (top*cos(pitch)-along*sin(pitch))*LENS/46;
+        let below = (focus*cos(pitch)+along*sin(pitch))*LENS/45;
+        distance = max(distance,depth+top*sin(pitch)+max(side,above));
+        distance = max(distance,depth-focus*sin(pitch)+below);
     }
 }
 
-fn draw_fallen(d: Mark) {
-    if d.tick < 0 { return; }
-    let x = sx(d.x);
-    let y = sy(d.y);
-    let r = d.h as i64;
-    ell(x, y + 0.3, 3.2, 1.1, "rgba(22, 42, 18, 0.44)");
-    round_rect(x - 2.3, y - 1.4, 4.4, 1.6, 0.5, colour_dark(r));
-    ell(x - 2.4, y - 0.7, 1.0, 0.85, "#8e98ae");
-    ell(x + 1.8, y - 0.4, 1.5, 0.8, "#c2cad8");
-    ell(x + 1.8, y - 0.4, 1.0, 0.5, colour(r));
+// Intersect the pointer ray with the parade ground. The terrain rises
+// beyond the drill area, so keep orders inside the meadow.
+fn pick(x: f64, y: f64) -> f64, f64 {
+    let v = (y-50)/LENS;
+    let along = (v*(distance+focus*sin(pitch))-focus*cos(pitch)) / max(0.01, sin(pitch)+v*cos(pitch));
+    let across = (x-80)*(distance-along*cos(pitch)+focus*sin(pitch))/LENS;
+    return clamp(cx+across*cos(yaw)+along*sin(yaw),10,150),
+           clamp(cz-across*sin(yaw)+along*cos(yaw),6,103);
 }
 
-export "regiment-formation" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
-    let chase = toggle("chase");
-    let show = toggle("slots");
-    let files = clamp(number_control("files", 5.0), 3.0, 8.0) as i64;
-    let sim = time % LOOP;
-    let which = floor(time / LOOP) as i64;
-    let target = floor(sim * 30) as i64;
-    if tick < 0 || target < tick || which != loop_no || files_now == 0 {
-        initialize(files);
-        loop_no = which;
-    }
-    let gx = px;
-    let gy = (py - TOP) / TILT;
-    var spins = 0;
-    while tick < target && spins < 1200 {
-        step(chase, files, hover && target - tick <= 2, gx, gy);
-        spins += 1;
-    }
+fn project(x: f64, z: f64, height: f64 = 0.0) -> f64, f64, f64 {
+    let across = (x-cx)*cos(yaw)-(z-cz)*sin(yaw);
+    let along = (x-cx)*sin(yaw)+(z-cz)*cos(yaw);
+    let size = LENS/max(1.0,distance-along*cos(pitch)-(height-focus)*sin(pitch));
+    return 80+across*size, 50+(along*sin(pitch)-(height-focus)*cos(pitch))*size, size;
+}
 
-    scenery();
-    for d in dead { draw_fallen(d); }
+// The mesh from scripts/marchfield.py uses two bytes per coordinate.
+// A second view from the sun puts the trees and soldiers in one shadow map.
+let FIELD = embed_shader("vert", """
+    #version 450
+    layout(location=0) in vec4 hi;
+    layout(location=1) in vec4 lo;
+    layout(location=2) in vec4 dye;
+    layout(set=1,binding=0) uniform View { mat4 vp; mat4 sun; };
+    layout(location=0) out vec3 world;
+    layout(location=1) out vec4 paint;
+    layout(location=2) out vec3 shade;
+    void main() {
+        world=(hi.xyz*256.+lo.xyz)*2.55-256.;
+        paint=vec4(dye.rgb,hi.a*255.);
+        vec3 q=(sun*vec4(world,1.)).xyz;
+        shade=vec3(.5+q.xy*vec2(.5,-.5),q.z);
+        gl_Position=vp*vec4(world,1.);
+    }
+    """);
 
-    // Faint tactical slot markers & wheeling pivot indicator
-    if show {
-        for r in 3 {
-            let g = regs[r];
-            for i in PER {
-                let m = men[r * PER + i];
-                if !m.alive { continue; }
-                let gxs = sx(slot_x(g, m));
-                let gys = sy(slot_y(g, m));
-                let lag = hypot(gxs - sx(m.x), gys - sy(m.y));
-                if lag > 1.2 { line_w(sx(m.x), sy(m.y), gxs, gys, colour_hi(r), 0.65, 1.2, 1.2); }
-                ell(gxs, gys, 1.15, 0.5, "rgba(248, 250, 255, 0.78)");
-            }
-            if g.wheeling {
-                ring_w(sx(g.px), sy(g.py), 2.2, "#ffe26a", 0.9);
-            }
+let MEADOW = embed_shader("frag", """
+    #version 450
+    layout(location=0) in vec3 world;
+    layout(location=1) in vec4 paint;
+    layout(location=2) in vec3 shade;
+    layout(location=0) out vec4 color;
+    layout(set=2,binding=0) uniform sampler2DShadow shadows;
+    layout(set=2,binding=1) uniform sampler2D turf;
+    layout(set=3,binding=0) uniform Light { vec4 eye; };
+    void main(){
+        vec3 n=normalize(cross(dFdx(world),dFdy(world)));
+        vec3 view=eye.xyz-world;
+        if(dot(n,view)<0.)n=-n;
+        vec3 light=normalize(vec3(-.84,1.,-.51));
+        float sun=texture(shadows,shade-vec3(0,0,.0007));
+        if(any(greaterThan(abs(shade.xy-.5),vec2(.497))))sun=1.;
+        vec3 c=paint.rgb;
+        if(paint.a>.5)c=texture(turf,(world.xz+vec2(48,72))/256.).rgb;
+        float diffuse=max(0.,dot(light,n));
+        c*=vec3(.49,.58,.76)+sun*vec3(.83,.57,.29)*diffuse;
+        float fog=smoothstep(20.,147.,length(view)-eye.w);
+        c=mix(c,vec3(.69,.78,.83),fog*.94);
+        color=vec4(c,1.);
+    }
+    """);
+
+let DEPTH = embed_shader("frag", """
+    #version 450
+    layout(location=0) out vec4 color;
+    void main(){color=vec4(0);}
+    """);
+
+// One quad per fighter. Keep the card upright for both the eye and the sun.
+// The depth buffer resolves overlapping files and the gaps between plumes.
+let CARD = embed_shader("vert", """
+    #version 450
+    layout(set=1,binding=0) uniform Cards {
+        mat4 vp; vec4 side; vec4 roots[64]; vec4 poses[64];
+    };
+    layout(location=0) out vec2 uv;
+    void main(){
+        int i=gl_VertexIndex/6,k=gl_VertexIndex%6;
+        vec2 st=vec2(k==1||k==2||k==4?1:0,k==2||k==4||k==5?0:1);
+        vec4 root=roots[i], pose=poses[i];
+        uv=(pose.xy+st)/vec2(16,51);
+        vec3 p=root.xyz;
+        if(pose.w<0.) {
+            p.xz+=vec2(.6-st.y,st.x-.5)*root.w;
+        }else{
+            float width=mod(pose.y,17.)==16.?14.:root.w;
+            p+=side.xyz*(st.x-pose.z)*width;
+            p.y+=(pose.w-st.y)*root.w;
         }
+        gl_Position=vp*vec4(p,1.);
     }
+    """);
 
-    // Depth sort the soldiers: nearer ranks lower on screen are drawn last.
-    var order: i64[60] = [0; 60];
+let CLOTH = embed_shader("frag", """
+    #version 450
+    layout(location=0) in vec2 uv;
+    layout(location=0) out vec4 color;
+    layout(set=2,binding=0) uniform sampler2D sheet;
+    void main(){
+        vec4 c=texture(sheet,uv);
+        if(c.a<.5)discard;
+        color=c;
+    }
+    """);
+
+struct View { vp: gfx::mat4, sun: gfx::mat4 }
+struct Cards { vp: gfx::mat4, side: float4, roots: float4[64], poses: float4[64] }
+var landscape = gfx::Pipeline { 0 };
+var shadows = gfx::Pipeline { 0 };
+var infantry = gfx::Pipeline { 0 };
+var ground = gfx::Buffer { 0 };
+var index = gfx::Buffer { 0 };
+var count = 0;
+var atlas = gfx::Texture { 0 };
+var turf = gfx::Texture { 0 };
+var shade = gfx::Texture { 0 };
+var nearest = gfx::Sampler { 0 };
+var linear = gfx::Sampler { 0 };
+var filter = gfx::Sampler { 0 };
+let ZERO = float4 { 0,0,0,0 };
+
+fn load() -> bool {
+    if count > 0 { return true; }
+    let file = "meshes/marchfield.bin";
+    let size = mesh_size(file);
+    let grass = art_ready("meshes/marchfield.png");
+    let cast = art_ready("meshes/regiment.png");
+    if size < 4 || !grass || !cast || !gpu_ready() { return false; }
+    var data: u8[>..] = [];
+    data.resize(size, 0);
+    read_mesh(file, data[..]);
+    let n, _ = binary::read_u32le(data[..], 0);
+    let at = 4+12*(n as i64);
+    ground = gfx::vertex_buffer(data[4..at]);
+    index = gfx::index_buffer(data[at..size]);
+    var formats: u8[16] = [0;16];
+    for i in 3 { formats[i] = gfx::VERTEX_UBYTE4_NORM; }
+    let solid = gfx::PipelineDesc { depth_test: true, depth_write: true, formats: formats, .. };
+    landscape = gfx::pipeline(FIELD, MEADOW, solid);
+    shadows = gfx::pipeline(FIELD, DEPTH, solid);
+    infantry = gfx::pipeline(CARD, CLOTH, gfx::PipelineDesc { depth_test: true, depth_write: true, .. });
+    if landscape.id == 0 || shadows.id == 0 || infantry.id == 0 { gpu_complain(); return false; }
+    atlas = gfx::texture2d(768,2448);
+    turf = gfx::texture2d(1024,1024);
+    if !gpu_upload_art(atlas.id,"meshes/regiment.png") || !gpu_upload_art(turf.id,"meshes/marchfield.png") { return false; }
+    shade = gfx::depth_target(1536,1536);
+    nearest = gfx::sampler(gfx::NEAREST,gfx::CLAMP);
+    linear = gfx::sampler(gfx::LINEAR,gfx::CLAMP);
+    filter = gfx::shadow_sampler();
+    count = (size-at)/2;
+    return true;
+}
+
+fn terrain(view: View) {
+    gfx::uniforms(gfx::VERTEX,0,view);
+    gfx::bind_vertex_buffer(ground);
+    gfx::bind_index_buffer(index,2,0);
+    gfx::draw_indexed(count);
+}
+
+fn draw_cards(cards: Cards, amount: i64) {
+    gfx::bind(infantry);
+    gfx::uniforms(gfx::VERTEX,0,cards);
+    gfx::bind_texture(gfx::FRAGMENT,0,atlas,nearest);
+    gfx::draw(amount*6);
+}
+
+fn render(t: f64) {
+    let up = float3 {0,1,0};
+    let center = float3 {cx as f32,focus as f32,cz as f32};
+    let dir = float3 {(cos(pitch)*sin(yaw)) as f32,sin(pitch) as f32,(cos(pitch)*cos(yaw)) as f32};
+    let eye = center+dir*(distance as f32);
+    let view = gfx::look_at(eye,center,up);
+    let vp = gfx::mul(gfx::perspective((2*atan(50/LENS)) as f32,1.6,1,600),view);
+    let field = float3 {80,0,54};
+    let sun = gfx::mul(gfx::ortho(-124,124,-124,124,1,490),gfx::look_at(field+float3 {-126,150,-76.5},field,up));
+    var cards = Cards {sun, float4 {-0.519,0,0.855,0}, [ZERO;64], [ZERO;64]};
     var n = 0;
-    for k in 60 {
-        if !men[k].alive { continue; }
-        var slot = n;
-        while slot > 0 && men[order[slot - 1]].y > men[k].y {
-            order[slot] = order[slot - 1];
-            slot -= 1;
+    for i in 60 {
+        let m = men[i];
+        let r = i/PER;
+        if !m.alive {
+            cards.roots[n] = float4 {m.x as f32,0.09,m.y as f32,10};
+            cards.poses[n] = float4 {3,(r*17+10) as f32,0,-1};
+            n += 1;
+            continue;
         }
-        order[slot] = k;
+        // Face 0 points right. Face 4 looks directly at the eye.
+        let toward = atan2(eye.z-m.y,eye.x-m.x);
+        let col = floor(4+angle_delta(toward,m.face)*16/(2*PI)+16.5)%16;
+        let frame = floor(m.phase*8/(2*PI))%8;
+        let row = r*17+frame+(if m.bearer { 8 } else { 0 });
+        cards.roots[n] = float4 {m.x as f32,0,m.y as f32,14};
+        cards.poses[n] = float4 {col as f32,row as f32,0.5,0.923};
         n += 1;
+        if m.bearer {
+            let hand = -5*sin(col*PI/8)*14/48;
+            let flutter = floor(t*12+r*2)%8;
+            cards.roots[n] = float4 {m.x as f32,4,m.y as f32,18};
+            cards.poses[n] = float4 {flutter as f32,(r*17+16) as f32,(7.0/48-hand/14) as f32,1};
+            n += 1;
+        }
     }
-    for j in n {
-        let k = order[j];
-        draw_man(men[k], k / PER, time);
-    }
+    gfx::begin_pass(gfx::Texture {0},shade,ZERO);
+    gfx::bind(shadows);
+    terrain(View {sun,sun});
+    draw_cards(cards,n);
+    gfx::end_pass();
 
+    gfx::begin_screen(float4 {0.69,0.78,0.83,1});
+    gfx::bind(landscape);
+    gfx::uniforms(gfx::FRAGMENT,0,float4 {eye.x,eye.y,eye.z,distance as f32});
+    gfx::bind_texture(gfx::FRAGMENT,0,shade,filter);
+    gfx::bind_texture(gfx::FRAGMENT,1,turf,linear);
+    terrain(View {vp,sun});
+    cards.vp = vp;
+    cards.side = float4 {cos(yaw) as f32,0,(-sin(yaw)) as f32,0};
+    draw_cards(cards,n);
+    gfx::end_pass();
+    gpu_present();
+}
+
+fn show_slots() {
+    for r in 3 {
+        let g = regs[r];
+        for i in PER {
+            let m = men[r*PER+i];
+            if !m.alive { continue; }
+            let x, y, size = project(slot_x(g,m),slot_y(g,m));
+            let mx, my, _ = project(m.x,m.y);
+            if hypot(mx-x,my-y) > size {
+                line_w(mx,my,x,y,colour_hi(r),0.55,0.9,0.7);
+            }
+            ell(x,y,1.3*size,0.7*size,"#241934");
+            ell(x,y,0.95*size,0.45*size,"#fff9c5");
+        }
+        if g.wheeling {
+            let x, y, size = project(g.px,g.py);
+            ring_w(x,y,2.2*size,"#ffe26a",0.7);
+        }
+    }
+}
+
+fn impacts() {
     // Incoming cannonballs arcing across the battlefield with fiery ember trails
     let now = tick * DT;
     for k in shot_count() {
@@ -567,8 +583,7 @@ export "regiment-formation" fn draw(time: f64, dt: f64, px: f64, py: f64, hover:
             let victim = men[shot_reg(k) * PER + shot_man(k)];
             if victim.alive {
                 let u = 1.0 - lead / 0.7;
-                let bx = sx(victim.x) + 34.0 * (1.0 - u);
-                let by = sy(victim.y) - 3.0 - 70.0 * (1.0 - u) * (1.0 - u);
+                let bx, by, _ = project(victim.x+34*(1-u),victim.y,3+70*(1-u)*(1-u));
                 line_w(bx, by, bx + 7.5, by - 6.0, "rgba(245, 240, 224, 0.58)", 0.9, 1.4, 1.2);
                 radial_glow(bx, by, 3.6, "rgba(255, 160, 60, 0.55)", "rgba(255, 120, 40, 0.0)");
                 ell(bx, by, 1.55, 1.55, "#1d1e26");
@@ -582,8 +597,7 @@ export "regiment-formation" fn draw(time: f64, dt: f64, px: f64, py: f64, hover:
         let age = tick - p.tick;
         if age >= 0 && age < 20 {
             let u = age / 20.0;
-            let px_c = sx(p.x);
-            let py_c = sy(p.y) - 2.0 - u * 3.5;
+            let px_c, py_c, _ = project(p.x,p.y,2+u*3.5);
             if u < 0.28 {
                 opacity(1.0 - u / 0.28);
                 radial_glow(px_c, py_c + 1.0, 5.5, "rgba(255, 196, 82, 0.92)", "rgba(255, 90, 20, 0.0)");
@@ -594,19 +608,44 @@ export "regiment-formation" fn draw(time: f64, dt: f64, px: f64, py: f64, hover:
             opacity(1.0);
         }
     }
+}
 
-    // Tactical pointer march order: dashed line, target ring & fluttering rally pennant
-    if hover {
-        var near = 0;
-        var best = 1.0e9;
-        for r in 3 {
-            let d = hypot(regs[r].x - gx, regs[r].y - gy);
-            if d < best { best = d; near = r; }
+export "regiment-formation" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
+    if !load() { return; }
+    let chase = toggle("chase");
+    let files = clamp(number_control("files",5),3,8) as i64;
+    let follow = toggle("follow");
+    let angle = number_control("orbit",0);
+    let sim = time % LOOP;
+    let which = floor(time / LOOP) as i64;
+    let target = floor(sim * 30) as i64;
+    if tick < 0 || target < tick || which != loop_no {
+        initialize(files);
+        loop_no = which;
+    }
+    while tick < target {
+        let order = hover && target-tick <= 2;
+        if order {
+            camera(follow,angle);
+            let gx, gy = pick(px,py);
+            step(chase,files,true,gx,gy);
+        } else {
+            step(chase,files,false,0,0);
         }
-        line_w(sx(regs[near].x), sy(regs[near].y), px, py, colour_hi(near), 0.9, 2.2, 2.0);
-        ring_w(px, py, 2.4, "#fff6d6", 0.85);
-        line_w(px, py, px, py - 8.5, "#f5f4e8", 0.8);
-        let fw = sin(time * 7.0) * 0.5;
-        quad(px, py - 8.5, px + 5.8, py - 6.8 + fw, px + 4.8, py - 5.4 + fw, px, py - 5.0, colour(near));
+    }
+    camera(follow,angle);
+    render(sim);
+    if toggle("slots") { show_slots(); }
+    impacts();
+    if hover {
+        let gx, gy = pick(px,py);
+        let near = nearest_regiment(gx,gy);
+        let x, y, _ = project(regs[near].x,regs[near].y);
+        let tx, ty, _ = project(gx,gy);
+        line_w(x,y,tx,ty,colour_hi(near),0.65,2.2,2);
+        ring_w(tx,ty,2.4,"#fff6d6",0.7);
+        line_w(tx,ty,tx,ty-8.5,"#f5f4e8",0.8);
+        let fw = sin(time*7)*0.5;
+        quad(tx,ty-8.5,tx+5.8,ty-6.8+fw,tx+4.8,ty-5.4+fw,tx,ty-5,colour(near));
     }
 }
