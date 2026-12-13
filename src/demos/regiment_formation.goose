@@ -29,12 +29,9 @@ let GRIP = CARD_SIZE * 17/48;
 struct Regiment { x: f64, y: f64, h: f64, wp: i64, wheeling: bool, about: bool, px: f64, py: f64 }
 // A soldier only knows his slot: which rank, and how far from the centre line.
 struct Man { x: f64, y: f64, vx: f64, vy: f64, rank: i64, lat: f64, phase: f64, face: f64, alive: bool, bearer: bool }
-struct Mark { x: f64, y: f64, tick: i64 }
 
 var regs: Regiment[3] = [Regiment { x: 0.0, y: 0.0, h: 0.0, wp: 0, wheeling: false, about: false, px: 0.0, py: 0.0 }; 3];
 var men: Man[60] = [Man { x: 0.0, y: 0.0, vx: 0.0, vy: 0.0, rank: 0, lat: 0.0, phase: 0.0, face: 0.0, alive: true, bearer: false }; 60];
-var puffs: Mark[8] = [Mark { x: 0.0, y: 0.0, tick: -1000 }; 8];
-var puff_n = 0;
 var tick = -1;
 var loop_no = -1;
 var files_now = 0;
@@ -152,8 +149,6 @@ fn initialize(files: i64) {
             men[r * PER + i] = m;
         }
     }
-    for i in 8 { puffs[i].tick = -1000; }
-    puff_n = 0;
     tick = 0;
 }
 
@@ -163,8 +158,6 @@ fn fall(r: i64, i: i64) {
     if !m.alive { return; }
     m.alive = false;
     men[r * PER + i] = m;
-    puffs[puff_n % 8] = Mark { x: m.x, y: m.y, tick: tick };
-    puff_n += 1;
     for j in PER {
         var o = men[r * PER + j];
         if o.alive && abs(o.lat - m.lat) < 0.01 && o.rank > m.rank {
@@ -361,13 +354,25 @@ let FIELD = embed_shader("vert", """
     layout(location=0) in vec4 hi;
     layout(location=1) in vec4 lo;
     layout(location=2) in vec4 dye;
-    layout(set=1,binding=0) uniform View { mat4 vp; mat4 sun; };
+    layout(set=1,binding=0) uniform View { mat4 vp; mat4 sun; vec4 wind; };
     layout(location=0) out vec3 world;
     layout(location=1) out vec4 paint;
     layout(location=2) out vec3 shade;
+    layout(location=3) out vec2 leafUV;
     void main() {
         world=(hi.xyz*256.+lo.xyz)*2.55-256.;
-        paint=vec4(dye.rgb,hi.a*255.);
+        int kind=int(hi.w*255.+.5);
+        paint=vec4(dye.rgb,float(kind));
+        // The last two bytes hold local UVs. Materials 2 through 5 are
+        // oak, pine, grass and flowering grass, each in its own quadrant.
+        int tile=kind-2;
+        vec2 st=vec2(lo.w,dye.w);
+        leafUV=(vec2(tile%2,tile/2)*256.+1.+254.*st)/512.;
+        if(kind>=2&&kind<=5){
+            float phase=dot(world.xz,vec2(.31,.18))-wind.x*2.7;
+            float sway=sin(phase)+.36*sin(phase*1.71+wind.x);
+            world.xz+=vec2(1.,.48)*(kind<4?.36:.18)*sway*(1.-st.y);
+        }
         vec3 q=(sun*vec4(world,1.)).xyz;
         shade=vec3(.5+q.xy*vec2(.5,-.5),q.z);
         gl_Position=vp*vec4(world,1.);
@@ -379,10 +384,13 @@ let MEADOW = embed_shader("frag", """
     layout(location=0) in vec3 world;
     layout(location=1) in vec4 paint;
     layout(location=2) in vec3 shade;
+    layout(location=3) in vec2 leafUV;
     layout(location=0) out vec4 color;
     layout(set=2,binding=0) uniform sampler2DShadow shadows;
     layout(set=2,binding=1) uniform sampler2D turf;
-    layout(set=3,binding=0) uniform Light { vec4 eye; };
+    layout(set=2,binding=2) uniform sampler2D leaves;
+    layout(set=2,binding=3) uniform sampler2D detail;
+    layout(set=3,binding=0) uniform Light { vec4 eye; vec4 marks[11]; };
     void main(){
         vec3 n=normalize(cross(dFdx(world),dFdy(world)));
         vec3 view=eye.xyz-world;
@@ -391,19 +399,72 @@ let MEADOW = embed_shader("frag", """
         float sun=texture(shadows,shade-vec3(0,0,.0007));
         if(any(greaterThan(abs(shade.xy-.5),vec2(.497))))sun=1.;
         vec3 c=paint.rgb;
-        if(paint.a>.5)c=texture(turf,(world.xz+vec2(48,72))/256.).rgb;
         float diffuse=max(0.,dot(light,n));
+        int kind=int(paint.w+.5);
+        vec2 p=world.xz;
+        if(kind>=2&&kind<=5){
+            vec3 leaf=texture(leaves,leafUV).rgb;
+            if(leaf.g<.48)discard;
+            // Group the veins and lit tips into three tones. Light also
+            // passes through the thin backs of leaves and blades.
+            float lum=leaf.r/leaf.g;
+            float band=.62+.29*step(.41,lum)+.32*step(.69,lum);
+            float lightness=mix(abs(dot(n,light)),.64,.5);
+            diffuse=.45+.21*step(.45,lightness)+.18*step(.71,lightness);
+            c*=mix(band,.57+lum,.35);
+            if(leaf.b>.32)c=leaf.b>.71?vec3(1.,.97,.78):vec3(1.,.61,.12);
+        }else if(kind==1){
+            c=texture(turf,(p+vec2(48,72))/256.).rgb;
+            float grit=texture(detail,p/16.).b;
+            float rough=texture(detail,p/37.).b;
+            float amount=1.-smoothstep(.055,.4,fwidth(p.x)+fwidth(p.y));
+            c*=1.+(.68*(grit-.5)*amount+.39*(rough-.5));
+            // Soot darkens the turf in place even after the smoke drifts off.
+            for(int i=0;i<11;i++){
+                vec4 hit=marks[i];
+                vec2 d=p-hit.xy;
+                if(hit.z<0.||hit.z>10.||dot(d,d)>44.)continue;
+                float r=length(d)+1.5*rough+.9*grit;
+                float burn=(1.-smoothstep(3.,6.,r))*(1.-smoothstep(5.,10.,hit.z));
+                c=mix(c,vec3(.19,.12,.083)*(.59+grit),burn);
+            }
+        }else{
+            // Bark fibres follow the trunk. Staggered courses wrap around
+            // the gate towers and pick up grit and moss near the footing.
+            vec2 wall=vec2(abs(n.z)>abs(n.x)?world.x:world.z,world.y);
+            vec2 plane=abs(n.y)>.68?p:wall;
+            float grit=texture(detail,plane/13.).b;
+            float stain=texture(detail,plane/52.).b;
+            if(kind==6){
+                c*=.64+.61*texture(detail,wall*vec2(.095,.012)).b;
+            }else if(world.z < -11. && c.r>.36 && abs(n.y)<.68){
+                vec2 block=wall/vec2(3.1,1.42);
+                block.x+=.5*mod(floor(block.y),2.);
+                vec2 edge=abs(fract(block)-.5);
+                float seam=smoothstep(.424,.5,max(edge.x,edge.y)+.07*(grit-.5));
+                float rock=texture(detail,(floor(block)+.5)/256.).r;
+                c*=.88+.29*rock-.36*seam;
+            }
+            c*=.65+.43*grit+.29*stain;
+            c=mix(c,vec3(.29,.36,.15),.62*(1.-smoothstep(.5,2.4,world.y+stain)));
+        }
         c*=vec3(.49,.58,.76)+sun*vec3(.83,.57,.29)*diffuse;
-        float fog=smoothstep(20.,147.,length(view)-eye.w);
-        c=mix(c,vec3(.69,.78,.83),fog*.94);
+        float fog=smoothstep(29.,155.,length(view)-eye.w);
+        c=mix(c,vec3(.69,.78,.83),fog*.91);
         color=vec4(c,1.);
     }
     """);
 
 let DEPTH = embed_shader("frag", """
     #version 450
+    layout(location=1) in vec4 paint;
+    layout(location=3) in vec2 leafUV;
     layout(location=0) out vec4 color;
-    void main(){color=vec4(0);}
+    layout(set=2,binding=0) uniform sampler2D leaves;
+    void main(){
+        if(paint.w>1.5&&paint.w<5.5&&texture(leaves,leafUV).g<.48)discard;
+        color=vec4(0);
+    }
     """);
 
 // One quad per fighter. Keep the card upright for both the eye and the sun.
@@ -463,7 +524,8 @@ let CLOTH = embed_shader("frag", """
     }
     """);
 
-struct View { vp: gfx::mat4, sun: gfx::mat4 }
+struct View { vp: gfx::mat4, sun: gfx::mat4, wind: float4 }
+struct Light { eye: float4, marks: float4[11] }
 struct Cards { vp: gfx::mat4, side: float4, roots: float4[64], poses: float4[64] }
 var landscape = gfx::Pipeline { 0 };
 var shadows = gfx::Pipeline { 0 };
@@ -473,11 +535,231 @@ var ground = gfx::Buffer { 0 };
 var index = gfx::Buffer { 0 };
 var count = 0;
 var atlas = gfx::Texture { 0 };
+var leaves = gfx::Texture {0};
 var turf = gfx::Texture { 0 };
 var shade = gfx::Texture { 0 };
 var linear = gfx::Sampler { 0 };
 var filter = gfx::Sampler { 0 };
 let ZERO = float4 { 0,0,0,0 };
+
+// Positions come from the replay clock and the impact ID. A seek or a paused
+// orbit gets the same tumbling clods, cinders and fragments as live playback.
+let BURST = embed_shader("vert", """
+    #version 450
+    layout(set=1,binding=0) uniform Event { mat4 vp; vec4 impact; };
+    layout(location=0) out vec3 tint;
+    layout(location=1) out vec3 normal;
+    float hash(float k) {
+        vec3 p=fract(vec3(k)*vec3(.1031,.1030,.0973));
+        p+=dot(p,p.yzx+33.33);
+        return fract((p.x+p.y)*p.z);
+    }
+    mat2 turn(float a){return mat2(cos(a),sin(a),-sin(a),cos(a));}
+    void main(){
+        float t=impact.z;
+        // The incoming sphere has twelve longitude and eight latitude bands.
+        int id=gl_VertexIndex/24;
+        if(t<0.)id=max(0,id-23);
+        int k=gl_VertexIndex%24;
+        float seed=float(id)+impact.w*127.;
+        float u=hash(seed),v=hash(seed+38.5),w=hash(seed+6.1);
+        vec3 p=vec3(impact.x,.7,impact.y);
+        // Eight triangular faces. Stretch the ember geometry along its motion.
+        vec3 signs=vec3((k/3)%2,(k/6)%2,k/12)*2.-1.;
+        vec3 q=signs*vec3(k%3==0,k%3==1,k%3==2);
+        normal=normalize(signs);
+        if(t<0.){
+            // A rounded silhouette and a short wake of hot flecks.
+            float lag=id==0 ? 0. : .14*u;
+            float a=(lag-t)/.7;
+            p+=vec3(34.*a,9.*a+57.*a*a,-13.*a);
+            if(id==0){
+                int cell=gl_VertexIndex/6, corner=k%6;
+                float longitude=(float(cell%12)+(corner==1||corner==2||corner==4?1.:0.))*.5235988;
+                float latitude=(float(cell/12)+(corner==2||corner==4||corner==5?1.:0.))*.3926991-1.5707963;
+                normal=vec3(cos(longitude)*cos(latitude),sin(latitude),sin(longitude)*cos(latitude));
+                q=normal*.92;
+                tint=vec3(.19,.16,.17);
+            }else{
+                p+=vec3(v-.5,w-.5,hash(seed+4.)-.5)*(1.+2.*u);
+                q*=.24*(1.-u);
+                tint=vec3(1.7,.48+.55*v,.08);
+            }
+        }else{
+            float angle=6.2831853*u;
+            vec3 outward=vec3(cos(angle),0,sin(angle));
+            bool hot=id>=42;
+            float speed=(hot?42.:23.)*(.25+.75*v);
+            float lift=(hot?39.:27.)*(.25+.75*w);
+            float life=hot?.38+.59*w:1.55+.48*v;
+            float age=max(0.,t-.075*hash(seed+21.));
+            float air=2.*lift/62.;
+            float bounce=max(0.,age-air);
+            float h=age*(lift-31.*age);
+            if(bounce>0.)h=max(0.,bounce*(lift*.31-31.*bounce));
+            float travel=min(age,air)+.32*min(bounce,.31*air);
+            p+=outward*speed*travel;
+            p.y=.21+max(0.,h);
+            float fade=1.-smoothstep(life*.65,life,age);
+            if(hot){
+                vec3 axis=normalize(outward*speed+vec3(0,lift-62.*age,0));
+                vec3 side=vec3(-outward.z,0,outward.x);
+                q=(axis*q.y*(.55+1.6*v)+side*q.x*.17+cross(side,axis)*q.z*.17)*fade;
+                tint=mix(vec3(1.7,.28,.015),vec3(2.,1.5,.57),fade*w);
+            }else{
+                q*=vec3(.36,.58,.41)*(.4+hash(seed+8.)*1.26)*fade;
+                mat2 spin=turn(angle+travel*(5.+11.*v));
+                q.xy=spin*q.xy; normal.xy=spin*normal.xy;
+                q.xz=turn(angle)*q.xz; normal.xz=turn(angle)*normal.xz;
+                tint=mix(vec3(.16,.095,.075),vec3(.53,.32,.16),v);
+                tint+=vec3(1.,.26,.04)*max(0.,1.-age*3.);
+            }
+        }
+        gl_Position=vp*vec4(p+q,1.);
+    }
+    """);
+
+let CINDER = embed_shader("frag", """
+    #version 450
+    layout(location=0) in vec3 tint;
+    layout(location=1) in vec3 normal;
+    layout(location=0) out vec4 color;
+    void main(){
+        float light=max(0.,dot(normalize(normal),normalize(vec3(-.84,1.,-.51))));
+        vec3 c=tint*(.55+light)+.52*pow(light,14.);
+        color=vec4(tint.r>1.5?tint:c,1.);
+    }
+    """);
+
+// Integrate only the part of each smoke volume in front of the nearest
+// opaque surface. RG packs two adjacent slices of seamless 3D noise.
+let PLUME = embed_shader("frag", """
+    #version 450
+    layout(location=0) in vec2 uv;
+    layout(location=0) out vec4 color;
+    layout(set=2,binding=0) uniform sampler2D scene;
+    layout(set=2,binding=1) uniform sampler2D depth;
+    layout(set=2,binding=2) uniform sampler2D grain;
+    layout(set=3,binding=0) uniform Atmosphere {
+        vec4 eye; vec4 right; vec4 up; vec4 forward; vec4 clouds[2];
+    };
+    float noise3(vec3 p){
+        vec3 b=floor(p),f=fract(p);
+        f=f*f*(3.-2.*f);
+        vec2 st=b.xy+vec2(37.,17.)*b.z+f.xy;
+        vec2 pair=textureLod(grain,(st+.5)/256.,0.).rg;
+        return mix(pair.x,pair.y,f.z);
+    }
+    vec3 volume(vec3 c,vec3 ray,float limit,vec4 hit) {
+        float t=hit.z;
+        vec3 origin=vec3(hit.x,.7,hit.y);
+        vec3 p=eye.xyz+ray*limit;
+        vec3 diff=p-origin;
+        float d2=dot(diff,diff);
+        // A brief flash lights the troops, ground and nearby cover.
+        c+=vec3(1.7,.69,.16)*exp(-t*7.-d2*.007);
+        float rise=1.+8.*t;
+        vec3 center=origin+vec3(t*t*1.4,rise,-t);
+        // Project the drifting column along the sun direction onto the scene.
+        vec2 shade=p.xz-center.xz-vec2(.84,.51)*(center.y-p.y);
+        float shadow=exp(-dot(shade,shade)*.021)*smoothstep(.15,.55,t)*(1.-smoothstep(.8,2.38,t));
+        c*=1.-.33*shadow*step(p.y,center.y);
+        vec3 delta=center-eye.xyz;
+        float along=dot(delta,ray);
+        float radius=5.+min(10.,t*13.);
+        float disc=radius*radius-dot(delta,delta)+along*along;
+        if(disc<=0.)return c;
+        float halfSpan=sqrt(disc);
+        float front=max(0.,along-halfSpan),back=min(limit,along+halfSpan);
+        if(back<=front)return c;
+        float stride=(back-front)/32.;
+        float trans=1.;
+        vec3 light=vec3(0);
+        float billow=1.-exp(-t*7.);
+        float heat=1.-smoothstep(.07,.6,t);
+        float opacity=1.-smoothstep(.7,2.38,t);
+        float jitter=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
+        for(int i=0;i<32;i++){
+            vec3 at=eye.xyz+ray*(front+(float(i)+jitter)*stride);
+            vec3 r=at-center;
+            float blob=length(r*vec3(1.,.78,1.))/(1.75+4.4*billow+1.45*t);
+            float ring=length(vec2(length(at.xz-origin.xz)-13.*billow,at.y*1.9))/(2.+3.*billow);
+            if(min(blob,ring)>1.45 || at.y<0.)continue;
+            vec3 q=r*.34+vec3(hit.w*3.,-t*3.,t*.6);
+            float f=.57*noise3(q)+.29*noise3(q*2.35)+.14*noise3(q*5.7);
+            float core=1.-blob+(f-.51)*1.62;
+            float dust=max(0.,1.-ring+(f-.5)*1.5)*billow*max(0.,1.-t*1.42);
+            float density=max(0.,core)*opacity;
+            if(density+dust<.005)continue;
+            float flame=smoothstep(.22,.74,core+.14*f)*heat;
+            float lit=clamp(.49+.36*dot(normalize(r),vec3(-.64,.72,-.3))+.65*(f-.5),0.,1.);
+            vec3 soot=mix(vec3(.115,.089,.092),vec3(.69,.61,.49),lit);
+            soot=mix(soot,vec3(.73,.55,.34),dust/(dust+density+.001));
+            vec3 fire=mix(vec3(1.6,.24,.013),vec3(2.5,1.87,.69),smoothstep(.24,.79,flame));
+            vec3 source=soot+fire*flame+vec3(.58,.14,.012)*heat*max(0.,1.-blob);
+            float absorb=1.-exp(-stride*(density*1.5+dust*.42));
+            light+=trans*source*absorb;
+            trans*=1.-absorb;
+            if(trans<.018)break;
+        }
+        return c*trans+light;
+    }
+    void main(){
+        vec3 c=texture(scene,uv).rgb;
+        vec2 offset=(uv-vec2(.5))*vec2(160.,-100.);
+        vec3 ray=normalize(forward.xyz*eye.w+right.xyz*offset.x+up.xyz*offset.y);
+        float z=texture(depth,uv).r;
+        float limit=600./(600.-599.*z)/dot(ray,forward.xyz);
+        c=volume(c,ray,limit,clouds[0]);
+        if(clouds[1].z>=0.)c=volume(c,ray,limit,clouds[1]);
+        color=vec4(c,1.);
+    }
+    """);
+
+struct Event { vp: gfx::mat4, impact: float4 }
+struct Atmosphere { eye: float4, right: float4, up: float4, forward: float4, clouds: float4[2] }
+var marks = [ZERO;11];
+var particles = gfx::Pipeline {0};
+var plume = gfx::Pipeline {0};
+var picture = gfx::Texture {0};
+var depth = gfx::Texture {0};
+var grain = gfx::Texture {0};
+var repeat = gfx::Sampler {0};
+var nearest = gfx::Sampler {0};
+
+// The replay has at most two simultaneous plumes. Composite the farther
+// one first, using their drifting centres to determine the viewing order.
+fn prepare_impacts(t: f64, dir: float3) -> float4[2] {
+    var clouds = [float4 {0,0,-1,0};2];
+    var far = -1.0e9;
+    for k in shot_count() {
+        let age = t-shot_time(k);
+        let m = men[shot_reg(k)*PER+shot_man(k)];
+        marks[k] = float4 {m.x as f32,m.y as f32,age as f32,k as f32};
+        if age < 0 || age >= 2.38 { continue; }
+        let z = -(dir.x*(m.x+1.4*age*age)+dir.y*(1.7+8*age)+dir.z*(m.y-age));
+        if z > far {
+            clouds[1] = clouds[0];
+            clouds[0] = marks[k];
+            far = z;
+        } else {
+            clouds[1] = marks[k];
+        }
+    }
+    return clouds;
+}
+
+fn debris(vp: gfx::mat4, sun_pass: bool) {
+    for mark in marks {
+        if mark.z < -0.7 || mark.z > 2.04 { continue; }
+        gfx::bind(particles);
+        gfx::uniforms(gfx::VERTEX,0,Event {vp,mark});
+        // Only solid fragments and the incoming ball cast shadows.
+        let solid = if mark.z < 0 { 576 } else { 42*24 };
+        let embers = if mark.z < 0 { 18*24 } else { 72*24 };
+        gfx::draw(solid+(if sun_pass { 0 } else { embers }));
+    }
+}
 
 fn load() -> bool {
     if count > 0 { return true; }
@@ -485,7 +767,9 @@ fn load() -> bool {
     let size = mesh_size(file);
     let grass = art_ready("meshes/marchfield.png");
     let cast = art_ready("meshes/regiment.png");
-    if size < 4 || !grass || !cast || !gpu_ready() { return false; }
+    let detail = art_ready("meshes/march-noise.png");
+    let foliage = art_ready("meshes/march-leaves.png");
+    if size < 4 || !foliage || !detail || !grass || !cast || !gpu_ready() { return false; }
     var data: u8[>..] = [];
     data.resize(size, 0);
     read_mesh(file, data[..]);
@@ -501,6 +785,17 @@ fn load() -> bool {
     infantry = gfx::pipeline(CARD, CLOTH, gfx::PipelineDesc { depth_test: true, depth_write: true, .. });
     contact = gfx::pipeline(CARD, CONTACT, gfx::PipelineDesc { depth_test: true, depth_write: false, blend: gfx::BLEND_ALPHA, .. });
     if landscape.id == 0 || shadows.id == 0 || infantry.id == 0 || contact.id == 0 { gpu_complain(); return false; }
+    plume = screen_shader(PLUME);
+    particles = gfx::pipeline(BURST,CINDER,gfx::PipelineDesc { depth_test: true, depth_write: true, .. });
+    if plume.id == 0 || particles.id == 0 { gpu_complain(); return false; }
+    picture = gfx::texture2d(960,600,gfx::RGBA8,gfx::SAMPLED|gfx::COLOR_TARGET);
+    depth = gfx::depth_target(960,600);
+    nearest = gfx::sampler(gfx::NEAREST,gfx::CLAMP);
+    repeat = gfx::sampler(gfx::LINEAR,gfx::REPEAT);
+    grain = gfx::texture2d(256,256);
+    if !gpu_upload_art(grain.id,"meshes/march-noise.png") { return false; }
+    leaves = gfx::texture2d(512,512);
+    if !gpu_upload_art(leaves.id,"meshes/march-leaves.png") { return false; }
     atlas = gfx::texture2d(768,2448);
     turf = gfx::texture2d(1024,1024);
     if !gpu_upload_art(atlas.id,"meshes/regiment.png") || !gpu_upload_art(turf.id,"meshes/marchfield.png") { return false; }
@@ -570,20 +865,44 @@ fn render(t: f64) {
     let field = float3 {80,0,54};
     let light = float3 {-126,150,-76.5};
     let sun = gfx::mul(gfx::ortho(-124,124,-124,124,1,490),gfx::look_at(field+light,field,up));
+    let clouds = prepare_impacts(t,dir);
+    let smoke = clouds[0].z >= 0;
     gfx::begin_pass(gfx::Texture {0},shade,ZERO);
     gfx::bind(shadows);
-    terrain(View {sun,sun});
+    let wind = float4 {t as f32,0,0,0};
+    gfx::bind_texture(gfx::FRAGMENT,0,leaves,linear);
+    terrain(View {sun,sun,wind});
     draw_cards(t,sun,float4 {-0.519,0,0.855,CARD_SIZE as f32},light,true);
+    debris(sun,true);
     gfx::end_pass();
 
-    gfx::begin_screen(float4 {0.69,0.78,0.83,1});
+    let sky = float4 {0.69,0.78,0.83,1};
+    if smoke { gfx::begin_pass(picture,depth,sky); } else { gfx::begin_screen(sky); }
     gfx::bind(landscape);
-    gfx::uniforms(gfx::FRAGMENT,0,float4 {eye.x,eye.y,eye.z,distance as f32});
+    gfx::uniforms(gfx::FRAGMENT,0,Light {float4 {eye.x,eye.y,eye.z,distance as f32},marks});
     gfx::bind_texture(gfx::FRAGMENT,0,shade,filter);
     gfx::bind_texture(gfx::FRAGMENT,1,turf,linear);
-    terrain(View {vp,sun});
+    gfx::bind_texture(gfx::FRAGMENT,2,leaves,linear);
+    gfx::bind_texture(gfx::FRAGMENT,3,grain,repeat);
+    terrain(View {vp,sun,wind});
     draw_cards(t,vp,float4 {cos(yaw) as f32,0,(-sin(yaw)) as f32,CARD_SIZE as f32},eye,false);
+    debris(vp,false);
     gfx::end_pass();
+    if smoke {
+        let across = float3 {cos(yaw) as f32,0,(-sin(yaw)) as f32};
+        let vertical = cross(dir,across);
+        let air = Atmosphere {float4 {eye.x,eye.y,eye.z,LENS as f32},
+            float4 {across.x,0,across.z,0},float4 {vertical.x,vertical.y,vertical.z,0},
+            float4 {-dir.x,-dir.y,-dir.z,0},clouds};
+        gfx::begin_screen(sky);
+        gfx::bind(plume);
+        gfx::uniforms(gfx::FRAGMENT,0,air);
+        gfx::bind_texture(gfx::FRAGMENT,0,picture,nearest);
+        gfx::bind_texture(gfx::FRAGMENT,1,depth,nearest);
+        gfx::bind_texture(gfx::FRAGMENT,2,grain,repeat);
+        gfx::draw(3);
+        gfx::end_pass();
+    }
     gpu_present();
 }
 
@@ -604,42 +923,6 @@ fn show_slots() {
         if g.wheeling {
             let x, y, size = project(g.px,g.py);
             ring_w(x,y,2.2*size,"#ffe26a",0.7);
-        }
-    }
-}
-
-fn impacts() {
-    // Incoming cannonballs arcing across the battlefield with fiery ember trails
-    let now = tick * DT;
-    for k in shot_count() {
-        let lead = shot_time(k) - now;
-        if lead > 0.0 && lead < 0.7 {
-            let victim = men[shot_reg(k) * PER + shot_man(k)];
-            if victim.alive {
-                let u = 1.0 - lead / 0.7;
-                let bx, by, _ = project(victim.x+34*(1-u),victim.y,3+70*(1-u)*(1-u));
-                line_w(bx, by, bx + 7.5, by - 6.0, "rgba(245, 240, 224, 0.58)", 0.9, 1.4, 1.2);
-                radial_glow(bx, by, 3.6, "rgba(255, 160, 60, 0.55)", "rgba(255, 120, 40, 0.0)");
-                ell(bx, by, 1.55, 1.55, "#1d1e26");
-                ell(bx - 0.45, by - 0.5, 0.55, 0.55, "#9da6bc");
-            }
-        }
-    }
-
-    // Layered billowing battle smoke & earth blast clouds on impact
-    for p in puffs {
-        let age = tick - p.tick;
-        if age >= 0 && age < 20 {
-            let u = age / 20.0;
-            let px_c, py_c, _ = project(p.x,p.y,2+u*3.5);
-            if u < 0.28 {
-                opacity(1.0 - u / 0.28);
-                radial_glow(px_c, py_c + 1.0, 5.5, "rgba(255, 196, 82, 0.92)", "rgba(255, 90, 20, 0.0)");
-            }
-            opacity(0.85 * (1.0 - u));
-            ell(px_c - 1.5 * u, py_c, 2.2 + 4.8 * u, 1.6 + 3.2 * u, "#cfc6b0");
-            ell(px_c + 2.2 * u, py_c - 1.0 * u, 1.8 + 4.0 * u, 1.4 + 2.6 * u, "#e6e0cf");
-            opacity(1.0);
         }
     }
 }
@@ -670,7 +953,6 @@ export "regiment-formation" fn draw(time: f64, dt: f64, px: f64, py: f64, hover:
     camera(follow,angle);
     render(sim);
     if toggle("slots") { show_slots(); }
-    impacts();
     if hover {
         let gx, gy = pick(px,py);
         let near = nearest_regiment(gx,gy);
