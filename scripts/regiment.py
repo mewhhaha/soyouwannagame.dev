@@ -21,19 +21,41 @@ HOUSES = {
 }
 
 
-def soldier(colors, angle, step, bearer=False):
+# Gait, standard bearer, atlas column and row within each regiment.
+# Negative gait takes short, high steps. Positive leans into a longer stride.
+POSES = [
+    (0, False, 0, 0),
+    (0, True, 0, 8),
+    (-1, False, 16, 0),
+    (1, False, 16, 8),
+    (None, False, 16, 16),
+]
+
+
+def soldier(colors, angle, step, gait, bearer):
     """Project a 32-pixel figure with the hip halfway between the sole and helmet."""
+    standing = gait is None
+    if standing:
+        step, gait = 0, 0
     deep, shade, cloth, shine = colors
     pic = Image.new("RGBA", (48, 48))
     d = ImageDraw.Draw(pic)
     c, s = cos(angle), sin(angle)
-    sway = cos(step)
-    bob = round(sin(step) ** 2)
+    sway = 0 if standing else cos(step)
+    swing = 0 if standing else (1 + 0.65 * gait) * cos(step - 0.22 * gait)
+    bounce = 1.65 if gait < 0 else 1 - 0.25 * gait
+    bob = round(bounce * sin(step) ** 2) - max(gait, 0)
+    # Transfer weight over the supporting boot. The feet stay planted.
+    roll = abs(gait) * 0.85 * sin(step)
+    lean = max(0, gait) * (1.7 + 0.4 * cos(2 * step))
 
     def at(fwd, side, up):
         return 24 + round(fwd * c - side * s), 42 + round(
             0.32 * (fwd * s + side * c) - up
         )
+
+    def body(fwd, side, up):
+        return at(fwd + lean * (up - 16) / 13, side + roll, up + bob)
 
     def line(points, color, width=1):
         d.line(points, fill=color, width=width)
@@ -43,11 +65,19 @@ def soldier(colors, angle, step, bearer=False):
         # comes forward first, with the heel lifted behind it.
         phase = (step / tau + (0.5 if side < 0 else 0)) % 1
         lift = max(0, -side * sin(step))
-        reach = 6 * side * sway if phase > 0.5 else 6 - 24 * phase
-        hip = at(0, side * 1.6, 16 + bob)
-        knee = at(1 + reach * 0.46 + 2.7 * lift, side * 1.8, 8.5 + 1.6 * lift)
-        ankle = at(reach - 1.6 * lift, side * 1.9, 1.5 + 3 * lift)
-        toe = at(reach + 2 - 1.6 * lift, side * 1.9, 0.5 + 2 * lift)
+        # Match the distance clock in regiment_formation.goose. Each full
+        # cycle travels four times the reach of a boot from the hip.
+        extent = 0 if standing else 6 + gait
+        reach = extent * (side * sway if phase > 0.5 else 1 - 4 * phase)
+        hip = body(0, side * 1.6, 16)
+        knee = at(
+            1 + reach * 0.46 + (2.7 - gait) * lift,
+            side * 1.8 + roll * 0.5,
+            8.5 + (1.6 - 1.35 * gait) * lift,
+        )
+        heel = reach - (1.6 + 0.5 * gait) * lift
+        ankle = at(heel, side * 1.9, 1.5 + (3 - gait) * lift)
+        toe = at(heel + 2, side * 1.9, 0.5 + (2 - gait) * lift)
         line([hip, knee], INK, 4)
         line([hip, knee], DARK, 2)
         line([knee, ankle, toe], INK, 3)
@@ -60,9 +90,9 @@ def soldier(colors, angle, step, bearer=False):
         )
 
     def arm(side):
-        shoulder = at(0, side * 4, 25 + bob)
-        elbow = at(-1 - sway * side, side * 4.5, 20 + bob)
-        hand = at(3 - sway * side, side * 5, 19 + bob)
+        shoulder = body(-0.45 * gait * sway * side, side * 4, 25)
+        elbow = body(-1 - swing * side, side * 4.5, 20 - gait)
+        hand = body(3 - swing * side, side * 5, 19 - gait)
         line([shoulder, elbow, hand], INK, 4)
         line([shoulder, elbow, hand], DARK, 2)
         line([elbow, hand], STEEL)
@@ -75,8 +105,11 @@ def soldier(colors, angle, step, bearer=False):
                 x = 24 - round(5 * s)
                 line([elbow, (x, y)], BOOT, 2)
             else:
-                end = at(11 - sway, 5, 39 + bob + round(3 * s))
-                butt = at(-3 - sway, 5, 3 + bob)
+                tilt = 3 * gait - 0.8 * (swing - sway)
+                end = body(11 - swing + tilt, 5, 39 - gait + round(3 * s))
+                if gait:
+                    end = end[0], max(3, end[1])
+                butt = body(-3 - swing - tilt * 0.8, 5, 3 - gait)
                 line([butt, end], "#372a23", 2)
                 line([butt, end], "#956a3c")
                 ex, ey = end
@@ -91,7 +124,7 @@ def soldier(colors, angle, step, bearer=False):
             return
 
         # A curved heater shield sits diagonally across the left forearm.
-        x, y = at(4 + sway, -4.5, 18 + bob)
+        x, y = body(4 + swing, -4.5, 18 - 1.5 * gait)
         w = round(1 + 3.5 * abs(0.78 * c - 0.63 * s))
         d.polygon(
             [
@@ -124,15 +157,15 @@ def soldier(colors, angle, step, bearer=False):
             line([(x - w, y - 2), (x + w, y - 2)], SUN)
 
     def cloak():
-        tail = -5 + sin(step * 2)
+        tail = -5 - gait + (1 + 0.6 * gait) * sin(step * 2 - 0.45 * gait)
         for side, color in [(1, shade), (-1, cloth)]:
-            p = at(tail, 4 * side, 12 + bob)
-            q = at(tail - 1, 0, 10 + bob)
-            d.polygon([at(-2, side * 3, 26 + bob), at(-2, 0, 26 + bob), q, p], color)
+            p = body(tail, 4 * side, 12)
+            q = body(tail - 1, 0, 10)
+            d.polygon([body(-2, side * 3, 26), body(-2, 0, 26), q, p], color)
             line([p, q], deep)
-            line([at(-2, side * 2, 24 + bob), at(tail, side * 3, 13 + bob)], deep)
+            line([body(-2, side * 2, 24), body(tail, side * 3, 13)], deep)
             line(
-                [at(-2, side, 23 + bob), at(tail, side, 12 + bob)],
+                [body(-2, side, 23), body(tail, side, 12)],
                 shine if side < 0 else cloth,
             )
 
@@ -142,7 +175,7 @@ def soldier(colors, angle, step, bearer=False):
     arm(-near)
     if s >= 0:
         cloak()
-    x, y = at(0, 0, 19 + bob)
+    x, y = body(0, 0, 19)
     d.polygon(
         [
             (x - 4, y - 6),
@@ -172,7 +205,7 @@ def soldier(colors, angle, step, bearer=False):
     arm(near)
 
     # A narrow steel cap catches the light along the left side of its brim.
-    x, y = at(1, 0, 29 + bob)
+    x, y = body(1, 0, 29)
     line([(x - 2, y + 3), (x, y + 4), (x + 2, y + 3)], deep, 2)
     line([(x - 2, y + 3), (x, y + 4)], cloth)
     d.ellipse((x - 2, y - 2, x + 2, y + 3), DARK, INK)
@@ -186,7 +219,7 @@ def soldier(colors, angle, step, bearer=False):
     line([(x - 3, y), (x + 3, y)], DARK)
     line([(x - 3, y), (x, y - 1), (x + 1, y - 1)], LIGHT)
     if bearer:
-        tip = at(-5, 0, 33 + bob + sin(2 * step))
+        tip = body(-5, 0, 33 + sin(2 * step))
         line([(x, y - 3), (x - round(2 * c), y - 6), tip], deep, 2)
         line([(x, y - 4), (x - round(2 * c), y - 6), tip], shine)
     return pic
@@ -232,18 +265,20 @@ def standard(colors, house, step):
 
 def bake():
     SOURCE.mkdir(parents=True, exist_ok=True)
-    sheet = Image.new("RGBA", (48 * 16, 48 * 17 * 3))
+    sheet = Image.new("RGBA", (48 * 32, 48 * 17 * len(HOUSES)))
+    banner_y = 48 * 2 * len(POSES)
     for house, (name, colors) in enumerate(HOUSES.items()):
         frames = []
         for i in range(8):
             step = i * tau / 8
-            pic = Image.new("RGBA", (48 * 6, 48 * 6))
-            for j in range(32):
-                pic.paste(
-                    soldier(colors, (j % 16) * tau / 16, step, j >= 16),
-                    (48 * (j % 6), 48 * (j // 6)),
-                )
-            pic.paste(standard(colors, house, step), (96, 240))
+            pic = Image.new("RGBA", (48 * 8, banner_y + 48))
+            for cycle, (gait, bearer, _, _) in enumerate(POSES):
+                for view in range(16):
+                    pic.paste(
+                        soldier(colors, view * tau / 16, step, gait, bearer),
+                        (48 * (view % 8), 48 * (cycle * 2 + view // 8)),
+                    )
+            pic.paste(standard(colors, house, step), (0, banner_y))
             frames.append(pic)
         path = SOURCE / (name + ".gif")
         frames[0].save(
@@ -257,13 +292,20 @@ def bake():
         with Image.open(path) as gif:
             for i in range(8):
                 gif.seek(i)
-                for j in range(33):
-                    x, y = 48 * (j % 6), 48 * (j // 6)
-                    col, row = (j % 16, j // 16 * 8 + i) if j < 32 else (i, 16)
-                    sheet.paste(
-                        gif.crop((x, y, x + 48, y + 48)).convert("RGBA"),
-                        (48 * col, 48 * (house * 17 + row)),
-                    )
+                frame = gif.convert("RGBA")
+                base = 48 * house * 17
+                # The last row shares the banner frames and the planted pose.
+                for cycle, (gait, _, col, row) in enumerate(POSES):
+                    if gait is None and i != 0:
+                        continue
+                    for half in range(2):
+                        y = 48 * (cycle * 2 + half)
+                        sheet.paste(
+                            frame.crop((0, y, 48 * 8, y + 48)),
+                            (48 * (col + 8 * half), base + 48 * (row + i)),
+                        )
+                banner = frame.crop((0, banner_y, 48, banner_y + 48))
+                sheet.paste(banner, (48 * i, base + 48 * 16))
     sheet.save(DEST / "regiment.png")
 
 

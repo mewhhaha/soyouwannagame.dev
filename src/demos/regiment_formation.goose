@@ -18,20 +18,19 @@ let PER = 20;      // soldiers in each regiment
 let WALK = 10.0;   // how fast a regiment marches
 let MAN_MAX = 21.0; // the fastest any single soldier can run
 
-// Each 48-pixel card carries a 32-pixel figure. One full pace moves
-// the body four times the six-pixel reach of the planted foot.
+// Each 48-pixel card carries a 32-pixel figure.
 let CARD_SIZE = 10.0;
-let PACE = CARD_SIZE * 24/48;
+let STEP_SPEED = 1.6; // ignore the small corrections around a stationary slot
 let STANDARD_HEIGHT = 12.5;
 let GRIP = CARD_SIZE * 17/48;
 
 // The regiment is the only thing that is ordered about.
 struct Regiment { x: f64, y: f64, h: f64, wp: i64, wheeling: bool, about: bool, px: f64, py: f64 }
 // A soldier only knows his slot: which rank, and how far from the centre line.
-struct Man { x: f64, y: f64, vx: f64, vy: f64, rank: i64, lat: f64, phase: f64, face: f64, alive: bool, bearer: bool }
+struct Man { x: f64, y: f64, vx: f64, vy: f64, rank: i64, lat: f64, gait: i64, phase: f64, face: f64, alive: bool, bearer: bool }
 
 var regs: Regiment[3] = [Regiment { x: 0.0, y: 0.0, h: 0.0, wp: 0, wheeling: false, about: false, px: 0.0, py: 0.0 }; 3];
-var men: Man[60] = [Man { x: 0.0, y: 0.0, vx: 0.0, vy: 0.0, rank: 0, lat: 0.0, phase: 0.0, face: 0.0, alive: true, bearer: false }; 60];
+var men: Man[60] = [Man { x: 0.0, y: 0.0, vx: 0.0, vy: 0.0, rank: 0, lat: 0.0, gait: 0, phase: 0.0, face: 0.0, alive: true, bearer: false }; 60];
 var tick = -1;
 var loop_no = -1;
 var files_now = 0;
@@ -153,6 +152,13 @@ fn set_width(files: i64) {
     spacing = 4.8 - 0.25*abs(files-5);
 }
 
+// Hash the soldier's identity, never his current slot. Scrubbing the
+// timeline and closing a gap should both preserve his walk.
+fn variation(id: i64) -> f64 {
+    let n = sin((id+1)*127.1)*43758.5453;
+    return n-floor(n);
+}
+
 fn initialize(files: i64, wrap: bool) {
     if !wrap { selected = -1; dragging = false; }
     let old = [depth_of(0),depth_of(1),depth_of(2)];
@@ -171,7 +177,10 @@ fn initialize(files: i64, wrap: bool) {
         if r == 1 { regs[r].x += 6; regs[r].h = PI; }
         if r == 2 { regs[r].y = 68; regs[r].h = PI / 2; }
         for i in PER {
-            men[r * PER + i] = Man { x: 0.0, y: 0.0, vx: 0.0, vy: 0.0, rank: 0, lat: i as f64, phase: i * 1.7 + r, face: regs[r].h, alive: true, bearer: i == 2 };
+            let id = r*PER+i;
+            let gait = if i == 2 { 0 } else { floor(variation(id)*3) as i64 - 1 };
+            men[id] = Man { x: 0.0, y: 0.0, vx: 0.0, vy: 0.0, rank: 0, lat: i as f64,
+                gait: gait, phase: variation(id+60)*2*PI, face: regs[r].h, alive: true, bearer: i == 2 };
         }
         assign(r, files);
         for i in PER {
@@ -335,8 +344,11 @@ fn move_men(r: i64, chase: bool, t: f64) {
         var look = g.h;
         if chase && !closing && speed > 2.5 { look = atan2(m.vy, m.vx); }
         m.face = m.face + angle_delta(m.face, look) * min(1.0, 8.0 * DT);
-        let stride = if speed < 1.0 { 0.0 } else { speed };
-        m.phase = m.phase + stride * DT * 2 * PI / PACE;
+        let stride = if speed < STEP_SPEED { 0.0 } else { speed };
+        // scripts/regiment.py gives each boot 5, 6 or 7 pixels of reach.
+        // Match the cadence to the full cycle without changing march speed.
+        let pace = CARD_SIZE * 4 * (6 + m.gait) / 48;
+        m.phase += stride * DT * 2 * PI / pace;
         men[r * PER + i] = m;
     }
 }
@@ -606,7 +618,7 @@ let CARD = embed_shader("vert", """
         int i=gl_VertexIndex/6,k=gl_VertexIndex%6;
         vec2 st=vec2(k==1||k==2||k==4?1:0,k==2||k==4||k==5?0:1);
         vec4 root=roots[i], pose=poses[i];
-        uv=(pose.xy+st)/vec2(16,51);
+        uv=(pose.xy+st)/vec2(32,51);
         vec3 p=root.xyz;
         if(side.w==0.) {
             // Contact shade beneath each pair of boots, on the ground plane.
@@ -948,7 +960,7 @@ fn load() -> bool {
     if !gpu_upload_art(grain.id,"meshes/march-noise.png") { return false; }
     leaves = gfx::texture2d(512,512);
     if !gpu_upload_art(leaves.id,"meshes/march-leaves.png") { return false; }
-    atlas = gfx::texture2d(768,2448);
+    atlas = gfx::texture2d(1536,2448);
     turf = gfx::texture2d(1024,1024);
     if !gpu_upload_art(atlas.id,"meshes/regiment.png") || !gpu_upload_art(turf.id,"meshes/marchfield.png") { return false; }
     shade = gfx::depth_target(1536,1536);
@@ -1013,10 +1025,14 @@ fn draw_cards(t: f64, vp: gfx::mat4, side: float4, eye: float3, sun_pass: bool, 
         let toward = if sun_pass { atan2(eye.z,eye.x) } else { atan2(eye.z-m.y,eye.x-m.x) };
         let col = floor(4+angle_delta(toward,m.face)*16/(2*PI)+16.5)%16;
         let frame = floor(m.phase*8/(2*PI))%8;
-        let row = r*17+frame+(if m.bearer { 8 } else { 0 });
+        // Left half: ordinary march and bearer. Right: high step and long stride.
+        let planted = !m.bearer && (preview || m.vx*m.vx+m.vy*m.vy < STEP_SPEED*STEP_SPEED);
+        let view = col+(if planted || m.gait != 0 { 16 } else { 0 });
+        let cycle = if m.bearer || m.gait > 0 { 8 } else { 0 };
+        let row = r*17+(if planted { 16 } else { cycle+frame });
         let height = CARD_SIZE * (0.96 + 0.02*((i*7)%5));
         cards.roots[j] = float4 {m.x as f32,0,m.y as f32,height as f32};
-        cards.poses[j] = float4 {col as f32,row as f32,0.5,0.90};
+        cards.poses[j] = float4 {view as f32,row as f32,0.5,0.90};
         if m.bearer {
             let hand = -5*sin(col*PI/8);
             let flutter = floor(t*12+r*2)%8;
