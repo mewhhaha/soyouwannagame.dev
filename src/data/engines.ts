@@ -2448,4 +2448,104 @@ export const ENGINES: Record<string, EngineDocs> = {
       ["CommandBuffer", us("Rendering.CommandBuffer")],
     ],
   },
+  "point-scan": {
+    note: "Batch many copies of one small point mesh. Keep colour and position per sample so the scan can advance without rebuilding the cave.",
+    godot: [["MultiMeshInstance3D", gc("multimeshinstance3d")]],
+    unity: [["Graphics.RenderMeshInstanced", us("Graphics.RenderMeshInstanced")]],
+  },
+  "ink-reveal": {
+    note: "Pass splash centres to a material in the same coordinate system as the surface positions. Compare squared distances with squared radii.",
+    godot: [["ShaderMaterial", gc("shadermaterial")]],
+    unity: [["Material.SetVectorArray", us("Material.SetVectorArray")]],
+  },
+  "proximity-score": {
+    note: "Convert the preview position into map coordinates before testing distances. Cache contributions until the candidate or its neighbours move.",
+    godot: [["Vector2", gc("vector2")]],
+    unity: [["Vector2.Distance", us("Vector2.Distance")]],
+  },
+  "edge-matching": {
+    note: "Store six terrain IDs in clockwise order. Keep the rotation as a separate integer so you can test a placement without editing the map.",
+    godot: [["TileMapLayer", gc("tilemaplayer")]],
+    unity: [["Tilemaps.Tilemap", us("Tilemaps.Tilemap")]],
+  },
+  "soil-recovery": {
+    note: "Two one-bit layers are enough to track coverage. Update only the cells touched by the old and new sprinkler footprints.",
+    godot: [["Image", gc("image")]],
+    unity: [["Texture2D.SetPixels32", us("Texture2D.SetPixels32")]],
+  },
+  "route-crossing": {
+    note: "Handle a shared port separately from a crossing. Decide explicitly whether two links can lie on the same line.",
+    godot: [["Geometry2D", gc("geometry2d")]],
+    unity: [["Vector2", us("Vector2")]],
+  },
+  "merge-order": {
+    note: "Store arrival ticks separately from the curve that draws each approach. Break ties with a stable car ID.",
+    godot: [["PathFollow2D", gc("pathfollow2d")]],
+    unity: [["Mathf.MoveTowards", us("Mathf.MoveTowards")]],
+  },
+  "log-rolling": {
+    note: "Test the leading cells of a piece on an integer grid. Once the final cell is known, animate the move in one pass.",
+    godot: [["Vector2i", gc("vector2i")]],
+    unity: [["Vector2Int", us("Vector2Int")]],
+  },
+  "body-support": {
+    note: "Keep segments as an array of offsets from one origin. Test the translated set before changing that origin.",
+    godot: [["Vector2i", gc("vector2i")]],
+    unity: [["Vector2Int", us("Vector2Int")]],
+  },
+  "nested-rooms": {
+    note: "Compose a child transform with its parent. Stop recursion when the child becomes smaller than a pixel.",
+    godot: [["Transform2D", gc("transform2d")]],
+    unity: [["Matrix4x4.TRS", us("Matrix4x4.TRS")]],
+  },
+  "air-combo": {
+    note: "Send distinct events for a target and a landing. Consume each target once so consecutive overlap frames cannot score twice.",
+    godot: [["Area2D", gc("area2d")]],
+    unity: [["MonoBehaviour.OnTriggerEnter2D", us("MonoBehaviour.OnTriggerEnter2D")]],
+  },
+  "ceiling-run": {
+    note: "Track speed along the surface tangent and change to falling when that speed runs out.",
+    godot: [["CharacterBody2D", gc("characterbody2d")]],
+    unity: [["Rigidbody2D.linearVelocity", us("Rigidbody2D-linearVelocity")]],
+  },
+  "thrust-vector": {
+    note: "Apply acceleration along the current local forward axis during the physics update. Keep angular input independent of velocity.",
+    godot: [["RigidBody2D", gc("rigidbody2d")]],
+    unity: [["Rigidbody2D.AddForce", us("Rigidbody2D.AddForce")]],
+  },
+  "mass-propulsion": {
+    note: "Use the old mass and velocity to compute the split before changing either body. Scale the drawing by the square root of the mass ratio.",
+    godot: [["RigidBody2D", gc("rigidbody2d")]],
+    unity: [["Rigidbody2D.mass", us("Rigidbody2D-mass")]],
+  },
+  "orbital-beat": {
+    note: "Read the track clock once per frame. Use the same timestamp for the orbit and the input window.",
+    godot: [["AudioStreamPlayer", gc("audiostreamplayer")]],
+    unity: [["AudioSettings.dspTime", us("AudioSettings-dspTime")]],
+  },
+  "beat-platforms": {
+    note: "Use one playback position for every platform. Convert the offset into beats before wrapping the phase.",
+    godot: [["AudioStreamPlayer", gc("audiostreamplayer")]],
+    unity: [["AudioSettings.dspTime", us("AudioSettings-dspTime")]],
+  },
+  "loop-memory": {
+    note: "Separate the inventory from the scene objects you recreate. Start each pair of trips with fresh runtime data.",
+    godot: [["Resource", gc("resource")]],
+    unity: [["ScriptableObject", us("ScriptableObject")]],
+  },
+  "shared-input": {
+    note: "Sample movement once per physics tick and resolve a separate displacement for each actor.",
+    godot: [["CharacterBody2D", gc("characterbody2d")]],
+    unity: [["Collider2D.Cast", us("Collider2D.Cast")]],
+  },
+  "instruction-tape": {
+    note: "Represent each row as an array of instructions. Read all commands on a tick before applying any transfers.",
+    godot: [["Timer", gc("timer")]],
+    unity: [["Time.fixedDeltaTime", us("Time-fixedDeltaTime")]],
+  },
+  "light-exposure": {
+    note: "Track the union of lit areas. Leaving one circle while still in another should keep the crew in light.",
+    godot: [["Area2D", gc("area2d")]],
+    unity: [["Physics2D.OverlapCircle", us("Physics2D.OverlapCircle")]],
+  },
 };

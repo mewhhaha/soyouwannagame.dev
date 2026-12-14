@@ -17,6 +17,36 @@ export type Playlist = {
 
 export const PLAYLISTS: Playlist[] = [
   {
+    id: "niche-games",
+    name: "20 lessons from niche games",
+    group: "Games",
+    description:
+      "Explore one idea from each of twenty games. Scan a cave, grow a meadow, time a railway junction and teach two robots to share a single input. Each experiment has its own controls and source code.",
+    aliases: ["indie", "niche", "unusual games", "small studios"],
+    lessons: [
+      "point-scan",
+      "ink-reveal",
+      "proximity-score",
+      "edge-matching",
+      "soil-recovery",
+      "route-crossing",
+      "merge-order",
+      "log-rolling",
+      "body-support",
+      "nested-rooms",
+      "air-combo",
+      "ceiling-run",
+      "thrust-vector",
+      "mass-propulsion",
+      "orbital-beat",
+      "beat-platforms",
+      "loop-memory",
+      "shared-input",
+      "instruction-tape",
+      "light-exposure",
+    ],
+  },
+  {
     id: "celeste",
     name: "Celeste",
     group: "Games",

@@ -6514,4 +6514,166 @@ export const TRAILERS: Record<string, Trailer> = {
       },
     ],
   },
+  "point-scan": compare(
+    "persist",
+    [false, "Sweep", "Only the most recent slices are visible."],
+    [true, "Accumulate", "Keep earlier points to trace the whole cave."],
+  ),
+  "ink-reveal": {
+    ...compare(
+      "size",
+      [7, "Small drops", "Isolated marks give away a few surfaces."],
+      [23, "Wide drops", "A larger stain wraps around the tower."],
+    ),
+    tag: "right",
+  },
+  "proximity-score": {
+    ...compare(
+      "crowding",
+      [false, "Trees", "Each tree cluster adds two points."],
+      [true, "Competition", "A neighbouring lodge costs five."],
+    ),
+    tag: "right",
+  },
+  "edge-matching": {
+    ...compare(
+      "turns",
+      [1, "One turn", "The colours disagree across the red edges."],
+      [0, "Aligned", "All six pairs now match."],
+    ),
+    tag: "right",
+  },
+  "soil-recovery": {
+    ...compare(
+      "clean",
+      [3, "Bare soil", "Water reaches beyond the cleaned soil."],
+      [10, "Overlap", "Only the overlap grows grass."],
+    ),
+    tag: "right",
+  },
+  "route-crossing": compare(
+    "block",
+    [false, "Unrestricted", "Both routes run through the crossing."],
+    [true, "Check both sides", "The red proposal is blocked."],
+  ),
+  "merge-order": compare(
+    "wait",
+    [0, "No wait", "Coach two has the shorter approach."],
+    [1.1, "Hold coach two", "Now coach one gets the front place."],
+  ),
+  "log-rolling": compare(
+    "broadside",
+    [false, "End push", "The log takes one step."],
+    [true, "Side push", "It rolls until the next cell is blocked."],
+  ),
+  "body-support": compare(
+    "whole",
+    [false, "Head only", "The head sees air and the whole body drops."],
+    [true, "All segments", "The tail holds until the head reaches land."],
+  ),
+  "nested-rooms": compare(
+    "depth",
+    [1, "Base case", "One room ends at the orbiting lights."],
+    [5, "Recursion", "Each doorway draws a smaller room."],
+  ),
+  "air-combo": compare(
+    "rest",
+    [true, "Touch down", "A shelf resets the chain."],
+    [false, "Keep bouncing", "The fifth bounce is worth five points."],
+  ),
+  "ceiling-run": compare(
+    "speed",
+    [55, "Slow entry", "The runner runs out of speed and drops."],
+    [85, "Fast entry", "Extra entry speed carries it across."],
+  ),
+  "thrust-vector": compare(
+    "power",
+    [0, "Coast", "The nose turns while gravity bends the trail."],
+    [16, "Thrust", "Acceleration pulls velocity toward the nose."],
+  ),
+  "mass-propulsion": compare(
+    "share",
+    [5, "Small pulses", "The cell stays large and drifts slowly."],
+    [16, "Large pulses", "Faster travel costs more of the cell."],
+  ),
+  "orbital-beat": {
+    ...compare(
+      "sweep",
+      [90, "Quarter turn", "A short arc takes half a beat."],
+      [270, "Long arc", "The same speed now takes three times as long."],
+    ),
+    tag: "right",
+  },
+  "beat-platforms": compare(
+    "offset",
+    [0, "Together", "All seven bridges read the same phase."],
+    [0.5, "Half a beat", "Delay each neighbour to make a wave."],
+  ),
+  "loop-memory": {
+    tag: "right",
+    cursor: false,
+    shots: [
+      {
+        d: 3,
+        at: 3,
+        set: { remember: false },
+        tag: "Reset inventory",
+        say: "The courier takes the detour again.",
+      },
+      {
+        d: 3,
+        at: 3,
+        set: { remember: true },
+        tag: "Keep the key",
+        say: "The next trip takes the direct route.",
+      },
+    ],
+  },
+  "shared-input": {
+    cursor: false,
+    shots: [
+      {
+        d: 3.5,
+        at: 1.4,
+        set: { local: false },
+        tag: "Shared stop",
+        say: "Both lose the same distance at the wall.",
+      },
+      {
+        d: 3.5,
+        at: 1.4,
+        set: { local: true },
+        tag: "Local stop",
+        say: "The lower robot keeps its extra distance.",
+      },
+    ],
+  },
+  "instruction-tape": {
+    ...compare(
+      "offset",
+      [-1, "", "The second arm leaves empty."],
+      [0, "", "The arms meet on the release tick."],
+    ),
+    captions: "top",
+  },
+  "light-exposure": {
+    captions: "top",
+    cursor: false,
+    shots: [
+      {
+        d: 3.5,
+        at: 3.35,
+        set: { bend: 0 },
+        tag: "",
+        say: "The straight route spends longer in darkness.",
+      },
+      {
+        d: 3.5,
+        at: 3.35,
+        set: { bend: 25 },
+        tag: "",
+        say: "The same voyage spends more time in light.",
+      },
+    ],
+  },
 };

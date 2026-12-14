@@ -5388,6 +5388,328 @@ export const TERMS: Term[] = [
     ],
     related: ["retro-isometric", "lit-pixel-art", "isometric-sort", "wet-streets"],
   },
+
+  {
+    id: "point-scan",
+    name: "Point cloud rendering",
+    problem: "Find a tunnel in a cloud of coloured dots",
+    area: "look",
+    game: "Scanner Sombre",
+    short:
+      "Sweep a range scanner down a twisting cave. Keep old samples and the walls start to read as a continuous surface.",
+    body: "Each rock ring here is a slice of a tunnel. Pick directions around the ring, vary the radius and flatten the bottom to form a floor. A sample ten metres away projects twice as far from the centre of the picture as one at twenty metres with the same sideways offset. That division gives the cloud depth. Colour encodes distance along the tunnel. White marks the newest slice. Keeping earlier samples lets you see the bend after the scan has passed it.",
+    prompt:
+      "Turn off Keep samples and move the scan slowly. Can you still find the floor? Now turn it back on and reduce the rays per slice.",
+    hint: "Move horizontally to set scan depth.",
+    related: ["depth-fog", "ink-reveal", "voxel-terrain"],
+    controls: [toggle("persist", "Keep samples", true), range("rays", "Rays per slice", 16, 96, 4, 52)],
+  },
+  {
+    id: "ink-reveal",
+    name: "Surface paint masks",
+    problem: "Make a white castle appear under ink",
+    area: "effects",
+    game: "The Unfinished Swan",
+    short:
+      "Throw colour onto an invisible building. One splash can paint a roof and leave the wall below it blank.",
+    body: "Start with a white building against a white sky. Each drop has a position and a radius in the scene. Test the distance from each visible piece of masonry to the centre of the drop. A roof and a wall can touch on screen while lying far apart in space, so the ink breaks at corners. A little variation in the radius gives the stain its ragged edge. Draw the surfaces from back to front so a clean wall still hides painted ground behind it.",
+    prompt:
+      "Try one drop and move it up a tower. Where does the mark split? Increase the radius until it reaches the floor.",
+    hint: "Point at the castle to move the first splash.",
+    related: ["point-scan", "dissolve", "painted-isometric"],
+    controls: [range("size", "Splash radius", 6, 32, 1, 15), range("drops", "Ink drops", 1, 14, 1, 8)],
+  },
+  {
+    id: "proximity-score",
+    name: "Proximity scoring",
+    problem: "Price a building before you place it",
+    area: "top-down",
+    game: "ISLANDERS",
+    short:
+      "Move a blue lodge through a seaside grove. Trees add points, but nearby lodges compete for the same patch of land.",
+    body: "The preview asks one question per neighbour. Is its centre inside the scoring radius? In this example a tree cluster contributes two points and another lodge costs five. Sum those contributions without changing the map. The view squashes the island vertically, so the circle looks like an ellipse. Convert the pointer back into map coordinates before measuring. Otherwise a tree to the north would count from farther away than a tree to the east.",
+    prompt:
+      "Find a spot near three trees. Widen the radius until the score drops. Which building just entered the circle?",
+    hint: "Move the lodge with the pointer.",
+    related: ["spatial-hash", "edge-matching", "soil-recovery"],
+    controls: [range("reach", "Scoring radius", 14, 50, 1, 33), toggle("crowding", "Competing lodges", true)],
+  },
+  {
+    id: "edge-matching",
+    name: "Rotating edge labels",
+    problem: "Fit six landscapes around a single tile",
+    area: "tiles",
+    game: "Dorfromantik",
+    short: "Turn the middle hex until the crops, forest and water meet the terrain across every seam.",
+    body: "Give the six sides numbers in clockwise order. A turn moves each label one position along that ring. To find the old label under a new edge, subtract the number of turns and wrap the result into the range zero to five. A neighbour presents the side three places opposite. The outer tiles here each carry one terrain on all sides, so you can read the expected answer right off the map. Green seams agree and red seams disagree.",
+    prompt:
+      "Separate the tiles and find a rotation with six matches. Does it still work if you turn the tile halfway around?",
+    hint: "Sweep left to right through the six rotations.",
+    related: ["hex-grid", "wave-function-collapse", "proximity-score"],
+    controls: [range("turns", "Sixth turns", 0, 5, 1, 1), toggle("separate", "Separate tiles", false)],
+  },
+  {
+    id: "soil-recovery",
+    name: "Layered coverage",
+    problem: "Why watered ground can still stay bare",
+    area: "tiles",
+    game: "Terra Nil",
+    short:
+      "Aim an irrigator across a dusty valley. The mill prepares the soil and the sprinkler supplies the water.",
+    body: "Keep one yes or no value per tile for each stage of recovery. The first test measures distance to the mill. The second measures distance to the sprinkler. Only a tile that passes both can sprout. The brown rim has clean soil but no water, and droplets on purple ground show the opposite case. Because each test reads the original coordinates, swapping the order of the two tests leaves the same green area.",
+    prompt:
+      "Place the sprinkler near the right edge. Widen its reach, then widen the mill’s reach. Which change produces more green tiles?",
+    hint: "Point to move the sprinkler.",
+    related: ["biomes", "proximity-score", "fire-spread"],
+    controls: [range("clean", "Mill radius", 2, 12, 1, 6), range("water", "Sprinkler radius", 2, 10, 1, 5)],
+  },
+  {
+    id: "route-crossing",
+    name: "Segment intersection",
+    problem: "Can you connect two planets without crossing a route?",
+    area: "top-down",
+    game: "Slipways",
+    short:
+      "Drag a planet past a busy shipping line. A candidate connection turns red the instant it cuts through the existing route.",
+    body: "Imagine standing at the first port and looking along the proposed route. The sign of a two-dimensional cross product tells which side each of the other ports occupies. Opposite signs mean the line separates those ports. Repeat with the two routes exchanged. Both tests must pass because a route stops at its destination. This example uses strict comparisons, so touching an endpoint is allowed and collinear overlap would need its own rule.",
+    prompt:
+      "Move the planet just beyond the end of the turquoise route. Why can you cross its imaginary extension without losing the connection?",
+    hint: "Drag or point to position the far planet.",
+    related: ["vision-cone", "path-smoothing", "proximity-score"],
+    controls: [
+      toggle("block", "Reject crossings", true),
+      range("latitude", "Destination height", 10, 90, 1, 31),
+    ],
+  },
+  {
+    id: "merge-order",
+    name: "Arrival ordering",
+    problem: "Send two coaches through one junction in order",
+    area: "motion",
+    game: "Railbound",
+    short:
+      "Hold the second coach at its starting point. A small delay swaps which one reaches the engine first.",
+    body: "The tracks meet at a shared stretch where one coach cannot pass the other. The top coach takes 1.7 seconds to reach the junction. The lower one needs 1.2 seconds plus its scheduled wait. Compare those arrival times once, award the first place and keep the following coach at least one carriage length behind. If the times tie, coach one wins. That explicit tie rule makes the result independent of which coach the update loop visits first.",
+    prompt:
+      "Set the wait to 0.4 seconds, then 0.5. Which coach wins the tie? Change the playback rate and try again.",
+    hint: "Use the wait control to schedule coach two.",
+    related: ["instruction-tape", "lockstep", "conveyor-belts"],
+    controls: [
+      range("wait", "Coach two wait", 0, 2, 0.1, 1.1),
+      range("speed", "Playback rate", 0.5, 2, 0.25, 1),
+    ],
+  },
+  {
+    id: "log-rolling",
+    name: "Directional grid pushes",
+    problem: "Roll a log all the way to a rock",
+    area: "tiles",
+    game: "A Monster’s Expedition",
+    short:
+      "Give the same log a push from the end or from the side. Its orientation determines how far it travels.",
+    body: "A log occupies two adjacent cells. When its length points along the push, test two cells along the row and allow just one step. Turn it across the row and its footprint is only one cell wide in the direction of travel. Repeat the test until the next position would intersect a rock. Count the legal moves first, then animate that many steps. The visual roll can run at any speed without skipping a blocker.",
+    prompt:
+      "Put the rock in column six, counting from zero. Compare an end push with a side push. Why does a rock in column two stop the end push completely?",
+    hint: "Switch the push direction to turn the log.",
+    related: ["body-support", "sliding-tiles", "rules-as-objects"],
+    controls: [toggle("broadside", "Push from the side", true), range("rock", "Rock column", 2, 7, 1, 6)],
+  },
+  {
+    id: "body-support",
+    name: "Multi-cell support",
+    problem: "Cross a gap with just your tail on the bank",
+    area: "collision",
+    game: "Snakebird",
+    short: "A long caterpillar can hang over empty air. Watch which segments still have ground underneath.",
+    body: "Treat all occupied cells as one rigid shape during a fall. After each sideways step, try shifting every segment down one cell. If even one segment would hit a bank, the whole shape stays up. The green marks show those contacts. Testing only the head loses that information. In this example four empty cells separate the banks, so five segments can hand support from the last cell on the left to the first on the right.",
+    prompt:
+      "Start with five segments. Remove one, then try testing just the head. Which step first leaves the entire body unsupported?",
+    hint: "Change the length to test the shortest crossing.",
+    related: ["log-rolling", "one-way-platforms", "ghost-collisions"],
+    controls: [range("length", "Body length", 2, 5, 1, 5), toggle("whole", "Check the whole body", true)],
+  },
+  {
+    id: "nested-rooms",
+    name: "Recursive drawing",
+    problem: "Fit a room inside a smaller copy of itself",
+    area: "camera",
+    game: "Patrick’s Parabox",
+    short:
+      "Look past the first traveller. Every small doorway contains another clockwork room with its own local coordinates.",
+    body: "Draw the outer chamber around a local origin. Save that coordinate system, translate to the doorway and shrink it. Now call the same drawing function inside the new frame. A scale of one half gives widths of one half, one quarter and one eighth of the original. Stop at a chosen depth and put a spinning ring in the last room. Restoring the previous transform on return keeps the parent room at its original size.",
+    prompt:
+      "Set the depth to five and sweep the scale from small to large. Which room changes size the fastest?",
+    hint: "Move horizontally to change the scale inside each room.",
+    related: ["portals", "impossible-geometry", "world-rotate"],
+    controls: [range("depth", "Rooms", 1, 6, 1, 4), range("ratio", "Child scale", 0.32, 0.64, 0.02, 0.6)],
+  },
+  {
+    id: "air-combo",
+    name: "Airborne combos",
+    problem: "Make one landing cost twelve points",
+    area: "motion",
+    game: "Downwell",
+    short:
+      "Bounce through a chain of glowing targets. Swapping the third one for a safe landing splits the scoring run.",
+    body: "Keep the current chain separate from the banked score. Touching a target increments the chain first, then adds that new value to the score. Landing on a solid shelf clears the chain and leaves the bank intact. With six targets the rewards add up to 21. Replace the third target with a shelf and the two runs earn 3 and 6. The scoring numbers belong to this example, so you can work out the cost of a safe landing exactly.",
+    prompt:
+      "Pause just before the third contact. Predict the next three awards with the shelf on, then run the same stretch without it.",
+    hint: "Toggle the shelf to interrupt the chain.",
+    related: ["pogo-bounce", "chain-reaction", "ceiling-run"],
+    controls: [
+      toggle("rest", "Landing shelf", false),
+      range("tempo", "Contacts per second", 1, 2.5, 0.25, 1.5),
+    ],
+  },
+  {
+    id: "ceiling-run",
+    name: "Surface speed decay",
+    problem: "How fast must you enter a ceiling run?",
+    area: "platformer",
+    game: "Dustforce",
+    short:
+      "An upside-down cleaner scatters dust across the rafters. The speed at the first contact decides whether it reaches the balcony.",
+    body: "Give the runner a speed along the surface and subtract a fixed amount every second. If entry speed is v and the loss rate is a, the run lasts v/a seconds. The average speed over that interval is v/2, so the total reach is v²/(2a). When speed reaches zero, detach and apply gravity. In this example the exit is 124 units away. A little more entry speed can buy a surprising amount of extra distance.",
+    prompt: "Leave the loss at 22. Try entry speeds of 70 and 75. Which one clears the 124-unit span?",
+    hint: "Change entry speed or the rate of speed loss.",
+    related: ["wall-jump", "slope-momentum", "air-combo"],
+    controls: [
+      range("speed", "Entry speed", 40, 100, 5, 70),
+      range("loss", "Speed loss per second", 16, 42, 2, 22),
+    ],
+  },
+  {
+    id: "thrust-vector",
+    name: "Thrust and inertia",
+    problem: "Turn a plane while it keeps drifting forward",
+    area: "motion",
+    game: "Luftrausers",
+    short:
+      "The orange nose turns first. The blue velocity line takes time to follow, and the dotted path records the result.",
+    body: "Store the craft’s angle separately from its velocity. Rotate the nose, project thrust along that heading with sine and cosine, then add gravity. Each small step adds acceleration to velocity and velocity to position. With the engine off the nose can still turn, but steering alone leaves the old sideways motion intact. The diagram replays a short flight from the same launch point so you can compare two engines.",
+    prompt:
+      "Cut thrust to zero and move the pointer. Does the dotted trail change? Restore thrust and try the same turn.",
+    hint: "Move horizontally to change the turn angle.",
+    related: ["mass-propulsion", "air-control", "orbit-prediction"],
+    controls: [range("power", "Thrust", 0, 16, 1, 14), range("turn", "Turn angle", -150, -30, 5, -110)],
+  },
+  {
+    id: "mass-propulsion",
+    name: "Variable mass motion",
+    problem: "Pay for acceleration with a piece of yourself",
+    area: "motion",
+    game: "Osmos",
+    short:
+      "A glowing cell sheds pink droplets to move forward. Watch its area shrink as each pulse adds speed.",
+    body: "Each pulse ejects a fraction of the mass that remains. The droplet travels 34 units per second slower than the parent was travelling. To conserve momentum, add 34 times the dropped mass divided by the remaining mass to the parent’s speed. A fixed fraction gives equal speed increments even though each droplet is smaller. The circle’s area represents mass, so its radius scales with the square root of the remaining fraction.",
+    prompt:
+      "Set the fraction to ten percent and count four pulses. Why does the cell have about 66 percent left even though it ejected four lots of ten percent?",
+    hint: "Compare the mass readout inside the cell with the speed above.",
+    related: ["thrust-vector", "planet-gravity", "metaballs"],
+    controls: [range("share", "Mass per pulse (%)", 4, 16, 1, 12), range("pulses", "Pulses", 1, 5, 1, 4)],
+  },
+  {
+    id: "orbital-beat",
+    name: "Angular beat timing",
+    problem: "Turn a corner into a rhythm interval",
+    area: "motion",
+    game: "A Dance of Fire and Ice",
+    short:
+      "A spark travels around a blue hub. Change the angle to the next ring and watch the rhythm change.",
+    body: "Define one beat as half a turn. At 120 beats per minute that half turn takes 500 milliseconds. A quarter turn takes 250 and a three-quarter turn takes 750. The spark moves at the same angular speed in all three cases. Divide elapsed time by the interval to find progress along the arc. On contact, this exercise repeats the same interval so you can practise reading it.",
+    prompt:
+      "Set the tempo to 120 and try sweeps of 90, 180 and 270 degrees. Can you predict the millisecond readout before each change?",
+    hint: "The white ring marks the end of the interval.",
+    related: ["beat-platforms", "beat-window", "note-highway"],
+    controls: [
+      range("sweep", "Sweep in degrees", 45, 315, 15, 120),
+      range("bpm", "Beats per minute", 60, 150, 6, 84),
+    ],
+  },
+  {
+    id: "beat-platforms",
+    name: "Beat phase offsets",
+    problem: "Make seven bridges rise in a travelling wave",
+    area: "platformer",
+    game: "140",
+    short:
+      "The lights count beats. Every bridge follows the same clock, yet a small delay makes a wave roll across the skyline.",
+    body: "Convert seconds to beats by multiplying by the tempo and dividing by 60. Each bridge subtracts its index times a delay in beats. Feed that local time into a cosine that completes a cycle every two beats. A delay of one beat puts neighbours on opposite halves of the cycle. A delay of half a beat spaces four bridges around one cycle. The common clock keeps their timing repeatable when you scrub the player.",
+    prompt:
+      "Set the offset to zero, then half a beat, then one beat. Double the tempo. What happens to the spacing of the wave?",
+    hint: "Use the eight lights as a visual metronome.",
+    related: ["orbital-beat", "moving-platforms", "lockstep"],
+    controls: [
+      range("offset", "Delay in beats", 0, 1, 0.125, 0.5),
+      range("bpm", "Beats per minute", 60, 180, 5, 100),
+    ],
+  },
+  {
+    id: "loop-memory",
+    name: "Persistent loop state",
+    problem: "Keep the key when the clock resets",
+    area: "top-down",
+    game: "Minit",
+    short:
+      "A little courier has two short trips to reach a beacon. The shortcut only helps if the key survives the reset.",
+    body: "Split the game state into two lifetimes. Position and elapsed time belong to one trip. A collected item can belong to the whole pair. The first path goes up to the key and back, adding 78 units to the route. Carry the key over and the second trip goes straight through the gate. This miniature repeats each pair so you can compare it with a version that forgets everything.",
+    prompt:
+      "Use a three-second trip. Watch what happens to the key when trip two begins. How much more time does the courier need if both trips include the detour?",
+    hint: "Let both trips play, then change which state survives.",
+    related: ["time-rewind", "lock-before-key", "shared-input"],
+    controls: [toggle("remember", "Keep the key", true), range("seconds", "Seconds per trip", 2, 5, 0.5, 3)],
+  },
+  {
+    id: "shared-input",
+    name: "Shared input, separate collisions",
+    problem: "Line up two travellers with one wall",
+    area: "platformer",
+    game: "The Swapper",
+    short:
+      "Two robots get exactly the same movement commands. A wall changes their spacing enough to press both switches together.",
+    body: "Send the same requested displacement to both robots, then test each against its own corridor. The upper one loses the part of its rightward move that would cross the wall. The lower one keeps going. When the input reverses, both travel left by the same amount, preserving the gap. A shared collision result makes both stop together, which prevents this puzzle from working.",
+    prompt:
+      "Watch the return trip with the wall at 87. Move it ten units to the left. Can the two robots still light their plates at the same time?",
+    hint: "The doors turn mint when both plates are occupied.",
+    related: ["ghost-collisions", "loop-memory", "lockstep"],
+    controls: [
+      toggle("local", "Separate collisions", true),
+      range("wall", "Upper wall position", 64, 113, 1, 87),
+    ],
+  },
+  {
+    id: "instruction-tape",
+    name: "Instruction scheduling",
+    problem: "Pass a crystal between two clockwork arms",
+    area: "motion",
+    game: "Opus Magnum",
+    short:
+      "Two rows of instructions share a moving playhead. Slide a single grab command and watch the crystal change hands or fall.",
+    body: "The first arm carries the crystal to the centre and releases it on tick two. The second arm has a grab instruction on its own row. In this machine the transfer takes one tick with simultaneous release and pickup. An early grab closes on air. A late one arrives after the crystal has dropped. Compute the transfer from the integer tick numbers, then interpolate the drawings between those discrete events.",
+    prompt:
+      "Set the grab offset to minus one, zero and plus one. Does increasing the clock rate rescue a mistimed handoff?",
+    hint: "The white boxes mark the current tick on both rows.",
+    related: ["merge-order", "conveyor-belts", "beat-platforms"],
+    controls: [
+      range("offset", "Grab offset in ticks", -1, 1, 1, 0),
+      range("rate", "Ticks per second", 1, 4, 0.5, 2),
+    ],
+  },
+  {
+    id: "light-exposure",
+    name: "Accumulated exposure",
+    problem: "Choose a longer route to keep a crew calm",
+    area: "top-down",
+    game: "Sunless Sea",
+    short:
+      "Sail between two pools of light. Every second in darkness adds dread and time inside the light brings it down.",
+    body: "A lighthouse has two parts here. The sweeping beam makes it easy to spot, while a circular zone defines safe water. Sample the voyage at fixed intervals. Add a little dread for each dark interval and subtract a smaller amount for each lit one. Clamp the value between zero and a hundred. Both routes take seven seconds in this model, so bending the route changes how that time is spent.",
+    prompt:
+      "Compare a straight crossing with a bend of 25. Then shrink the light radius. Where does the extra time in darkness first show up on the meter?",
+    hint: "Move vertically to bend the dotted route.",
+    related: ["light-gem", "day-night-tint", "route-crossing"],
+    controls: [range("bend", "Route bend", 0, 43, 1, 22), range("radius", "Light radius", 12, 34, 1, 25)],
+  },
 ];
 
 export const byId: Record<string, Term | undefined> = Object.fromEntries(TERMS.map((t) => [t.id, t]));

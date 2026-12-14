@@ -11,9 +11,11 @@ const route = getRouteApi("/");
 const highlights = [
   "coyote-time",
   "hit-stop",
+  "point-scan",
   "day-night-tint",
   "z-fighting",
   "grass-sway",
+  "merge-order",
   "mode-seven",
   "typewriter-text",
   "ink-paint",

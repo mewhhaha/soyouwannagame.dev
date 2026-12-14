@@ -436,3 +436,95 @@ fn bayer_threshold(x: i64, y: i64) -> f64 {
 fn coast_sample(x: i64, y: i64, pan: f64) -> f64[3] {
     return texel((x * 0.85 + pan * 0.15) as i64, y);
 }
+
+// Small landscape and character pieces used by the strategy and puzzle lessons.
+fn scenic_seed(i: f64) -> f64 {
+    let v = sin(i*121.7 + 37.1)*43517.23;
+    return v - floor(v);
+}
+
+fn stage_stars(t: f64) {
+    for i in 145 {
+        let x = scenic_seed(i)*160;
+        let y = scenic_seed(i + 250)*100;
+        let r = 0.12 + 0.38*scenic_seed(i + 700);
+        opacity(0.62 + 0.34*sin(i*1.1 + t*1.6));
+        ell(x, y, r, r, "#ddfaff");
+        if i%19 == 0 { line_w(x - 1, y, x + 1, y, WHITE, 0.28); line_w(x, y - 1, x, y + 1, WHITE, 0.28); }
+    }
+    opacity(1);
+}
+
+fn sea_ripples(t: f64) {
+    grad_rect(0, 0, 160, 100, "#3779a8", "#5dc7bd");
+    for i in 140 {
+        let x = scenic_seed(i)*160;
+        let y = scenic_seed(i + 180)*100;
+        let drift = sin(t*1.7 + x + y);
+        line_w(x, y, x + 3 + drift*2, y, "#dcffff60", 0.48);
+    }
+}
+
+fn islet(x: f64, y: f64, w: f64, h: f64) {
+    ell(x, y + 3, w + 2, h + 1, "#eaffda");
+    ell(x, y + 2, w + 1, h + 1, "#c18a51");
+    ell(x, y, w + 1, h + 1, "#ffe09c");
+    ell(x, y, w - 1, h - 1, "#accc68");
+    for i in 45 {
+        let a = i*2.4;
+        let r = 0.88*sqrt(scenic_seed(i + 11));
+        ell(x + cos(a)*r*w, y + sin(a)*r*h, 1, 0.45, "#e7ef903f");
+    }
+}
+
+fn fir_tree(x: f64, y: f64, k: f64) {
+    save();
+    translate(x, y);
+    scale(k, k);
+    ell(2, 0, 5, 1.7, "#133c4755");
+    rect(-0.7, -5, 1.4, 5, "#773d29");
+    for j in 3 {
+        let w = 4.7 - j*0.8;
+        let h = -2.0 - j*3.1;
+        tri(-w, h, 0, h - 8, w, h, "#14645b");
+        tri(-w, h, 0, h - 8, 0.9, h - 1, if j == 2 { "#8dc949" } else { "#4fa957" });
+    }
+    restore();
+}
+
+fn tiny_hut(x: f64, y: f64, k: f64, roof: const u8[:]) {
+    save();
+    translate(x, y);
+    scale(k, k);
+    ell(2, 0, 8, 2, "#12353b50");
+    rect(-5, -7, 10, 7, "#fff0c1");
+    rect(1, -7, 4, 7, "#cf976b");
+    rect(-3, -4, 2.4, 4, "#553a45");
+    rect(2, -5, 1.7, 2, "#603b38");
+    rect(2, -13, 1.6, 6, "#fff2c7");
+    tri(-6, -6, -2, -12, 2, -6, "#ffe1a3");
+    quad(-2, -12, 3, -12, 6, -6, 2, -6, roof);
+    line_w(-6, -6, -2, -12, roof, 1.4);
+    restore();
+}
+
+// A little clockwork traveller. The last coordinate is the floor under its boots.
+fn tiny_bot(x: f64, y: f64, phase: f64, coat: const u8[:]) {
+    save();
+    translate(x, y);
+    let stride = sin(phase);
+    for j in 2 {
+        let side = j*2.0 - 1;
+        line_w(side*1.5, -4, side*(2 + stride*1.5), -0.8 - max(0, side*cos(phase))*1.2, INK, 2.4);
+    }
+    round_rect(-3.3, -9, 6.6, 7, 1.7, INK);
+    rect(-2.6, -7.2, 5.2, 4, coat);
+    translate(0, -abs(stride)*0.7);
+    line_w(0, -11, 2, -16, INK, 0.9);
+    ell(2, -16, 1, 1, coat);
+    round_rect(-5, -14, 10, 8, 2.5, INK);
+    round_rect(-4.3, -13.3, 8.6, 6.4, 2, coat);
+    round_rect(-2.6, -12, 7, 4.1, 1.6, "#142643");
+    for j in 2 { rect(-1 + j*3, -11.2, 1.25, 2.1, "#dcffff"); }
+    restore();
+}
