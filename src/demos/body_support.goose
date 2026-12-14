@@ -5,19 +5,25 @@ import math;
 
 // Gravity tests the union of occupied cells. The body translates as one.
 export "body-support" fn draw(t: f64, dt: f64, px: f64, py: f64, hover: bool) {
-    grad_rect(0, 0, 160, 100, "#5374b3", "#f6d5aa");
-    ell(119, 22, 12, 12, "#fff3b7");
-    for j in 11 {
-        let x = (j*31 + t*3)%210 - 20;
-        ell(x, 26 + 7*sin(j*1.5), 16, 2, "#ffffff58");
+    scene3(t, -0.045, 1.81 + angle3()*0.72, 0.96, "#76b8dd", "#ffe2a1", 80, 50, 0, 410);
+    shape3(BALL, 90, 43, -85, 38, 38, 38, "#ffcc7b", NEON);
+    for j in 17 {
+        shape3(CONE, j*15 - 45, 97, -53, 67, 48, 54 + 43*scenic_seed(j), "#767fa7", GRAIN, 0, PI/2);
     }
-    for j in 7 { tri(j*34 - 52, 81, j*34, 38 + 14*sin(j*2.4), j*34 + 32, 81, "#726d99"); }
+    shape3(BLOCK, 80, 98, 0, 280, 22, 138, "#359bc9", WAVES);
     for j in 2 {
-        let x = if j == 0 { 6.0 } else { 114.0 };
-        rect(x, 60, 60, 40, "#563952");
-        for i in 5 { rect(x + i*12, 60, 10, 25 + 12*scenic_seed(i), "#98585b"); }
-        rect(x, 60, 60, 6, "#a8dc67");
-        rect(x, 59, 60, 2, "#ffffa0");
+        let c = if j == 0 { 60.0 } else { 120.0 };
+        let s = j*2 - 1;
+        for i in 8 {
+            let u = c + 12*i*s;
+            shape3(BLOCK, u, 81, 0, 12, 39, 26 + scenic_seed(i)*5, "#995452", GRAIN);
+            shape3(BLOCK, u, 63, 0, 12, 6, 30, "#a4d853", GRAIN);
+            if j == 1 || i > 3 {
+                push3(u, 60, -11, 0, PI/2);
+                pine3(0, 0, 0, 0.78 + scenic_seed(i)*0.45);
+                pop3();
+            }
+        }
     }
     let length = number_control("length", 5) as i64;
     let whole = toggle("whole");
@@ -41,17 +47,26 @@ export "body-support" fn draw(t: f64, dt: f64, px: f64, py: f64, hover: bool) {
     for i in length {
         let u = x - (length - 1 - i)*12;
         let head = i == length - 1;
-        round_rect(u - 6.5, y - 7, 13, 14, 4, "#371d50");
-        round_rect(u - 5.7, y - 6.2, 11.4, 12, 3, if head { "#ff9660" } else { "#e85c69" });
-        ell(u - 2, y - 3, 2.1, 1.1, "#ffbe8e");
+        shape3(ROUND, u, y, 0, 12, 14, 13, if head { "#ff9945" } else { "#ed4764" });
+        shape3(ROUND, u, y + 3, 6.45, 7, 3, 1, "#ffab69");
         if head {
-            for j in 2 { line_w(u + j*5 - 2, y - 5, u + j*7 - 3, y - 10, INK, 1); ell(u + j*7 - 3, y - 10, 1.6, 1.6, GOLD); }
-            ell(u + 2, y, 2.4, 2.9, WHITE);
-            ell(u + 3, y, 1.3, 1.8, INK);
-        } else { rect(u - 2, y, 4, 2, "#af384d"); }
-        if (whole || head) && (u < 66 || u >= 114) && y <= 53 { line_w(u - 5, 60, u + 5, 60, "#05ffca", 1.7); }
+            for j in 2 {
+                let w = j*8 - 4;
+                rod3(u, y - 6, w, u - 2, y - 11, w, 0.55, INK);
+                shape3(BALL, u - 2, y - 11, w, 3, 3, 3, GOLD);
+            }
+            shape3(BALL, u + 2, y - 1, 6, 6, 7, 4, WHITE);
+            shape3(BALL, u + 3, y - 1, 7.5, 3.8, 4.7, 2, INK);
+            shape3(BALL, u + 3.6, y - 2, 8.5, 1.2, 1.2, 1, WHITE, NEON);
+        } else {
+            shape3(ROCK, u, y - 7, 0, 4, 5, 4, "#ba3059");
+        }
+        if (whole || head) && (u < 66 || u >= 114) && y <= 53 {
+            shape3(BLOCK, u, 60, 1, 10, 1.65, 14, "#17ffb5", NEON);
+        }
     }
-    for i in 5 { fir_tree(127 + i*7, 60, 1.0 + 0.2*sin(2.0*i)); }
-    grad_rect(0, 86, 160, 14, "#7dcfe3", "#4882b8");
-    for i in 32 { ell(i*5, 86 + sin(t*3 + i), 3, 1.5, "#b4edf2"); }
+    for j in 25 {
+        shape3(BALL, j*7, 87, 9 + 2*sin(j + t*3), 9, 2, 3, "#a3edf1");
+    }
+    finish3();
 }

@@ -11,35 +11,40 @@ export "loop-memory" fn draw(t: f64, dt: f64, px: f64, py: f64, hover: bool) {
     let lap = floor(t/limit) as i64%2;
     let kept = toggle("remember") && lap == 1;
     let has_key = kept || age >= 1.55;
-    grad_rect(0, 0, 160, 100, "#213a46", "#112237");
-    for i in 160 {
-        let x = scenic_seed(i)*160;
-        let y = scenic_seed(i + 320)*100;
-        rect(x, y, 1.8, 0.8, "#a4dfb152");
+    scene3(t, -0.14 + angle3(), 0.91, 0.98, "#1e2a53", "#174249", 80, 54, 2, 480);
+    shape3(BLOCK, 80, 50, -7, 340, 330, 14, "#306651", GRAIN);
+    shape3(BLOCK, 80, 68, 0, 137, 14, 0.8, "#f1bc72", GRAIN);
+    shape3(BLOCK, 45, 46, 0, 14, 46, 0.75, "#f1bc72", GRAIN);
+    for j in 210 {
+        let u = scenic_seed(j)*220 - 30;
+        let v = scenic_seed(j + 210)*158 - 27;
+        if abs(v - 68) < 19 || (abs(u - 45) < 13 && v > 9) { continue; }
+        pine3(u, v, 0, 0.52 + scenic_seed(j + 550));
     }
-    for j in 2 {
-        let ink = if j == 0 { "#070f20" } else { "#739885" };
-        let w = if j == 0 { 14.0 } else { 10.0 };
-        line_w(17, 68, 142, 68, ink, w);
-        line_w(45, 68, 45, 29, ink, w);
+    lodge3(10, 64, 0, 1.68, "#da4d35");
+    if !has_key {
+        push3(45, 29, 10 + sin(t*2), 0.3*sin(t), 1);
+        hoop3(0, -2, 0, 3.8, 1, GOLD, NEON);
+        rod3(0, 2, 0, 0, 10, 0, 1, GOLD, NEON);
+        shape3(BLOCK, 1, 9, 0, 4, 2, 2, GOLD, NEON);
+        pop3();
     }
-    for i in 18 {
-        let x = i*9.0;
-        if abs(x - 45) > 12 { fir_tree(x, 43 + sin(i*1.8)*7, 1.1); }
-        fir_tree(x, 98 + sin(i*1.6)*6, 0.8);
+    for j in 2 { shape3(BLOCK, 90, 58 + j*20, 7, 5, 5, 14, "#733d38", GRAIN); }
+    if !has_key {
+        shape3(BLOCK, 90, 68, 6, 3, 16, 12, "#c14b37");
+        shape3(BLOCK, 90, 68, 12, 4, 5, 4, GOLD, METAL);
     }
-    tiny_hut(16, 65, 1.5, "#dc674c");
-    if !has_key { key(45, 29, true); radial_glow(45, 29, 12, "#ffe46366", "#00000000"); }
-    for i in 2 { rect(88, 53 + i*15, 4, 11, INK); }
-    if !has_key { rect(87, 58, 6, 19, "#cc6859"); rect(88, 64, 4, 4, GOLD); }
     // The branch is 39 units high. A round trip adds 78 units.
     let path = age*44;
     let extra = if kept { 0.0 } else { 78.0 };
     let x = if path < 29 { 16 + path } else { clamp(16 + path - extra, 45, 142) };
     let y = if kept { 68.0 } else { 68 - max(0, 39 - abs(path - 68)) };
-    radial_glow(142, 62, 18, if x >= 138 { "#ffea7d" } else { "#40cecc61" }, "#00000000");
-    quad(142, 49, 149, 59, 142, 69, 135, 59, if x >= 138 { GOLD } else { MINT });
-    tiny_bot(x, y, t*13, WHITE);
+    shape3(GEM, 142, 68, 11 + sin(t*3), 14, 14, 24, if x >= 138 { GOLD } else { MINT }, METAL, t);
+    push3(x, y, 0.5, -0.58);
+    bot3(if x >= 142 { 0.0 } else { t*14 }, WHITE);
+    pop3();
+    finish3();
+    round_rect(4, 3, 152, 11, 3, "#112237dd");
     label("TRIP", 8, 6, WHITE, 5);
     label_number(lap + 1, 0, 26, 6, GOLD, 5);
     rect(42, 7, 78, 3, INK);

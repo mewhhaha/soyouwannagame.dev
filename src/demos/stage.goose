@@ -443,88 +443,143 @@ fn scenic_seed(i: f64) -> f64 {
     return v - floor(v);
 }
 
-fn stage_stars(t: f64) {
-    for i in 145 {
-        let x = scenic_seed(i)*160;
-        let y = scenic_seed(i + 250)*100;
-        let r = 0.12 + 0.38*scenic_seed(i + 700);
-        opacity(0.62 + 0.34*sin(i*1.1 + t*1.6));
-        ell(x, y, r, r, "#ddfaff");
-        if i%19 == 0 { line_w(x - 1, y, x + 1, y, WHITE, 0.28); line_w(x, y - 1, x, y + 1, WHITE, 0.28); }
+// Miniatures use X across the board, Y down it, Z above it. Angles in radians.
+// See src/engine/miniatures.ts for the meshes, materials and projection.
+let BLOCK = 0.0;
+let ROUND = 1.0;
+let BALL = 2.0;
+let ROCK = 3.0;
+let DRUM = 4.0;
+let CONE = 5.0;
+let HEX = 6.0;
+let WEDGE = 7.0;
+let PEAK = 8.0;
+let GEM = 9.0;
+let METAL = 1.0;
+let NEON = 2.0;
+let WAVES = 3.0;
+let GRAIN = 4.0;
+let PAINT = 5.0;
+let PLANET = 6.0;
+let CELL = 7.0;
+let GHOST = 8.0;
+
+extern fn scene3(t: f64, yaw: f64, elevation: f64, zoom: f64, sky: const u8[:], horizon: const u8[:], x: f64 = 80, y: f64 = 50, z: f64 = 0, distance: f64 = 400);
+extern fn shape3(mesh: f64, x: f64, y: f64, z: f64, w: f64, h: f64, depth: f64, colour: const u8[:], material: f64 = 0, yaw: f64 = 0, tilt: f64 = 0, roll: f64 = 0);
+extern fn rod3(x: f64, y: f64, z: f64, u: f64, v: f64, w: f64, radius: f64, colour: const u8[:], material: f64 = 0);
+extern fn push3(x: f64, y: f64, z: f64, yaw: f64 = 0, tilt: f64 = 0, roll: f64 = 0, size: f64 = 1);
+extern fn pop3();
+extern fn screen3(axis: f64, x: f64, y: f64, z: f64) -> f64;
+extern fn pick3(axis: f64, px: f64, py: f64, plane: f64 = 0, wall: bool = false) -> f64;
+extern fn light3(x: f64, y: f64, z: f64, radius: f64);
+extern fn drop3(x: f64, y: f64, z: f64, radius: f64);
+extern fn finish3();
+
+fn angle3() -> f64 { number_control("camera", 0)*PI/180 }
+
+fn hoop3(x: f64, y: f64, z: f64, r: f64, width: f64, c: const u8[:], m: f64 = 0) {
+    for j in 64 {
+        let a = j*PI/32;
+        let b = a + PI/32;
+        rod3(x + r*cos(a), y + r*sin(a), z, x + r*cos(b), y + r*sin(b), z, width, c, m);
     }
-    opacity(1);
 }
 
-fn sea_ripples(t: f64) {
-    grad_rect(0, 0, 160, 100, "#3779a8", "#5dc7bd");
-    for i in 140 {
-        let x = scenic_seed(i)*160;
-        let y = scenic_seed(i + 180)*100;
-        let drift = sin(t*1.7 + x + y);
-        line_w(x, y, x + 3 + drift*2, y, "#dcffff60", 0.48);
-    }
-}
-
-fn islet(x: f64, y: f64, w: f64, h: f64) {
-    ell(x, y + 3, w + 2, h + 1, "#eaffda");
-    ell(x, y + 2, w + 1, h + 1, "#c18a51");
-    ell(x, y, w + 1, h + 1, "#ffe09c");
-    ell(x, y, w - 1, h - 1, "#accc68");
-    for i in 45 {
-        let a = i*2.4;
-        let r = 0.88*sqrt(scenic_seed(i + 11));
-        ell(x + cos(a)*r*w, y + sin(a)*r*h, 1, 0.45, "#e7ef903f");
-    }
-}
-
-fn fir_tree(x: f64, y: f64, k: f64) {
-    save();
-    translate(x, y);
-    scale(k, k);
-    ell(2, 0, 5, 1.7, "#133c4755");
-    rect(-0.7, -5, 1.4, 5, "#773d29");
+fn pine3(x: f64, y: f64, z: f64, size: f64) {
+    push3(x, y, z, x*2, 0, 0, size);
+    shape3(HEX, 0, 0, 3, 2, 2, 6, "#814b38");
+    let leaves = ["#116254", "#1d9062", "#61b44b"];
     for j in 3 {
-        let w = 4.7 - j*0.8;
-        let h = -2.0 - j*3.1;
-        tri(-w, h, 0, h - 8, w, h, "#14645b");
-        tri(-w, h, 0, h - 8, 0.9, h - 1, if j == 2 { "#8dc949" } else { "#4fa957" });
+        let w = 10 - j*1.7;
+        shape3(CONE, 0, 0, 6.6 + j*3, w, w, 9, leaves[j], GRAIN, j*1.3);
     }
-    restore();
+    pop3();
 }
 
-fn tiny_hut(x: f64, y: f64, k: f64, roof: const u8[:]) {
-    save();
-    translate(x, y);
-    scale(k, k);
-    ell(2, 0, 8, 2, "#12353b50");
-    rect(-5, -7, 10, 7, "#fff0c1");
-    rect(1, -7, 4, 7, "#cf976b");
-    rect(-3, -4, 2.4, 4, "#553a45");
-    rect(2, -5, 1.7, 2, "#603b38");
-    rect(2, -13, 1.6, 6, "#fff2c7");
-    tri(-6, -6, -2, -12, 2, -6, "#ffe1a3");
-    quad(-2, -12, 3, -12, 6, -6, 2, -6, roof);
-    line_w(-6, -6, -2, -12, roof, 1.4);
-    restore();
+fn lodge3(x: f64, y: f64, z: f64, size: f64, roof: const u8[:]) {
+    push3(x, y, z, 0, 0, 0, size);
+    shape3(BLOCK, 0, 0, 3.8, 11, 9, 7.6, "#ffebc1", GRAIN);
+    shape3(BLOCK, 0, 0, 0.5, 12, 10, 1, "#a27355");
+    shape3(BLOCK, 0, 0, 7, 7.2, 9, 7.2, "#fff1c8", 0, 0, 0, PI/4);
+    for j in 2 {
+        let s = j*2 - 1;
+        shape3(BLOCK, s*3, 0, 9.1, 8.6, 11.4, 1.3, roof, GRAIN, 0, 0, s*0.68);
+        shape3(BLOCK, s*5.53, 0, 4.2, 0.24, 2.4, 3, "#38516a");
+        shape3(BLOCK, 3.3, s*4.55, 4, 2, 0.3, 2.5, "#38516a");
+    }
+    shape3(BLOCK, -1.7, 4.6, 2.6, 3, 0.4, 5, "#734438");
+    shape3(BLOCK, -1.7, 5, 5.3, 4, 1.6, 0.65, roof);
+    shape3(BLOCK, 3, -2, 10.5, 1.9, 1.9, 5, "#ffdfb4");
+    shape3(BLOCK, 3, -2, 13, 2.4, 2.4, 1, "#873e31");
+    pop3();
 }
 
-// A little clockwork traveller. The last coordinate is the floor under its boots.
-fn tiny_bot(x: f64, y: f64, phase: f64, coat: const u8[:]) {
-    save();
-    translate(x, y);
+fn shore3(t: f64) {
+    shape3(BLOCK, 80, 50, -10, 520, 520, 4, "#289cbe", WAVES);
+    shape3(DRUM, 80, 50, -6.5, 143, 108, 4, "#fbd287", GRAIN);
+    shape3(DRUM, 80, 50, -3.3, 137, 102, 5, "#ae7051", GRAIN);
+    shape3(DRUM, 80, 50, -1, 136, 101, 2, "#9fcb58", GRAIN);
+    for j in 80 {
+        let a = j*2.4;
+        let k = scenic_seed(j);
+        let x = 80 + cos(a)*66;
+        let y = 50 + sin(a)*49;
+        if k < 0.45 {
+            shape3(ROCK, x, y, -1, 4 + k*11, 5, 2 + k*8, "#819944", GRAIN, a);
+            shape3(ROCK, x + 5*cos(a), y + 6*sin(a), -6, 7, 6, 6, "#958877", GRAIN, a);
+        } else {
+            shape3(BALL, x + 7*cos(a), y + 6*sin(a), -7.9, 4 + 2*sin(t*2 + j), 1, 0.7, "#afffff");
+        }
+        let r = sqrt(k)*0.92;
+        shape3(ROCK, 80 + cos(a)*65*r, 50 + sin(a)*46*r, 0, 2, 1.4, 1, "#e8e953");
+    }
+}
+
+// Standing on local Z=0, facing positive Y. Rotate onto the X/Y plane for side views.
+fn bot3(phase: f64, coat: const u8[:]) {
     let stride = sin(phase);
     for j in 2 {
-        let side = j*2.0 - 1;
-        line_w(side*1.5, -4, side*(2 + stride*1.5), -0.8 - max(0, side*cos(phase))*1.2, INK, 2.4);
+        let s = j*2 - 1;
+        let x = s*(2 + 1.4*stride);
+        let z = 1 + max(0, s*cos(phase))*abs(stride);
+        rod3(s*1.6, 0, 4, x, 0, z, 0.84, INK);
+        shape3(ROUND, x, 0.5, z, 2.7, 3.8, 2, INK);
+        shape3(BALL, s*3.5, 0, 5 + s*stride, 2.5, 3, 3, coat);
     }
-    round_rect(-3.3, -9, 6.6, 7, 1.7, INK);
-    rect(-2.6, -7.2, 5.2, 4, coat);
-    translate(0, -abs(stride)*0.7);
-    line_w(0, -11, 2, -16, INK, 0.9);
-    ell(2, -16, 1, 1, coat);
-    round_rect(-5, -14, 10, 8, 2.5, INK);
-    round_rect(-4.3, -13.3, 8.6, 6.4, 2, coat);
-    round_rect(-2.6, -12, 7, 4.1, 1.6, "#142643");
-    for j in 2 { rect(-1 + j*3, -11.2, 1.25, 2.1, "#dcffff"); }
-    restore();
+    shape3(ROUND, 0, 0, 5, 6.3, 4, 5.6, coat);
+    shape3(ROUND, 0, 2, 5, 3, 0.7, 2, INK);
+    push3(0, 0, 10 + 0.49*abs(stride), -0.18);
+    shape3(ROUND, 0, 0, 0, 10.8, 7.6, 8.2, coat);
+    shape3(ROUND, 0, 3.5, 0, 9, 2.8, 5.7, "#0e2036", METAL);
+    for j in 2 { shape3(ROUND, j*3 - 1, 4.9, 0, 1.3, 0.6, 2.4, "#9cffff", NEON); }
+    rod3(-1, 0, 3, 1, 0, 6.3, 0.3, INK);
+    shape3(BALL, 1, 0, 6.4, 2, 2, 2, GOLD, NEON);
+    pop3();
+}
+
+fn stars3(t: f64) {
+    for i in 235 {
+        let x = scenic_seed(i)*250 - 45;
+        let y = scenic_seed(i + 250)*200 - 70;
+        let r = 0.24 + 0.55*scenic_seed(i + 700) + 0.17*sin(i + t*2);
+        shape3(GEM, x, y, -95 + 76*scenic_seed(i + 300), r, r, r, "#b6dafe", NEON);
+    }
+}
+
+fn skyline3(t: f64, neon: bool) {
+    shape3(BALL, if neon { 87.0 } else { 61.0 }, 67, -98, 61, 61, 61, if neon { "#ff6752" } else { "#ffeaac" }, NEON);
+    for j in 36 {
+        let x = j*7 - 44.0;
+        let y = 55 + scenic_seed(j)*34;
+        let z = -62 + scenic_seed(j + 100)*32;
+        shape3(BLOCK, x, y + 34, z, 10, 68, 9, if neon { "#281444" } else { "#64334b" });
+        shape3(BLOCK, x - 3, y, z, 1, 8 + 4*sin(j*3.0), 1, INK);
+        for k in 6 {
+            shape3(BLOCK, x, y + 4 + k*4, z + 4.5, 6, 1, 0.3, if neon { "#eb4384" } else { "#ffa86b" }, NEON);
+        }
+    }
+    for i in 35 {
+        let p = (t*0.1 + scenic_seed(i))%1;
+        shape3(GEM, i*5, 100 - 125*p, -26, 0.4, 0.7, 0.4, GOLD, NEON);
+    }
 }

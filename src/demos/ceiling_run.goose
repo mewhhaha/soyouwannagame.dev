@@ -6,22 +6,16 @@ import math;
 // Integrate a constant loss of speed along the ceiling. At zero speed
 // contact breaks and gravity takes over.
 export "ceiling-run" fn draw(t: f64, dt: f64, px: f64, py: f64, hover: bool) {
-    grad_rect(0, 0, 160, 100, "#45366f", "#fd9367");
-    ell(115, 59, 23, 23, "#ffe7a4");
-    for i in 22 {
-        let x = i*8.0;
-        let y = 53 + scenic_seed(i)*26;
-        rect(x, y, 9, 100 - y, "#593858");
-        for j in 4 { rect(x + 2, y + 4 + j*5, 4, 1.3, "#fdb67e80"); }
-    }
-    for i in 11 {
+    scene3(t, -0.04, 1.69 + angle3()*0.56, 0.97, "#583369", "#ff9564", 80, 50, 0, 390);
+    skyline3(t, false);
+    for i in 12 {
         let x = i*15.0;
-        rect(x, 0, 15, 17, INK);
-        tri(x, 16, x + 6, 21 + scenic_seed(i)*11, x + 10, 16, INK);
-        rect(x, 16, 15, 2, "#f8aa66");
+        shape3(BLOCK, x, 6, 0, 14.9, 22, 25, "#343052", METAL);
+        shape3(BLOCK, x, 17, 0, 15, 2, 25, GOLD, NEON);
+        shape3(CONE, x, 19, -9, 10, 10, 10 + 11*scenic_seed(i), "#814254", 0, 0, -PI/2);
     }
-    rect(136, 30, 24, 70, INK);
-    rect(136, 29, 24, 2, GOLD);
+    shape3(BLOCK, 152, 70, 0, 32, 80, 23, INK);
+    shape3(BLOCK, 152, 30, 0, 32, 2, 23, GOLD, NEON);
     let loss = number_control("loss", 22);
     let start = number_control("speed", 70);
     let age = t%4.5;
@@ -36,13 +30,13 @@ export "ceiling-run" fn draw(t: f64, dt: f64, px: f64, py: f64, hover: bool) {
         let drift = max(0, x - u)*0.4;
         if !swept || drift < 13 {
             let v = 20 + scenic_seed(j)*4 + drift;
-            ell(u + sin(j*3.1)*drift*0.4, v, 2.4 - drift*0.1, 1.8, if swept { WHITE } else { "#dc9474" });
+            shape3(ROCK, u + sin(j*3.1)*drift*0.4, v, 0, 4, 3, 3, if swept { WHITE } else { "#ef9854" }, 0, t*j);
         }
     }
-    save(); translate(min(x, 145), if reached { 29.0 } else { y });
-    if !reached { scale(1, -1); }
-    tiny_bot(0, 0, x*0.5, MINT);
-    restore();
+    push3(min(x, 145), if reached { 29.0 } else { y }, 0, if reached { 0.0 } else { PI }, PI/2);
+    bot3(if reached { 0.0 } else { x*0.5 }, MINT);
+    pop3();
+    finish3();
     round_rect(8, 81, 120, 12, 4, INK);
     label(if reached { "ACROSS" } else { if time >= stop { "FALL" } else { "SPEED" } }, 13, 84.5, WHITE, 4.6);
     rect(41, 85, 80, 4, "#3d365c");

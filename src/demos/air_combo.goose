@@ -6,16 +6,20 @@ import math;
 // The counter belongs to one trip through the air. Only a floor contact
 // ends the chain. Rewards sum 1 + 2 + ... for each run of uninterrupted hits.
 export "air-combo" fn draw(t: f64, dt: f64, px: f64, py: f64, hover: bool) {
-    grad_rect(0, 0, 160, 100, "#120e26", "#532043");
+    scene3(t, 0.03, 1.72 + angle3(), 0.93, "#20102e", "#702842", 80, 50, 0, 425);
     for j in 2 {
-        for i in 12 {
-            let x = j*145 - 4.0;
-            rect(x, i*9, 19, 8.5, "#713853");
-            rect(x, i*9, 15, 7, "#39203a");
-            rect(x + 15, i*9, 1, 8, RED);
+        for k in 15 {
+            let x = j*153 + 3;
+            shape3(BLOCK, x, k*9 - 5, 0, 21, 8.8, 24, "#652844", GRAIN);
+            shape3(BLOCK, x, k*9 - 5, 12, 16, 6.8, 2, "#381633");
+            shape3(BLOCK, x + 9 - j*18, k*9 - 5, 11, 1, 8.5, 2, RED, NEON);
         }
+        rod3(48 + 63*j, -55, -36, 48 + 63*j, 155, -36, 4, "#43203a", METAL);
     }
-    for i in 65 { ell(scenic_seed(i)*160, 100 - (scenic_seed(i + 76)*100 + t*7)%100, 0.35, 0.72, "#f6ae8577"); }
+    for i in 95 {
+        let y = 120 - (scenic_seed(i + 76)*160 + t*9)%160;
+        shape3(GEM, scenic_seed(i)*170, y, -56 + 62*scenic_seed(i + 7), 0.7, 1.6, 0.8, "#ff9558", NEON);
+    }
     let land = toggle("rest");
     let time = (t*number_control("tempo", 1.5))%6;
     let beat = floor(time) as i64;
@@ -27,26 +31,31 @@ export "air-combo" fn draw(t: f64, dt: f64, px: f64, py: f64, hover: bool) {
         let y = 32 + i*10.0;
         let floor_tile = land && i == 2;
         if floor_tile {
-            rect(x - 9, y, 18, 4, WHITE);
-            rect(x - 8, y + 4, 16, 4, "#b04c71");
+            shape3(BLOCK, x, y + 4, 0, 18, 7, 15, "#b04c71");
+            shape3(BLOCK, x, y + 1, 0, 18, 2, 15, WHITE, NEON);
             if i <= beat { combo = 0; }
         } else if i > beat {
-            radial_glow(x, y + 3, 11, "#ef3c6699", "#ef3c6600");
-            ell(x, y + 3, 6, 4.6, RED);
-            ell(x, y + 2, 3.3, 2.6, WHITE);
-            ell(x - 1, y + 1, 1.8, 1.8, INK);
+            shape3(BALL, x, y + 5, 0, 13, 10, 11, "#ff2954");
+            shape3(BALL, x, y + 4, 4, 8, 7, 5, WHITE);
+            shape3(BALL, x - 1, y + 3, 6, 4, 4.5, 2, INK);
+            hoop3(x, y + 5, 0, 7, 0.5, RED, NEON);
         } else {
             combo += 1;
             score += combo;
             if beat == i {
-                for j in 9 {
+                for j in 18 {
                     let a = j*2.4;
-                    ell(x + cos(a)*u*14, y + sin(a)*u*14, 1.4 - u, 1.4 - u, GOLD);
+                    let r = 2.6*(1 - u);
+                    shape3(GEM, x + cos(a)*u*14, y + sin(a)*u*14 + u*u*6, u*15*cos(a*3), r, r, r*2, GOLD, NEON, a, t*4);
                 }
             }
         }
     }
-    tiny_bot(25 + min(time, 5.0)*21, 32 + min(time, 5.0)*10 - 40*u*(1 - u), t*13, WHITE);
+    push3(25 + min(time, 5.0)*21, 32 + min(time, 5.0)*10 - 40*u*(1 - u), 0, 0, PI/2);
+    bot3(t*13, WHITE);
+    pop3();
+    finish3();
+    round_rect(84, 3, 60, 11, 3, "#180d28e8");
     label("CHAIN", 87, 6, PINK, 5);
     label_number(combo, 0, 107, 5, WHITE, 7);
     label("PTS", 119, 6, GOLD, 5);

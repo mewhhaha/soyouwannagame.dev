@@ -5402,7 +5402,11 @@ export const TERMS: Term[] = [
       "Turn off Keep samples and move the scan slowly. Can you still find the floor? Now turn it back on and reduce the rays per slice.",
     hint: "Move horizontally to set scan depth.",
     related: ["depth-fog", "ink-reveal", "voxel-terrain"],
-    controls: [toggle("persist", "Keep samples", true), range("rays", "Rays per slice", 16, 96, 4, 52)],
+    controls: [
+      toggle("persist", "Keep samples", true),
+      range("rays", "Rays per slice", 16, 96, 4, 52),
+      range("camera", "Camera offset", -13, 13, 1, 0),
+    ],
   },
   {
     id: "ink-reveal",
@@ -5412,12 +5416,16 @@ export const TERMS: Term[] = [
     game: "The Unfinished Swan",
     short:
       "Throw colour onto an invisible building. One splash can paint a roof and leave the wall below it blank.",
-    body: "Start with a white building against a white sky. Each drop has a position and a radius in the scene. Test the distance from each visible piece of masonry to the centre of the drop. A roof and a wall can touch on screen while lying far apart in space, so the ink breaks at corners. A little variation in the radius gives the stain its ragged edge. Draw the surfaces from back to front so a clean wall still hides painted ground behind it.",
+    body: "Start with a white building against a white sky. Each drop has a position and a radius in the scene. Test the distance from each visible piece of masonry to the centre of the drop. A roof and a wall can touch on screen while lying far apart in space, so the ink breaks at corners. A little variation in the radius gives the stain its ragged edge. A depth buffer keeps the nearest surface visible, so even a clean wall hides the painted ground behind it. Turn the camera to see the same splashes from the side.",
     prompt:
       "Try one drop and move it up a tower. Where does the mark split? Increase the radius until it reaches the floor.",
     hint: "Point at the castle to move the first splash.",
     related: ["point-scan", "dissolve", "painted-isometric"],
-    controls: [range("size", "Splash radius", 6, 32, 1, 15), range("drops", "Ink drops", 1, 14, 1, 8)],
+    controls: [
+      range("size", "Splash radius", 6, 32, 1, 15),
+      range("drops", "Ink drops", 1, 14, 1, 8),
+      range("camera", "Camera turn", -17, 17, 1, 0),
+    ],
   },
   {
     id: "proximity-score",
@@ -5427,12 +5435,16 @@ export const TERMS: Term[] = [
     game: "ISLANDERS",
     short:
       "Move a blue lodge through a seaside grove. Trees add points, but nearby lodges compete for the same patch of land.",
-    body: "The preview asks one question per neighbour. Is its centre inside the scoring radius? In this example a tree cluster contributes two points and another lodge costs five. Sum those contributions without changing the map. The view squashes the island vertically, so the circle looks like an ellipse. Convert the pointer back into map coordinates before measuring. Otherwise a tree to the north would count from farther away than a tree to the east.",
+    body: "The preview asks one question per neighbour. Is its centre inside the scoring radius? In this example a tree cluster contributes two points and another lodge costs five. Sum those contributions without changing the map. The angled camera makes the circle look like an ellipse. Intersect the pointer ray with the ground before measuring. Otherwise a tree to the north would count from farther away than a tree to the east.",
     prompt:
       "Find a spot near three trees. Widen the radius until the score drops. Which building just entered the circle?",
     hint: "Move the lodge with the pointer.",
     related: ["spatial-hash", "edge-matching", "soil-recovery"],
-    controls: [range("reach", "Scoring radius", 14, 50, 1, 33), toggle("crowding", "Competing lodges", true)],
+    controls: [
+      range("reach", "Scoring radius", 14, 50, 1, 33),
+      toggle("crowding", "Competing lodges", true),
+      range("camera", "Camera turn", -25, 25, 1, 0),
+    ],
   },
   {
     id: "edge-matching",
@@ -5446,7 +5458,11 @@ export const TERMS: Term[] = [
       "Separate the tiles and find a rotation with six matches. Does it still work if you turn the tile halfway around?",
     hint: "Sweep left to right through the six rotations.",
     related: ["hex-grid", "wave-function-collapse", "proximity-score"],
-    controls: [range("turns", "Sixth turns", 0, 5, 1, 1), toggle("separate", "Separate tiles", false)],
+    controls: [
+      range("turns", "Sixth turns", 0, 5, 1, 1),
+      toggle("separate", "Separate tiles", false),
+      range("camera", "Camera turn", -22, 22, 1, 0),
+    ],
   },
   {
     id: "soil-recovery",
@@ -5461,7 +5477,11 @@ export const TERMS: Term[] = [
       "Place the sprinkler near the right edge. Widen its reach, then widen the mill’s reach. Which change produces more green tiles?",
     hint: "Point to move the sprinkler.",
     related: ["biomes", "proximity-score", "fire-spread"],
-    controls: [range("clean", "Mill radius", 2, 12, 1, 6), range("water", "Sprinkler radius", 2, 10, 1, 5)],
+    controls: [
+      range("clean", "Mill radius", 2, 12, 1, 6),
+      range("water", "Sprinkler radius", 2, 10, 1, 5),
+      range("camera", "Camera turn", -12, 12, 1, 0),
+    ],
   },
   {
     id: "route-crossing",
@@ -5479,6 +5499,7 @@ export const TERMS: Term[] = [
     controls: [
       toggle("block", "Reject crossings", true),
       range("latitude", "Destination height", 10, 90, 1, 31),
+      range("camera", "Camera tilt", -16, 16, 1, 0),
     ],
   },
   {
@@ -5497,6 +5518,7 @@ export const TERMS: Term[] = [
     controls: [
       range("wait", "Coach two wait", 0, 2, 0.1, 1.1),
       range("speed", "Playback rate", 0.5, 2, 0.25, 1),
+      range("camera", "Camera turn", -13, 13, 1, 0),
     ],
   },
   {
@@ -5512,7 +5534,11 @@ export const TERMS: Term[] = [
       "Put the rock in column six, counting from zero. Compare an end push with a side push. Why does a rock in column two stop the end push completely?",
     hint: "Switch the push direction to turn the log.",
     related: ["body-support", "sliding-tiles", "rules-as-objects"],
-    controls: [toggle("broadside", "Push from the side", true), range("rock", "Rock column", 2, 7, 1, 6)],
+    controls: [
+      toggle("broadside", "Push from the side", true),
+      range("rock", "Rock column", 2, 7, 1, 6),
+      range("camera", "Camera turn", -16, 16, 1, 0),
+    ],
   },
   {
     id: "body-support",
@@ -5526,7 +5552,11 @@ export const TERMS: Term[] = [
       "Start with five segments. Remove one, then try testing just the head. Which step first leaves the entire body unsupported?",
     hint: "Change the length to test the shortest crossing.",
     related: ["log-rolling", "one-way-platforms", "ghost-collisions"],
-    controls: [range("length", "Body length", 2, 5, 1, 5), toggle("whole", "Check the whole body", true)],
+    controls: [
+      range("length", "Body length", 2, 5, 1, 5),
+      toggle("whole", "Check the whole body", true),
+      range("camera", "Camera tilt", -16, 16, 1, 0),
+    ],
   },
   {
     id: "nested-rooms",
@@ -5541,7 +5571,11 @@ export const TERMS: Term[] = [
       "Set the depth to five and sweep the scale from small to large. Which room changes size the fastest?",
     hint: "Move horizontally to change the scale inside each room.",
     related: ["portals", "impossible-geometry", "world-rotate"],
-    controls: [range("depth", "Rooms", 1, 6, 1, 4), range("ratio", "Child scale", 0.32, 0.64, 0.02, 0.6)],
+    controls: [
+      range("depth", "Rooms", 1, 6, 1, 4),
+      range("ratio", "Child scale", 0.32, 0.64, 0.02, 0.6),
+      range("camera", "Camera turn", -12, 12, 1, 0),
+    ],
   },
   {
     id: "air-combo",
@@ -5559,6 +5593,7 @@ export const TERMS: Term[] = [
     controls: [
       toggle("rest", "Landing shelf", false),
       range("tempo", "Contacts per second", 1, 2.5, 0.25, 1.5),
+      range("camera", "Camera tilt", -16, 16, 1, 0),
     ],
   },
   {
@@ -5576,6 +5611,7 @@ export const TERMS: Term[] = [
     controls: [
       range("speed", "Entry speed", 40, 100, 5, 70),
       range("loss", "Speed loss per second", 16, 42, 2, 22),
+      range("camera", "Camera tilt", -16, 16, 1, 0),
     ],
   },
   {
@@ -5586,12 +5622,16 @@ export const TERMS: Term[] = [
     game: "Luftrausers",
     short:
       "The orange nose turns first. The blue velocity line takes time to follow, and the dotted path records the result.",
-    body: "Store the craft’s angle separately from its velocity. Rotate the nose, project thrust along that heading with sine and cosine, then add gravity. Each small step adds acceleration to velocity and velocity to position. With the engine off the nose can still turn, but steering alone leaves the old sideways motion intact. The diagram replays a short flight from the same launch point so you can compare two engines.",
+    body: "Store the craft’s angle separately from its velocity. Rotate the nose, project thrust along that heading with sine and cosine, then add gravity. Each small step adds acceleration to velocity and velocity to position. With the engine off the nose can still turn, but steering alone leaves the old sideways motion intact. The scene replays a short flight from the same launch point so you can compare two engines.",
     prompt:
       "Cut thrust to zero and move the pointer. Does the dotted trail change? Restore thrust and try the same turn.",
     hint: "Move horizontally to change the turn angle.",
     related: ["mass-propulsion", "air-control", "orbit-prediction"],
-    controls: [range("power", "Thrust", 0, 16, 1, 14), range("turn", "Turn angle", -150, -30, 5, -110)],
+    controls: [
+      range("power", "Thrust", 0, 16, 1, 14),
+      range("turn", "Turn angle", -150, -30, 5, -110),
+      range("camera", "Camera tilt", -16, 16, 1, 0),
+    ],
   },
   {
     id: "mass-propulsion",
@@ -5601,12 +5641,16 @@ export const TERMS: Term[] = [
     game: "Osmos",
     short:
       "A glowing cell sheds pink droplets to move forward. Watch its area shrink as each pulse adds speed.",
-    body: "Each pulse ejects a fraction of the mass that remains. The droplet travels 34 units per second slower than the parent was travelling. To conserve momentum, add 34 times the dropped mass divided by the remaining mass to the parent’s speed. A fixed fraction gives equal speed increments even though each droplet is smaller. The circle’s area represents mass, so its radius scales with the square root of the remaining fraction.",
+    body: "Each pulse ejects a fraction of the mass that remains. The droplet travels 34 units per second slower than the parent was travelling. To conserve momentum, add 34 times the dropped mass divided by the remaining mass to the parent’s speed. A fixed fraction gives equal speed increments even though each droplet is smaller. The area of the cell’s silhouette represents mass, so its radius scales with the square root of the remaining fraction.",
     prompt:
       "Set the fraction to ten percent and count four pulses. Why does the cell have about 66 percent left even though it ejected four lots of ten percent?",
     hint: "Compare the mass readout inside the cell with the speed above.",
     related: ["thrust-vector", "planet-gravity", "metaballs"],
-    controls: [range("share", "Mass per pulse (%)", 4, 16, 1, 12), range("pulses", "Pulses", 1, 5, 1, 4)],
+    controls: [
+      range("share", "Mass per pulse (%)", 4, 16, 1, 12),
+      range("pulses", "Pulses", 1, 5, 1, 4),
+      range("camera", "Camera tilt", -16, 16, 1, 0),
+    ],
   },
   {
     id: "orbital-beat",
@@ -5624,6 +5668,7 @@ export const TERMS: Term[] = [
     controls: [
       range("sweep", "Sweep in degrees", 45, 315, 15, 120),
       range("bpm", "Beats per minute", 60, 150, 6, 84),
+      range("camera", "Camera tilt", -22, 22, 1, 0),
     ],
   },
   {
@@ -5642,6 +5687,7 @@ export const TERMS: Term[] = [
     controls: [
       range("offset", "Delay in beats", 0, 1, 0.125, 0.5),
       range("bpm", "Beats per minute", 60, 180, 5, 100),
+      range("camera", "Camera tilt", -16, 16, 1, 0),
     ],
   },
   {
@@ -5657,7 +5703,11 @@ export const TERMS: Term[] = [
       "Use a three-second trip. Watch what happens to the key when trip two begins. How much more time does the courier need if both trips include the detour?",
     hint: "Let both trips play, then change which state survives.",
     related: ["time-rewind", "lock-before-key", "shared-input"],
-    controls: [toggle("remember", "Keep the key", true), range("seconds", "Seconds per trip", 2, 5, 0.5, 3)],
+    controls: [
+      toggle("remember", "Keep the key", true),
+      range("seconds", "Seconds per trip", 2, 5, 0.5, 3),
+      range("camera", "Camera turn", -14, 14, 1, 0),
+    ],
   },
   {
     id: "shared-input",
@@ -5675,6 +5725,7 @@ export const TERMS: Term[] = [
     controls: [
       toggle("local", "Separate collisions", true),
       range("wall", "Upper wall position", 64, 113, 1, 87),
+      range("camera", "Camera tilt", -16, 16, 1, 0),
     ],
   },
   {
@@ -5693,6 +5744,7 @@ export const TERMS: Term[] = [
     controls: [
       range("offset", "Grab offset in ticks", -1, 1, 1, 0),
       range("rate", "Ticks per second", 1, 4, 0.5, 2),
+      range("camera", "Camera tilt", -13, 13, 1, 0),
     ],
   },
   {
@@ -5708,7 +5760,11 @@ export const TERMS: Term[] = [
       "Compare a straight crossing with a bend of 25. Then shrink the light radius. Where does the extra time in darkness first show up on the meter?",
     hint: "Move vertically to bend the dotted route.",
     related: ["light-gem", "day-night-tint", "route-crossing"],
-    controls: [range("bend", "Route bend", 0, 43, 1, 22), range("radius", "Light radius", 12, 34, 1, 25)],
+    controls: [
+      range("bend", "Route bend", 0, 43, 1, 22),
+      range("radius", "Light radius", 12, 34, 1, 25),
+      range("camera", "Camera turn", -12, 12, 1, 0),
+    ],
   },
 ];
 

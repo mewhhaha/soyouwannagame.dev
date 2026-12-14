@@ -21,7 +21,7 @@ export const PLAYLISTS: Playlist[] = [
     name: "20 lessons from niche games",
     group: "Games",
     description:
-      "Explore one idea from each of twenty games. Scan a cave, grow a meadow, time a railway junction and teach two robots to share a single input. Each experiment has its own controls and source code.",
+      "Explore one idea from each of twenty games. Scan a cave, grow a meadow, time a railway junction and teach two robots to share a single input. Turn the camera to explore each 3D scene, try the controls and inspect the source code.",
     aliases: ["indie", "niche", "unusual games", "small studios"],
     lessons: [
       "point-scan",

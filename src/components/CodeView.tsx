@@ -1,3 +1,4 @@
+import { playlistById } from "../data/playlists";
 import { createMemo, createSignal, Loading, Show } from "solid-js";
 import { loadSource, sourceFile } from "../lib/demoSource";
 import { highlight } from "../lib/highlight";
@@ -115,6 +116,11 @@ export function CodeView(props: { demo: string; initialHtml?: string }) {
         {["hit-stop", "hitbox"].includes(props.demo) && (
           <>
             <a href={blob("src/demos/sparring.goose")}>Fighter animation</a> ·{" "}
+          </>
+        )}
+        {playlistById.get("niche-games")?.lessons.includes(props.demo) && (
+          <>
+            <a href={blob("src/engine/miniatures.ts")}>3D meshes and lighting</a> ·{" "}
           </>
         )}
         <a href={blob("src/demos/stage.goose")}>Stage drawing helpers</a> ·{" "}
