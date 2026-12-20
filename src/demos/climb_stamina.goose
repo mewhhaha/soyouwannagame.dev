@@ -59,7 +59,9 @@ fn step(ctrl: Pad, limit: bool, size: f64) {
     }
     if w.mode == 0 {
         // Flat ground: walk, and the wheel refills.
+        let before = w.x;
         w.x = clamp(w.x + ctrl.x * WALK * STEP, flat_from(w.k), flat_to(w.k));
+        w.moving = w.x - before;
         w.stamina = min(w.size, w.stamina + REFILL * STEP);
         if w.stamina >= w.size { w.tired = false; }
         let at_wall = w.k < 3 && w.x >= flat_to(w.k) - 0.5;
@@ -85,7 +87,6 @@ fn step(ctrl: Pad, limit: bool, size: f64) {
         }
         w.y -= rise * STEP;
         if rise > 0 {
-            w.moving = 1;
             if limit { w.stamina -= DRAIN * STEP; }
         }
         // Out of stamina: let go and fall to the ledge below.
@@ -158,21 +159,37 @@ fn draw_cliffs() {
     ell(gx, gy - 15.2, 1.4, 1.4, "#ffd859");
 }
 
-fn draw_climber(x: f64, y: f64, mode: i64, clock: f64) {
-    let size = 18.0;
-    if mode == 1 {
-        let reach = [0, 1, 2, 1];
-        let frame = reach[(floor(y*0.52) as i64)%4];
-        draw_frame("expedition/ascent.webp", frame, 1, 3, 2, x - 10, y - size, size, size);
+fn draw_climber() {
+    let run = "expedition/trail-run.gif";
+    let climb = "expedition/wall-climb.gif";
+    let rest = "expedition/rest.webp";
+    // Warm both loops before the first change of pose.
+    art_ready(run);
+    art_ready(climb);
+    art_ready(rest);
+    let x = w.x;
+    let y = w.y;
+    if w.mode == 1 {
+        // Distance drives the GIF. Stop on the current hold or retrace it on descent.
+        let rise = FLOOR[w.k] - y;
+        let frame = floor(rise/(CLIMB*0.16))%4;
+        draw_frame(climb, frame, 0, 4, 1, x - 9, y - 19, 15, 20);
         if w.leap_left > 0 {
             for j in 6 { ell(x + sin(j*4.0)*2, y + j*1.6, 0.45, 0.7, "#fff3c9"); }
         }
+        return;
+    }
+    if w.mode == 2 {
+        draw_frame(climb, 1, 0, 4, 1, x - 9, y - 18, 15, 20, false, -0.32);
+        return;
+    }
+    ell(x, y, 5, 1, "#1c331973");
+    if w.moving != 0 {
+        let distance = if w.moving < 0 { W - x } else { x };
+        let frame = floor(distance/(WALK*0.1))%4;
+        draw_frame(run, frame, 0, 4, 1, x - 7.5, y - 18.4, 15, 20, w.moving < 0);
     } else {
-        let walking = x > flat_from(w.k) + 0.4 && x < flat_to(w.k) - 0.4 && w.k < 3;
-        let frame = if walking { 1 + floor(x*0.3)%2 } else { 0.0 };
-        let tilt = if mode == 2 { -0.42 } else { sin(clock*3)*0.018 };
-        if mode == 0 { ell(x, y, 5, 1, "#1c331973"); }
-        draw_frame("expedition/ascent.webp", frame, 0, 3, 2, x - 9, y - size + 1.2, size, size, false, tilt);
+        draw_image(rest, x - 9, y - 17, 18, 18);
     }
 }
 
@@ -255,7 +272,7 @@ export "climb-stamina" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool
     opacity(1.0);
 
     draw_cliffs();
-    draw_climber(w.x, w.y, w.mode, w.age);
+    draw_climber();
     draw_stamina_wheel(limit);
 
     signal_jump(clock.prev.jump);

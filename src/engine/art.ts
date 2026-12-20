@@ -287,6 +287,36 @@ export function getStageCanvas(name: StageArt): HTMLCanvasElement {
   return cv;
 }
 
+// Canvas only draws the first frame of an animated image. Unpack it once
+// so the lesson can freeze, step or reverse the loop with draw_frame.
+async function gifStrip(url: string) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`GIF request failed (${response.status})`);
+  const decoder = new ImageDecoder({ type: "image/gif", data: await response.arrayBuffer() });
+  try {
+    await decoder.tracks.ready;
+    const count = decoder.tracks.selectedTrack?.frameCount;
+    if (!count) throw new Error("Missing GIF frames");
+    const strip = document.createElement("canvas");
+    const ctx = strip.getContext("2d")!;
+    for (let frameIndex = 0; frameIndex < count; frameIndex++) {
+      const { image } = await decoder.decode({ frameIndex });
+      try {
+        if (frameIndex === 0) {
+          strip.width = image.displayWidth * count;
+          strip.height = image.displayHeight;
+        }
+        ctx.drawImage(image, frameIndex * image.displayWidth, 0);
+      } finally {
+        image.close();
+      }
+    }
+    return strip;
+  } finally {
+    decoder.close();
+  }
+}
+
 function requestArt(name: string, onReady?: () => void) {
   let entry = customArt.get(name);
   if (!entry) {
@@ -299,6 +329,10 @@ function requestArt(name: string, onReady?: () => void) {
         const response = await fetch(url);
         if (!response.ok) throw new Error(`Mesh request failed (${response.status})`);
         pending.bytes = new Uint8Array(await response.arrayBuffer());
+      } else if (name.endsWith(".gif")) {
+        const fallback = () => decode(url.slice(0, -4) + ".webp");
+        if (typeof ImageDecoder === "undefined") pending.source = await fallback();
+        else pending.source = await gifStrip(url).catch(fallback);
       } else {
         const image = await decode(url);
         pending.source = name.endsWith(".svg") ? await rasterize(image, 2) : image;
