@@ -121,137 +121,173 @@ fn step(ctrl: Pad, limit: bool, size: f64) {
     }
 }
 
-fn draw_cliffs() {
-    for k in 4 {
-        let x = if k == 0 { 0.0 } else { FACE[k - 1] };
-        let end = if k == 3 { W } else { FACE[k] };
-        let y = FLOOR[k];
-        let width = end - x;
-        for i in 3 {
-            draw_frame("expedition/cliff.webp", 0, 0, 1, 1, x, y + i*34, width + 0.1, 34.2, (k + i)%2 == 0);
+let RUN = "expedition/trail-run.gif";
+let REST = "expedition/rest.webp";
+let ASCENT = "expedition/summit.gif";
+let MASK = "expedition/summit-mask.svg";
+
+// The GIF includes its own landscape. Sample its matching silhouette alongside it
+// so the moving hands and boots can grip any of the three playable walls.
+var sample: u8[112640] = [0;112640]; // first 88 rows of the 320-wide stage
+var hero: u8[30976] = [0;30976];     // 88 x 88
+var last_pose = -1.0;
+
+fn ink(r: i64, g: i64, b: i64) -> i64 {
+    if r > 78 && r > g*1.35 && r > b*1.3 {
+        if g > 125 { return 0xffcf82; }
+        if r > 183 { return 0xff6037; }
+        if r > 122 { return 0xe63236; }
+        return 0xa72341;
+    }
+    let light = (r + g + b) / 3;
+    if light < 42 { return 0x17142e; }
+    if light < 58 { return 0x282346; }
+    if light < 80 { return 0x453766; }
+    if light < 112 { return 0x6c6288; }
+    return 0xe9aa91;
+}
+
+fn prepare_climber() {
+    let climbing = w.mode != 0;
+    var pose = 0.0;
+    if climbing {
+        // Eight 150 ms exposures at normal speed. Holding still pauses the GIF.
+        pose = 9 + floor((FLOOR[w.k] - w.y)/(CLIMB*0.15))%8;
+    } else if w.moving != 0 {
+        pose = 1 + floor(w.x/(WALK*0.1))%4;
+        if w.moving < 0 { pose += 4; }
+    }
+    if pose == last_pose { return; }
+    let ascent = art_ready(ASCENT);
+    let mask = art_ready(MASK);
+    let run = art_ready(RUN);
+    let rest = art_ready(REST);
+    if !ascent || !mask || !run || !rest { return; }
+    last_pose = pose;
+
+    buffer_start(320, 200, 1);
+    if climbing {
+        let f = pose - 9;
+        draw_frame(ASCENT, f, 0, 8, 1, 0, 0, 88, 88);
+        draw_frame(MASK, f, 0, 8, 1, 88, 0, 88, 88);
+    } else if pose > 0 {
+        draw_frame(RUN, (pose - 1)%4, 0, 4, 1, 11, 0, 66, 88, w.moving < 0);
+    } else {
+        draw_image(REST, 3, 5, 78, 78);
+    }
+    buffer_end();
+    read_buffer(sample[..]);
+    for y in 88 {
+        for x in 88 {
+            let src = (y*320 + x)*4;
+            let dst = (y*88 + x)*4;
+            let a = if climbing { src + 88*4 + 3 } else { src + 3 };
+            hero[dst + 3] = 0;
+            var rgb = 0x17142e;
+            if sample[a] >= 124 {
+                rgb = ink(sample[src] as i64, sample[src+1] as i64, sample[src+2] as i64);
+            } else if x == 0 || y == 0 || x == 87 || y == 87 ||
+                      (sample[a-4] < 124 && sample[a+4] < 124 && sample[a-1280] < 124 && sample[a+1280] < 124) {
+                continue;
+            }
+            hero[dst] = (rgb >> 16) as u8;
+            hero[dst+1] = ((rgb >> 8) & 255) as u8;
+            hero[dst+2] = (rgb & 255) as u8;
+            hero[dst+3] = 255;
         }
-        grad_rect(x, y, width, H - y, "#21183700", "#171136b0");
-        draw_frame("expedition/turf.webp", 0, 0, 1, 2, x, y - 2, width, 8, k%2 == 0);
+    }
+}
+
+fn draw_climber(x: f64, y: f64) {
+    save();
+    translate(x, y);
+    if w.mode == 0 { ell(0, 0, 17, 3, "#787597"); }
+    if w.mode == 2 { translate(-7, 0); rotate(-0.2); }
+    if w.mode == 1 && w.leap_left > 0 {
+        for i in 8 {
+            let t = (0.2-w.leap_left)*5;
+            rect(round(7-i*t*4), round(t*54-i*4), 2, 3, "#fff6d8");
+        }
+    }
+    translate(-44, -80);
+    pixel_buffer(hero[..], 88, 88);
+    if last_pose >= 9 {
+        // Keep the runner's cap and wind-blown scarf in the climbing view.
+        let top = [8, 8, 8, 7, 6, 4, 4, 5][(last_pose-9) as i64];
+        translate(33, top);
+        rect(1, 1, 10, 4, "#19162e");
+        rect(0, 3, 9, 4, "#19162e");
+        rect(2, 1, 8, 3, "#ed3543");
+        rect(1, 3, 6, 3, "#ed3543");
+        rect(0, 4, 4, 2, "#ff6844");
+        rect(4, 3, 4, 2, "#ff6844");
+        rect(8, 2, 3, 2, "#ff8254");
+        rect(0, 0, 3, 3, "#ed3543");
+        rect(0, 0, 2, 1, "#ff9861");
+        rect(2, 10, 8, 2, "#ffb53b");
+        rect(8, 11, 3, 2, "#ffe68b");
+        let wind = round(sin(w.age*11)*2);
+        quad(3,10, 2,13, -7,11+wind, -13,7+wind, "#ff9d26");
+        line_w(3,10,-10,8+wind,"#ffdc62",1.5);
+    }
+    restore();
+}
+
+// Stretch the vertical axis so there's room for a full reach between ledges.
+fn altitude(y: f64) -> f64 { return round(y*7); }
+
+fn draw_route() {
+    for k in 4 {
+        let x = if k == 0 { -88.0 } else { FACE[k-1]*4 };
+        let y = altitude(FLOOR[k]);
+        let width = if k == 3 { 184.0 } else { FACE[k]*4 - x };
+        // Continue the shadow down past the bottom edge of the scrolling view.
+        rect(x, y+10, width, 520, "#191933");
+        let tiles = if k == 0 { 2 } else { 1 };
+        let span = width/tiles;
+        for i in tiles {
+            draw_image("expedition/basalt.svg", x+i*span, y-5, span, 208);
+        }
         if k > 0 {
-            let bottom = FLOOR[k - 1];
-            line_w(x, y, x, bottom, "#312443", 0.8);
-            for j in 4 {
-                let v = y + 4 + j*4.8;
-                line_w(x - 0.6, v + 0.5, x + 1.7, v, "#34203a", 1.4);
-                line_w(x - 0.6, v, x + 1.7, v - 0.5, "#ffdc8a", 0.8);
+            for j in 7 {
+                let v = y + 14 + 20*j;
+                let reach = 6 + (j*7+k*3)%5;
+                rect(x-4, v, reach, 6, "#1a1731");
+                rect(x-5, v, reach, 4, "#ce6e55");
+                rect(x-5, v, reach, 2, "#ffde8e");
             }
         }
     }
-
-    // Summit shrine-style beacon pennant so the goal reads clearly.
-    let gx = 147.0;
-    let gy = FLOOR[3];
-    additive(true);
-    opacity(0.45);
-    radial_glow(gx, gy - 14.5, 9.0, "#5cf2ff", "#5cf2ff00");
-    additive(false);
-    opacity(1.0);
-    line_w(gx, gy - 0.5, gx, gy - 15.0, "#232a36", 1.4);
-    line_w(gx, gy - 0.5, gx, gy - 15.0, "#d9c28a", 0.7);
-    let wave = sin(w.age * 5.0) * 0.9;
-    tri(gx + 0.5, gy - 14.8, gx + 10.2, gy - 11.8 + wave, gx + 0.5, gy - 8.5, "#22a8e6");
-    tri(gx + 0.5, gy - 13.5, gx + 7.2, gy - 11.8 + wave * 0.7, gx + 0.5, gy - 10.0, "#7df2ff");
-    ell(gx, gy - 15.2, 1.4, 1.4, "#ffd859");
-}
-
-fn draw_climber() {
-    let run = "expedition/trail-run.gif";
-    let climb = "expedition/wall-climb.gif";
-    let rest = "expedition/rest.webp";
-    // Warm both loops before the first change of pose.
-    art_ready(run);
-    art_ready(climb);
-    art_ready(rest);
-    let x = w.x;
-    let y = w.y;
-    if w.mode == 1 {
-        // Distance drives the GIF. Stop on the current hold or retrace it on descent.
-        let rise = FLOOR[w.k] - y;
-        let frame = floor(rise/(CLIMB*0.16))%4;
-        draw_frame(climb, frame, 0, 4, 1, x - 9, y - 19, 15, 20);
-        if w.leap_left > 0 {
-            for j in 6 { ell(x + sin(j*4.0)*2, y + j*1.6, 0.45, 0.7, "#fff3c9"); }
-        }
-        return;
-    }
-    if w.mode == 2 {
-        draw_frame(climb, 1, 0, 4, 1, x - 9, y - 18, 15, 20, false, -0.32);
-        return;
-    }
-    ell(x, y, 5, 1, "#1c331973");
-    if w.moving != 0 {
-        let distance = if w.moving < 0 { W - x } else { x };
-        let frame = floor(distance/(WALK*0.1))%4;
-        draw_frame(run, frame, 0, 4, 1, x - 7.5, y - 18.4, 15, 20, w.moving < 0);
-    } else {
-        draw_image(rest, x - 9, y - 17, 18, 18);
+    let flag = altitude(FLOOR[3]);
+    rect(586, flag-53, 3, 53, "#28203f");
+    rect(586, flag-53, 1, 53, "#ffdd94");
+    for i in 26 {
+        let dy = round(2*sin(i*0.25-w.age*5));
+        rect(589+i, flag-51+dy, 1, 17-floor(i*0.46), "#ef3442");
+        rect(589+i, flag-51+dy, 1, 2, "#ff9561");
     }
 }
 
-fn draw_stamina_wheel(limit: bool) {
-    let frac = clamp(w.stamina / w.size, 0.0, 1.0);
-    let wx = if w.x < 25 { w.x + 14 } else { w.x - 14 };
-    let wy = clamp(w.y - 12.5, 11.5, 86.0);
-
+fn wheel(x: f64, y: f64, limit: bool) {
+    let fraction = w.stamina / w.size;
+    let radius = round(12 + (w.size-45)*0.07);
+    let color = if !limit { "#7eecff" } else if w.tired || fraction < 0.28 {
+        "#ff4843"
+    } else if fraction < 0.52 { "#ffbf37" } else { "#79fb94" };
+    ell(x, y+2, radius+6, radius+6, "#17162e");
+    ell(x, y, radius+6, radius+6, "#fff3cb");
+    ell(x, y, radius+5, radius+5, "#17162e");
+    ring_w(x, y, radius, "#453958", 6);
+    if !limit || fraction > 0.005 {
+        let end = if limit { fraction } else { 1.0 };
+        arc_stroke(x, y, radius, -PI/2, -PI/2 + PI*2*end, color, 6);
+    }
     if !limit {
-        opacity(0.84);
-        round_rect(clamp(w.x - 18.0, 3.0, 126.0), clamp(w.y - 28.0, 3.0, 88.0), 30.0, 8.2, 2.5, "#0d1a24");
-        opacity(1.0);
-        let px = clamp(w.x - 18.0, 3.0, 126.0);
-        let py = clamp(w.y - 28.0, 3.0, 88.0);
-        line_w(px + 2.0, py + 0.5, px + 28.0, py + 0.5, "#56f068", 0.65);
-        label("NO LIMIT", px + 15.0, py + 2.1, "#c8ffd0", 4.0, 1.0);
-        return;
-    }
-
-    let low = frac < 0.28;
-    let flash = w.tired && (((w.age * 8.0) as i64) % 2 == 0);
-    // Scale radius slightly with the size slider so larger stamina vessels read at a glance.
-    let rad = 4.4 + clamp((w.size - 45.0) / 75.0, 0.0, 1.0) * 2.0;
-
-    let col = if flash || w.tired {
-        "#ff3d47"
-    } else if low {
-        "#ff5733"
-    } else if frac < 0.52 {
-        "#d7ef3a"
-    } else {
-        "#48f052"
-    };
-    let glow_col = if flash || w.tired || low { "#ff3d4766" } else { "#48f05255" };
-
-    // Soft BotW green/red outer radiance behind the wheel.
-    additive(true);
-    radial_glow(wx, wy, rad + 4.8, glow_col, "#00000000");
-    additive(false);
-
-    // Translucent dark bezel & recessed empty wheel groove.
-    opacity(0.76);
-    ell(wx, wy, rad + 2.2, rad + 2.2, "#0d1b18");
-    opacity(1.0);
-    ring_w(wx, wy, rad + 2.0, "#1d382f", 0.7);
-    ring_w(wx, wy, rad, "#1c3329", 2.8);
-
-    // Crisp anti-aliased BotW circular stamina arc filling clockwise from 12 o'clock.
-    if frac > 0.005 {
-        let a0 = -PI * 0.5;
-        let a1 = a0 + frac * 2.0 * PI;
-        arc_stroke(wx, wy, rad, a0, a1, col, 2.7);
-        // Inner luminous highlight ribbon along the live stamina arc.
-        opacity(0.75);
-        arc_stroke(wx, wy, rad + 0.45, a0, a1, if low || w.tired { "#ffc2b8" } else { "#d4ffad" }, 0.75);
-        opacity(1.0);
-    }
-
-    // Subtle dark inner hole ring & warning pulse when exhausted.
-    ring_w(wx, wy, rad - 1.5, "#0d1b18", 0.65);
-    if flash {
-        ring_w(wx, wy, rad + 3.0, "#ff4d57", 1.0);
+        ring_w(x-3, y, 3.2, color, 2);
+        ring_w(x+3, y, 3.2, color, 2);
+    } else if !w.tired || (w.age*8) as i64 % 2 == 0 {
+        tri(x+2, y-7, x-5, y+1, x+1, y+1, color);
+        tri(x-2, y+7, x+5, y-1, x-1, y-1, color);
     }
 }
 
@@ -262,18 +298,34 @@ export "climb-stamina" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool
     if reset { w = World {}; w.size = size; w.stamina = size; }
     for i in steps { step(tick(replay(w)), limit, size); }
 
-    // Sunlit Hyrule mountains backdrop.
-    grad_rect(0.0, 0.0, 160.0, 100.0, "#2f90e8", "#bce6ff");
-    draw_image("bg/botw-cliff.webp", 0.0, 0.0, 160.0, 100.0);
-
-    // Gentle sunlit mist veil behind the playable cliffs for crisp figure-ground separation.
-    opacity(0.16);
-    grad_rect(0.0, 35.0, 160.0, 65.0, "#c8eeff00", "#1e3a4a");
-    opacity(1.0);
-
-    draw_cliffs();
-    draw_climber();
-    draw_stamina_wheel(limit);
-
-    signal_jump(clock.prev.jump);
+    prepare_climber();
+    var x = round(w.x*4);
+    let y = altitude(w.y);
+    if w.mode == 1 {
+        // Pull the hips over the lip and meet the first footfall on the ledge.
+        let remaining = y-altitude(FLOOR[w.k+1]);
+        let mantle = clamp(1-remaining/66, 0, 1);
+        x += 4 + round(28*mantle*mantle);
+    }
+    let left = clamp(x-128, -84, 344);
+    let top = round((y-168)*0.875+57);
+    buffer_start(320, 200, 1);
+    draw_image("expedition/alpenglow.svg", -round((left+84)*0.145), -round((top-57)*0.08), 384, 232);
+    save();
+    translate(-left, -top);
+    draw_route();
+    draw_climber(x, y);
+    restore();
+    for i in 36 {
+        let speed = 4 + i%5;
+        let sx = floor((i*97+w.age*speed)%320);
+        let sy = floor((i*61+w.age*speed*0.7-top*0.6+200)%200);
+        rect(sx, sy, 1+i%2, 1, "#fff7daaa");
+    }
+    wheel(x-left-53, y-top-47, limit);
+    buffer_end();
+    save();
+    smooth(false);
+    buffer_draw(0, 0, W, H);
+    restore();
 }
