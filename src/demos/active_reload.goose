@@ -137,7 +137,7 @@ fn step(ctrl: Pad) {
 fn draw_bar() {
     let shake = if w.mode == 2 && w.t < 0.28 { sin(w.t * 85.0) * 1.4 } else { 0.0 };
     let bx = BAR_X + shake;
-    let y = 31.0;
+    let y = 84.0;
 
     // Iconic Gears of War dark tactical HUD plate & silver-white active reload rail.
     opacity(0.86);
@@ -190,7 +190,7 @@ fn draw_bar() {
 }
 
 fn draw_ammo() {
-    let y = 31.0;
+    let y = 84.0;
     opacity(0.86);
     round_rect(BAR_X - 2.5, y - 5.5, BAR_W + 5.0, 17.5, 2.2, "#090c12");
     opacity(1.0);
@@ -219,150 +219,25 @@ fn draw_ammo() {
     }
 }
 
-fn draw_cover_wall() {
-    // Weathered concrete chest-high Gears cover barricade right in front of the COG soldier.
-    let cx = 38.0;
-    let cw = 12.0;
-    let ch = 14.5;
-    let cy = FY - ch;
-    opacity(0.5);
-    quad(cx + cw, FY, cx + cw + 7.0, FY + 3.0, cx - 2.0, FY + 3.0, cx, FY, "#06080d");
-    opacity(1.0);
-    // Concrete monolith with chipped top edge and battle pockmarks.
-    grad_rect(cx, cy, cw, ch, "#6e7378", "#3e4247");
-    quad(cx, cy, cx + cw, cy, cx + cw - 1.2, cy + 2.4, cx + 1.2, cy + 2.4, "#92989e");
-    // Chipped corner notch & bullet holes.
-    tri(cx + cw - 2.6, cy, cx + cw, cy, cx + cw, cy + 2.6, "#14181f");
-    ell(cx + 4.0, cy + 6.2, 1.1, 0.9, "#2a2d33");
-    ell(cx + 8.5, cy + 9.5, 1.3, 1.0, "#24272c");
-    line_w(cx + 2.0, cy + 3.5, cx + 6.5, cy + 12.0, "#2a2d33", 0.55);
-    box(cx, cy, cw, ch, "#23262b");
-    // Sandbag reinforcement stacked at the foot of the wall.
-    round_rect(cx + cw - 1.5, FY - 4.2, 6.2, 4.2, 1.8, "#7d715c");
-    round_rect(cx + cw - 1.0, FY - 7.5, 5.2, 3.6, 1.6, "#8c7f68");
-    line_w(cx + cw - 1.0, FY - 4.0, cx + cw + 4.4, FY - 4.0, "#3b352a", 0.6);
-}
-
-fn draw_cog_soldier(kick: f64) {
-    let sx = 28.0;
-    // Contact shadow.
-    opacity(0.6);
-    ell(sx, FY + 1.2, 11.5, 2.4, "#06080d");
-    opacity(1.0);
-
-    // Armored COG greaves & combat boots.
-    round_rect(sx - 6.8, FY - 9.5, 5.2, 9.5, 1.2, "#243042");
-    round_rect(sx + 0.6, FY - 9.5, 5.2, 9.5, 1.2, "#1c2536");
-    rect(sx - 6.6, FY - 6.0, 4.8, 2.2, "#40526e");
-    rect(sx + 0.8, FY - 6.0, 4.8, 2.2, "#35455e");
-
-    // Heavy COG chestplate & shoulder pauldrons.
-    let bx = sx - kick * 0.8;
-    quad(bx - 7.5, FY - 21.5, bx + 6.5, FY - 21.5, bx + 5.5, FY - 9.0, bx - 6.5, FY - 9.0, "#2d3b52");
-    quad(bx - 5.0, FY - 20.5, bx + 4.5, FY - 20.5, bx + 3.8, FY - 12.0, bx - 4.2, FY - 12.0, "#415575");
-    // Iconic luminous cyan COG armor lights!
-    rect(bx - 1.5, FY - 18.2, 2.2, 1.4, "#38ecff");
-    rect(bx - 5.2, FY - 16.0, 1.5, 2.2, "#2ad4f0");
-    // Bulky shoulder pauldron.
-    ell(bx - 4.5, FY - 19.2, 4.8, 3.8, "#384a66");
-    ring_w(bx - 4.5, FY - 19.2, 4.5, "#151c29", 0.8);
-
-    // COG Combat Helmet & glowing cyan visor.
-    ell(bx + 0.5, FY - 25.0, 4.8, 4.6, "#34445e");
-    ring_w(bx + 0.5, FY - 25.0, 4.8, "#141a26", 0.8);
-    quad(bx + 1.5, FY - 26.2, bx + 5.6, FY - 25.6, bx + 5.2, FY - 23.6, bx + 1.2, FY - 24.0, "#4cf2ff");
-
-    // Iconic Gears Lancer Rifle with chainsaw bayonet braced over the chest-high cover!
-    let gx = bx + 1.5 - kick * 1.4;
-    let gy = FY - 18.0;
-    // Stock & heavy gunmetal receiver.
-    round_rect(gx - 2.0, gy, 21.5, 4.8, 0.8, "#2b323d");
-    rect(gx + 1.0, gy + 0.6, 15.5, 1.4, "#576273");
-    // Magazine & grip.
-    quad(gx + 6.0, gy + 4.5, gx + 9.2, gy + 4.5, gx + 10.2, gy + 8.5, gx + 7.0, gy + 8.5, if w.big_mag { "#e0a92b" } else { "#444d5c" });
-    // Chainsaw bayonet serrated blade under the barrel!
-    rect(gx + 11.0, gy + 4.6, 9.5, 2.1, "#9aa6b8");
-    for t in 5 {
-        tri(gx + 11.8 + t * 1.8, gy + 6.7, gx + 13.0 + t * 1.8, gy + 6.7, gx + 12.4 + t * 1.8, gy + 7.7, "#dce4f0");
+fn firefight(time: f64) {
+    let kick = w.kick*2.5;
+    for i in 3 {
+        let x = 56 + i*19;
+        let y = 68 - i*3;
+        let size = 17 + i*5;
+        ell(x, y, 7, 1, "#23172095");
+        radial_glow(x, y - 2, size*0.65, "#ff6d164f", "#ff670000");
+        fire_frame(x, y - size*0.35, size, time*12 + i, false);
     }
-    // Glowing active-boost stripe along receiver.
-    rect(gx + 2.5, gy + 2.6, 8.0, 1.0, if w.mode == 2 { "#ff3b47" } else if w.big_mag { "#ffd84d" } else { "#3ce8ff" });
-
-    // Smoke puffs rising from jammed Lancer!
-    if w.mode == 2 {
-        let sm = (w.t * 3.0) % 1.0;
-        opacity(0.55 * (1.0 - sm));
-        ell(gx + 14.0 + sm * 3.0, gy - 2.0 - sm * 8.0, 2.5 + sm * 2.5, 2.0 + sm * 2.0, "#b8bec9");
-        opacity(1.0);
-    }
-
-    // Blazing muzzle flash burst when firing!
-    if w.mode == 0 && w.cd > 0.095 {
-        let mx = gx + 21.0;
-        let my = gy + 2.0;
-        let big = if w.big_mag { 1.45 } else { 1.0 };
-        additive(true);
-        opacity(0.85);
-        radial_glow(mx + 2.0, my, 10.0 * big, if w.big_mag { "#ffe875" } else { "#ffb84d" }, "#ff4d0000");
-        tri(mx - 1.0, my - 3.2 * big, mx + 10.5 * big, my, mx - 1.0, my + 3.2 * big, "#ffae2b");
-        tri(mx - 0.5, my - 1.8 * big, mx + 7.0 * big, my, mx - 0.5, my + 1.8 * big, "#ffffff");
-        additive(false);
-        opacity(1.0);
-    }
-}
-
-fn draw_locust() {
-    let tx = TARGET_X;
-    let fl = w.flash > 0;
-    // Contact shadow.
-    opacity(0.6);
-    ell(tx, FY + 1.2, 12.0, 2.5, "#06080d");
-    opacity(1.0);
-
-    let armor = if fl { WHITE } else { "#5e252a" };
-    let skin = if fl { WHITE } else { "#756e64" };
-    let trim = if fl { WHITE } else { "#2c282b" };
-
-    // Heavy armored Locust legs.
-    round_rect(tx - 6.5, FY - 10.5, 5.4, 10.5, 1.4, trim);
-    round_rect(tx + 1.5, FY - 10.5, 5.4, 10.5, 1.4, trim);
-    // Hulking armored torso & spiked crimson pauldrons.
-    quad(tx - 9.0, FY - 24.0, tx + 9.0, FY - 24.0, tx + 7.0, FY - 9.5, tx - 7.0, FY - 9.5, armor);
-    quad(tx - 6.5, FY - 22.5, tx + 6.5, FY - 22.5, tx + 5.0, FY - 12.0, tx - 5.0, FY - 12.0, skin);
-    ell(tx - 8.2, FY - 21.5, 4.4, 3.8, armor);
-    ell(tx + 8.2, FY - 21.5, 4.4, 3.8, armor);
-    tri(tx - 10.5, FY - 23.5, tx - 7.0, FY - 24.5, tx - 12.5, FY - 27.5, trim);
-    tri(tx + 10.5, FY - 23.5, tx + 7.0, FY - 24.5, tx + 12.5, FY - 27.5, trim);
-    // Locust head & glowing amber-crimson goggles.
-    ell(tx - 1.0, FY - 27.2, 5.2, 4.8, skin);
-    ring_w(tx - 1.0, FY - 27.2, 5.2, "#171416", 0.8);
-    rect(tx - 5.4, FY - 28.5, 6.2, 2.2, "#1f181a");
-    ell(tx - 4.0, FY - 27.4, 1.1, 1.0, if fl { WHITE } else { "#ff5c38" });
-    ell(tx - 1.2, FY - 27.4, 1.1, 1.0, if fl { WHITE } else { "#ff5c38" });
-    // Hammerburst rifle aimed left.
-    rect(tx - 17.0, FY - 18.0, 14.0, 3.4, "#24262b");
-    rect(tx - 15.0, FY - 17.4, 9.0, 1.1, "#4c5059");
-
-    // Impact sparks when hit!
-    if fl {
-        additive(true);
-        opacity(0.9);
-        radial_glow(tx - 8.0, FY - 16.5, 8.5, "#ffe48f", "#ff4a1a00");
-        for k in 5 {
-            let ang = 2.1 + k * 0.55;
-            line_w(tx - 8.0, FY - 16.5, tx - 8.0 + cos(ang) * 8.0, FY - 16.5 + sin(ang) * 8.0, "#fff2b3", 0.9);
-        }
-        additive(false);
-        opacity(1.0);
-    }
-
-    // Crisp Locust health bar.
-    opacity(0.84);
-    round_rect(tx - 14.5, FY - 39.5, 29.0, 5.2, 1.2, "#0a0c10");
-    opacity(1.0);
-    rect(tx - 13.5, FY - 38.5, 27.0, 3.2, "#2b1418");
-    grad_rect(tx - 13.5, FY - 38.5, 27.0 * clamp(w.hp / 100.0, 0.0, 1.0), 3.2, "#e83846", "#961722");
-    box(tx - 14.5, FY - 39.5, 29.0, 5.2, "#6b4348");
+    ell(25, FY, 22, 2.6, "#080912ae");
+    ell(TARGET_X, FY, 22, 2.6, "#080912ae");
+    let recoil = if w.mode == 1 { sin(PI*w.t/RELOAD)*0.12 } else { -kick*0.016 };
+    draw_frame("expedition/combat.webp", 0, 1, 3, 2, 3 - kick, FY - 47, 49, 49, false, recoil);
+    draw_frame("expedition/combat.webp", 1, 1, 3, 2, TARGET_X - 25 + 25*w.flash, FY - 46, 49, 49);
+    if w.kick > 0.4 { fire_frame(50 - kick, FY - 30, 34, 0, true); }
+    if w.flash > 0 { fire_frame(TARGET_X - 10, FY - 30, 25, 2 - 20*w.flash, true); }
+    rect(TARGET_X - 16, 18, 32, 4, "#181019");
+    rect(TARGET_X - 15, 19, 30*w.hp/100, 2, "#ff5638");
 }
 
 export "active-reload" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
@@ -390,28 +265,15 @@ export "active-reload" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool
     }
     opacity(1.0);
 
-    // Gritty cobblestone / asphalt warzone floor at FY = 70.
-    opacity(0.84);
-    grad_rect(0.0, FY, 160.0, 30.0, "#242830", "#101217");
-    opacity(1.0);
-    line_w(0.0, FY, 160.0, FY, "#5d6470", 1.1);
-    for i in 9 {
-        round_rect(8.0 + i * 18.0, FY + 6.0 + (i % 3) * 5.0, 5.0 + (i % 2) * 3.0, 1.8, 0.6, "#323742");
-    }
-
-    draw_locust();
-    let kick = w.kick * 2.5;
-    draw_cog_soldier(kick);
-    draw_cover_wall();
-
-    // Kinetic Lancer tracer bursts mapped cleanly from rifle muzzle to Locust target!
+    grad_rect(0, FY, 160, 30, "#111b2600", "#0c101bee");
+    firefight(time);
     additive(true);
     for i in 12 {
         let b = w.shots[i];
         if b.on {
             let u = clamp((b.x - 20.0) / (TARGET_X - 28.0), 0.0, 1.0);
             let vx = 49.0 + u * (TARGET_X - 58.0);
-            let vy = FY - 16.0;
+            let vy = FY - 30.0;
             if b.big {
                 line_w(vx - 11.0, vy, vx + 3.0, vy, "#ff991a", 3.2);
                 line_w(vx - 6.0, vy, vx + 3.5, vy, "#fff7cc", 1.3);
@@ -433,8 +295,8 @@ export "active-reload" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool
         if w.msg == 1 { text = "ACTIVE!"; }
         if w.msg == 2 { text = "PERFECT!"; col = "#ffe159"; border = "#f5b822"; }
         if w.msg == 3 { text = "JAMMED!"; col = "#ff5c68"; border = "#d92b3a"; }
-        let my = 15.0 - (0.9 - w.msg_t) * 4.0;
-        let cx = BAR_X + BAR_W / 2.0;
+        let my = 84.0 - (0.9 - w.msg_t) * 4.0;
+        let cx = 108.0;
         opacity(min(1.0, w.msg_t * 2.2) * 0.86);
         round_rect(cx - 24.0, my - 1.5, 48.0, 9.5, 2.2, "#090c12");
         opacity(min(1.0, w.msg_t * 2.2));

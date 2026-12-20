@@ -135,7 +135,7 @@ let BLOCKS = embed_shader("frag", """
     layout(location = 0) in vec2 uv;
     layout(location = 0) out vec4 color;
     layout(set = 3, binding = 0) uniform Numbers {
-        vec4 opts;  // smooth lighting on, numbers on, time
+        vec4 opts;  // smooth lighting on, numbers on, unused, wall projection
     };
     // One pixel per block, read without blending: see pack_picture in the lesson.
     layout(set = 2, binding = 0) uniform sampler2D grid;
@@ -166,12 +166,22 @@ let BLOCKS = embed_shader("frag", """
     }
 
     void main() {
-        vec2 p = uv * SIZE;
-        vec2 c = floor(p);
-        vec2 f = p - c;
-        vec4 here = fetch(c);
-        int kind = int(here.g * 255.0 + 0.5);
+        // Orthographic ray through the cave. A wall is one block tall. Test
+        // its roof first, then its front face, then the unobstructed floor.
+        float tilt = opts.w;
+        vec2 ground = uv * SIZE - vec2(0, tilt*0.5);
+        vec2 roof = ground + vec2(0, tilt);
+        vec2 c = floor(roof);
+        int kind = int(fetch(c).g * 255.0 + 0.5);
+        bool top = kind == 1 || kind == 2;
+        if (!top) {
+            c = floor(ground);
+            kind = int(fetch(c).g * 255.0 + 0.5);
+        }
         bool solid = kind == 1 || kind == 2;
+        vec2 f = fract(ground);
+        if (top) f = fract(roof);
+        else if (solid) f.y = (f.y - 1.0 + tilt) / tilt;
 
         // Flat: the block's own number. Smooth: blend the four blocks that meet at each corner,
         // then blend between the corners.
@@ -193,39 +203,40 @@ let BLOCKS = embed_shader("frag", """
             lit = mix(mix(tl, tr, f.x), mix(bl, br, f.x), f.y);
         }
 
-        // The block itself: stone with speckle, a duller wall behind the open air.
-        vec2 texel = floor(f * 8.0);
-        float grain = hash(c * 8.0 + texel);
-        vec3 albedo;
+        vec2 pixel = floor(f * 12.0);
+        float grain = hash(c * 12.0 + pixel);
+        float edge = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y));
+        float rock = 0.78 + 0.3*hash(c) + grain*0.1;
+        vec3 col = vec3(0.085,0.10,0.18)*rock;
         if (solid) {
-            albedo = vec3(0.50, 0.48, 0.55) * (0.84 + 0.22 * grain);
-            if (kind == 2 && hash(c * 8.0 + texel + 7.0) > 0.8) albedo = vec3(0.95, 0.78, 0.28);
-            if (f.x < 0.07 || f.y < 0.07) albedo *= 0.8;
+            col = mix(vec3(0.135,0.13,0.24), vec3(0.32,0.37,0.54), hash(c))*rock;
+            if (kind == 2) {
+                vec2 gem = mod(pixel, 6.0) - 2.5;
+                if (abs(gem.x) + abs(gem.y) < 2.7 && hash(c + floor(pixel/6.0)) > 0.25)
+                    col = mix(vec3(0.04,0.53,0.79), vec3(0.58,1.0,1.0), step(gem.y,0.0));
+            }
+            if (edge < 0.09) col *= (f.y < 0.09 || f.x < 0.09) ? 1.32 : 0.52;
+            if (!top) col *= vec3(0.43,0.37,0.55);
         } else {
-            vec2 t4 = floor(f * 4.0);
-            albedo = vec3(0.36, 0.29, 0.31) * (0.85 + 0.2 * hash(c * 4.0 + t4 + 3.0));
+            if (edge < 0.035) col *= 0.65;
+            if (hash(c + floor(pixel/3.0)) > 0.84) col += 0.025;
         }
-
-        // Light to colour: brightness falls off steeply with the number, and the glow is warm.
-        float bright = 0.04 + 0.96 * pow(0.86, 15.0 - lit);
-        vec3 tint = mix(vec3(0.6, 0.7, 1.0), vec3(1.0, 0.84, 0.58), smoothstep(0.0, 9.0, lit));
-        vec3 col = albedo * tint * bright * 1.7;
-        if (opts.y > 0.5) col *= 0.7;
-
-        // A torch: a stick and a flame that do not depend on the light.
-        if (kind == 3) {
-            if (f.x > 0.44 && f.x < 0.56 && f.y > 0.4 && f.y < 0.92) col = vec3(0.45, 0.3, 0.17);
-            float flame = 1.0 - smoothstep(0.0, 1.0, length((f - vec2(0.5, 0.3)) * vec2(2.6, 1.7)) * 1.6);
-            col = mix(col, vec3(1.0, 0.8 + 0.2 * flame, 0.25), step(0.02, flame));
-        }
+        // Keep enough cool ambient fill to distinguish unlit stone from air.
+        float warm = pow(lit/15.0, 1.8);
+        col += vec3(1.48,0.62,0.12)*warm*rock;
+        if (kind == 3) col += vec3(1.0,0.51,0.15)*exp(-length(f-0.5)*3.0);
+        if (!solid && opts.y > 0.5) col *= 0.68;
 
         // The numbers, with a small shadow so that they read on bright and dark blocks alike.
-        if (opts.y > 0.5 && !solid) {
+        if (opts.y > 0.5 && !solid && kind != 3 && d11 > 0.0) {
             int n = int(d11 + 0.5);
-            vec2 q = f * 10.0;
+            // Centre labels in the visible area between raised walls.
+            float below = fetch(c + vec2(0,1)).g*255.0;
+            float lost = (below>0.5 && below<2.5) ? tilt : 0.0;
+            vec2 q = vec2(f.x, (f.y-0.5+lost*0.5)/min(1.0,1.8*(1.0-lost))+0.5)*10.0;
             float m = numberMask(q, n);
             float sh = numberMask(q - vec2(0.5, 0.5), n);
-            float strength = n == 0 ? 0.2 : 1.0;
+            float strength = smoothstep(0.0,4.0,d11);
             col = mix(col, vec3(0.0), sh * 0.75 * strength);
             col = mix(col, vec3(1.0), m * strength);
         }
@@ -251,10 +262,11 @@ export "block-light" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) 
     }
     // Everything is worked out from the time, so scrubbing the timeline is safe.
     apply_edits(time % LOOP);
+    let tilt = number_control("tilt", 0.5);
     // A torch follows the pointer.
     if hover {
         let hx = floor(px / 5.0) as i64;
-        let hy = floor(py / 5.0) as i64;
+        let hy = floor(py / 5.0 - tilt*0.5) as i64;
         if hx >= 0 && hy >= 0 && hx < GW && hy < GH && is_open(hy * GW + hx) { torch[hy * GW + hx] = 1; }
     }
     spread(clamp(number_control("torch", 14) as i64, 3, 15));
@@ -265,9 +277,16 @@ export "block-light" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) 
     gfx::bind(effect);
     gfx::bind_texture(gfx::FRAGMENT, 0, grid_texture, nearest);
     gfx::uniforms(gfx::FRAGMENT, 0, Numbers {
-        float4 { if toggle("smooth") { 1.0 } else { 0.0 }, if toggle("numbers") { 1.0 } else { 0.0 }, time as f32, 0.0 },
+        float4 { if toggle("smooth") { 1.0 } else { 0.0 }, if toggle("numbers") { 1.0 } else { 0.0 }, 0.0, tilt as f32 },
     });
     gfx::draw(3);
     gfx::end_pass();
     gpu_present();
+    for i in CELLS {
+        if torch[i] == 0 { continue; }
+        let x = (i%GW)*5.0 + 2.5;
+        let y = (i/GW)*5.0 + 3.5 + tilt*2.5;
+        line_w(x, y, x, y - 3, "#311621", 1.4);
+        fire_frame(x, y - 5, 9, time*12 + i, false);
+    }
 }

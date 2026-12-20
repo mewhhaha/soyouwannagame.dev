@@ -11,7 +11,7 @@ import gfx;
 //      so it glows there. That is the depth difference, worked out here from the ray distances.
 //   3. How long ago a hit landed nearby: a ring spreads from the hit, and each hex cell lights as
 //      the ring passes its centre.
-// Everything is one fragment shader. The scene is a few boxes, a ground and a stand-in character.
+// Everything is one fragment shader. The same camera ray visits the reactor, its platform and the curved screen.
 
 let SHIELD = embed_shader("frag", """
     #version 450
@@ -53,44 +53,83 @@ let SHIELD = embed_shader("frag", """
         return h < 0.0 ? 1e9 : -b - sqrt(h);
     }
 
-    // The world behind the shield: ground, crates, a pillar and a stand-in character.
+    // A reactor on a landing pad above a city at dusk. Keep the nearest
+    // surface distance for the contact glow and for hiding incoming bolts.
     vec3 world(vec3 o, vec3 d, out float depth) {
-        vec3 sky = mix(vec3(0.05, 0.07, 0.12), vec3(0.015, 0.02, 0.05), clamp(d.y * 1.5, 0.0, 1.0));
+        vec3 sky = mix(vec3(1.7,0.44,0.17),vec3(0.13,0.055,0.27),smoothstep(-0.2,0.12,d.y));
+        float bearing = atan(d.x,-d.z);
+        vec2 district = vec2(floor(bearing*54.0),0);
+        float tower = hash2(district)*0.20 - 0.16;
+        if (d.y < tower) {
+            vec2 window = vec2(bearing*270.0,d.y*155.0);
+            sky = vec3(0.12,0.085,0.22) + vec3(0.38,0.15,0.13)*hash2(district+9.0);
+            if (hash2(floor(window)) > 0.73 && fract(window.y)<0.4 && fract(window.x)<0.52)
+                sky += vec3(1.2,0.53,0.19);
+        }
         vec3 col = sky;
         depth = 1e9;
         vec3 sun = normalize(vec3(-0.5, 0.8, 0.4));
         if (d.y < -0.001) {
-            float t = -o.y / d.y;
-            vec3 p = o + d * t;
-            float grid = max(1.0 - smoothstep(0.0, 0.02, abs(fract(p.x * 1.5 + 0.5) - 0.5)),
-                             1.0 - smoothstep(0.0, 0.02, abs(fract(p.z * 1.5 + 0.5) - 0.5)));
-            vec3 g = vec3(0.07, 0.085, 0.11) + vec3(0.06, 0.08, 0.11) * grid;
-            col = mix(g, sky, clamp(t / 18.0, 0.0, 1.0));
-            depth = t;
-        }
-        vec4 boxes[3];
-        boxes[0] = vec4(-0.45, 0.25, 1.2, 0.25);
-        boxes[1] = vec4(1.0, 0.2, 0.8, 0.2);
-        boxes[2] = vec4(-2.0, 0.9, -0.6, 0.15);
-        for (int i = 0; i < 3; i++) {
-            vec3 half_size = i == 2 ? vec3(0.15, 0.9, 0.15) : vec3(boxes[i].w);
-            vec4 h = hit_box(o, d, boxes[i].xyz, half_size);
-            if (h.x < depth && h.x > 0.0) {
-                depth = h.x;
-                float lit = 0.25 + 0.75 * max(dot(h.yzw, sun), 0.0);
-                col = vec3(0.16, 0.18, 0.24) * lit + vec3(0.02, 0.03, 0.05);
+            float t = -o.y/d.y;
+            vec2 p = o.xz + d.xz*t;
+            float r = length(p);
+            if (r < 3.2) {
+                depth = t;
+                float a = atan(p.y,p.x);
+                vec2 tile = vec2(r*2.7,a*3.81972);
+                vec2 seam = abs(fract(tile)-0.5);
+                col = vec3(0.14,0.16,0.26)*(0.65+0.5*hash2(floor(tile)));
+                if (max(seam.x,seam.y)>0.475) col *= 0.33;
+                float dist = abs(r-1.2);
+                col += vec3(0.02,0.52,0.89)*exp(-dist*5.0)*smoothstep(1.0,1.5,a);
+                col += vec3(0.8,0.22,0.05)*exp(-r*r*2.3);
+                if (abs(r-2.6)<0.026 || abs(r-0.64)<0.018) col = vec3(1.7,0.56,0.09);
+                if (abs(r-2.43)<0.08 && fract(tile.y*2.0)<0.45) col = vec3(0.98,0.74,0.34);
+                if (abs(r-3.1)<0.033) col = vec3(2.2,0.42,0.1);
             }
         }
-        // The character, two blobs: body and head.
-        float tb = hit_sphere(o, d, vec3(0.0, 0.27, 0.0), 0.25);
-        float th = hit_sphere(o, d, vec3(0.0, 0.68, 0.0), 0.14);
-        float tc = min(tb, th);
-        if (tc < depth && tc > 0.0) {
-            vec3 c = tb < th ? vec3(0.0, 0.27, 0.0) : vec3(0.0, 0.68, 0.0);
-            vec3 n = normalize(o + d * tc - c);
-            depth = tc;
-            col = vec3(1.0, 0.62, 0.3) * (0.25 + 0.75 * max(dot(n, sun), 0.0));
+        // Paired relay pylons, blast shields and the generator pedestal.
+        for (int i=0;i<7;i++) {
+            float side = mod(float(i),2.0)*2.0-1.0;
+            vec3 c = vec3(side*1.72,0.79,-0.87);
+            vec3 size = vec3(0.14,0.79,0.2);
+            if (i>=2) {
+                c = vec3(side*0.76,0.24,0.98);
+                size = vec3(0.25,0.24,0.22);
+            }
+            if (i>=4) {
+                c = vec3(side*0.36,0.44,0.0);
+                size = vec3(0.065,0.44,0.085);
+            }
+            if (i==6) {
+                c = vec3(0,0.115,0);
+                size = vec3(0.45,0.115,0.41);
+            }
+            vec4 h = hit_box(o,d,c,size);
+            if (h.x>0.0 && h.x<depth) {
+                depth=h.x;
+                vec3 p = (o+d*depth-c)/size;
+                float y = p.y*0.5+0.5;
+                float lit = 0.36+0.64*max(dot(h.yzw,sun),0.0);
+                col = mix(vec3(0.12,0.14,0.22),vec3(0.58,0.69,0.84),step(0.38,y))*lit;
+                float edge = max(max(min(abs(p.x),abs(p.z)),min(abs(p.x),abs(p.y))),min(abs(p.z),abs(p.y)));
+                if (edge>0.88) col *= 0.24;
+                if (abs(y-0.77)<0.06 || abs(y-0.2)<0.034) col = vec3(0.04,1.5,2.4);
+                if (i<2 && abs(p.x)<0.22 && y<0.7) col = vec3(2.8,0.49,0.09);
+                if (i>=2 && i<4 && y>0.39 && y<0.6)
+                    col = mix(vec3(0.04),vec3(1.1,0.54,0.13),step(0.5,fract((p.x+p.z-y)*2.0)));
+            }
         }
+        vec3 core = vec3(0,0.64+0.04*sin(view.x*3.0),0);
+        float tc = hit_sphere(o,d,core,0.24);
+        if (tc>0.0 && tc<depth) {
+            depth = tc;
+            vec3 n = normalize(o+d*tc-core);
+            float stripe = sin(n.y*13.0 + n.x*3.0 + view.x*4.0);
+            col = vec3(2.7,0.37,0.04) + vec3(1.0,1.7,0.48)*smoothstep(0.5,0.9,stripe);
+        }
+        float closest = clamp(dot(core-o,d),0.0,depth);
+        col += vec3(1.8,0.45,0.05)*exp(-length(o+d*closest-core)*5.0);
         return col;
     }
 
@@ -106,12 +145,15 @@ let SHIELD = embed_shader("frag", """
 
     // A hit that landed on the shield: where (angle, height) and when (age in seconds).
     // Returns how bright the ring is at position p on the shield.
-    float ripple(vec3 p, float seed, float age) {
+    vec3 impact(float seed) {
         float a = (hash(seed) - 0.5) * 2.0 * (ARC - 0.3);
         float h = 0.15 + 0.7 * hash(seed + 7.0) * HEIGHT;
-        vec3 spot = vec3(RADIUS * sin(a), h, RADIUS * cos(a));
+        return vec3(RADIUS * sin(a), h, RADIUS * cos(a));
+    }
+    float ripple(vec3 p, float seed, float age) {
+        vec3 spot = impact(seed);
         float dist = length(p - spot);
-        float ring = exp(-pow((dist - age * 1.5) / 0.16, 2.0)) * exp(-age * 1.3);
+        float ring = exp(-pow(abs(dist - age * 1.5) / 0.16, 2.0)) * exp(-age * 1.3);
         float flash = exp(-dist * 7.0) * exp(-age * 5.0) * 2.0;
         return (ring + flash) * step(0.0, age);
     }
@@ -154,15 +196,15 @@ let SHIELD = embed_shader("frag", """
         float rim = 1.0 - smoothstep(0.0, 0.03, min(p.y, HEIGHT - p.y));
         rim = max(rim, 1.0 - smoothstep(0.0, 0.04, (ARC - abs(turn)) * RADIUS));
         light += rim * 0.6;
-        return vec3(0.18, 0.62, 1.0) * light + vec3(0.7, 0.9, 1.0) * (cell_ring + here_ring) * 0.15;
+        return vec3(0.08, 0.95, 1.75) * light + vec3(0.7, 0.9, 1.0) * (cell_ring + here_ring) * 0.15;
     }
 
     void main() {
         float time = view.x;
         // Camera: swings slowly around the shield, always looking at it.
         float yaw = view.y;
-        vec3 o = vec3(4.2 * sin(yaw), 1.7, 4.2 * cos(yaw));
-        vec3 target = vec3(0.0, 0.5, 0.2);
+        vec3 o = vec3(3.8 * sin(yaw), 1.37, 3.8 * cos(yaw));
+        vec3 target = vec3(0.0, 0.64, 0.2);
         vec3 fwd = normalize(target - o);
         vec3 right = normalize(cross(fwd, vec3(0.0, 1.0, 0.0)));
         vec3 up = cross(right, fwd);
@@ -192,6 +234,16 @@ let SHIELD = embed_shader("frag", """
             }
         }
 
+        // An approaching shell reaches the exact centre of the next ripple.
+        float next = floor(time/1.1)+1.0;
+        vec3 spot = impact(next);
+        vec3 flight = normalize(vec3(spot.x,0.54,spot.z));
+        vec3 bolt = spot + flight*(next*1.1-time)*2.6;
+        float k = dot(d,flight);
+        float u = clamp(dot(o-bolt,flight-k*d)/max(0.001,1.0-k*k),0.0,0.44);
+        vec3 at = bolt + u*flight;
+        float gap = length(o+d*clamp(dot(at-o,d),0.0,depth)-at);
+        col += vec3(3.2,0.74,0.12)*(exp(-gap*24.0)+exp(-gap*95.0)*3.0)*(1.0-u*2.0);
         col = col / (1.0 + col * 0.5);
         col = pow(col, vec3(0.9));
         col += (hash2(gl_FragCoord.xy + 17.0) - 0.5) / 255.0;

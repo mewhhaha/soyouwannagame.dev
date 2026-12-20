@@ -9,9 +9,9 @@ let SIZE = 256;
 let SEA = 0.44;
 let FAR_K = 80.0;
 let NEAR_K = 300.0;
-let NEAR_FOCAL = 52.0;
+let NEAR_FOCAL = 68.0;
 let FAR_FOCAL = 90.0;
-let NEAR_PITCH = 1.0;
+let NEAR_PITCH = 0.79;
 let NEAR_DIST = 0.035;
 let FAR_DIST = 1.5;
 
@@ -54,13 +54,65 @@ let PLANET_FS = embed_shader("frag", """
         return mod(a - b + 1.5 * MAP_SIZE, MAP_SIZE) - 0.5 * MAP_SIZE;
     }
 
-    // Evaluate rich Populous terrain + rivers + miniature pine trees + village huts at map coord (mc).
-    vec4 eval_map_surface(vec2 mc, float now, float detail_fade, out float is_water, out vec2 slope_xy) {
+    // Shoot a ray from the ground towards the eye in the local tangent plane.
+    // The higher root of |p + z * travel| = radius * (1 - z/height)
+    // is the visible roof. A negative result means we missed.
+    float cone(vec2 p, vec2 travel, float radius, float height) {
+        float slope = radius/height;
+        float a = dot(travel,travel) - slope*slope;
+        float b = dot(travel,p) + radius*slope;
+        float c = dot(p,p) - radius*radius;
+        float disc = b*b - a*c;
+        if (disc < 0.0) return -1.0;
+        float z = -c/(b + sqrt(disc) + 0.000001);
+        if (z < 0.0 || z > height) return -1.0;
+        return z;
+    }
+
+    vec3 settlement(vec3 ground, vec2 delta, vec2 travel, float seed, float now) {
+        float r = length(delta);
+        float lane = min(abs(delta.x+0.18*sin(delta.y*1.6)),abs(delta.y+0.18*sin(delta.x*1.6)));
+        float plaza = min(abs(r-3.1),lane);
+        ground = mix(ground,vec3(0.94,0.70,0.38), (1.0-smoothstep(0.14,0.26,plaza))*(1.0-smoothstep(4.0,6.8,r)));
+        ground += vec3(1.0,0.44,0.07)*exp(-r*r*3.0)*(1.2+0.2*sin(now*12.0));
+        float highest = 0.0;
+        vec3 col = ground;
+        for (int i=0; i<5; i++) {
+            float angle = seed+float(i)*1.256637;
+            vec2 p = delta-vec2(cos(angle),sin(angle))*3.05;
+            if (length(p)>4.8) continue;
+            vec2 shade = p-vec2(0.63,0.36);
+            ground *= 0.52+0.48*smoothstep(0.76,1.18,length(shade));
+            // Round plaster walls with oak trim and a front door.
+            float z = cone(p,travel,0.79,10000.0);
+            if (z>highest && z<1.1) {
+                highest = z;
+                vec2 wall = p+travel*z;
+                col = vec3(1.0,0.86,0.61)*(0.82-wall.x*0.42);
+                if (abs(wall.x)<0.20 && z<0.72) col = vec3(0.25,0.09,0.04);
+                if (z<0.1 || z>0.88) col *= 0.52;
+            }
+            float roof = cone(p+travel,travel,1.12,1.36);
+            if (roof>=0.0 && roof+1.0>highest) {
+                highest = roof+1.0;
+                vec2 normal = normalize(p+highest*travel);
+                float light = 0.76-dot(normal,vec2(0.41,0.22));
+                vec3 clay = mix(vec3(0.88,0.16,0.065),vec3(1.0,0.54,0.12),roof*0.7);
+                if (i==2) clay = vec3(0.08,0.49,0.64);
+                col = clay*light*(0.78+0.32*fract(roof*5.0));
+                if (roof<0.08) col *= 0.38;
+                if (roof>1.18) col = vec3(1.0,0.83,0.34);
+            }
+        }
+        if (highest>0.0) return col;
+        return ground;
+    }
+
+    vec4 eval_map_surface(vec2 mc, vec2 travel, float now, float detail_fade, out float is_water, out vec2 slope_xy) {
         vec2 tc = mc / MAP_SIZE;
         vec4 data = texture(u_tex_world, tc);
         float h = data.r;
         float river = data.g;
-        float forest = data.a;
 
         // Finite-difference height gradient for crisp hill relief
         float eps = 1.0 / MAP_SIZE;
@@ -94,8 +146,8 @@ let PLANET_FS = embed_shader("frag", """
                 col = mix(vec3(0.88, 0.80, 0.56), vec3(0.68, 0.75, 0.44), bt);
             } else if (h < 0.71) {
                 float gt = clamp((h - SEA_LVL - 0.028) / 0.24, 0.0, 1.0);
-                vec3 bright_grass = vec3(0.36, 0.70, 0.25);
-                vec3 deep_grass = vec3(0.20, 0.52, 0.20);
+                vec3 bright_grass = vec3(0.59, 0.78, 0.22);
+                vec3 deep_grass = vec3(0.15, 0.47, 0.24);
                 col = mix(bright_grass, deep_grass, gt) * (0.88 + 0.22 * grain);
             } else if (h < 0.83) {
                 float rt = (h - 0.71) / 0.12;
@@ -120,72 +172,43 @@ let PLANET_FS = embed_shader("frag", """
             }
 
             // Crisp directional hill relief shading
-            float hill_shade = clamp(1.0 + (slope_xy.x + slope_xy.y) * 9.5, 0.58, 1.42);
+            float hill_shade = clamp(1.0 + (slope_xy.x + slope_xy.y) * 5.5, 0.68, 1.22);
             col *= mix(hill_shade, 1.0, is_water);
 
-            // Miniature pine tree groves on forested hills (vector-crisp in cell space!)
-            if (forest > 0.22 && is_water < 0.25 && detail_fade > 0.05) {
-                vec2 pcell = floor(mc * 0.65);
-                vec2 pf = fract(mc * 0.65);
-                float ph = hash12(mod(pcell, MAP_SIZE));
-                if (ph < forest * 0.78) {
-                    vec2 tc_pos = vec2(0.28 + 0.44 * hash12(pcell + 7.1), 0.28 + 0.44 * hash12(pcell + 23.4));
-                    float rad = 0.20 + 0.14 * hash12(pcell + 51.2);
-                    // Tiny cast shadow to lower-right
-                    float sh_d = length(pf - (tc_pos + vec2(0.11, 0.09)));
-                    col *= 1.0 - 0.35 * smoothstep(rad * 1.05, rad * 0.3, sh_d) * detail_fade;
-                    // Sunlit layered pine tree crown
-                    float td = length(pf - tc_pos);
-                    if (td < rad) {
-                        float crown = 1.0 - td / rad;
-                        float lit_p = clamp(0.65 - (pf.x - tc_pos.x) * 1.4 - (pf.y - tc_pos.y) * 1.2, 0.25, 1.25);
-                        vec3 pine_c = mix(vec3(0.08, 0.28, 0.12), vec3(0.22, 0.56, 0.22), crown) * lit_p;
-                        col = mix(col, pine_c, smoothstep(rad, rad * 0.55, td) * detail_fade);
+        }
+        // Project scenery after ground selection so roofs can cross a shoreline.
+        if (detail_fade>0.05 && u_b.w<0.92) {
+            vec3 bare = col;
+            vec2 cell = floor(mc*0.5);
+            vec2 local = mod(mc,2.0)-1.0;
+            float highest = 0.0;
+            // Look at neighbouring trunks too. Their tops can extend out of the cell.
+            for (int j=0;j<4;j++) {
+                vec2 offset = vec2(j%2,j/2)*sign(travel+vec2(0.00001));
+                vec2 centre = cell+offset;
+                float seed = hash12(mod(centre,128.0));
+                if (seed>=texture(u_tex_world,(centre*2.0+1.0)/MAP_SIZE).a) continue;
+                vec2 p = local-offset*2.0+vec2(hash12(mod(centre,128.0)+83.0),hash12(mod(centre,128.0)-23.0))*0.54-0.27;
+                float radius = 0.51+seed*0.25;
+                float shade = length(p-vec2(0.3,0.19));
+                if (highest==0.0) col *= 0.52+0.48*smoothstep(0.38,0.76,shade);
+                for (int tier=0;tier<2;tier++) {
+                    float base = float(tier)*0.46;
+                    float z = cone(p+base*travel,travel,radius-base*0.37,0.9);
+                    if (z>=0.0 && z+base>highest) {
+                        highest=z+base;
+                        vec2 side = normalize(p+highest*travel);
+                        col = mix(vec3(0.025,0.23,0.17),vec3(0.35,0.69,0.17),z+base*0.35)*(0.84-0.44*side.x);
                     }
                 }
             }
-
-            // Populous Villages: warm dirt plazas, conical thatched huts & hearth fires!
-            int vcount = int(u_extra.z + 0.5);
-            for (int vi = 0; vi < 10; vi++) {
-                if (vi >= vcount) break;
-                vec2 vd = wrap_delta(mc, u_villages[vi].xy);
-                float vdist = length(vd);
-                if (vdist < 6.8) {
-                    // Beaten warm earth plaza
-                    float plaza = 1.0 - smoothstep(2.4, 5.2, vdist);
-                    col = mix(col, vec3(0.76, 0.64, 0.43) * (0.9 + 0.18 * grain), plaza * 0.85);
-                    // Central hearth fire glow
-                    float fire_d = length(vd);
-                    float fire_flick = 0.85 + 0.15 * sin(now * 11.0 + float(vi) * 2.1);
-                    col += vec3(1.0, 0.52, 0.14) * exp(-fire_d * fire_d * 0.9) * 0.75 * fire_flick;
-                    if (fire_d < 0.42) {
-                        col = mix(vec3(1.0, 0.85, 0.35), vec3(1.0, 0.40, 0.12), fire_d / 0.42);
-                    }
-                    // 4 miniature thatched wooden huts clustered around the hearth
-                    for (int hi = 0; hi < 4; hi++) {
-                        float ang = u_villages[vi].w + float(hi) * 1.5708 + 0.35;
-                        vec2 hpos = vec2(cos(ang), sin(ang)) * (2.25 + 0.35 * mod(float(hi), 2.0));
-                        vec2 hd = vd - hpos;
-                        float hrad = 0.92;
-                        // Hut ground shadow
-                        float hsh = length(hd - vec2(0.24, 0.22));
-                        col *= 1.0 - 0.42 * smoothstep(hrad * 1.05, hrad * 0.2, hsh);
-                        float dist_h = length(hd);
-                        if (dist_h < hrad) {
-                            float cone = 1.0 - dist_h / hrad;
-                            float roof_lit = clamp(0.68 - (hd.x + hd.y) * 0.48, 0.35, 1.32);
-                            // Warm terracotta-straw thatched roof with timber peak
-                            vec3 thatch = mix(vec3(0.78, 0.30, 0.18), vec3(0.95, 0.74, 0.36), cone * 0.75 + 0.15);
-                            // Subtle wooden eaves ring
-                            float eave = smoothstep(0.72, 0.92, dist_h / hrad);
-                            thatch = mix(thatch, vec3(0.96, 0.91, 0.76), eave * 0.75);
-                            col = mix(col, thatch * roof_lit, smoothstep(hrad, hrad * 0.76, dist_h));
-                            if (dist_h < 0.20) col = vec3(0.45, 0.24, 0.14);
-                        }
-                    }
-                }
+            for (int vi=0;vi<10;vi++) {
+                if (vi>=int(u_extra.z+0.5)) break;
+                vec2 delta = wrap_delta(mc,u_villages[vi].xy);
+                if (dot(delta,delta)<55.0)
+                    col = settlement(col,delta,travel,u_villages[vi].w,now);
             }
+            col = mix(col,bare,smoothstep(0.72,0.92,u_b.w));
         }
         return vec4(col, h);
     }
@@ -248,7 +271,7 @@ let PLANET_FS = embed_shader("frag", """
             vec2 mc = mf * MAP_SIZE;
             float mw = 0.0;
             vec2 ms = vec2(0.0);
-            vec3 mcol = eval_map_surface(mc, now, 0.35, mw, ms).rgb * 0.90;
+            vec3 mcol = eval_map_surface(mc, vec2(0.0), now, 0.35, mw, ms).rgb * 0.90;
 
             // Subtle map grid lines
             vec2 gline = abs(fract(mf * 4.0) - 0.5);
@@ -321,7 +344,9 @@ let PLANET_FS = embed_shader("frag", """
             float detail_fade = 1.0 - smoothstep(0.4, 2.2, along * K / 95.0);
             float is_water = 0.0;
             vec2 slope_xy = vec2(0.0);
-            vec4 surf = eval_map_surface(mc, now, detail_fade, is_water, slope_xy);
+            vec3 tangent = ray - n*dot(ray,n);
+            vec2 travel = vec2(-tangent.x,tangent.y)/max(0.5,-dot(ray,n));
+            vec4 surf = eval_map_surface(mc, travel, now, detail_fade, is_water, slope_xy);
             vec3 albedo = surf.rgb;
 
             // Perturb surface normal gently for water shimmer
@@ -353,6 +378,10 @@ let PLANET_FS = embed_shader("frag", """
             float atmo_glow = rim * (0.22 + 0.78 * day);
             vec3 atmo_col = mix(vec3(0.28, 0.56, 1.0), vec3(0.56, 0.80, 1.0), rim0);
             col = mix(col, atmo_col, clamp(atmo_glow * 0.72, 0.0, 0.82));
+
+            // Wind carries broken cloud banks across the globe at orbital scale.
+            float clouds = noise2(mc*0.037+now*0.04)+0.4*noise2(mc*0.119+now*0.075);
+            col = mix(col,vec3(0.98,0.98,1.0)*lit,smoothstep(0.86,1.23,clouds)*smoothstep(0.48,1.0,u_b.w)*0.82);
 
             // Glowing orange wrap-around tile edge line when toggled on
             if (show_edge) {
@@ -539,7 +568,7 @@ fn build_world() {
                 let dy = abs(y - village_y[j]);
                 let wx = min(dx, SIZE - dx);
                 let wy = min(dy, SIZE - dy);
-                if wx * wx + wy * wy < 9.0 * 9.0 { fr = 0.0; }
+                if wx * wx + wy * wy < 4.5 * 4.5 { fr = 0.0; }
             }
             let i = c * 4;
             map_rgba[i] = clamp(h * 255.0, 0.0, 255.0) as u8;
@@ -565,8 +594,8 @@ fn build_world() {
         if score > best_score { best_score = score; best = i; }
     }
     if village_count > 0 {
-        focus_x = (village_x[best] - 6.0 + SIZE) % SIZE;
-        focus_y = (village_y[best] + 5.0 + SIZE) % SIZE;
+        focus_x = (village_x[best] - 2.0 + SIZE) % SIZE;
+        focus_y = (village_y[best] + 1.8 + SIZE) % SIZE;
     }
 }
 

@@ -22,13 +22,7 @@ let NEED_COLORS = ["#ff9a4d", "#5aa8ff", "#f2d15c", "#5fe0d0", "#e07aff"];
 // How fast each need runs down, per second.
 let DECAY = [0.011, 0.008, 0.013, 0.009, 0.012];
 
-// Aligned directly with the 3D Blender suburban house interior (sims-house.webp):
-// 0 Fridge (NE kitchen), 1 Bed (NW bedroom), 2 Toilet (SW bathroom), 3 Tub (SW bathroom),
-// 4 Sofa (SE living room), 5 TV (SE living room).
-let OX = [135.0, 11.0, 10.0, 8.0, 105.0, 109.0];
-let OY = [7.0, 10.0, 59.0, 80.0, 77.0, 54.0];
-let OW = [14.0, 34.0, 9.0, 22.0, 34.0, 26.0];
-let OH = [14.0, 24.0, 10.0, 12.0, 11.0, 7.0];
+// Use points beside the fridge, bed, toilet, bath, sofa and television respectively.
 let SX = [131.0, 49.0, 24.0, 33.0, 122.0, 122.0];
 let SY = [22.0, 24.0, 64.0, 81.0, 73.5, 65.0];
 let SEC = [2.0, 5.0, 2.0, 3.0, 3.5, 4.0];   // seconds a use takes
@@ -41,7 +35,7 @@ let ADVERT = [0.55, 0.0, 0.0, 0.0, 0.0,
               0.0, 0.0, 0.0, 0.0, 0.95];
 // Clean spots for each object's score badge.
 let LX = [142.0, 28.0, 15.0, 19.0, 122.0, 122.0];
-let LY = [22.5, 36.5, 71.0, 73.5, 89.5, 48.0];
+let LY = [25.0, 39.0, 72.0, 95.0, 93.0, 46.0];
 
 let PERSON = ["#4ea6ff", "#ff8c52"];
 let FOCUS = ["#9ed2ff", "#ffc7a3"];
@@ -249,97 +243,36 @@ fn motive_color(v: f64) -> const u8[:] {
     return "#ff3648";
 }
 
-// Iconic rotating 3D faceted Sims Plumbob diamond floating cleanly overhead!
-fn draw_plumbob(x: f64, y: f64, mood_val: f64, time: f64, phase: f64) {
-    let bob = sin(time * 3.8 + phase) * 0.9;
-    let cy = y + bob;
-    let spin = cos(time * 3.0 + phase);     // -1 .. 1 shifts inner facet edge horizontally for 3D spin!
-
-    // Plumbob color palette shifts emerald -> amber -> crimson with mood.
-    var dark = "#128f42";
-    var mid = "#2ee86c";
-    var bright = "#9effb8";
-    var glow_c = "rgba(46,232,108,0.45)";
-    if mood_val <= 0.35 && mood_val > 0.16 {
-        dark = "#b88a14";
-        mid = "#ffd43b";
-        bright = "#fff4a8";
-        glow_c = "rgba(255,212,59,0.45)";
-    } else if mood_val <= 0.16 {
-        dark = "#9e1424";
-        mid = "#ff3648";
-        bright = "#ff9ea8";
-        glow_c = "rgba(255,54,72,0.50)";
-    }
-
-    additive(true);
-    radial_glow(x, cy, 5.2, glow_c, "rgba(0,0,0,0.0)");
-    additive(false);
-
-    // Crisp dark crystal silhouette backing.
-    let rx = 2.6;
-    let ry = 4.2;
-    quad(x, cy - ry - 0.5, x + rx + 0.5, cy, x, cy + ry + 0.5, x - rx - 0.5, cy, "rgba(8,14,12,0.75)");
-
-    // 4 faceted 3D rotating octahedron faces!
-    let mx = x + spin * rx * 0.65;
-    // Left top & bottom facets
-    tri(x, cy - ry, x - rx, cy, mx, cy, if spin > 0 { bright } else { mid });
-    tri(x, cy + ry, x - rx, cy, mx, cy, if spin > 0 { mid } else { dark });
-    // Right top & bottom facets
-    tri(x, cy - ry, mx, cy, x + rx, cy, if spin > 0 { mid } else { bright });
-    tri(x, cy + ry, mx, cy, x + rx, cy, if spin > 0 { dark } else { mid });
-
-    // Razor-crisp bright crystal center ridge highlight.
-    line_w(x, cy - ry + 0.3, mx, cy, "rgba(255,255,255,0.72)", 0.45);
-    line_w(x - rx + 0.3, cy, x + rx - 0.3, cy, "rgba(255,255,255,0.38)", 0.35);
-}
-
-// Cute animated Sim walking between furniture + floating emerald Plumbob + crisp motive strip.
-fn draw_person(p: i64, time: f64) {
+fn resident(p: i64, time: f64) {
     let x = px_[p];
     let y = py_[p];
-    let low = emptiest_need(p);
-    let walking = state[p] == 1;
-    let step_sway = if walking { sin(stride_[p] * 0.65) * 1.4 } else { 0.0 };
-
-    // Contact shadow + active interaction ring pulse.
-    ell(x + 0.7, y + 1.4, 3.8, 2.2, "rgba(0,0,0,0.44)");
-    if state[p] == 2 {
-        let pulse = 4.8 + 1.4 * sin(time * 8.0);
-        additive(true);
-        radial_glow(x, y, 7.5, "rgba(130,255,190,0.28)", "rgba(0,0,0,0.0)");
-        additive(false);
-        ring_w(x, y, pulse, FOCUS[p], 0.75);
+    let walk = state[p] == 1;
+    let stride = if walk { sin(stride_[p]*0.55)*1.8 } else { 0.0 };
+    if state[p] == 2 { hoop3(x, y, 0.6, 5 + sin(time*7)*0.6, 0.38, FOCUS[p], NEON); }
+    push3(x, y, 0.5, face_[p] - PI/2);
+    let hair = if p == 0 { "#5c2c26" } else { "#2b2235" };
+    for j in 2 {
+        let side = j*2 - 1;
+        rod3(side, 0, 5, side, side*stride, 1, 0.95, "#313455");
+        shape3(ROUND, side, side*stride + 0.4, 1, 2, 3, 1.6, WHITE);
+        rod3(side*2, 0, 7, side*2.7, -side*stride, 4, 0.9, PERSON[p]);
+        shape3(BALL, side*2.7, -side*stride, 4, 1.8, 1.8, 1.8, "#ffc397");
     }
+    shape3(ROUND, 0, 0, 5.8, 5, 4, 5.6, PERSON[p]);
+    shape3(BALL, 0, 0, 10, 6, 6, 6, "#ffc397");
+    shape3(BALL, 0, -0.8, 11.6, 6.7, 6.3, 4.9, hair);
+    if p == 1 { shape3(BALL, 0, -2, 13.5, 3.8, 3.8, 3.8, hair); }
+    for j in 2 { shape3(BALL, j*2 - 1, 2.8, 10, 0.7, 0.65, 1, INK); }
+    shape3(GEM, 0, 0, 18 + sin(time*4), 4, 4, 6, motive_color(emptiest_need(p)), METAL, time*3);
+    pop3();
+}
 
-    // Top-down cute Sim body oriented cleanly along movement direction.
-    save();
-    translate(x, y);
-    rotate(face_[p]);
-    // Animated stepping shoes peeking out while walking.
-    if walking {
-        ell(step_sway, -1.6, 1.3, 0.9, "#2d2830");
-        ell(-step_sway, 1.6, 1.3, 0.9, "#2d2830");
-    }
-    // Cute sweater shoulders & swinging hands.
-    ell(step_sway * 0.5, -2.6, 1.0, 0.9, "#f5cfa8");
-    ell(-step_sway * 0.5, 2.6, 1.0, 0.9, "#f5cfa8");
-    ell(-0.3, 0, 2.4, 3.2, "#1c2430");
-    ell(-0.1, 0, 2.0, 2.7, PERSON[p]);
-    ell(0.1, 0, 1.2, 1.8, FOCUS[p]);
-    // Cute head & hair style (brown hair on Sim 0, dark bob on Sim 1).
-    ell(0.5, 0, 1.95, 1.95, "#ffdcb8");
-    arc_fill(0.2, 0, 2.05, 1.25, 2.0 * PI - 1.25, if p == 0 { "#4d3222" } else { "#2b1d28" });
-    restore();
-
-    // Iconic rotating Plumbob floating cleanly above the Sim!
-    let plumb_y = max(7.5, y - 9.8);
-    draw_plumbob(x, plumb_y, low, time, p * 1.9);
-
+fn meters(p: i64, time: f64) {
+    let x = screen3(0, px_[p], py_[p], 9);
+    let y = screen3(1, px_[p], py_[p], 9);
     // Compact crisp motive bars tucked neatly beside the Sim (clamped cleanly inside frame).
-    let bx = clamp(x + 5.2, 5.0, 138.0);
-    let by = clamp(y - 10.5, 5.5, 84.0);
+    let bx = if x > 124 { x - 19 } else { x + 5 };
+    let by = clamp(y - 10.5, 10.5, 84.0);
     round_rect(bx - 1.2, by - 1.2, 15.8, 11.4, 1.6, "rgba(10,14,22,0.86)");
     box(bx - 1.0, by - 1.0, 15.4, 11.0, PERSON[p]);
     for n in NEEDS {
@@ -353,27 +286,74 @@ fn draw_person(p: i64, time: f64) {
     }
 }
 
-// Cozy subtle life touches on the 3D Blender furniture (active TV glow, subtle object labels).
-fn draw_house_life(time: f64) {
-    // Living room TV screen glows with animated blue-violet broadcast light when someone watches!
-    if busy[5] >= 0 && state[busy[5]] == 2 {
-        let flicker = 0.78 + 0.22 * sin(time * 14.0);
-        additive(true);
-        radial_glow(122, 60, 14.0 * flicker, "rgba(92,188,255,0.44)", "rgba(40,120,255,0.0)");
-        rect(112, 58.5, 20, 2.2, "#a8e0ff");
-        additive(false);
-    } else {
-        rect(113, 58.6, 18, 1.4, "#243b54");
-    }
+fn wall(x: f64, y: f64, w: f64, h: f64, z: f64) {
+    shape3(BLOCK, x, y, z/2, w, h, z, "#fff1ce");
+    shape3(BLOCK, x, y, z, w + 0.4, h + 0.4, 1.1, "#89442f", GRAIN);
+}
 
-    // Subtle crisp dark micro-tags on the 6 interactive objects so newcomers read the house instantly.
-    let olabels = ["FRIDGE", "BED", "TOILET", "TUB", "SOFA", "TV"];
-    for o in OBJECTS {
-        let cx = OX[o] + OW[o] * 0.5;
-        let cy = OY[o] + OH[o] * 0.5;
-        let pw = (olabels[o].len as f64) * 2.4 + 4.0;
-        round_rect(cx - pw * 0.5, cy - 2.3, pw, 4.6, 1.2, "rgba(10,14,20,0.68)");
-        label(olabels[o], cx, cy - 1.5, "#e6edf7", 2.9, 1);
+fn house(t: f64) {
+    scene3(t, -0.16 + angle3(), 0.93, 0.83, "#89c9e6", "#f7e9be", 80, 50, 2, 550);
+    shape3(BLOCK, 80, 50, -8, 400, 400, 6, "#79ae65", GRAIN);
+    shape3(BLOCK, 80, 50, -2.5, 156, 96, 5, "#98492d", GRAIN);
+    for j in 23 {
+        shape3(BLOCK, 80, 6 + j*4, 0, 152, 4, 0.55, if j%3 == 0 { "#f8c283" } else { "#e7a36f" }, GRAIN);
+    }
+    wall(80, 3, 156, 2, 13);
+    for j in 2 {
+        wall(3 + 154*j, 50, 2, 94, 6);
+        for k in 5 { pine3(-6 + j*172, 12 + k*20, -5, 1 + 0.4*sin(k*3.4)); }
+        let x = 26 + j*96;
+        shape3(BLOCK, x, 4, 8, 26, 1, 9, "#96e4ff", NEON);
+        for k in 3 { shape3(BLOCK, x - 13 + k*13, 4.6, 8, 1, 1, 10, WHITE); }
+    }
+    wall(30, 50, 54, 2, 7);
+    wall(57, 12, 2, 19, 9);
+    wall(57, 42, 2, 16, 7);
+    wall(57, 81, 2, 31, 5);
+    wall(98, 21, 2, 37, 9);
+    wall(135, 49, 42, 2, 6);
+    wall(98, 85, 2, 22, 6);
+
+    // Quilt, pillows and a pair of bedside lamps.
+    shape3(BLOCK, 28, 22, 2, 35, 25, 4, "#834834", GRAIN);
+    shape3(ROUND, 28, 22, 5, 34, 24, 4, WHITE);
+    shape3(ROUND, 33, 22, 7, 24, 25, 4, "#8970d9");
+    for j in 2 {
+        shape3(ROUND, 16, 16 + j*12, 8, 7, 10, 4, "#ffefd6");
+        shape3(DRUM, 9, 8 + j*30, 4, 5, 5, 8, "#ac5f44");
+        shape3(CONE, 9, 8 + j*30, 10, 7, 7, 6, "#ffda79", NEON);
+    }
+    for j in 5 { shape3(BLOCK, 24 + j*4, 22, 9, 1, 22, 0.2, "#c8a9ff"); }
+    // Fridge, counter, hob and sink.
+    shape3(ROUND, 142, 14, 10, 14, 14, 20, "#58dacb");
+    for j in 2 { shape3(ROUND, 138, 21, 6 + j*10, 1, 1.5, 6, WHITE); }
+    shape3(BLOCK, 118, 11, 4, 32, 12, 8, "#368e8c");
+    shape3(BLOCK, 118, 11, 8, 33, 13, 1, "#fff4d8");
+    shape3(ROUND, 111, 11, 8.6, 10, 8, 0.8, "#6298b1", METAL);
+    for j in 4 { shape3(DRUM, 123 + j%2*5, 8 + j/2*5, 8.7, 4, 4, 0.5, INK); }
+    // Tiled bathroom and porcelain fixtures.
+    for j in 48 {
+        shape3(BLOCK, 7 + j%8*6.5, 55 + j/8*7.4, 0.3, 6.5, 7.4, 0.4,
+               if (j + j/8)%2 == 0 { "#9adeea" } else { "#66b6c8" });
+    }
+    shape3(ROUND, 19, 86, 3, 23, 13, 6, WHITE);
+    shape3(ROUND, 19, 86, 6, 20, 10, 1, "#54dbe5");
+    shape3(ROUND, 14, 60, 5, 9, 4, 10, WHITE);
+    shape3(BALL, 14, 65, 3, 9, 11, 6, WHITE);
+    shape3(BALL, 14, 65, 5.8, 5, 6, 1, "#86bad7");
+    // Living room.
+    shape3(DRUM, 122, 70, 0.4, 43, 31, 0.45, "#ffcf69", GRAIN);
+    shape3(ROUND, 122, 86, 6, 35, 4, 12, "#d95648");
+    for j in 3 { shape3(ROUND, 111 + j*11, 81, 3, 11, 10, 6, "#ff8056"); }
+    for j in 2 { shape3(ROUND, 106 + j*32, 81, 4, 4, 12, 8, "#e65c42"); }
+    shape3(BLOCK, 122, 56, 2, 29, 8, 4, "#7b4335");
+    shape3(BLOCK, 122, 56, 10, 23, 2, 13, INK);
+    shape3(BLOCK, 122, 57, 10, 21, 0.3, 11, if busy[5] >= 0 { "#66eeff" } else { "#39507d" }, NEON);
+    for j in 4 {
+        let x = 46 + j%2*103;
+        let y = 10 + j/2*77;
+        shape3(DRUM, x, y, 2, 6, 6, 4, "#ec7945");
+        for k in 5 { shape3(BALL, x + 2*sin(k*2.4), y + 2*cos(k*2.4), 7, 3, 3, 9, "#37965a", 0, k*2.4, 0.6); }
     }
 }
 
@@ -386,51 +366,46 @@ export "sim-needs" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     let target = floor(t * RATE) as i64;
     while ticks < target { sim_tick(smart, decay); }
 
-    // Cozy 3D top-down suburban house interior (Blender diorama)!
-    draw_image("blender/sims-house.webp", 0, 0, W, H);
-    draw_house_life(time);
-
-    // Highlight targeted objects & walking paths.
+    house(time);
     for p in 2 {
-        if state[p] == 0 { continue; }
-        let o = goal[p];
-        let c = PERSON[p];
-        // Glowing highlight bracket around the chosen furniture piece.
-        round_rect(OX[o] - 1.2, OY[o] - 1.2, OW[o] + 2.4, OH[o] + 2.4, 1.8, "rgba(255,255,255,0.06)");
-        box(OX[o] - 1.0, OY[o] - 1.0, OW[o] + 2.0, OH[o] + 2.0, c);
+        resident(p, time);
         if state[p] == 1 {
             var x = px_[p];
             var y = py_[p];
             for i in wi[p]..wn[p] {
-                line_w(x, y, wx[p * 8 + i], wy[p * 8 + i], c, 0.85, 1.8, 1.8);
-                x = wx[p * 8 + i];
-                y = wy[p * 8 + i];
+                let u = wx[p*8 + i];
+                let v = wy[p*8 + i];
+                if hypot(u - x, v - y) > 0.1 { rod3(x, y, 0.9, u, v, 0.9, 0.6, PERSON[p], NEON); }
+                x = u;
+                y = v;
             }
         }
     }
+    finish3();
 
     // Crisp utility score pills for the latest decision!
     if board_owner >= 0 && smart {
         for o in OBJECTS {
+            let x = screen3(0, LX[o], LY[o], 1);
+            let y = clamp(screen3(1, LX[o], LY[o], 1), 10, 94);
             let val = max(0.0, board[o]) * 100.0;
             let best_mark = goal[board_owner] == o;
-            round_rect(LX[o] - 6.8, LY[o] - 0.8, 13.6, 5.2, 1.3,
+            round_rect(x - 6.8, y - 0.8, 13.6, 5.2, 1.3,
                        if best_mark { "rgba(12,34,26,0.92)" } else { "rgba(10,14,22,0.84)" });
-            box(LX[o] - 6.6, LY[o] - 0.6, 13.2, 4.8, if best_mark { "#3ef58a" } else { PERSON[board_owner] });
-            label_number(val, 0, LX[o], LY[o] + 0.1, if best_mark { "#8effbe" } else { FOCUS[board_owner] }, 3.4, 1);
+            box(x - 6.6, y - 0.6, 13.2, 4.8, if best_mark { "#3ef58a" } else { PERSON[board_owner] });
+            label_number(val, 0, x, y + 0.1, if best_mark { "#8effbe" } else { FOCUS[board_owner] }, 3.4, 1);
         }
     }
 
-    for p in 2 { draw_person(p, time); }
+    for p in 2 { meters(p, time); }
 
-    // Top-center Sims Legend card cleanly nestled in the central hardwood hall.
-    round_rect(59.0, 4.5, 38.0, 29.0, 2.2, "rgba(9,14,22,0.86)");
-    box(59.2, 4.7, 37.6, 28.6, if smart { "rgba(46,232,108,0.55)" } else { "rgba(255,77,94,0.55)" });
-    label(if smart { "BEST SCORE" } else { "RANDOM" }, 78.0, 6.4, if smart { "#4ef28a" } else { "#ff6b7a" }, 3.6, 1);
+    // Keep the key above the cutaway so it never covers a doorway.
+    round_rect(14, 1, 132, 7, 2, "#101929ec");
+    label(if smart { "BEST SCORE" } else { "RANDOM" }, 17, 3, if smart { "#4ef28a" } else { "#ff897a" }, 3.2);
     for n in NEEDS {
-        let ny = 11.8 + n * 4.2;
-        ell(63.2, ny + 1.4, 1.2, 1.2, NEED_COLORS[n]);
-        label(NEED_NAMES[n], 66.2, ny, NEED_COLORS[n], 3.2);
+        let x = 43 + n*21;
+        ell(x, 4.5, 1.15, 1.15, NEED_COLORS[n]);
+        label(NEED_NAMES[n], x + 2.2, 3, NEED_COLORS[n], 3.1);
     }
 
     // Bottom-center Sims-style green-to-red Emptiest Motive panel!

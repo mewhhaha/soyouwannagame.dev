@@ -118,7 +118,7 @@ export function CodeView(props: { demo: string; initialHtml?: string }) {
             <a href={blob("src/demos/sparring.goose")}>Fighter animation</a> ·{" "}
           </>
         )}
-        {playlistById.get("niche-games")?.lessons.includes(props.demo) && (
+        {(props.demo === "sim-needs" || playlistById.get("niche-games")?.lessons.includes(props.demo)) && (
           <>
             <a href={blob("src/engine/miniatures.ts")}>3D meshes and lighting</a> ·{" "}
           </>

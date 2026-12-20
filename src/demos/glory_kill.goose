@@ -326,28 +326,10 @@ fn draw_enemy(e: Enemy) {
     ell(e.x, e.y + 4.8, 6.2, 2.2, "#060304");
     opacity(1.0);
 
-    // Horned Hell Imp / Demon body.
-    let body_dark = if e.flash > 0 { WHITE } else if dazed { (if in_reach { "#b84312" } else { "#1a526e" }) } else { "#6b1b1f" };
-    let body_mid = if e.flash > 0 { WHITE } else if dazed { (if in_reach { "#ff8826" } else { "#36c8f5" }) } else { "#b52f2c" };
-    let horn_col = if e.flash > 0 { WHITE } else if dazed { "#ffe6a8" } else { "#d9c29c" };
-
-    // Swept demon horns.
-    tri(e.x - 3.6, e.y - 3.0, e.x - 1.4, e.y - 4.4, e.x - 6.6, e.y - 7.8, "#170b0b");
-    tri(e.x - 3.4, e.y - 3.2, e.x - 1.8, e.y - 4.3, e.x - 6.1, e.y - 7.2, horn_col);
-    tri(e.x + 3.6, e.y - 3.0, e.x + 1.4, e.y - 4.4, e.x + 6.6, e.y - 7.8, "#170b0b");
-    tri(e.x + 3.4, e.y - 3.2, e.x + 1.8, e.y - 4.3, e.x + 6.1, e.y - 7.2, horn_col);
-
-    // Armored demonic shoulders & head.
-    ell(e.x, e.y + 0.5, 6.0, 5.4, "#1a0a0c");
-    ell(e.x, e.y + 0.4, 5.2, 4.7, body_dark);
-    ell(e.x, e.y - 0.6, 4.3, 3.8, body_mid);
-    // Glowing demonic eyes & jagged maw.
-    let eye_col = if dazed { "#fff5b8" } else { "#ffdf40" };
-    tri(e.x - 3.0, e.y - 1.8, e.x - 0.8, e.y - 0.8, e.x - 2.6, e.y - 0.3, eye_col);
-    tri(e.x + 3.0, e.y - 1.8, e.x + 0.8, e.y - 0.8, e.x + 2.6, e.y - 0.3, eye_col);
-    rect(e.x - 2.0, e.y + 1.4, 4.0, 1.3, "#1a0808");
-    rect(e.x - 1.2, e.y + 1.5, 0.8, 0.8, "#f0e2c8");
-    rect(e.x + 0.4, e.y + 1.5, 0.8, 0.8, "#f0e2c8");
+    let beat = sim_time()*6 + e.y*0.02;
+    let pose = if dazed || sin(beat) > 0.3 { 1 } else { 0 };
+    draw_frame("expedition/combat.webp", 2, pose, 3, 2, e.x - 10, e.y - 9, 20, 18, e.x < w.x);
+    if e.flash > 0 { fire_frame(e.x, e.y, 22, 0, true); }
 
     // Crisp mini demon HP bar.
     round_rect(e.x - 5.8, e.y - 10.6, 11.6, 2.3, 0.7, "#0b0708");
@@ -527,6 +509,7 @@ export "glory-kill" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     if w.ring.age < 0.35 {
         let u = w.ring.age / 0.35;
         let fade = 1.0 - u;
+        fire_frame(w.ring.x, w.ring.y, 41, u*4, true);
         additive(true);
         opacity(fade * 0.7);
         radial_glow(w.ring.x, w.ring.y, 8.0 + u * 16.0, "#ff7a1f", "#00000000");

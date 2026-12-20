@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="144" height="96" viewBox="0 0 144 96">
+  <defs>
+    <linearGradient id="sun" x2="0" y2="1">
+      <stop stop-color="#fff993"/><stop offset=".42" stop-color="#accf35"/><stop offset="1" stop-color="#236026"/>
+    </linearGradient>
+    <path id="blade" d="M0 0Q-5-42-34-60Q-10-52 7 0Z"/>
+    <g id="tuft">
+      <use href="#blade"/><use href="#blade" transform="rotate(18) scale(.8 1.2)"/>
+      <use href="#blade" transform="scale(-1 .65)"/><use href="#blade" transform="scale(-.5 1)"/>
+      <use href="#blade" transform="rotate(-20) scale(.8)"/>
+    </g>
+  </defs>
+  <g fill="url(#sun)">
+    <use href="#tuft" transform="translate(48 95) scale(.84)"/>
+    <use href="#tuft" transform="translate(92 95) scale(-1 1.2)"/>
+    <use href="#tuft" transform="translate(67 96) scale(.75 .65)"/>
+  </g>
+</svg>

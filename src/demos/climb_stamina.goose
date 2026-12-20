@@ -120,93 +120,26 @@ fn step(ctrl: Pad, limit: bool, size: f64) {
     }
 }
 
-fn draw_cliff_tier(x: f64, y: f64, width: f64, h: f64, top_col: const u8[:], bot_col: const u8[:], hi_col: const u8[:], sh_col: const u8[:], seed: f64) {
-    grad_rect(x, y, width, h, top_col, bot_col);
-    // Angular cel-shaded Hyrule rock facets and weathered strata.
-    var sx = x + 3.0;
-    var idx = 0;
-    while sx < x + width - 2.0 {
-        let bw = 8.0 + ((idx * 5 + (seed as i64)) % 4) * 3.0;
-        let bh = 7.0 + ((idx * 3 + (seed as i64)) % 3) * 4.5;
-        let sy = y + 4.5 + ((idx * 7 + (seed as i64)) % 5) * 4.2;
-        if sy < 98.0 {
-            let ex = min(x + width, sx + bw);
-            let ey = min(100.0, sy + bh);
-            quad(sx, sy, ex, sy + 1.2, ex - 1.5, ey, sx + 0.8, ey - 1.0, if idx % 2 == 0 { hi_col } else { sh_col });
-            line_w(sx, sy, ex, sy + 1.2, "#3a2b22", 0.45);
-        }
-        sx += bw + 3.5;
-        idx += 1;
-    }
-}
-
-fn draw_grass_ledge(fx: f64, tx: f64, y: f64) {
-    let span = tx - fx;
-    // Soft underside shadow cast by the turf overhang onto the rock.
-    opacity(0.45);
-    rect(fx, y + 2.4, span, 2.2, "#241b16");
-    opacity(1.0);
-    // Sculpted layered emerald turf.
-    grad_rect(fx, y - 0.3, span, 3.2, "#7ee04f", "#2f8f3b");
-    rect(fx, y - 0.5, span, 1.0, "#a9f264");
-    // Scalloped grass edge tufts hanging over the stone lip.
-    var gx = fx + 1.5;
-    var k = 0;
-    while gx < tx - 1.5 {
-        let th = 1.6 + (k % 3) * 0.55;
-        tri(gx - 1.6, y + 2.2, gx + 1.6, y + 2.2, gx, y + 2.2 + th, if k % 2 == 0 { "#399e42" } else { "#2b7c35" });
-        // Tiny sunlit grass blades & wildflowers along the top.
-        if k % 3 == 0 {
-            tri(gx - 0.6, y - 0.3, gx + 0.4, y - 0.3, gx + 0.2, y - 2.3, "#6bd94a");
-        }
-        if k % 7 == 2 {
-            ell(gx + 0.5, y - 1.1, 0.75, 0.75, if k % 2 == 0 { "#ffe666" } else { "#7fd8ff" });
-        }
-        gx += 4.2;
-        k += 1;
-    }
-    line_w(fx, y - 0.4, tx, y - 0.4, "#24572a", 0.55);
-}
-
 fn draw_cliffs() {
-    // Ground terrace on the left.
-    draw_cliff_tier(0.0, FLOOR[0], FACE[0], 100.0 - FLOOR[0], "#94714c", "#59412e", "#ad875d", "#6e5139", 1.0);
-    // Three stepped Hyrule limestone cliffs rising to the summit.
-    draw_cliff_tier(FACE[0], FLOOR[1], 160.0 - FACE[0], 100.0 - FLOOR[1], "#c7a373", "#70533b", "#dbb887", "#8a6849", 3.0);
-    draw_cliff_tier(FACE[1], FLOOR[2], 160.0 - FACE[1], 100.0 - FLOOR[2], "#b89364", "#624833", "#cfa978", "#7d5d41", 7.0);
-    draw_cliff_tier(FACE[2], FLOOR[3], 160.0 - FACE[2], 100.0 - FLOOR[3], "#ab8659", "#543d2c", "#c49e6e", "#6e5138", 11.0);
-
-    // Climbable cliff walls: sunlit stone edge, weathered fissures, and grippable rock holds.
-    for k in 3 {
-        let fx = FACE[k];
-        let top = FLOOR[k + 1];
-        let bot = FLOOR[k];
-        // Bright sunlit left rim on each vertical rock face.
-        rect(fx, top + 2.0, 2.2, bot - top - 2.0, "#e2c391");
-        // Weathered climbing holds & dark diagonal rock cracks.
-        var yy = top + 4.0;
-        var step_i = 0;
-        while yy < bot - 2.0 {
-            let hx = fx + 1.8 + (step_i % 2) * 2.4;
-            round_rect(hx, yy, 2.8, 1.3, 0.5, "#edd2a4");
-            line_w(hx, yy + 1.4, hx + 2.8, yy + 1.4, "#4b3628", 0.55);
-            if step_i % 2 == 0 {
-                line_w(fx + 0.6, yy + 2.5, fx + 5.0, yy + 4.4, "#4e392b", 0.45);
-            } else {
-                ell(fx + 3.2, yy + 2.8, 1.2, 0.7, "#4d9e44");
-            }
-            yy += 5.2;
-            step_i += 1;
-        }
-        // Crisp cel-shaded contour line along the vertical climbing face.
-        line_w(fx, top, fx, bot, "#2f221a", 1.1);
-    }
-
-    // Lush emerald grass caps along every resting ledge and summit.
     for k in 4 {
-        let fx = if k == 0 { 0.0 } else { FACE[k - 1] };
-        let tx = if k == 3 { 160.0 } else { FACE[k] };
-        draw_grass_ledge(fx, tx, FLOOR[k]);
+        let x = if k == 0 { 0.0 } else { FACE[k - 1] };
+        let end = if k == 3 { W } else { FACE[k] };
+        let y = FLOOR[k];
+        let width = end - x;
+        for i in 3 {
+            draw_frame("expedition/cliff.webp", 0, 0, 1, 1, x, y + i*34, width + 0.1, 34.2, (k + i)%2 == 0);
+        }
+        grad_rect(x, y, width, H - y, "#21183700", "#171136b0");
+        draw_frame("expedition/turf.webp", 0, 0, 1, 2, x, y - 2, width, 8, k%2 == 0);
+        if k > 0 {
+            let bottom = FLOOR[k - 1];
+            line_w(x, y, x, bottom, "#312443", 0.8);
+            for j in 4 {
+                let v = y + 4 + j*4.8;
+                line_w(x - 0.6, v + 0.5, x + 1.7, v, "#34203a", 1.4);
+                line_w(x - 0.6, v, x + 1.7, v - 0.5, "#ffdc8a", 0.8);
+            }
+        }
     }
 
     // Summit shrine-style beacon pennant so the goal reads clearly.
@@ -226,48 +159,27 @@ fn draw_cliffs() {
 }
 
 fn draw_climber(x: f64, y: f64, mode: i64, clock: f64) {
-    let sh = 21.5;
-    let sw = sh * 0.4406;
+    let size = 18.0;
     if mode == 1 {
-        // Climbing wall: cycle cleanly through all 6 animated hand-over-hand climbing frames!
-        let col = (floor(abs(y) * 0.65) % 6.0);
-        let sway = if w.moving > 0 { sin(y * 0.6) * 0.04 } else { 0.0 };
-        // Leap burst streaks and rock dust when jumping up the cliff.
+        let reach = [0, 1, 2, 1];
+        let frame = reach[(floor(y*0.52) as i64)%4];
+        draw_frame("expedition/ascent.webp", frame, 1, 3, 2, x - 10, y - size, size, size);
         if w.leap_left > 0 {
-            opacity(0.7);
-            line_w(x - 3.0, y + 1.0, x - 3.0, y + 8.0, "#e6fff8", 0.8);
-            line_w(x + 1.5, y + 2.0, x + 1.5, y + 9.5, "#7df2ff", 0.7);
-            ell(x + 2.0, y + 2.0, 2.6, 1.6, "#efe0c4");
-            opacity(1.0);
+            for j in 6 { ell(x + sin(j*4.0)*2, y + j*1.6, 0.45, 0.7, "#fff3c9"); }
         }
-        // Subtle shadow cast on the cliff face beside the climber.
-        opacity(0.28);
-        ell(x + 2.0, y - 9.0, 2.4, 6.8, "#241a14");
-        opacity(1.0);
-        draw_frame("sprites/climber-botw-sheet.webp", col, 0.0, 6.0, 1.0, x - sw * 0.55, y - sh + 1.4, sw, sh, false, sway);
-    } else if mode == 2 {
-        // Exhausted fall back to the ledge below.
-        opacity(0.55);
-        line_w(x - 4.0, y - 16.0, x - 4.0, y - 24.0, "#ffffff", 0.65);
-        line_w(x + 4.0, y - 14.0, x + 4.0, y - 21.0, "#ffffff", 0.65);
-        opacity(1.0);
-        draw_frame("sprites/climber-botw-sheet.webp", 2.0, 0.0, 6.0, 1.0, x - sw * 0.5, y - sh + 1.5, sw, sh, false, -0.32);
     } else {
-        // Walking / resting on the grassy ledge.
         let walking = x > flat_from(w.k) + 0.4 && x < flat_to(w.k) - 0.4 && w.k < 3;
-        let bob = if walking { abs(sin(x * 0.7)) * 1.1 } else { sin(clock * 2.5) * 0.25 };
-        let tilt = if walking { sin(x * 0.7) * 0.07 } else { 0.0 };
-        opacity(0.32);
-        ell(x, y + 0.3, 5.2, 1.3, "#1c3319");
-        opacity(1.0);
-        draw_frame("sprites/climber-botw-sheet.webp", 0.0, 0.0, 6.0, 1.0, x - sw * 0.5, y - sh + 1.1 - bob, sw, sh, false, tilt);
+        let frame = if walking { 1 + floor(x*0.3)%2 } else { 0.0 };
+        let tilt = if mode == 2 { -0.42 } else { sin(clock*3)*0.018 };
+        if mode == 0 { ell(x, y, 5, 1, "#1c331973"); }
+        draw_frame("expedition/ascent.webp", frame, 0, 3, 2, x - 9, y - size + 1.2, size, size, false, tilt);
     }
 }
 
 fn draw_stamina_wheel(limit: bool) {
     let frac = clamp(w.stamina / w.size, 0.0, 1.0);
-    let wx = clamp(w.x - 13.5, 11.5, 146.0);
-    let wy = clamp(w.y - 16.5, 11.5, 86.0);
+    let wx = if w.x < 25 { w.x + 14 } else { w.x - 14 };
+    let wy = clamp(w.y - 12.5, 11.5, 86.0);
 
     if !limit {
         opacity(0.84);
@@ -283,7 +195,7 @@ fn draw_stamina_wheel(limit: bool) {
     let low = frac < 0.28;
     let flash = w.tired && (((w.age * 8.0) as i64) % 2 == 0);
     // Scale radius slightly with the size slider so larger stamina vessels read at a glance.
-    let rad = 5.6 + clamp((w.size - 45.0) / 75.0, 0.0, 1.0) * 2.0;
+    let rad = 4.4 + clamp((w.size - 45.0) / 75.0, 0.0, 1.0) * 2.0;
 
     let col = if flash || w.tired {
         "#ff3d47"

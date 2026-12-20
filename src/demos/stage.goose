@@ -583,3 +583,12 @@ fn skyline3(t: f64, neon: bool) {
         shape3(GEM, i*5, 100 - 125*p, -26, 0.4, 0.7, 0.4, GOLD, NEON);
     }
 }
+
+// The two GIF loops share a sheet so seeking and pausing pick an exact frame.
+fn fire_frame(x: f64, y: f64, size: f64, frame: f64, burst: bool) {
+    save();
+    additive(true);
+    draw_frame("expedition/fire.webp", floor(frame)%4, if burst { 1 } else { 0 }, 4, 2,
+               x - size/2, y - size/2, size, size);
+    restore();
+}

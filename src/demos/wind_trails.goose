@@ -76,17 +76,19 @@ fn trail(k: f64, head: f64, length: f64, thick: f64, curl: f64, start: f64, base
 
 // Grass leaning with the wind: each blade's tip is pushed along the gust, the root stays put.
 fn grass(t: f64, on: bool) {
-    for i in 90 {
-        let x = -2 + 164 * hash(i * 3.1);
-        let root = 80 + 16 * hash(i * 7.7);
-        let tall = 6 + 8 * hash(i * 5.3) + (root - 80) * 0.3;
-        let lean = if on { 2 + 7 * gust(x, t) + 0.6 * sin(t * 5 + x) } else { 1.0 };
-        let shade = if hash(i * 9.1) < 0.5 { "#3d7b55" } else { "#62a64c" };
-        let w = 0.6 + 0.03 * tall;
-        let mx = x + lean * 0.35;
-        let my = root - tall * 0.55;
-        quad(x - w, root, x + w, root, mx + w * 0.5, my, mx - w * 0.5, my, shade);
-        quad(mx - w * 0.5, my, mx + w * 0.5, my, x + lean, root - tall + lean * lean * 0.03, x + lean, root - tall + lean * lean * 0.03, "#8fd05a");
+    for i in 9 {
+        draw_frame("expedition/meadow.webp", 0, 0, 1, 1, i*19, 84 + 1.5*sin(i*2.7), 19.2, 20, i%2 == 1);
+    }
+    for i in 80 {
+        let x = -6 + 172 * hash(i * 3.1);
+        let y = 87 + 16 * hash(i * 7.7);
+        let h = 6 + 9 * hash(i * 5.3);
+        let lean = if on { 0.1 + 0.57 * gust(x, t) + 0.07 * sin(t*5 + x) } else { 0.0 };
+        save();
+        translate(x, y);
+        matrix(1, 0, -lean, 1, 0, 0);
+        draw_image("expedition/sedge.svg", -h, -h, h*2, h);
+        restore();
     }
 }
 
@@ -101,16 +103,14 @@ fn lean_fir(x: f64, y: f64, w: f64, h: f64, shear: f64) {
 
 export "wind-trails" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     let length = number_control("length", 0.4);
-    let thick = number_control("width", 1.4);
+    let thick = number_control("width", 1.4)*0.43;
     let curl = number_control("curl", 9);
     let leaning = toggle("lean");
 
     draw_image("bg/islands.webp");
     let sway = if leaning { 0.02 + 0.07 * gust(110, time) } else { 0.0 };
-    lean_fir(100, 22, 40, 58, sway);
-    lean_fir(134, 34, 30, 44, sway * 1.2);
-    rect(0, 79, 160, 22, "#1d4030");
-    rect(0, 84, 160, 20, "#17362a");
+    lean_fir(107, 30, 40, 58, sway);
+    lean_fir(134, 44, 30, 44, sway * 1.2);
     grass(time, leaning);
 
     for k in RIBBONS {
@@ -118,6 +118,15 @@ export "wind-trails" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) 
         let head = (phase % 1.0) * (1 + length) - 0.0;
         let base = 26 + 11 * k;
         trail(k, head, length, thick, curl, -40.0, base);
+    }
+    // Leaves share the ribbon path, but turn edge-on during each tumble.
+    for i in 21 {
+        let k = i%RIBBONS;
+        let s = (time/PERIOD + hash(i*3.1))%1.0;
+        let x = path_x(s, k, curl, -40);
+        let y = path_y(s, k, curl, 26 + 11*k) + 6*sin(i + time*3);
+        let h = 0.35 + 1.5*abs(cos(i + time*5));
+        draw_frame("expedition/leaf.svg", 0, 0, 1, 1, x, y, 3.6, h, false, sin(time*4 + i));
     }
     // Pointing releases a ribbon from the pointer: its loop opens right where you aim.
     if hover {
