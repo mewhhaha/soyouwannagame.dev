@@ -23,6 +23,7 @@ let CEIL  = ["...........vvv..",
 
 struct Level {
     hero: Body = Body { x: 12, y: 80, w: 8, h: 9 },
+    rotation: f64 = 0,
     gs: f64 = 1,             // 1 is gravity down, -1 is gravity up
     room: i64 = 0, flips: i64 = 0, dead: f64 = 0,
     ring: f64 = 0, cool: f64 = 0, deaths: i64 = 0,
@@ -37,6 +38,7 @@ fn start_room(room: i64) {
     lv.room = room;
     lv.hero = Body { x: 12, y: 80, w: 8, h: 9 };
     lv.gs = 1;
+    lv.rotation = 0;
 }
 
 fn spike_floor(col: i64) -> bool { col >= 0 && col < 16 && FLOOR[lv.room][col] == '^' }
@@ -87,6 +89,8 @@ fn step(ctrl: Pad, midair: bool, gravity: f64) {
         lv.ring = 0.3;
         lv.cool = 0.05;
     }
+    // A second flip reverses the turn from the current pose.
+    lv.rotation = approach(lv.rotation,if lv.gs < 0 { PI } else { 0.0 },STEP*PI/0.22);
     h.vx = approach(h.vx, ctrl.x * RUN, 1200 * STEP);
     h.vy = clamp(h.vy + lv.gs * gravity * STEP, -300.0, 300.0);
     move_body(h, SOLIDS[..], STEP);
@@ -99,6 +103,7 @@ fn step(ctrl: Pad, midair: bool, gravity: f64) {
         lv.hero.y = y;
         lv.hero.x = 4;
         lv.gs = keep;
+        if keep < 0 { lv.rotation = PI; }
         return;
     }
     lv.ticks += 1;
@@ -113,32 +118,58 @@ fn step(ctrl: Pad, midair: bool, gravity: f64) {
     if on_spike() { lv.dead = 0.6; lv.deaths += 1; }
 }
 
-fn hero(x: f64, y: f64, face: f64, gs: f64, ready: bool) {
-    save();
-    translate(x, y - 4.5);
-    scale(face * 1.3, gs * 1.3);
-    // Feet point the way gravity pulls. The antenna points the other way.
-    rect(-2.4, 1.6, 1.8, 2.0, "#b8bde0");
-    rect(0.6, 1.6, 1.8, 2.0, "#b8bde0");
-    rect(-3, -3, 6, 5, WHITE);
-    rect(-3, -3, 6, 1, "#c8ccf0");
-    rect(-0.4, -2.0, 3.4, 2.2, INK);
-    rect(0.4, -1.4, 1.0, 1.0, if ready { MINT } else { "#3a4a66" });
-    rect(1.8, -1.4, 0.9, 1.0, if ready { MINT } else { "#3a4a66" });
-    line(0, -3, 0, -5.0, "#b8bde0");
-    ell(0, -5.4, 0.9, 0.9, SUN);
-    restore();
-}
-
-fn spikes(col: i64, floor_side: bool) {
-    let x = col * TILE;
-    let y = if floor_side { TOP + 70.0 } else { TOP + 10.0 };
-    let base = if floor_side { y + 10.0 } else { y };
-    let tip = if floor_side { y + 4.5 } else { y + 5.5 };
-    for k in 2 {
-        let l = x + k * 5.0;
-        quad(l, base, l + 2.5, tip, l + 5.0, base, l + 5.0, base, "#ff5d6c");
+// Looking straight across the station keeps the floor and spikes on the
+// collision plane. The astronaut turns about the centre of the same body.
+fn station(t: f64, ready: bool) {
+    scene3(t,0,0,1,"#070b26","#532553",80,0,50,400);
+    for i in 145 {
+        let r = 0.4+scenic_seed(i);
+        shape3(BALL,scenic_seed(i+145)*265-52,-205,scenic_seed(i+290)*150-25,r,r,r,"#b5cdff",NEON);
     }
+    let worlds = ["#358bd8","#df5331","#9e63ea"];
+    shape3(BALL,54+lv.room*25,-133,19,90,90,90,worlds[lv.room],PLANET,t*0.14);
+    for i in 6 {
+        let x = i*38-14;
+        shape3(BLOCK,x,-35,50,4,5,85,"#324460",METAL);
+        for j in 2 {
+            let s = j*2-1;
+            rod3(x,-35,50+s*16,x+19,-35,50+s*38,1.3,"#43617b");
+            shape3(BLOCK,x,-32,50+s*22,1,1,10,"#5bf8ff",NEON);
+        }
+    }
+    for j in 2 {
+        let s = 1-2*j;
+        let z = 50+s*35;
+        for i in 16 {
+            let x = 5+i*TILE;
+            shape3(BLOCK,x,-7,z+8*s,9.85,22,16,"#202a43",METAL);
+            shape3(BLOCK,x,4,z+1.6*s,9.6,1,3,"#63758a",METAL);
+            shape3(BLOCK,x,4.6,z+0.6*s,8,1,0.8,if lv.gs == -s { "#41eefd" } else { "#496587" },NEON);
+            if i%2 == 0 { shape3(BLOCK,x,4,z+7*s,4,1,3,"#d68633",0,0,0,0.4); }
+            if (j == 0 && spike_ceil(i)) || (j == 1 && spike_floor(i)) {
+                for k in 2 {
+                    shape3(CONE,x-2.5+k*5,0,z-2.75*s,5,5,5.5,"#ff393b",NEON,0,PI*(1-j));
+                }
+            }
+        }
+    }
+    let h = lv.hero;
+    if lv.dead <= 0 {
+        let a = if h.facing < 0 { PI } else { 0.0 };
+        push3(h.x,0,100-TOP-h.y+4.5,a,PI*ease_in_out(lv.rotation/PI),0,0.64);
+        push3(0,0,-7);
+        scout3(if standing() { h.x*0.42 } else { 0.9 },"#e66016","#faffff",false);
+        shape3(ROUND,-3,0,6,3,7,7,"#ffb11a",NEON);
+        shape3(BLOCK,0,0,7,4.4,8.2,1.3,"#ffe75b",NEON);
+        shape3(BLOCK,0,3.8,10,5.4,1,3.7,"#1677bc",NEON);
+        shape3(BLOCK,0,-3.8,10,5.4,1,3.7,"#1677bc",NEON);
+        shape3(BALL,2,0,15,2.1,2.1,2.1,if ready { "#50ffbc" } else { "#e55528" },NEON);
+        pop3();
+        pop3();
+        light3(h.x,7,100-TOP-h.y+5,15);
+    }
+    finish3();
+    rect(0,0,160,11,"#090e22");
 }
 
 export "gravity-flip" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
@@ -151,29 +182,16 @@ export "gravity-flip" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool)
         step(ctrl, midair, gravity);
     }
 
-    // The room.
-    draw_image("bg/cosmos.webp");
-    rect(0, 0, W, H, "rgba(6,9,26,0.54)");
-    for i in 16 {
-        rect(i * TILE + 9.5, TOP + 10, 0.5, 70, "#171a38");
-    }
-    rect(0, TOP, 160, 10, STONE2);
-    rect(0, TOP + 9, 160, 1, STONE);
-    rect(0, TOP + 80, 160, 10, STONE2);
-    rect(0, TOP + 80, 160, 1, STONE);
-    for col in 16 {
-        if spike_floor(col) { spikes(col, true); }
-        if spike_ceil(col) { spikes(col, false); }
-    }
-    label("ROOM", 4, TOP + 2.5, INK, 5.0);
-    label_number(lv.room + 1, 0, 24, TOP + 2.5, INK, 5.0);
-    label("FLIPS", 136, TOP + 2.5, INK, 5.0, 2);
-    label_number(lv.flips, 0, 156, TOP + 2.5, INK, 5.0, 2);
+    station(sim_time(),midair || standing());
+    label("ROOM", 4, 3, WHITE, 5.0);
+    label_number(lv.room + 1, 0, 24, 3, WHITE, 5.0);
+    label("FLIPS", 136, 3, WHITE, 5.0, 2);
+    label_number(lv.flips, 0, 156, 3, WHITE, 5.0, 2);
 
     for i in 12 {
         if lv.trail_x[i] > -50 && lv.dead <= 0 {
             opacity(0.5 * (1.0 - i / 12.0));
-            ell(lv.trail_x[i], TOP + lv.trail_y[i], 3.2, 3.2, MINT);
+            ell(lv.trail_x[i], TOP + lv.trail_y[i], 1.75, 1.75, MINT);
             opacity(1.0);
         }
     }
@@ -190,6 +208,6 @@ export "gravity-flip" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool)
             ring(h.x, TOP + h.y - 4.5, 4.0 + 18.0 * (1.0 - lv.ring / 0.3), WHITE);
             opacity(1.0);
         }
-        hero(h.x, TOP + h.y, h.facing, lv.gs, midair || standing());
+
     }
 }

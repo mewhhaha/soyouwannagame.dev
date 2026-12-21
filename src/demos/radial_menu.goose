@@ -75,37 +75,64 @@ fn step(ctrl: Pad, wheel: bool, dead: f64, slow: bool) {
     w.wt += STEP * w.scale;
 }
 
-// Small generic icons, drawn from lines and ovals.
-fn icon(i: i64, x: f64, y: f64, c: const u8[:]) {
-    if i == 0 {
-        line(x - 4, y + 4, x + 4, y - 4, c);
-        line(x - 3, y - 1, x + 1, y + 3, c);
-    } else if i == 1 {
-        line(x - 3, y - 5, x - 3, y + 5, c);
-        line(x - 3, y - 5, x + 4, y, c);
-        line(x - 3, y + 5, x + 4, y, c);
-    } else if i == 2 {
-        ell(x, y + 1, 3.5, 3.5, c);
-        line(x + 2, y - 2, x + 4, y - 5, c);
-    } else if i == 3 {
-        line(x, y + 5, x, y, c);
-        line(x, y, x - 4, y - 5, c);
-        line(x, y, x + 4, y - 5, c);
-        ell(x, y - 2, 1.2, 1.2, c);
-    } else if i == 4 {
-        line(x - 4, y + 5, x + 2, y - 1, c);
-        cross(x + 3, y - 3, c, 3);
-    } else if i == 5 {
-        quad(x - 4, y - 4, x + 4, y - 4, x + 3, y + 2, x - 3, y + 2, c);
-        quad(x - 3, y + 2, x + 3, y + 2, x, y + 6, x, y + 6, c);
-    } else if i == 6 {
-        line(x - 1, y + 5, x + 1, y - 1, c);
-        ell(x + 1.5, y - 3, 2, 3, c);
-    } else {
-        ring(x, y, 4, c);
-        line(x - 4, y, x + 4, y, c);
-        line(x, y - 4, x, y + 4, c);
+fn icon(i: i64, x: f64, y: f64) {
+    draw_frame("sprites/armory.svg",i,0,8,1,x-6.7,y-6.7,13.4,13.4);
+}
+
+// The encounter and its effects share the slowed world clock. The selection
+// pointer stays on the input clock so it responds at full speed.
+fn encounter(t: f64) {
+    scene3(t,0.12,0.82,1,"#491f38","#eb7e34",80,50,5,320);
+    shape3(BLOCK,80,50,-4,230,200,7,"#883621",GRAIN);
+    for i in 168 {
+        let x = i%14*16-27;
+        let y = i/14*16-37;
+        shape3(BLOCK,x,y,-0.6,15.7,15.7,1.2,if scenic_seed(i) < 0.6 { "#c88e54" } else { "#b87d48" },GRAIN);
     }
+    shape3(DRUM,80,50,0.2,90,90,0.4,"#96462f",GRAIN);
+    hoop3(80,50,0.64,42,0.65,"#fdb943");
+    for i in 16 {
+        let a = i*PI/8;
+        shape3(BLOCK,80+37*cos(a),50+37*sin(a),0.6,4,4,0.4,"#f6b954",0,a+PI/4);
+    }
+    for i in 12 {
+        let x = 9+142*(i%2);
+        let y = -16+i/2*27;
+        shape3(HEX,x,y,3,16,16,6,"#67353a");
+        shape3(HEX,x,y,11,11,11,14,"#d69d63",GRAIN);
+        shape3(HEX,x,y,18,14,14,3,"#64403a");
+        shape3(HEX,x,y,19,12,12,2,"#f7b347",METAL);
+    }
+    for i in 5 {
+        let a = t*(1.1+i*0.15)+i*1.3;
+        let r = 51+9*sin(t*3+i);
+        let x = 80+cos(a)*r;
+        let y = 50+sin(a)*r;
+        push3(x,y,0.7,a+PI);
+        scout3(t*14+i,"#542746","#cd3342",true);
+        shape3(BALL,6,0,7,5,5,5,"#fa271d",NEON);
+        for j in 2 { shape3(CONE,0,j*6-3,15,3,3,6,"#ffdf89"); }
+        pop3();
+        let d = r*(1-(t*0.82+i*0.2)%1);
+        for j in 6 {
+            let f = d+j*w.scale*1.75;
+            let size = 3.8-j*0.6;
+            shape3(BALL,80+cos(a)*f,50+sin(a)*f,7,size,size,size,if j == 0 { "#ffdd72" } else { "#ec3021" },NEON);
+        }
+    }
+    push3(80,50,0.5,t*1.1,0,0,1.5);
+    scout3(sin(t*4),"#285cae","#44d2ff",true);
+    pop3();
+    finish3();
+    if w.open { rect(0,0,W,H,"rgba(11,7,28,0.51)"); }
+    else {
+        let x = 80+10*cos(t*1.1);
+        let y = 50+10*sin(t*1.1);
+        icon(w.equipped,screen3(0,x,y,10),screen3(1,x,y,10));
+    }
+    round_rect(1,1,39,24,2,"rgba(14,16,34,0.92)");
+    round_rect(120,1,39,10,2,"rgba(14,16,34,0.92)");
+
 }
 
 fn at(deg: f64, r: f64, cx: f64, cy: f64) -> f64, f64 {
@@ -137,41 +164,26 @@ export "radial-menu" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) 
         step(tick(if playing() { Input {} } else { replay() }), wheel, dead, slow);
     }
 
-    // The world: red orbs circling a post. Their streaks vanish when time slows.
-    let dim = if w.open && slow { 0.55 } else { 1.0 };
-    draw_image("bg/noir-alley.webp");
-    rect(0, 0, W, H, "rgba(6,9,26,0.74)");
-    rect(0, 0, 160, 100, "#1a2540");
-    ring(CX, CY, 20, "#233156");
-    ring(CX, CY, 44, "#233156");
-    opacity(dim);
-    for o in 5 {
-        let r = 22.0 + o * 7.0;
-        let speed = 1.1 + o * 0.15;
-        for k in 5 {
-            let ang = (w.wt - k * 0.05 * w.scale) * speed + o * 1.3;
-            opacity(dim * (1.0 - k / 5.0));
-            ell(CX + cos(ang) * r * 1.4, CY + sin(ang) * r * 0.9, 2.6 - k * 0.3, 2.6 - k * 0.3, RED);
-        }
-    }
-    opacity(1);
-
+    encounter(w.wt);
     label("EQUIPPED", 4, 4, "#9aa0c8", 4.0);
-    icon(w.equipped, 8, 17, WHITE);
+    icon(w.equipped, 8, 17);
     label(NAMES[w.equipped], 16, 14, WHITE, 5.0);
     label(if w.open && slow { "TIME SLOWED" } else { "TIME NORMAL" }, 156, 4, if w.open && slow { GOLD } else { "#9aa0c8" }, 4.0, 2.0);
 
     if !w.open {
-        label("HOLD X", 80, 90, "#6d7299", 4.5, 1.0);
+        round_rect(63,88,34,10,2,INK);
+        label("HOLD X", 80, 90, WHITE, 4.5, 1.0);
         return;
     }
 
     if wheel {
+        ring_w(CX,CY,RIM+0.65,GOLD,0.7);
+        round_rect(132,74,27,18,2,INK);
         for i in 8 {
             let c = if i == w.sel { "#4f7fe0" } else { "rgba(14,16,34,0.88)" };
             wedge(i, c);
             let ix, iy = at(i * 45.0, (HOLE + RIM) / 2 + 1, CX, CY);
-            icon(i, ix, iy, if i == w.sel { WHITE } else { "#9aa0c8" });
+            icon(i,ix,iy);
         }
         // The stick: its dot inside the hole, and the dead zone it must leave first.
         ell(CX, CY, HOLE - 1, HOLE - 1, "rgba(14,16,34,0.88)");
@@ -180,6 +192,7 @@ export "radial-menu" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) 
         let out = m > dead;
         if m > 0.01 { line(CX, CY, CX + w.sx / max(m, 1.0) * (HOLE - 3), CY + w.sy / max(m, 1.0) * (HOLE - 3), if out { GOLD } else { "#6d7299" }); }
         ell(CX + w.sx / max(m, 1.0) * m * (HOLE - 3), CY + w.sy / max(m, 1.0) * m * (HOLE - 3), 1.8, 1.8, if out { GOLD } else { "#6d7299" });
+        round_rect(63,88,34,10,2,INK);
         label(NAMES[w.sel], CX, CY + RIM + 4, WHITE, 5.0, 1.0);
         var deg = atan2(w.sx, -w.sy) * 180.0 / 3.14159265;
         if deg < 0 { deg += 360.0; }
@@ -195,7 +208,7 @@ export "radial-menu" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) 
             save();
             translate(58, y + 4.5);
             scale(0.6, 0.6);
-            icon(i, 0, 0, if i == w.sel { WHITE } else { "#9aa0c8" });
+            icon(i,0,0);
             restore();
             label(NAMES[i], 68, y + 2, if i == w.sel { WHITE } else { "#9aa0c8" }, 4.5);
         }

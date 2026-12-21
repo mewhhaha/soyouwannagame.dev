@@ -101,15 +101,53 @@ fn step(ctrl: Pad, lead: bool) {
     }
 }
 
-fn draw_turret(y: f64, aim_x: f64, aim_y: f64, color: const u8[:]) {
-    let angle = atan2(aim_y - y, aim_x - TX);
-    ell(TX, y, 6, 6, "#2b2f55");
-    ell(TX, y, 4.5, 4.5, "#3d4585");
-    save();
-    translate(TX, y);
-    rotate(angle);
-    rect(0, -1.8, 11, 3.6, color);
-    restore();
+fn turret(y: f64, target: Aim, tint: const u8[:]) {
+    let a = atan2(target.y-y,target.x-TX);
+    let kick = clamp((w.shoot-0.35)/0.15,0,1);
+    shape3(DRUM,TX,y,-4,20,20,5,"#22233c",METAL);
+    shape3(DRUM,TX,y,-1,17,17,2,tint,NEON);
+    shape3(DRUM,TX,y,1,16,16,3,"#445574",METAL);
+    push3(TX,y,4,a);
+    for j in 2 {
+        let s = 2*j-1;
+        shape3(ROUND,0,s*4,1,11,3,4,"#9da5ba",METAL);
+        shape3(BLOCK,1,s*4,3.2,6,1,0.6,tint,NEON);
+        rod3(1,s*2,1,14-kick*3,s*2,1,1.3,"#222637");
+        rod3(10-kick*3,s*2,1,13-kick*3,s*2,1,1.65,tint,NEON);
+    }
+    shape3(ROUND,-2,0,3,8,7,5,"#273353");
+    shape3(BLOCK,-2,0,5.6,2,5,0.4,tint,NEON);
+    pop3();
+}
+
+fn orbit(naive: Aim, ahead: Aim) {
+    let t = sim_time();
+    scene3(t,0,PI/2,1,"#070b24","#0d1533",80,50,0,100000);
+    stars3(t);
+    shape3(BALL,51,119,-180,115,115,115,"#3d88cb",PLANET,t*0.06,0.5);
+    for j in 18 {
+        let r = 2+scenic_seed(j)*6;
+        shape3(ROCK,22+scenic_seed(j+19)*130,((j*37+t*2)%120)-10,-69,r,r*0.84,r,"#62637b",GRAIN,t*0.21+j);
+    }
+    for i in 10 {
+        shape3(BLOCK,3,5+i*10,-10,17,9.8,8,"#485575",METAL);
+        shape3(BLOCK,11,5+i*10,-5,1.2,6,1,"#5dd4ff",NEON);
+    }
+    turret(TOP_Y,naive,RED);
+    turret(BOTTOM_Y,ahead,MINT);
+    push3(w.x,w.y,4,w.vy*0.012,0.013*w.vy);
+    for j in 2 {
+        let s = 2*j-1;
+        shape3(ROUND,-2,4*s,0,8,3,1.5,"#ff6231",METAL,-s*0.7);
+        shape3(BLOCK,-5,4*s,1,4,1.5,2,"#443e61");
+        shape3(BALL,-8,4*s,1,4+sin(t*42),1.2,1.2,"#79fdff",NEON);
+    }
+    shape3(BALL,0,0,0,14,6,5,"#ffbe29",METAL);
+    shape3(BALL,1,0,2,6,3.7,2.4,"#25547d",METAL);
+    pop3();
+    finish3();
+    rect(17,1,78,8,"rgba(6,9,26,0.85)");
+    rect(17,91,78,8,"rgba(6,9,26,0.85)");
 }
 
 export "lead-the-target" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
@@ -122,14 +160,10 @@ export "lead-the-target" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bo
         step(tick(replay(w)), lead);
     }
 
-    draw_image("bg/cosmos.webp");
-    rect(0, 0, W, H, "rgba(6,9,26,0.54)");
-    rect(0, 0, 16, 100, "#171b38");
-    line(94, 0, 94, 100, "rgba(120,130,200,0.15)", 2, 2);
-
     // Where each turret is pointing. The leading one also shows where it expects to meet the target.
     let naive = Aim { w.x, w.y, 0, false };
     let ahead = aim_for(1, lead);
+    orbit(naive,ahead);
     line(TX, TOP_Y, naive.x, naive.y, "rgba(255,93,108,0.45)", 2, 2);
     line(TX, BOTTOM_Y, ahead.x, ahead.y, "rgba(138,226,207,0.55)", 2, 2);
     if lead && ahead.ok {
@@ -137,9 +171,6 @@ export "lead-the-target" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bo
         ring(ahead.x, ahead.y, 4, MINT);
         cross(ahead.x, ahead.y, MINT, 2);
     }
-    draw_turret(TOP_Y, naive.x, naive.y, RED);
-    draw_turret(BOTTOM_Y, ahead.x, ahead.y, MINT);
-
     // Bullets, with a short streak behind each.
     for b in w.shots {
         if !b.alive { continue; }
@@ -149,16 +180,10 @@ export "lead-the-target" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bo
         ell(b.x, b.y, 1.0, 1.0, WHITE);
     }
 
-    // The target, a small ship that leans into its strafe.
-    save();
-    translate(w.x, w.y);
-    rotate(PI / 2 + w.vx * 0.015);
-    quad(0, -5, 3.6, 3.5, 0, 1.5, -3.6, 3.5, SUN);
-    ell(0, 0.5, 1.2, 1.2, "#7a4b00");
-    restore();
     for i in 2 {
         let age = sim_time() - w.flash[i];
         if age >= 0 && age < 0.3 {
+            draw_frame("motion/impact.webp",floor(age*8/0.3),0,8,1,w.spark[i][0]-10,w.spark[i][1]-10,20,20);
             opacity(1 - age / 0.3);
             ring(w.spark[i][0], w.spark[i][1], 2 + 14 * age, if i == 0 { RED } else { MINT });
             opacity(1);

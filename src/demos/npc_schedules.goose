@@ -115,7 +115,7 @@ var at_x = 0.0;
 var at_y = 0.0;
 var at_moving = false;
 var at_walked = 0.0;
-var at_dir = 1.0;
+
 
 // Where along the route a walker is after walking `d` units.
 fn along(a: i64, b: i64, d: f64, person_idx: i64) {
@@ -127,15 +127,15 @@ fn along(a: i64, b: i64, d: f64, person_idx: i64) {
     if d <= l1 {
         at_x = door_x(a);
         at_y = door_y(a) + dir_y * d;
-        at_dir = 0.0;
+
     } else if d <= l1 + l2 {
         at_x = door_x(a) + dir_x * (d - l1);
         at_y = ROAD;
-        at_dir = dir_x;
+
     } else {
         at_x = door_x(b);
         at_y = ROAD + end_y * (d - l1 - l2);
-        at_dir = 0.0;
+
     }
     // Smoothly skirt around the central Clock Town fountain (80, 49) — pure function of position so rewind is exact!
     let fx = abs(at_x - 80.0);
@@ -160,11 +160,11 @@ fn locate(c: i64, h: f64, wander: bool) {
         at_x = door_x(leg_to);
         at_y = door_y(leg_to);
         at_moving = false;
-        at_dir = 0.0;
+
     }
 }
 
-// ---- Clock Town architecture, atmospheric lighting & Majora's Mask clock ----
+// ---- Clock Town architecture, atmospheric lighting & clock ----
 
 fn sky_night(h: f64) -> f64 {
     if h < 5.0 || h >= 21.0 { return 1.0; }
@@ -194,107 +194,69 @@ fn time_phase(h: f64) -> const u8[:] {
     return "NIGHT";
 }
 
-// Shop doorway, glowing warm windows at dusk/night, and clean dark-pill building nameplate.
-fn decorate_building(p: i64, sign_x: f64, sign_y: f64, lamp_glow: f64) {
-    let dx = door_x(p);
-    let dy = door_y(p);
-    let top_row = dy < ROAD;
-    let wy = if top_row { dy - 4.5 } else { dy + 1.2 };
-
-    // Wooden arched shop doorway & awning trim.
-    round_rect(dx - 2.6, wy, 5.2, 3.6, 1.0, "#241610");
-    round_rect(dx - 2.0, wy + 0.5, 4.0, 2.8, 0.7, if lamp_glow > 0.2 { "#f2b84b" } else { "#5e3d28" });
-
-    // Twin warm glowing shop windows flanking the door!
-    let win_col = if lamp_glow > 0.15 { "#ffe082" } else { "#2c3d4d" };
-    round_rect(dx - 9.5, wy + 0.4, 4.2, 2.8, 0.6, "#2c1e16");
-    rect(dx - 9.0, wy + 0.9, 3.2, 1.8, win_col);
-    round_rect(dx + 5.3, wy + 0.4, 4.2, 2.8, 0.6, "#2c1e16");
-    rect(dx + 5.8, wy + 0.9, 3.2, 1.8, win_col);
-
-    // Warm golden lantern light spilling onto the cobblestones at dusk & night!
-    if lamp_glow > 0.05 {
-        additive(true);
-        opacity(lamp_glow * 0.78);
-        radial_glow(dx, if top_row { dy + 1.0 } else { dy - 1.0 }, 11.5, "rgba(255,194,76,0.58)", "rgba(255,140,30,0.0)");
-        radial_glow(dx - 7.4, wy + 1.8, 6.2, "rgba(255,208,92,0.45)", "rgba(255,140,30,0.0)");
-        radial_glow(dx + 7.4, wy + 1.8, 6.2, "rgba(255,208,92,0.45)", "rgba(255,140,30,0.0)");
-        opacity(1);
-        additive(false);
+// The camera maps one world step along the street to one unit on screen.
+fn plaza(t: f64, glow: f64) {
+    scene3(t,0,asin(0.8),1,"#335944","#528247",80,62.5,0,100000);
+    shape3(BLOCK,80,54,-2,180,136,4,"#76aa49",GRAIN);
+    for i in 180 {
+        let x = i%20*8+4;
+        let y = i/20*7+34;
+        if abs(y-63) < 10 || hypot(x-80.0,y-61.0) < 23 {
+            let c = if scenic_seed(i) < 0.6 { "#d29e63" } else { "#e5b47b" };
+            shape3(BLOCK,x,y,0.2,7.86,6.85,0.4,c,GRAIN);
+        }
     }
-
-    // Crisp floating Clock Town building nameplate pill.
-    let nm = place_name(p);
-    let pw = if nm.len >= 6 { 23.0 } else if nm.len >= 5 { 20.5 } else { 16.0 };
-    round_rect(sign_x - pw * 0.5, sign_y, pw, 5.4, 1.4, "rgba(12,10,18,0.82)");
-    box(sign_x - pw * 0.5 + 0.2, sign_y + 0.2, pw - 0.4, 5.0, place_colour(p));
-    label(nm, sign_x, sign_y + 1.0, "#f5f0e2", 3.4, 1);
+    for p in 6 {
+        let x = door_x(p);
+        let y = if p < 4 { 29.0 } else { 111.0 };
+        shape3(BLOCK,x,if p < 4 { 44 } else { 82 },0.2,11,30,0.32,"#d4a669",GRAIN);
+        push3(x,y,0,if p < 4 { 0 } else { PI });
+        lodge3(0,0,0,if p < 4 { 1.88 } else { 1.75 },place_colour(p));
+        for j in 2 {
+            let u = (2*j-1)*7.5;
+            shape3(BLOCK,u,8.7,9,3.8,1,5,"#412535");
+            shape3(BLOCK,u,9.3,9,3,0.5,4,if glow > 0.3 { "#ffac32" } else { "#8dcfd4" },NEON);
+            shape3(BLOCK,u,9.6,9,0.45,0.4,4,"#653329");
+        }
+        pop3();
+        if glow > 0.1 && p < 4 { light3(x,y+15,7,30*glow); }
+    }
+    for i in 22 {
+        let x = i%11*16;
+        let y = if i < 11 { 8 } else { 104 };
+        pine3(x,y,0,1.25+0.5*scenic_seed(i));
+    }
+    for j in 4 {
+        let x = if j%2 == 0 { 4 } else { 156 };
+        pine3(x,33+j/2*47,0,1.45);
+        pine3(108,20+j*6,0,0.88);
+    }
+    shape3(DRUM,80,61,1.6,22,22,3,"#a19a91");
+    shape3(DRUM,80,61,3.3,19,19,0.6,"#279cb5",WAVES);
+    shape3(DRUM,80,61,6,3,3,7,"#ffdfae");
+    for i in 36 {
+        let a = (i%6)*PI/3;
+        let f = (i/6.0+2*t)%1;
+        shape3(BALL,80+7*f*cos(a),61+7*f*sin(a),9+11*f-16*f*f,1.26,1.26,1.67,"#afffff",NEON);
+    }
 }
 
-// Charming animated cape-wearing Clock Town villager with role headwear & floating name badge.
-fn draw_villager(c: i64, x: f64, y: f64, moving: bool, walked: f64, indoors: bool, selected: bool, time: f64) {
-    let bob = if moving { abs(sin(walked * 0.85)) * 1.1 } else { 0.0 };
-    let flutter = if moving { sin(walked * 0.85) * 1.2 } else { sin(time * 2.5 + c) * 0.35 };
-    let col = person_colour(c);
-
-    // Selection glow ring under the chosen townsfolk.
-    if selected {
-        additive(true);
-        radial_glow(x, y, 8.2, "rgba(255,228,118,0.42)", "rgba(255,210,70,0.0)");
-        additive(false);
-        ring_w(x, y, 5.6 + 0.6 * sin(time * 5.0), "#ffe678", 0.85, 2.0, 1.4);
-    }
-
-    opacity(if indoors { 0.52 } else { 1.0 });
-    // Soft ground shadow.
-    ell(x, y + 1.8, 3.2, 1.35, "rgba(0,0,0,0.48)");
-
-    // Fluttering Clock Town cloak/cape behind shoulders.
-    tri(x - 2.4, y - 2.2 - bob, x + 2.4, y - 2.2 - bob, x + flutter * 0.9, y + 2.2 - bob, "#1b1424");
-    tri(x - 2.1, y - 2.0 - bob, x + 2.1, y - 2.0 - bob, x + flutter * 0.8, y + 1.7 - bob, col);
-
-    // Tunic torso.
-    ell(x, y - 0.6 - bob, 2.2, 2.5, col);
-    ell(x, y - 1.1 - bob, 1.4, 1.6, "rgba(255,255,255,0.22)");
-
-    // Cute villager head & role-specific Clock Town headwear!
-    let hy = y - 3.6 - bob;
-    ell(x, hy, 2.0, 2.0, "#ffe0b6");
+fn villager(c: i64, x: f64, y: f64, a: f64, phase: f64) {
+    let coat = person_colour(c);
+    push3(x,y*1.25+4,0.5,a,0,0,if c == 2 { 0.62 } else { 0.78 });
+    scout3(phase,coat,if c == 4 { "#778da8" } else { "#8e4832" },false);
     if c == 0 {
-        // Baker: puffy white chef toque hat!
-        ell(x, hy - 2.0, 2.1, 1.4, "#ffffff");
-        rect(x - 1.6, hy - 1.4, 3.2, 1.0, "#e6ecf5");
-    } else if c == 1 {
-        // Smith: dark bandana & apron strap.
-        arc_fill(x, hy, 2.1, PI, 2.0 * PI, "#5c2525");
-        rect(x - 2.0, hy - 0.8, 4.0, 0.7, "#ff8a7a");
-    } else if c == 2 {
-        // Child: playful pointed green Clock Town cap!
-        tri(x - 2.2, hy - 0.6, x + 2.2, hy - 0.6, x + 0.4 + flutter * 0.5, hy - 3.8, "#38b864");
+        shape3(DRUM,0,0,14,9,9,3,"#fff9e2");
+        for j in 3 { shape3(BALL,0,j*3-3,16,6,5,5,"#fff9e2"); }
     } else if c == 3 {
-        // Priest: ornate teal hood & golden circlet.
-        arc_fill(x, hy, 2.3, PI * 0.85, PI * 2.15, "#2b7e78");
-        rect(x - 1.8, hy - 1.0, 3.6, 0.65, "#ffd866");
+        shape3(CONE,0,0,16,10,10,8,coat);
     } else {
-        // Guard: crested Clock Town steel helmet with purple plume!
-        arc_fill(x, hy, 2.2, PI, 2.0 * PI, "#8f9cb8");
-        tri(x, hy - 2.0, x - 1.8, hy - 4.0, x + 1.2, hy - 3.2, "#c294ff");
+        shape3(DRUM,0,0,14,9.5,9.5,2,coat);
     }
-    opacity(1);
-
-    // Clean floating name badge above the selected villager (and subtle tag for others outdoors).
-    if selected {
-        let nm = person_name(c);
-        let bw = 20.0;
-        let by = max(19.5, hy - 9.0);
-        round_rect(x - bw * 0.5, by, bw, 5.2, 1.4, "rgba(10,8,18,0.88)");
-        box(x - bw * 0.5 + 0.2, by + 0.2, bw - 0.4, 4.8, col);
-        label(nm, x, by + 0.9, col, 3.4, 1);
-    }
+    pop3();
 }
 
-// Iconic ornate Majora's Mask sun-moon clock dial!
-fn draw_majora_clock(x: f64, y: f64, h: f64) {
+fn draw_clock(x: f64, y: f64, h: f64) {
     // Outer ornate dark bronze & gold sunburst bezel.
     ell(x, y, 9.6, 9.6, "#140e08");
     for t in 12 {
@@ -357,68 +319,42 @@ export "npc-schedules" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool
     let dusk = sky_dusk(hour);
     let lamp_glow = clamp(night + dusk * 0.7 + dawn * 0.35, 0.0, 1.0);
 
-    // 3D Blender sunlit Clock Town plaza diorama!
-    draw_image("blender/clock-town.webp", 0, 0, W, H);
-
-    // Extra cozy Clock Town cottage tucked cleanly into the N-NW niche for House #2 (place 1).
-    round_rect(45.5, 16.5, 19.5, 14.5, 2.2, "rgba(0,0,0,0.42)");
-    round_rect(45.0, 14.5, 19.5, 14.8, 2.2, "#467085");
-    grad_rect(46.0, 15.5, 17.5, 12.8, "#6096b0", "#3d667a", false);
-    line_w(46.5, 21.8, 63.0, 21.8, "rgba(255,244,210,0.35)", 0.8);
-
-    // Subtle animated sparkles on the central Clock Town fountain water!
-    additive(true);
-    let rip = 2.0 + ((time * 3.5) % 6.0);
-    opacity(0.45 * (1.0 - (rip - 2.0) / 6.0));
-    ring_w(80, 49, rip, "#bceeff", 0.6);
-    opacity(1);
-    additive(false);
-
-    // Architectural doorways, dusk/night glowing windows, and crisp building nameplates!
-    decorate_building(0, 26, 22.8, lamp_glow);
-    decorate_building(1, 55, 22.8, lamp_glow);
-    decorate_building(2, 84, 18.0, lamp_glow);
-    decorate_building(3, 134, 19.0, lamp_glow);
-    decorate_building(4, 28, 71.0, lamp_glow);
-    decorate_building(5, 132, 71.0, lamp_glow);
-
-    // Everyone, found from the hour alone.
-    var best = -1;
-    var best_d = 14.0;
+    plaza(time,lamp_glow);
+    var chosen = floor(time/6) as i64%PEOPLE;
+    var best_d = 12.0;
     var xs = [0.0; 5];
     var ys = [0.0; 5];
-    var movs = [false; 5];
-    var walks = [0.0; 5];
-    var inside = [false; 5];
+    var occupants = [0; 7];
     for c in PEOPLE {
-        locate(c, hour, wander);
+        locate(c,hour,wander);
+        let place = leg_to;
         var x = at_x;
         var y = at_y;
-        let place = leg_to;
-        // People gathered at the Square spread cleanly around the stone rim of the fountain!
-        if !at_moving && place == 6 {
-            let ang = -2.55 + (c as f64) * 1.25;
-            x = 80.0 + cos(ang) * 15.5;
-            y = 49.0 + sin(ang) * 11.2;
+        var face = PI/2;
+        var phase = 0.0;
+        if at_moving {
+            phase = at_walked*0.52;
+            along(leg_from,place,at_walked+0.1,c);
+            face = atan2(at_y-y,at_x-x);
+        } else if place == 6 {
+            let a = -3.1+c*1.25;
+            x = 80+cos(a)*15.5;
+            y = 49+sin(a)*11.2;
+            face = a+PI;
+        } else {
+            let seat = occupants[place];
+            occupants[place] += 1;
+            x += ((seat+1)/2)*8*(1-2*(seat%2));
+            if place >= 4 { face = PI*0.25; }
         }
-        let indoors = !at_moving && place != 6;
-        if indoors { y += if door_y(place) < ROAD { -3.2 } else { 3.2 }; }
         xs[c] = x;
         ys[c] = y;
-        movs[c] = at_moving;
-        walks[c] = at_walked;
-        inside[c] = indoors;
-        let d = hypot(px - x, py - y);
-        if hover && d < best_d { best_d = d; best = c; }
+        villager(c,x,y,face,phase);
+        let d = hypot(px-x,py-y);
+        if hover && d < best_d { best_d = d; chosen = c; }
     }
-    let chosen = if best >= 0 { best } else { floor(time / 6.0) as i64 % PEOPLE };
+    finish3();
 
-    // Draw villagers sorted softly by y so foreground figures overlap naturally.
-    for c in PEOPLE {
-        draw_villager(c, xs[c], ys[c], movs[c], walks[c], inside[c], c == chosen, time);
-    }
-
-    // Dynamic Majora's Mask dawn / dusk / night atmospheric tinting over the plaza!
     if dawn > 0.01 {
         opacity(0.24 * dawn);
         grad_rect(0, 0, W, 80, "#ff9966", "#ffd480", false);
@@ -443,20 +379,29 @@ export "npc-schedules" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool
         additive(false);
     }
 
-    // Iconic Ornate Majora's Mask Sun-Moon Clock HUD at top-left!
+    for p in 6 {
+        let y = if p < 4 { 20.5 } else { 70.5 };
+        round_rect(door_x(p)-12,y,24,7,1.5,"rgba(20,12,25,0.87)");
+        label(place_name(p),door_x(p),y+1.4,place_colour(p),4.1,1);
+    }
+    ring_w(xs[chosen],ys[chosen],6.4,GOLD,0.9,3,0.8);
+
+    save();
+    scale(0.82,0.82);
     round_rect(2.5, 1.5, 56.0, 18.2, 2.8, "rgba(10,8,16,0.88)");
     box(2.7, 1.7, 55.6, 17.8, "rgba(232,188,88,0.62)");
-    draw_majora_clock(13.2, 10.6, hour);
+    draw_clock(13.2, 10.6, hour);
     digits(hour, 25.0, 3.8);
     let ph_col = if night > 0.5 { "#8eb8ff" } else if dusk > 0.3 { "#ffaa6e" } else if dawn > 0.3 { "#ffd088" } else { "#ffe67a" };
     label(time_phase(hour), 25.0, 11.8, ph_col, 3.8);
 
+    restore();
     // Top-right Mode badge.
     round_rect(118.0, 2.5, 39.5, 8.2, 2.0, "rgba(10,8,16,0.86)");
     box(118.2, 2.7, 39.1, 7.8, if wander { "rgba(255,212,71,0.55)" } else { "rgba(62,213,152,0.55)" });
     label(if wander { "WANDERING" } else { "TIMETABLE" }, 137.8, 4.6, if wander { GOLD } else { MOSS }, 3.8, 1);
 
-    // Ornate Majora's Mask bottom schedule timeline (y = 79.5 .. 100).
+    // Selected resident’s timeline.
     grad_rect(0, 79.5, W, 20.5, "rgba(9,8,16,0.94)", "rgba(5,5,12,0.98)", false);
     rect(0, 79.5, W, 0.7, "#c99f44");
 

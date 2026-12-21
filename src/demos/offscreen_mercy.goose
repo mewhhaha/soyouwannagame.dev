@@ -26,6 +26,7 @@ struct Foe { x: f64 = 80, y: f64 = 50, charge: f64 = 0, flash: f64 = 0 }
 struct Shot { x: f64 = 0, y: f64 = 0, vx: f64 = 0, vy: f64 = 0, life: f64 = 0, unseen: bool = false }
 struct World {
     x: f64 = 80, y: f64 = 50,
+    stride: f64 = 0, face: f64 = 0,
     foes: Foe[6] = [Foe {}; 6],
     shots: Shot[24] = [Shot {}; 24],
     next: i64 = 0,
@@ -60,6 +61,7 @@ fn replay() -> Input {
 }
 
 fn step(ctrl: Pad, mercy: bool, rate: f64) {
+    if hypot(ctrl.x,ctrl.y) > 0 { w.face = atan2(ctrl.y,ctrl.x); w.stride += hypot(ctrl.x,ctrl.y)*SPEED*STEP*0.52; }
     w.x = clamp(w.x + ctrl.x * SPEED * STEP, 8.0, 152.0);
     w.y = clamp(w.y + ctrl.y * SPEED * STEP, 8.0, 92.0);
     w.hurt = max(0.0, w.hurt - STEP);
@@ -84,7 +86,7 @@ fn step(ctrl: Pad, mercy: bool, rate: f64) {
             e.flash = 0.3;
             let dx = w.x - e.x;
             let dy = w.y - e.y;
-            let len = hypot(dx, dy);
+            let len = max(0.001,hypot(dx, dy));
             w.shots[w.next] = Shot {
                 x: e.x, y: e.y, vx: dx / len * SHOT_SPEED, vy: dy / len * SHOT_SPEED,
                 life: 2.4, unseen: hidden,
@@ -105,11 +107,63 @@ fn step(ctrl: Pad, mercy: bool, rate: f64) {
     }
 }
 
-fn spitter(x: f64, y: f64, angle: f64, glow: f64) {
-    ell(x + 0.8, y + 0.8, 4.6, 4.6, "rgba(0,0,0,0.35)");
-    ell(x, y, 4.4, 4.4, "#7b4fd0");
-    ell(x, y, 3.0, 3.0, "#a77dff");
-    ell(x + 2.2 * cos(angle), y + 2.2 * sin(angle), 1.5, 1.5, if glow > 0 { WHITE } else { INK });
+fn crypt(t: f64) {
+    scene3(t,0,asin(0.8),1,"#162238","#24354a",80,62.5,0,100000);
+    shape3(BLOCK,80,60,-2,179,140,3,"#171830");
+    for i in 160 {
+        let x = i%16*10+5;
+        let y = (i/16)*12.5+6.25;
+        let c = if scenic_seed(i) > 0.6 { "#3b5358" } else { "#31464a" };
+        shape3(BLOCK,x,y,-0.5,9.85,12.35,1,c,GRAIN);
+        if scenic_seed(i+230) > 0.76 {
+            shape3(ROCK,x+3,y+4,0.1,3,4,0.7,"#467052");
+            shape3(ROCK,x+1,y+3,0.1,1.8,2,1.5,"#5e7674");
+        }
+    }
+    for j in 2 {
+        hoop3(80,60,0.12,35+3*j,0.39,"#938059");
+        for i in 10 {
+            let x = 8+16*i;
+            shape3(BLOCK,x,3+j*117,3,15.8,6,6,"#262944");
+            shape3(BLOCK,x,3+j*117,6,14,5,1.5,"#55526b");
+        }
+        for i in 4 {
+            let x = 4+152*j;
+            let y = 16+26*i;
+            shape3(HEX,x,y,4,9,10,8,"#3b3557");
+            shape3(HEX,x,y,8,7,8,1,"#f4741d",NEON);
+            if i%2 == 0 { light3(x,y,10,26); }
+        }
+    }
+    for e,i in w.foes {
+        let pulse = min(e.charge/RELOAD,1.0);
+        let a = atan2((w.y-e.y)*1.25,w.x-e.x);
+        push3(e.x,e.y*1.25+4,0,a);
+        for j in 6 {
+            let b = j*PI/3;
+            let r = 5+sin(t*9+j*3.0);
+            rod3(0,0,4,r*cos(b),r*sin(b),1,1.1,"#5d2785");
+            shape3(BALL,r*cos(b),r*sin(b),1,2.1,2.1,2,"#bf60c6");
+        }
+        let z = 6+0.9*sin(i+t*6);
+        shape3(BALL,0,0,z,9,10,8,"#a046e5");
+        shape3(BALL,2,0,z+2,7,7,6,"#241432");
+        shape3(BALL,3.8,0,z+3,4,4,4,"#ffe489",NEON);
+        shape3(BALL,4.9,0,z+4,2,1.4,2.6,"#3c1330");
+        for j in 2 {
+            shape3(CONE,-2,3*(2*j-1),z+4,3,3,6,"#ecd5ac",0,0,-0.42);
+        }
+        let size = 1+4*pulse;
+        shape3(BALL,5.5,0,z-1,size,size,size,"#ff983d",NEON);
+        pop3();
+    }
+    push3(w.x,w.y*1.25+4,0,w.face,0,0,0.99);
+    scout3(w.stride,"#1774da",if w.hurt > 0 { "#ff5443" } else { "#5de5ff" },false);
+    pop3();
+    finish3();
+    for j in 2 {
+        for i in 4 { fire_frame(4+j*152,3+i*20.8,13,t*11+i,false); }
+    }
 }
 
 export "offscreen-mercy" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
@@ -121,31 +175,27 @@ export "offscreen-mercy" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bo
         step(tick(replay()), mercy, rate);
     }
 
-    artwork("slate");
+    crypt(sim_time());
     let cx, cy = camera();
     // Shots and spitters, with the charge of each spitter drawn under it.
     for s in w.shots {
         if s.life <= 0 { continue; }
+        line_w(s.x,s.y,s.x-s.vx*0.13,s.y-s.vy*0.13,if s.unseen { RED } else { GOLD },1.2);
         ell(s.x, s.y, 2.0, 2.0, if s.unseen { RED } else { GOLD });
         ell(s.x, s.y, 0.9, 0.9, WHITE);
     }
     for e in w.foes {
         let hidden = !on_screen(e.x, e.y);
         let slow = hidden && mercy;
-        let a = atan2(w.y - e.y, w.x - e.x);
         if e.flash > 0 { ring(e.x, e.y, 6 + 10 * (0.3 - e.flash), WHITE); }
-        spitter(e.x, e.y, a, e.flash);
+
         rect(e.x - 5, e.y + 6, 10, 1.6, "rgba(14,15,38,0.8)");
         rect(e.x - 5, e.y + 6, 10 * min(e.charge / RELOAD, 1.0), 1.6, if slow { MINT } else { GOLD });
     }
-    // The player.
-    ell(w.x + 0.8, w.y + 0.8, 5, 5, "rgba(0,0,0,0.35)");
-    ell(w.x, w.y, 4.8, 4.8, if w.hurt > 0 { RED } else { SKY });
-    ell(w.x, w.y, 3.2, 3.2, if w.hurt > 0 { "#ffb3bd" } else { "#9ec4ff" });
     if w.hurt > 0 { ring(w.x, w.y, 6 + 14 * (0.35 - w.hurt), RED); }
 
     // Everything outside the camera is what the player cannot see.
-    let dim = "rgba(5,6,20,0.62)";
+    let dim = "rgba(5,6,20,0.49)";
     rect(0, 0, 160, cy - HALF_H, dim);
     rect(0, cy + HALF_H, 160, 100 - cy - HALF_H, dim);
     rect(0, cy - HALF_H, cx - HALF_W, 2 * HALF_H, dim);

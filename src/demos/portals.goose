@@ -6,10 +6,7 @@ import math;
 import vec;
 import gfx;
 
-// Aperture Science test chamber rendered at crisp 960 x 600 on the GPU with true recursive
-// look-through-portal rendering, glowing electric-blue & blazing-orange crackling plasma rims,
-// observation window glass, and seamless straddling of the high-energy Aperture sphere.
-
+// Two linked openings in a lab. The ball moves on the front plane.
 let FLOOR = 84.0;       // top of the floor; orange portal B lies in it, facing up
 let WALL = 12.0;        // right face of the left wall; blue portal A lies in it, facing right
 let HW = 15.0;          // half the portal opening
@@ -81,136 +78,77 @@ let PORTALS_FS = embed_shader("frag", """
         return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
     }
 
-    vec3 landmark_color(int idx) {
-        int m = idx % 6;
-        if (m == 0) return vec3(0.95, 0.22, 0.78);
-        if (m == 1) return vec3(0.32, 0.68, 1.00);
-        if (m == 2) return vec3(0.22, 0.85, 0.60);
-        if (m == 3) return vec3(1.00, 0.80, 0.26);
-        if (m == 4) return vec3(1.00, 0.44, 0.58);
-        return vec3(0.56, 0.44, 1.00);
-    }
-
-    // Aperture Science clean segmented white test chamber walls, observation window & concrete borders.
+    // Intersect a perspective ray with the four sides and back of the lab.
+    // Portal views call this same function with the rotated coordinate.
     vec3 shade_chamber(vec2 p, float ay, float bx, float t) {
-        // Heavy dark slate Aperture concrete border walls (left, floor, ceiling, right).
-        if (p.x < WALL_X || p.y > FLOOR_Y || p.y < CEIL_Y || p.x > RIGHT_X) {
-            vec2 g = floor(p / 12.0);
-            float tile = fract(sin(dot(g, vec2(12.9898, 78.233))) * 43758.5453);
-            vec2 lf = abs(fract(p / 12.0) - 0.5);
-            float seam = smoothstep(0.45, 0.495, max(lf.x, lf.y));
-            vec3 metal = vec3(0.18, 0.21, 0.28) * (0.92 + 0.14 * tile) * (1.0 - 0.35 * seam);
-
-            // Crisp beveled steel trim strips lining the chamber interior boundary.
-            bool edge_trim = (p.y >= FLOOR_Y && p.y < FLOOR_Y + 1.1 && p.x >= WALL_X && p.x <= RIGHT_X)
-                          || (p.x <= WALL_X && p.x > WALL_X - 1.1 && p.y >= CEIL_Y && p.y <= FLOOR_Y)
-                          || (p.y <= CEIL_Y && p.y > CEIL_Y - 1.0 && p.x >= WALL_X && p.x <= RIGHT_X)
-                          || (p.x >= RIGHT_X && p.x < RIGHT_X + 1.1 && p.y >= CEIL_Y && p.y <= FLOOR_Y);
-            if (edge_trim) metal = vec3(0.45, 0.51, 0.63);
-            return metal;
-        }
-
-        // Clean white segmented Aperture wall panels (18 x 18 units) with recessed bevel seam shadows.
-        vec2 panel_sz = vec2(18.0, 18.0);
-        vec2 p_rel = p - vec2(WALL_X, CEIL_Y);
-        vec2 pid = floor(p_rel / panel_sz);
-        vec2 pf = fract(p_rel / panel_sz);
-        float px_d = min(pf.x, 1.0 - pf.x) * panel_sz.x;
-        float py_d = min(pf.y, 1.0 - pf.y) * panel_sz.y;
-        float seam_d = min(px_d, py_d);
-
-        float panel_tint = 0.96 + 0.05 * fract(sin(dot(pid, vec2(27.1, 61.7))) * 43758.5453);
-        // Smooth studio overhead lighting gradient + recessed panel bevels.
-        float overhead = 0.94 + 0.12 * (1.0 - p.y / FLOOR_Y) - 0.06 * abs((p.x - 82.0) / 80.0);
-        vec3 col = vec3(0.87, 0.90, 0.94) * panel_tint * overhead;
-        // Subtle top bevel highlight & dark inner panel groove.
-        float groove = 1.0 - smoothstep(0.15, 0.55, seam_d);
-        float bevel_hi = (1.0 - smoothstep(0.55, 1.15, py_d)) * step(pf.y, 0.5);
-        col = col * (1.0 - 0.24 * groove) + vec3(0.04) * bevel_hi;
-
-        // Soft ambient occlusion creases where walls meet floor, ceiling & side walls.
-        float ao = smoothstep(0.0, 7.5, p.x - WALL_X)
-                 * smoothstep(0.0, 7.5, RIGHT_X - p.x)
-                 * smoothstep(0.0, 6.5, FLOOR_Y - p.y)
-                 * smoothstep(0.0, 5.5, p.y - CEIL_Y);
-        col *= 0.80 + 0.20 * ao;
-
-        // Overhead recessed Aperture fluorescent light strip near ceiling.
-        if (p.y < CEIL_Y + 2.4 && abs(p.x - 76.0) < 28.0) {
-            float bar = 1.0 - smoothstep(0.0, 0.6, sd_round_box(p - vec2(76.0, CEIL_Y + 1.1), vec2(24.0, 0.7), 0.3));
-            col = mix(col, vec3(0.98, 1.0, 1.0), bar);
-        }
-
-        // Recessed Observation Room Window in upper test chamber wall.
-        vec2 win_c = vec2(66.0, 29.0);
-        vec2 win_h = vec2(22.0, 10.5);
-        float wd = sd_round_box(p - win_c, win_h, 1.2);
-        if (wd < 1.3) {
-            if (wd > 0.0) {
-                // Brushed dark aluminum observation frame.
-                col = mix(col, vec3(0.32, 0.36, 0.44), 1.0 - smoothstep(0.9, 1.3, wd));
+        vec2 centre = vec2(0.5*(WALL_X+RIGHT_X),0.5*(CEIL_Y+FLOOR_Y));
+        vec2 size = vec2(RIGHT_X, FLOOR_Y) - centre;
+        vec2 ray = p-centre;
+        vec2 ratio = abs(ray)/size;
+        float m = max(ratio.x, ratio.y);
+        float depth = min(1.46, 1.0/max(m,0.001));
+        vec2 q = ray*depth;
+        vec3 col = vec3(0.045,0.071,0.135);
+        if (m > 1.0) {
+            vec2 seam = abs(fract((p+4.)/13.)-0.5);
+            col += vec3(0.076,0.09,0.12)*(1.-smoothstep(0.45,0.5,max(seam.x,seam.y)));
+            if (m < 1.04) col += vec3(0.32,0.36,0.47);
+        } else if (depth < 1.46) {
+            bool side = ratio.x > ratio.y;
+            float across = side ? q.y : q.x;
+            float z = (depth-1.)*100.;
+            vec2 tile = abs(fract(vec2(across/17., z/15.5))-0.5);
+            float edge = max(tile.x,tile.y);
+            float tone = 0.6-0.004*z-0.25*smoothstep(0.44,0.5,edge);
+            if (side) tone *= 0.78;
+            col = vec3(0.62,0.72,0.86)*tone;
+            if (edge > 0.41 && edge < 0.44) col += 0.1;
+            if (z < 4.) {
+                col = vec3(0.10,0.13,0.20);
+                if (abs(fract(across*0.16-z*0.16)-0.5) < 0.25) col = vec3(0.93,0.54,0.07);
+            }
+            if (tile.x < 0.29 && abs(z-23.) < 1.15) {
+                col = vec3(0.42,0.93,1.0);
+                if (!side && q.y < 0.) col = vec3(1.,0.88,0.70);
+            }
+            col += vec3(0.12,0.28,0.34)*exp(-abs(z-23.)*0.36);
+        } else {
+            // Pressure window onto the rotating reactor and its service gantry.
+            float hatch = sd_round_box(q,vec2(65.,32.),9.);
+            if (hatch > 0.) {
+                col = vec3(0.16,0.24,0.33);
+                if (hatch < 1.8) col += vec3(0.25,0.60,0.75);
             } else {
-                // Dark blue-grey interior observation gallery behind angled glass.
-                vec2 wp = (p - win_c) / win_h;
-                vec3 obs = mix(vec3(0.12, 0.16, 0.22), vec3(0.06, 0.09, 0.14), clamp(wp.y * 0.5 + 0.5, 0.0, 1.0));
-                // Glowing test-monitor consoles along the observation desk.
-                if (wp.y > 0.32) {
-                    obs = vec3(0.09, 0.11, 0.16);
-                    float mon = step(0.18, fract((wp.x + 1.0) * 2.5)) * step(fract((wp.x + 1.0) * 2.5), 0.72) * step(wp.y, 0.72);
-                    obs = mix(obs, vec3(0.24, 0.54, 0.72) * (0.75 + 0.25 * sin(t * 2.5 + wp.x * 5.0)), mon * 0.55);
-                }
-                // Vertical glass divider mullion + subtle diagonal studio window reflection.
-                if (abs(wp.x) < 0.025) obs = vec3(0.20, 0.24, 0.30);
-                float sheen = smoothstep(0.14, 0.0, abs(wp.x * 0.7 + wp.y * 0.65 - 0.15))
-                            + 0.6 * smoothstep(0.08, 0.0, abs(wp.x * 0.7 + wp.y * 0.65 + 0.35));
-                obs += vec3(0.55, 0.68, 0.80) * sheen * 0.16;
-                // Inner shadow from top window frame.
-                obs *= 0.65 + 0.35 * smoothstep(-1.0, -0.55, wp.y);
-                col = obs;
+                float u = mod(q.x+9.,18.)-9.;
+                float light = 0.65+0.25*sin(floor(q.x/18.)+t*2.);
+                col += vec3(0.02,0.21,0.36)*light*exp(-abs(u)*0.3);
+                if (abs(u)<0.6) col += vec3(0.12,0.58,0.75)*light;
+                if (abs(q.y)>22.) col *= 0.35;
+                if (abs(abs(q.y)-20.) < 1.2) col = vec3(0.24,0.33,0.42);
+                if (abs(u)>7.8) col = vec3(0.065,0.095,0.15);
+                float r = length(q);
+                float a = atan(q.y,q.x);
+                if (r<27.) col = vec3(0.075,0.11,0.19);
+                if (r<25. && r>18.) col += vec3(0.2,0.27,0.35)*(0.7+0.3*sin(24.*a));
+                if (abs(r-22.) < 0.85 && sin(a*8.+t*2.)>0.) col = vec3(1.,0.51,0.09);
+                if (r<16.) col += vec3(0.06,0.53,0.67)*(0.7+0.3*cos(a*7.+t*3.+r*0.3))*exp(-r*0.04);
+                if (r<7.) col = vec3(0.075,0.11,0.19);
+                if (r<3.) col = vec3(0.27,0.89,1.);
+                if (abs(abs(q.x)-37.) < 1.65) col = vec3(0.17,0.22,0.31);
             }
         }
-
-        // Aperture colour-coded calibration tiles along the floor & left wall (clear spatial landmarks!).
-        for (int i = 0; i < 6; i++) {
-            float fi = float(i);
-            // Floor-side tiles.
-            vec2 fc = vec2(27.0 + fi * 22.0, 76.0);
-            float fd = sd_round_box(p - fc, vec2(5.2, 4.0), 0.9);
-            if (fd < 0.5) {
-                vec3 tc = landmark_color(i);
-                float bevel = smoothstep(0.3, -0.8, fd);
-                vec3 tile_c = mix(tc * 0.55, tc, bevel) * (0.90 + 0.12 * (1.0 - (p.y - fc.y + 4.0) / 8.0));
-                col = mix(col, tile_c, 1.0 - smoothstep(-0.2, 0.4, fd));
-            }
-            // Wall-side tiles.
-            vec2 wc = vec2(20.0, 18.0 + fi * 11.5);
-            float wtd = sd_round_box(p - wc, vec2(3.8, 3.8), 0.8);
-            if (wtd < 0.5) {
-                vec3 tc = landmark_color(i + 3);
-                float bevel = smoothstep(0.3, -0.8, wtd);
-                vec3 tile_c = mix(tc * 0.55, tc, bevel);
-                col = mix(col, tile_c, 1.0 - smoothstep(-0.2, 0.4, wtd));
-            }
+        // Opposite rails are distinct so the rotation is evident in the windows.
+        float a = length((p-vec2(WALL_X,ay))*vec2(0.8,0.6));
+        float b = length((p-vec2(bx,FLOOR_Y))*vec2(0.6,0.8));
+        col += 0.54*(BLUE_GLOW*exp(-a*0.08)+ORANGE_GLOW*exp(-b*0.08));
+        if (abs(p.x-bx)<8. && p.y<CEIL_Y+5.) {
+            col = vec3(0.08,0.14,0.21);
+            if (abs(p.x-bx)<6. && p.y>CEIL_Y+3.6) col = ORANGE_GLOW;
         }
-
-        // Overhead Aperture sphere dropper chute aligned with the floor portal.
-        float disp_d = sd_round_box(p - vec2(bx, CEIL_Y + 2.2), vec2(6.8, 3.0), 0.8);
-        if (disp_d < 0.4) {
-            vec3 dc = mix(vec3(0.18, 0.21, 0.29), vec3(0.32, 0.37, 0.48), smoothstep(2.5, -2.5, p.y - CEIL_Y));
-            if (abs(p.y - (CEIL_Y + 4.4)) < 0.55 && abs(p.x - bx) < 5.6) dc = ORANGE_GLOW * 1.15;
-            col = mix(col, dc, 1.0 - smoothstep(-0.2, 0.35, disp_d));
-        }
-
-        // Soft portal light bounce spilling onto adjacent Aperture chamber panels.
-        float da_glow = length((p - vec2(WALL_X, ay)) * vec2(0.85, 0.65));
-        float db_glow = length((p - vec2(bx, FLOOR_Y)) * vec2(0.65, 0.85));
-        col += BLUE_GLOW * 0.24 * exp(-da_glow * 0.085);
-        col += ORANGE_GLOW * 0.24 * exp(-db_glow * 0.085);
-
         return col;
     }
 
-    // Glossy 3D shaded Aperture High-Energy Core Sphere.
+    // Glossy 3D shaded High-Energy Core Sphere.
     vec4 shade_ball(vec2 p, vec2 bpos, vec2 bvel, float alpha, float t) {
         if (alpha <= 0.005) return vec4(0.0);
         vec2 d = p - bpos;
@@ -227,15 +165,15 @@ let PORTALS_FS = embed_shader("frag", """
         float spec = pow(max(0.0, dot(n, half_v)), 28.0);
         float fres = pow(max(1.0 - nz, 0.0), 2.5);
 
-        // Subtle rotating Aperture white-steel outer band + warm glowing golden energy core.
+        // Subtle rotating white-steel outer band + warm glowing golden energy core.
         float spin = atan(n2.y, n2.x) + t * 2.4;
-        float ring = smoothstep(0.18, 0.04, abs(sin(spin * 2.0))) * smoothstep(0.35, 0.72, r / BALL_R);
+        float ring = (1.0 - smoothstep(0.14, 0.38, abs(sin(spin * 2.0)))) * smoothstep(0.35, 0.72, r / BALL_R);
         vec3 core = mix(vec3(0.96, 0.58, 0.08), vec3(1.0, 0.90, 0.42), ndl * 0.75 + 0.25);
-        core = mix(core, vec3(0.95, 0.97, 1.0) * (0.5 + 0.55 * ndl), ring * 0.55);
+        core = mix(core, vec3(0.95, 0.97, 1.0) * (0.5 + 0.55 * ndl), ring * 0.95);
         core += vec3(1.0, 0.98, 0.90) * spec * 0.85;
         core = mix(core, vec3(0.12, 0.14, 0.24), fres * 0.48);
 
-        // Crisp dark Aperture casing outline right at the sphere rim.
+        // Crisp dark casing outline right at the sphere rim.
         float rim = smoothstep(BALL_R - 0.65, BALL_R - 0.15, r);
         core = mix(core, vec3(0.10, 0.12, 0.22), rim * 0.78);
         return vec4(core, mask);
@@ -259,9 +197,9 @@ let PORTALS_FS = embed_shader("frag", """
         float ang = atan(q.y, q.x);
 
         // Animated crackling energy distortion along the portal perimeter.
-        float crackle = 0.032 * sin(ang * 10.0 + t * 8.5 + seed)
-                      + 0.018 * sin(ang * 19.0 - t * 13.0 + seed * 2.3)
-                      + 0.012 * cos(ang * 31.0 + t * 17.0);
+        float crackle = 0.017 * sin(ang * 10.0 + t * 8.5 + seed)
+                      + 0.008 * sin(ang * 19.0 - t * 13.0 + seed * 2.3)
+                      + 0.006 * cos(ang * 31.0 + t * 17.0);
         float dist = abs(ell_r - (1.0 + crackle));
 
         // Convert normalized ellipse distance approximately into stage-unit thickness.
@@ -270,10 +208,10 @@ let PORTALS_FS = embed_shader("frag", """
 
         float inner = exp(-d_px * d_px / 0.52);
         float mid = exp(-d_px * d_px / 3.4);
-        float halo = exp(-d_px * 0.42) * 0.52;
+        float halo = exp(-d_px * 0.42) * 0.34;
         float pulse = 0.88 + 0.12 * sin(ang * 6.0 - t * 6.0 + seed);
 
-        return core_c * inner * 1.45 + glow_c * (mid * 1.15 + halo) * pulse;
+        return core_c * inner * 1.1 + glow_c * (mid * 0.76 + halo) * pulse;
     }
 
     void main() {
@@ -321,7 +259,7 @@ let PORTALS_FS = embed_shader("frag", """
 
         vec3 col;
         if (closed_void) {
-            // Opaque swirling Aperture energy vortex when "See-through" is toggled off.
+            // Opaque swirling energy vortex when "See-through" is toggled off.
             vec2 c = (portal_kind == 1) ? vec2(WALL_X, ay) : vec2(bx, FLOOR_Y);
             vec2 dp = (q - c) / HW_P;
             float r = length(dp);
@@ -331,6 +269,9 @@ let PORTALS_FS = embed_shader("frag", """
             col = mix(vec3(0.04, 0.06, 0.12), vc * 0.55, swirl * (0.25 + 0.65 * r));
         } else {
             col = shade_chamber(cur, ay, bx, t);
+            float contact = exp(-0.15*abs(FLOOR_Y-bpos.y-BALL_R));
+            col *= 1.0-0.65*contact*exp(-length((cur-vec2(bpos.x,FLOOR_Y))*vec2(0.24,1.2)));
+            col += vec3(0.34,0.15,0.01)*alpha*exp(-length(cur-bpos)*0.16);
             // If we looked through a portal, include the ball seen in the destination room too!
             if (portal_kind != 0) {
                 col = over_ball(col, shade_ball(cur, bpos, bvel, alpha, t));
@@ -343,7 +284,7 @@ let PORTALS_FS = embed_shader("frag", """
             }
         }
 
-        // 2. The Aperture sphere in the main room, clipped cleanly behind portal planes.
+        // 2. The sphere in the main room, clipped cleanly behind portal planes.
         if (!behind_a(q, ay) && !behind_b(q, bx)) {
             col = over_ball(col, shade_ball(q, bpos, bvel, alpha, t));
         }

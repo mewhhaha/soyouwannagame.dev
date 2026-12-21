@@ -3334,7 +3334,7 @@ export const TRAILERS: Record<string, Trailer> = {
     shots: [
       {
         d: 3.6,
-        at: 44,
+        at: 62.7,
         set: { sliver: false },
         tag: "Honest bar",
         tone: "off",
@@ -3342,7 +3342,7 @@ export const TRAILERS: Record<string, Trailer> = {
       },
       {
         d: 3.6,
-        at: 44,
+        at: 62.7,
         set: { sliver: true, worth: 2 },
         tag: "Worth double",
         tone: "on",
