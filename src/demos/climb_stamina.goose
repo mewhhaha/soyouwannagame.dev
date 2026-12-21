@@ -23,7 +23,8 @@ struct World {
     x: f64 = 12, y: f64 = 88, vy: f64 = 0,
     stamina: f64 = 60, size: f64 = 60,
     tired: bool = false,     // after running out, the wheel has to fill before you can climb again
-    leap_left: f64 = 0, leaps: i64 = 0, slips: i64 = 0, age: f64 = 0, moving: f64 = 0,
+    leap_left: f64 = 0, leaps: i64 = 0, slips: i64 = 0, age: f64 = 0,
+    gait: f64 = 0, travel: f64 = 0, facing: f64 = 1, grip_weight: f64 = 0, land: f64 = 0,
 }
 var w = World {};
 
@@ -51,7 +52,8 @@ fn replay(world: World) -> Input {
 
 fn step(ctrl: Pad, limit: bool, size: f64) {
     w.age += STEP;
-    w.moving = 0;
+    var moving = false;
+    w.land = max(0.0, w.land - STEP*6);
     // The size slider changes how big the wheel is; the same drain empties a small one sooner.
     if size != w.size {
         w.stamina = w.stamina * size / w.size;
@@ -61,12 +63,17 @@ fn step(ctrl: Pad, limit: bool, size: f64) {
         // Flat ground: walk, and the wheel refills.
         let before = w.x;
         w.x = clamp(w.x + ctrl.x * WALK * STEP, flat_from(w.k), flat_to(w.k));
-        w.moving = w.x - before;
+        moving = before != w.x;
+        if moving {
+            w.facing = if w.x > before { 1.0 } else { -1.0 };
+            w.travel += abs(w.x-before)*4;
+        }
         w.stamina = min(w.size, w.stamina + REFILL * STEP);
         if w.stamina >= w.size { w.tired = false; }
         let at_wall = w.k < 3 && w.x >= flat_to(w.k) - 0.5;
         if at_wall && ctrl.y < 0 && !w.tired {
             w.mode = 1;
+            w.facing = 1;
         }
     } else if w.mode == 1 {
         // On a wall: any wall is climbable, but moving costs stamina.
@@ -74,7 +81,7 @@ fn step(ctrl: Pad, limit: bool, size: f64) {
         var rise = 0.0;
         if w.leap_left > 0 {
             rise = 55.0;
-            w.leap_left -= STEP;
+            w.leap_left = max(0.0, w.leap_left-STEP);
         } else if ctrl.y < 0 {
             rise = CLIMB;
         } else if ctrl.y > 0 {
@@ -94,6 +101,7 @@ fn step(ctrl: Pad, limit: bool, size: f64) {
             w.stamina = 0;
             w.tired = true;
             w.mode = 2;
+            w.leap_left = 0;
             w.vy = 0;
             w.slips += 1;
         }
@@ -103,6 +111,7 @@ fn step(ctrl: Pad, limit: bool, size: f64) {
             w.k += 1;
             w.x = flat_from(w.k) + 2;
             w.mode = 0;
+            w.leap_left = 0;
         }
         if w.y >= FLOOR[w.k] && ctrl.y > 0 {
             w.y = FLOOR[w.k];
@@ -115,22 +124,28 @@ fn step(ctrl: Pad, limit: bool, size: f64) {
         if w.y >= FLOOR[w.k] {
             w.y = FLOOR[w.k];
             w.vy = 0;
+            w.land = 1;
             w.mode = 0;
             w.x = flat_to(w.k);
         }
     }
+    w.gait = approach(w.gait, if moving { 1.0 } else { 0.0 }, STEP*9);
+    if w.mode == 1 {
+        let weight = if ctrl.y > 0 { clamp((FLOOR[w.k]-w.y)/1.5, 0, 1) } else { 1.0 };
+        w.grip_weight = approach(w.grip_weight, weight, STEP*7);
+    }
+    if w.mode == 0 { w.grip_weight = 0; }
 }
 
-let RUN = "expedition/trail-run.gif";
-let REST = "expedition/rest.webp";
 let ASCENT = "expedition/summit.gif";
 let MASK = "expedition/summit-mask.svg";
+let OUTLINE = "#17142e";
 
-// The GIF includes its own landscape. Sample its matching silhouette alongside it
-// so the moving hands and boots can grip any of the three playable walls.
-var sample: u8[112640] = [0;112640]; // first 88 rows of the 320-wide stage
-var hero: u8[30976] = [0;30976];     // 88 x 88
-var last_pose = -1.0;
+// Register the GIF at the belt. Carry the very same pack and jacket across
+// the ledge. Limbs are drawn separately so gloves and boots can grip world points.
+var sample: u8[51200] = [0;51200]; // first 40 rows of the 320-wide buffer
+var body: u8[4608] = [0;4608]; // 32 x 36
+var last_frame = -1;
 
 fn ink(r: i64, g: i64, b: i64) -> i64 {
     if r > 78 && r > g*1.35 && r > b*1.3 {
@@ -147,89 +162,168 @@ fn ink(r: i64, g: i64, b: i64) -> i64 {
     return 0xe9aa91;
 }
 
-fn prepare_climber() {
-    let climbing = w.mode != 0;
-    var pose = 0.0;
-    if climbing {
-        // Eight 150 ms exposures at normal speed. Holding still pauses the GIF.
-        pose = 9 + floor((FLOOR[w.k] - w.y)/(CLIMB*0.15))%8;
-    } else if w.moving != 0 {
-        pose = 1 + floor(w.x/(WALK*0.1))%4;
-        if w.moving < 0 { pose += 4; }
+fn prepare_body() {
+    var frame = 0;
+    if w.mode == 1 {
+        frame = (floor((FLOOR[w.k]-w.y)/(CLIMB*0.15)) as i64)%8;
     }
-    if pose == last_pose { return; }
-    let ascent = art_ready(ASCENT);
-    let mask = art_ready(MASK);
-    let run = art_ready(RUN);
-    let rest = art_ready(REST);
-    if !ascent || !mask || !run || !rest { return; }
-    last_pose = pose;
-
+    if frame == last_frame { return; }
+    let ready = art_ready(ASCENT);
+    if !art_ready(MASK) || !ready { return; }
+    last_frame = frame;
+    let belt = [37, 37, 37, 35, 34, 32, 32, 33][frame];
     buffer_start(320, 200, 1);
-    if climbing {
-        let f = pose - 9;
-        draw_frame(ASCENT, f, 0, 8, 1, 0, 0, 88, 88);
-        draw_frame(MASK, f, 0, 8, 1, 88, 0, 88, 88);
-    } else if pose > 0 {
-        draw_frame(RUN, (pose - 1)%4, 0, 4, 1, 11, 0, 66, 88, w.moving < 0);
-    } else {
-        draw_image(REST, 3, 5, 78, 78);
-    }
+    draw_frame(ASCENT, frame, 0, 8, 1, 0, 0, 88, 88);
+    draw_frame(MASK, frame, 0, 8, 1, 88, 0, 88, 88);
     buffer_end();
     read_buffer(sample[..]);
-    for y in 88 {
-        for x in 88 {
-            let src = (y*320 + x)*4;
-            let dst = (y*88 + x)*4;
-            let a = if climbing { src + 88*4 + 3 } else { src + 3 };
-            hero[dst + 3] = 0;
-            var rgb = 0x17142e;
-            if sample[a] >= 124 {
-                rgb = ink(sample[src] as i64, sample[src+1] as i64, sample[src+2] as i64);
-            } else if x == 0 || y == 0 || x == 87 || y == 87 ||
-                      (sample[a-4] < 124 && sample[a+4] < 124 && sample[a-1280] < 124 && sample[a+1280] < 124) {
-                continue;
-            }
-            hero[dst] = (rgb >> 16) as u8;
-            hero[dst+1] = ((rgb >> 8) & 255) as u8;
-            hero[dst+2] = (rgb & 255) as u8;
-            hero[dst+3] = 255;
+    for y in 12..36 {
+        for x in 32 {
+            let src = ((belt-33+y)*320 + x+18)*4;
+            let dst = (y*32+x)*4;
+            body[dst+3] = 0;
+            if sample[src + 88*4 + 3] < 124 || x > 24 { continue; }
+            let rgb = ink(sample[src] as i64, sample[src+1] as i64, sample[src+2] as i64);
+            body[dst] = (rgb >> 16) as u8;
+            body[dst+1] = ((rgb >> 8) & 255) as u8;
+            body[dst+2] = (rgb & 255) as u8;
+            body[dst+3] = 255;
         }
     }
 }
 
-fn draw_climber(x: f64, y: f64) {
-    save();
-    translate(x, y);
-    if w.mode == 0 { ell(0, 0, 17, 3, "#787597"); }
-    if w.mode == 2 { translate(-7, 0); rotate(-0.2); }
-    if w.mode == 1 && w.leap_left > 0 {
-        for i in 8 {
-            let t = (0.2-w.leap_left)*5;
-            rect(round(7-i*t*4), round(t*54-i*4), 2, 3, "#fff6d8");
+fn ease(t: f64) -> f64 { ease_in_out(clamp(t, 0, 1)) }
+
+// Bend a pair of equal-length bones towards a planted hand or foot.
+// Knees bend forward, elbows back. The nearer limb catches the sunlight.
+fn limb(x: f64, y: f64, tx: f64, ty: f64, arm: bool, near: bool) {
+    let dx = tx-x;
+    let dy = ty-y;
+    let d2 = max(1.0, dx*dx+dy*dy);
+    let len = if arm { 14.0 } else { 16.0 };
+    let bend = sqrt(max(0.0, len*len/d2 - 0.25));
+    let offset = if arm { bend } else { -bend };
+    let joint_x = round((x+tx)*0.5 - dy*offset);
+    let joint_y = round((y+ty)*0.5 + dx*offset);
+    let shade = if arm { "#a42643" } else { "#2b264a" };
+    let lit = if arm { "#f34436" } else { "#51456b" };
+    let trim = if arm { "#ff9660" } else { "#85729a" };
+    let width = if arm { 8.0 } else { 10.0 };
+    line_w(x, y, joint_x, joint_y, OUTLINE, width+2);
+    line_w(joint_x, joint_y, tx, ty, OUTLINE, width);
+    line_w(x, y, joint_x, joint_y, shade, width);
+    line_w(joint_x, joint_y, tx, ty, shade, width-2);
+    if near {
+        line_w(x, y-1, joint_x, joint_y-1, lit, width-3);
+        line_w(joint_x, joint_y-1, tx, ty-1, lit, width-4);
+        line_w(x, y-3, joint_x, joint_y-3, trim, 1);
+    }
+    if arm {
+        ell(tx, ty, 4, 4, OUTLINE);
+        rect(tx-2, ty-3, 5, 3, "#655471");
+        rect(tx-1, ty-3, 3, 1, "#faba67");
+    } else {
+        rect(tx-5, ty-6, 9, 9, OUTLINE);
+        rect(tx-4, ty-5, 7, 3, "#8d4a47");
+        rect(tx-3, ty-5, 5, 1, "#f7a963");
+        rect(tx-4, ty-1, 13, 5, OUTLINE);
+        rect(tx-3, ty-3, 6, 4, "#77434b");
+        rect(tx+1, ty, 6, 2, "#c56846");
+        rect(tx-3, ty+2, 11, 1, "#ffc878");
+        rect(tx+1, ty-2, 3, 1, "#ffc878");
+    }
+}
+
+// The moving limb skips a hold. Its partner stays planted until the next transfer.
+fn grip(height: f64, spacing: f64, side: f64) -> f64, f64 {
+    let phase = (height/spacing + side)%2;
+    let swing = ease(phase);
+    let reach = (2*swing-phase)*spacing;
+    return reach, 4*swing*(1-swing);
+}
+
+fn draw_side(near: bool, hip: f64, gait: f64, height: f64, remaining: f64, wall: f64, climb: f64, fall: f64) {
+    let side = if near { 0.0 } else { 1.0 };
+    let sign = 1-2*side;
+    let phase = (w.travel/64 + 0.5*side)%1;
+    // The supporting boot moves back exactly as far as the hips move forward.
+    let swing = clamp((phase-0.4)/0.6, 0, 1);
+    let stride = 12.8-64*phase + 64*swing*swing*(3-2*swing);
+    var fx = mix_value(sign*6, stride, gait);
+    var fy = -4 - 12*gait*sin(PI*swing);
+    let beat = sin(phase*2*PI - 1.25);
+    var hx = mix_value(6-sign*5, 9+15*beat, gait);
+    var hy = hip + 6 - gait*(7+9*beat*beat+3*beat);
+    if climb > 0 {
+        let spacing = (height+remaining)/8;
+        let boot, lift = grip(height, spacing, side);
+        let glove, stretch = grip(height+spacing*0.5, spacing, 1-side);
+        // Step over the edge with one boot while the other still bears weight.
+        let plant = if near { ease((39-remaining)/21) } else { ease((20-remaining)/16) };
+        let release = ease((37-remaining+sign*5)/21);
+        let target = wall + mix_value(-10-lift*10, 20+sign*6, plant);
+        fx = mix_value(fx, target, climb);
+        let toe = min(remaining, boot + lift*4);
+        let clearance = if near { 4.0 } else { 12.0 };
+        fy -= climb*(mix_value(toe, remaining, plant)+4*clearance*plant*(1-plant));
+        hx = mix_value(hx, max(7.0, wall-3-stretch*6), climb*(1-release));
+        hy = mix_value(hy, -min(remaining, 2.5*spacing+glove)-2, climb*(1-release));
+        if w.leap_left > 0 {
+            // Reach once through the leap, then catch the wall with the leading hand.
+            let flight = sin(PI*w.leap_left*55/LEAP_RISE)*ease(remaining/24);
+            fx = mix_value(fx, 1+sign*10, flight);
+            fy = mix_value(fy, -11-sign*9, flight);
+            hx = mix_value(hx, 12-sign*5, flight);
+            hy = mix_value(hy, hip-22-sign*22, flight);
         }
     }
-    translate(-44, -80);
-    pixel_buffer(hero[..], 88, 88);
-    if last_pose >= 9 {
-        // Keep the runner's cap and wind-blown scarf in the climbing view.
-        let top = [8, 8, 8, 7, 6, 4, 4, 5][(last_pose-9) as i64];
-        translate(33, top);
-        rect(1, 1, 10, 4, "#19162e");
-        rect(0, 3, 9, 4, "#19162e");
-        rect(2, 1, 8, 3, "#ed3543");
-        rect(1, 3, 6, 3, "#ed3543");
-        rect(0, 4, 4, 2, "#ff6844");
-        rect(4, 3, 4, 2, "#ff6844");
-        rect(8, 2, 3, 2, "#ff8254");
-        rect(0, 0, 3, 3, "#ed3543");
-        rect(0, 0, 2, 1, "#ff9861");
-        rect(2, 10, 8, 2, "#ffb53b");
-        rect(8, 11, 3, 2, "#ffe68b");
-        let wind = round(sin(w.age*11)*2);
-        quad(3,10, 2,13, -7,11+wind, -13,7+wind, "#ff9d26");
-        line_w(3,10,-10,8+wind,"#ffdc62",1.5);
+    fx = mix_value(fx, -2+sign*10, fall);
+    fy -= fall*(7+sign*4);
+    hx = mix_value(hx, sign*21, fall);
+    hy = mix_value(hy, hip-27+sign*8, fall);
+    limb(sign*2, hip, round(fx), round(fy), false, near);
+    limb(round(1-sign*2+4*gait), hip-19, round(hx), round(hy), true, near);
+}
+
+fn draw_climber(x: f64, y: f64) {
+    let gait = w.gait;
+    let fall = if w.mode == 2 { ease(w.vy/34) } else { 0.0 };
+    var height = 0.0;
+    var remaining = 0.0;
+    var wall = 0.0;
+    if w.mode != 0 {
+        height = (FLOOR[w.k]-w.y)*7;
+        remaining = (w.y-FLOOR[w.k+1])*7;
+        wall = FACE[w.k]*4-x;
     }
+    let climb = w.grip_weight*(1-fall);
+    let bob = gait*(2*cos(w.travel*4*PI/64-2.4) + 1);
+    let mantle = climb*sin(PI*clamp(remaining/49, 0, 1));
+    let pull = 1.4*climb*sin(height*PI/10);
+    let breathing = sin(w.age*4)*0.6*(1-gait)*(1-climb);
+    let hip = round(-34 + bob + 3*climb*ease(remaining/15) + pull + 7*w.land + breathing);
+    save();
+    translate(x, y);
+    if w.mode == 0 { ell(0, 0, 15, 2, "#787597"); }
+    scale(w.facing, 1);
+    draw_side(false, hip, gait, height, remaining, wall, climb, fall);
+    save();
+    translate(0, hip);
+    let lean = 0.14*gait + 0.23*w.land - 0.17*fall + 0.32*mantle;
+    rotate(lean);
+    smooth(false);
+    scale(1.17, 1.15);
+    translate(-18, -33);
+    pixel_buffer(body[..], 32, 36);
+    restore();
+    draw_side(true, hip, gait, height, remaining, wall, climb, fall);
+    // The scarf streams behind the runner and lifts during a slip.
+    translate(round(29*lean), hip-39+round(15*lean*lean));
+    let wind = round(sin(w.age*11)*2 - fall*9 + w.leap_left*18);
+    let tail = -15-10*gait;
+    quad(0,20, -3,24, tail+3,23+wind, tail-4,18+wind, "#f19721");
+    line_w(0,20,tail,19+wind,"#ffde65",2);
+    draw_image("expedition/cap.svg", -10, 0, 24, 24);
     restore();
 }
 
@@ -249,8 +343,8 @@ fn draw_route() {
             draw_image("expedition/basalt.svg", x+i*span, y-5, span, 208);
         }
         if k > 0 {
-            for j in 7 {
-                let v = y + 14 + 20*j;
+            for j in 1..8 {
+                let v = y + round((altitude(FLOOR[k-1])-y)*j/8);
                 let reach = 6 + (j*7+k*3)%5;
                 rect(x-4, v, reach, 6, "#1a1731");
                 rect(x-5, v, reach, 4, "#ce6e55");
@@ -298,14 +392,18 @@ export "climb-stamina" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool
     if reset { w = World {}; w.size = size; w.stamina = size; }
     for i in steps { step(tick(replay(w)), limit, size); }
 
-    prepare_climber();
+    prepare_body();
     var x = round(w.x*4);
     let y = altitude(w.y);
-    if w.mode == 1 {
-        // Pull the hips over the lip and meet the first footfall on the ledge.
+    if w.mode != 0 {
         let remaining = y-altitude(FLOOR[w.k+1]);
-        let mantle = clamp(1-remaining/66, 0, 1);
-        x += 4 + round(28*mantle*mantle);
+        let mantle = ease(1-remaining/43);
+        x = round(mix_value(x, FACE[w.k]*4-22+42*mantle, w.grip_weight));
+        if w.mode == 2 {
+            let falling = ease(w.vy/34);
+            let above = altitude(FLOOR[w.k])-y;
+            x = round(mix_value(x, w.x*4-18*ease(above/40), falling));
+        }
     }
     let left = clamp(x-128, -84, 344);
     let top = round((y-168)*0.875+57);

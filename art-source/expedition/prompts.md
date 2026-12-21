@@ -25,30 +25,14 @@ BOTTOM RIGHT: 2D straight overhead rich meadow ground cover, dense flowing green
 
 VFX game texture sheet on pure solid black #000000 for additive blending, wide landscape rectangle ratio 2:1, exact 4 columns by 2 rows of equal square frames. Eight separate centered individual frames, all with at least 12% pitch black margin all sides. Absolutely no text, marks, dividers or objects. Top row: four successive distinct animation frames of one vivid orange gold campfire flame sprite with pale incandescent center and twisting red tips flicking left and right, sparks, no logs no ground. Bottom row: four successive frames of one explosive circular fiery burst from small sharp white flash to orange fireball to exploding orange ring to fading sparks. High contrast, premium stylized 2D hand drawn action game visual effects, beautifully animated expressive sharp shapes. Each effect is entirely contained inside its square with pure black space between frames.
 
-## rest.webp
-
-Transparent PNG sprite sheet. Six poses of the same original petite mountain rescue climber, cherry red puffer jacket with yellow scarf, red knit hat, dark brown ponytail, dark blue pants, chunky dark boots and small yellow backpack. Hand-inked richly colored cel shaded game sprites, bold clean silhouette and dark contour lines. Exactly 3 columns by 2 rows of equal cells. Landscape 3:2 sheet. Every pose same scale centered fully within own square with padding, feet near bottom, isolated clean alpha. Pure side view always facing RIGHT. Top row three poses: relaxed standing, running with left foot forward, running with right foot forward. Bottom row three poses: climbing an invisible vertical cliff on right, left arm extended high right knee up; climbing middle arms bent hands at face height knees bent; climbing right arm extended high left knee up. Both hands reaching towards right, side on, no climbing gear or ropes, no walls or scenery, no shadows, absolutely no text or dividing lines.
-
-The standing pose in rest.webp comes from the first cell of the original ascent sheet.
-
-## trail-run.gif
-
-GPT Image via the built-in generator with the original ascent sheet as the reference. The top row of the sheet supplies the four transparent running poses at 135 × 180 pixels each.
-
-The reference shows our original game character. Draw a new transparent animation atlas of her, EXACTLY 4 COLUMNS x 2 ROWS, eight poses in equal cells, LANDSCAPE 3:2 canvas. Each cell portrait aspect. No border no guides no background no floor no wall, no text. Center every figure in its own box with clear margins on all sides. Retain the same red beanie, red puffy jacket, yellow scarf & backpack, black ponytail, navy trousers and hiking boots, crisp inked cel shading and proportions. Every pose in side view facing to the RIGHT. Do not copy the arrangement in the reference.
-TOP ROW: four keyframes of a running cycle on level ground. 1. heel strike long stride right leg forward, left arm forward. 2. Passing pose right leg vertical supporting weight, left heel kicks up to bottom, both arms down by side. 3. Long stride left leg forward, RIGHT arm forward. 4. Passing pose left leg supporting, right knee high in front, arms passing each other.
-BOTTOM ROW: climbing an invisible vertical wall immediately on the right, dynamic hand-over-hand action. Show four distinct poses. 1. Stretch up tall near arm reaching above head, opposite knee high. 2. Haul up, both elbows bent and both knees bent with boots against cliff. 3. Opposite arm extended overhead, arm closest to viewer pulled down towards waist, closest knee very high, other leg long. 4. Crouch against wall preparing to spring, hands at face level, both boots braced. Both hands always toward the right. Every figure full body, isolated transparent background.
-
 ## summit.gif
 
-The native GPT Image GIF contains eight 440 × 440 frames at 150 ms each. The lesson uses the silhouette for each frame in summit-mask.svg to separate the climber from the mountain. It applies the same palette to the running, resting and climbing poses. The scenery in alpenglow.svg and basalt.svg scrolls independently.
+The native GPT Image GIF contains eight 440 × 440 frames at 150 ms each. The belt anchors for each exposure keep the pack and jacket at a consistent scale. The lesson masks the torso with summit-mask.svg and uses it for walking, climbing and resting. The cap and face in cap.svg stay the same size throughout. Animated limbs follow the terrain so the boots and gloves can stay on individual holds.
 
 > Seamless looping animated GIF of an original orange-jacketed adult rock climber ascending a steep slate-blue rock wall in a fluid alternating hand and foot climbing cycle. Side-on game illustration with bold silhouettes and soft painted detail. Keep the whole climber centered while the wall scrolls downward, matching the first pose at the loop boundary. One full scene, no panels, no lettering.
 
-For browsers without GIF decoding support in canvas, rebuild the fallback strips from public/art/expedition.
+For browsers without GIF decoding support in canvas, rebuild the fallback strip from public/art/expedition.
 
 ```sh
-for gif in trail-run.gif summit.gif; do
-  magick "$gif" -coalesce +append -define webp:lossless=true "${gif%.gif}.webp"
-done
+magick summit.gif -coalesce +append -define webp:lossless=true summit.webp
 ```
