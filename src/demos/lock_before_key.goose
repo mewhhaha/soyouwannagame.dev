@@ -3,7 +3,6 @@ import stage;
 import std;
 import math;
 
-var walker = CourierTurn {};
 
 let SPEED = 26.0;      // units per second
 let HOLD = 3.0;        // seconds to rest before the loop restarts
@@ -149,37 +148,99 @@ fn draw_key(x: f64, y: f64, scale_by: f64) {
     restore();
 }
 
-// The landmark: big, tall, tinted and lit. Without the light it is just a gate.
-fn gate(lit: bool, open: f64, time: f64) {
-    let post = if lit { MAG } else { STONE2 };
-    let cap = if lit { "#ff8be8" } else { STONE };
-    let bars = if lit { GOLD } else { "#555a7c" };
-    if lit {
-        additive(true);
-        opacity(0.38 + 0.1 * sin(time * 3));
-        glow(GATE_X, GATE_Y, 20, 255, 43, 214);
-        opacity(1);
-        additive(false);
+// Build an outline from the union of the rooms and corridors. An edge
+// shared with another floor is a doorway and gets no masonry.
+fn inside(x: f64, y: f64) -> bool {
+    for f in FLOORS {
+        if x>=f[0] && y>=f[1] && x<f[0]+f[2] && y<f[1]+f[3] { return true; }
     }
-    // Behind the bars: the treasure room, dark until the gate lifts.
-    rect(62, 14, 12, 16, if open > 0.0 { "#3a2f1f" } else { "#0b0d17" });
-    let rise = 16.0 * open;
-    for i in 5 {
-        rect(62.6 + 2.5 * i, 14, 1.2, 16.0 - rise, bars);
+    return false;
+}
+
+let PITCH = 1.09;
+
+fn crypt(t: f64) {
+    // Stretch the floor downstage to keep it aligned with the route markers.
+    let k=1/sin(PITCH);
+    scene3(t,0,PITCH,1,"#13122b","#1a1534",80,50*k,0,100000);
+    shape3(BLOCK,80,54,-8,210,160,6,"#18132b",GRAIN);
+    for j in 145 {
+        let x=scenic_seed(j)*163;
+        let y=scenic_seed(j+357)*105;
+        shape3(ROCK,x,y*k,-4,9,10,7,"#342443",GRAIN,j);
     }
-    rect(57, 14, 5, 16, post);
-    rect(74, 14, 5, 16, post);
-    rect(57, 14, 1, 16, cap);
-    rect(74, 14, 1, 16, cap);
-    quad(55, 14, 61, 6, 75, 6, 81, 14, post);
-    quad(58, 14, 62, 8, 74, 8, 78, 14, if lit { "#b3189a" } else { "#555a7c" });
-    rect(55, 14, 26, 2, cap);
-    if lit && open < 1.0 {
-        // Big padlock on the bars.
-        ell(68, 18.2, 2.6, 2.6, GOLD);
-        ell(68, 18.2, 1.3, 1.3, "#232846");
-        rect(64, 21, 8, 6, GOLD);
-        rect(67.4, 22.6, 1.2, 2.4, "#232846");
+    for f in FLOORS {
+        let x=f[0];
+        let y=f[1];
+        let w=f[2];
+        let h=f[3];
+        let nx=floor(w/5+0.5) as i64;
+        let ny=floor(h/5+0.5) as i64;
+        for i in nx {
+            for j in ny {
+                let colour=if (i+j)%2==0 { "#635677" } else { "#6a5e79" };
+                shape3(BLOCK,x+(i+0.5)*w/nx,(y+(j+0.5)*h/ny)*k,-1.7,w/nx-0.09,h*k/ny-0.09,3.4,colour,GRAIN);
+            }
+        }
+        for side in 2 {
+            let a=x-1+(w+2)*side;
+            let b=y-1+(h+2)*side;
+            for i in (w/2) as i64 {
+                let u=x+1+i*2;
+                if !inside(u,b) { shape3(BLOCK,u,b*k,0,1.93,2.1*k,6,"#92839f",GRAIN); }
+            }
+            for i in (h/2) as i64 {
+                let v=y+1+i*2;
+                if !inside(a,v) { shape3(BLOCK,a,v*k,0,2.1,1.93*k,6,"#92839f",GRAIN); }
+            }
+        }
+    }
+    // A window opens between the key and gate without creating a passage.
+    shape3(BLOCK,51,37*k,1,6,14*k,5,"#5a4865");
+    if window_open {
+        shape3(BLOCK,51,37*k,4,5.8,14*k,1,"#234358");
+        for j in 3 { shape3(BLOCK,51,(31+6*j)*k,4.7,6,0.65,0.6,"#6ee9ee",NEON); }
+    }
+    for p in [[11,32],[79,48],[145,10],[145,91]] {
+        let x=p[0];
+        let y=p[1]*k;
+        shape3(HEX,x,y,2,4,4,4,"#543326");
+        shape3(DRUM,x,y,4,4.3,4.3,1,"#e49944",METAL);
+        shape3(GEM,x,y,6,2.8,2.8,4+sin(t*12+x),"#ff922f",NEON);
+        light3(x,y,7,21+sin(t*8+x));
+    }
+    for p in [[14,74],[107,67],[136,14],[68,10]] {
+        let x=p[0];
+        let y=p[1]*k;
+        shape3(BLOCK,x,y,2,9,6,4,"#aa4927",GRAIN);
+        shape3(ROUND,x,y,4,9.3,6.1,2.4,"#de7c2d");
+        for s in [-1,1] { shape3(BLOCK,x+s*3,y,3,1.1,6.3,4.8,"#402d31",METAL); }
+        shape3(BLOCK,x,y+3,2.7,1.6,0.72,2,"#ffd450",NEON);
+    }
+    for j in 2 {
+        let x=109+29*j;
+        for i in 4 {
+            shape3(DRUM,x+(i%2)*4.5,(35+(i/2)*4.5)*k,1.7,4.3,4.3,3.4,"#69392a",GRAIN);
+            shape3(DRUM,x+(i%2)*4.5,(35+(i/2)*4.5)*k,3.5,3.6,3.6,0.5,"#ab623b");
+        }
+    }
+}
+
+fn gate(lit: bool, open: f64, t: f64) {
+    let y=GATE_Y/sin(PITCH);
+    let trim=if lit { "#fa4688" } else { "#9991ac" };
+    for s in [-1,1] {
+        let x=GATE_X+s*9;
+        shape3(BLOCK,x,y,5,5,6,11,"#422751",GRAIN);
+        for j in 3 { shape3(BLOCK,x,y,2+j*4,5.6,6.4,1,trim); }
+        shape3(PEAK,x,y,13,7.5,7.5,5,trim);
+        if lit {
+            shape3(GEM,x,y,16+sin(t*4),3.4,3.4,4.2,"#ff4197",NEON);
+        }
+        let u=GATE_X+s*(3.25+open*6.6);
+        shape3(BLOCK,u,y,4.4,6.4,3,9,"#471c37",GRAIN);
+        for j in 3 { shape3(BLOCK,u+2*j-2,y+1.6,4.5,1.25,1,9,trim,METAL); }
+        for j in 2 { shape3(BLOCK,u,y,1+j*7.5,6.5,4.4,1,trim); }
     }
 }
 
@@ -187,10 +248,16 @@ fn thought(kind: f64, since: f64, x: f64, y: f64, shrug_first: bool) {
     let pop = clamp(since * 7, 0.0, 1.0);
     let s = 0.85 * pop * (1.0 + 0.25 * sin(pop * PI));
     save();
-    translate(x, y - 11);
+    let aside = x<46 && y<44;
+    if aside { translate(x+9,y-7); } else { translate(x,y-13); }
     scale(s, s);
-    ell(-1, 7, 1.1, 1.1, WHITE);
-    ell(-1.5, 9.4, 0.7, 0.7, WHITE);
+    if aside {
+        ell(-6.5,4.4,1.1,1.1,WHITE);
+        ell(-8.1,6.1,0.7,0.7,WHITE);
+    } else {
+        ell(-1,7,1.1,1.1,WHITE);
+        ell(-1.5,9.4,0.7,0.7,WHITE);
+    }
     ell(0, 0, 7.2, 5.0, WHITE);
     ell(-3.5, 1.5, 3.6, 3.2, WHITE);
     ell(3.5, 1.5, 3.6, 3.2, WHITE);
@@ -232,31 +299,32 @@ export "lock-before-key" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bo
         open = if me.reached > open_stop { 1.0 } else { clamp(me.since / 0.7, 0.0, 1.0) };
     }
 
-    draw_image("bg/crypt.webp");
-    rect(0, 0, W, H, "rgba(6,9,26,0.74)");
-    for f in FLOORS {
-        rect(f[0] - 2, f[1] - 2, f[2] + 4, f[3] + 4, "#4b5280");
+    var face=me.angle;
+    var kind=0.0;
+    if me.stop>=0 {
+        kind=wp(on,me.stop)[3];
+        if kind==1 || kind==5 || kind==6 || (kind==4 && me.x==68) { face=-PI/2; }
     }
-    for f in FLOORS {
-        rect(f[0], f[1], f[2], f[3], "#232846");
+    crypt(t);
+    gate(on,open,t);
+    push3(me.x,me.y/sin(PITCH),0,face,0,0,0.69);
+    scout3(me.dist*0.68,"#ef5223","#ff8838",false);
+    shape3(ROUND,-3,0,6,3,6,6,"#57212a");
+    shape3(BLOCK,-4.5,0,6,0.5,4,1,"#ffbe5e");
+    pop3();
+    finish3();
+    if on && open<0.7 {
+        let y=GATE_Y-1;
+        ring_w(GATE_X,y-2.8,2.6,"#ffec86",1.3);
+        round_rect(GATE_X-4,y-2,8,6,0.8,"#ffc33a");
+        ell(GATE_X,y,1.1,1.1,"#39203a");
+        rect(GATE_X-0.55,y,1.1,2.6,"#39203a");
     }
-    // The window between the key alcove and the gate hall.
-    if window_open {
-        rect(48, 30, 6, 14, "#232846");
-        rect(48, 30, 6, 1, "#8ae2cf");
-        rect(48, 43, 6, 1, "#8ae2cf");
-        rect(50.5, 30, 1, 14, "#8ae2cf");
-    } else {
-        rect(48, 30, 6, 14, "#4b5280");
-    }
-    cabinet(104, 66, 12, 7);
-    cabinet(134, 12, 10, 7);
-    cabinet(10, 74, 10, 6);
 
     // The key and, when the gate is a landmark, the line of sight to it.
     let key_at = if on { KEY_ON } else { KEY_OFF };
     if on && window_open && !has_key {
-        let strong = me.stop == 6 || t < 0.0;
+        let strong = me.stop == 6;
         opacity(if strong { 0.9 } else { 0.28 });
         line(key_at[0], key_at[1], GATE_X, GATE_Y + 2, MAG, 2, 2);
         opacity(1);
@@ -274,12 +342,11 @@ export "lock-before-key" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bo
     for i in 1..me.reached + 1 {
         let a = wp(on, i - 1);
         let b = wp(on, i);
-        line(a[0], a[1], b[0], b[1], "rgba(255,218,131,0.4)", 2, 2);
+        line(a[0], a[1], b[0], b[1], "rgba(255,218,131,0.83)", 2, 2);
     }
     let from = wp(on, me.reached);
-    line(from[0], from[1], me.x, me.y, "rgba(255,218,131,0.4)", 2, 2);
+    line(from[0], from[1], me.x, me.y, "rgba(255,218,131,0.83)", 2, 2);
 
-    gate(on, open, time);
     // The dotted memory marker pinned on the gate once it has been seen.
     if seen && open < 1.0 && on {
         opacity(0.6 + 0.4 * sin(time * 4));
@@ -297,17 +364,6 @@ export "lock-before-key" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bo
         ell(GATE_X, 9, 2.4, 2.4, GOLD);
     }
 
-    // The little walker, the courier, drawn a little smaller so it fits the corridors.
-    var face = me.angle;
-    var kind = 0.0;
-    if me.stop >= 0 {
-        kind = wp(on, me.stop)[3];
-        if kind == 1.0 || kind == 5.0 || kind == 6.0 || (kind == 4.0 && me.x == 68.0) {
-            face = -PI / 2;
-        }
-    }
-    steer_courier(walker, t, me.x, me.y, face, face, face, 1.1);
-    draw_steering_courier(walker, 1.1);
     if me.stop >= 0 && kind > 0.0 && kind != 6.0 && me.since < wp(on, me.stop)[2] {
         thought(kind, me.since, me.x, me.y, on && !window_open && me.since < 1.5);
     }

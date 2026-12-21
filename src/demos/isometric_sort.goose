@@ -5,7 +5,7 @@ import math;
 
 // Isometric ground: a tile step along x goes 10 pixels right and 5 down, along y 10 left and 5 down.
 let CX = 78.0;
-let CY = 17.0;
+let CY = 16.0;
 let UNIT = 11.0;          // pixels per unit of height
 let LOOP = 9.6;          // seconds for the walker to go once round the wall
 let SPEED = 1.9;         // walker speed, tiles per second
@@ -25,41 +25,54 @@ fn face(ax: f64, ay: f64, ah: f64, bx: f64, by: f64, bh: f64, cx: f64, cy: f64, 
     quad(sx(ax, ay), sy(ax, ay, ah), sx(bx, by), sy(bx, by, bh), sx(cx, cy), sy(cx, cy, ch), sx(dx, dy), sy(dx, dy, dh), color);
 }
 
-fn draw_box(it: Item) {
-    let x1 = it.x + it.w;
-    let y1 = it.y + it.d;
-    let wall = it.kind == 1;
-    let top = if wall { "#f09a7e" } else { "#c6cdfb" };
-    let lit = if wall { "#d4694f" } else { "#8e98d9" };
-    let dark = if wall { "#a24c3a" } else { "#626cb0" };
-    // Right face (x = x1), left face (y = y1), top.
-    face(x1, it.y, 0.0, x1, y1, 0.0, x1, y1, it.h, x1, it.y, it.h, dark);
-    face(it.x, y1, 0.0, x1, y1, 0.0, x1, y1, it.h, it.x, y1, it.h, lit);
-    face(it.x, it.y, it.h, x1, it.y, it.h, x1, y1, it.h, it.x, y1, it.h, top);
-    // Thin edges: the three vertical corners and the outline of the top.
-    let edge = "#14142e";
-    line(sx(x1, it.y), sy(x1, it.y, 0.0), sx(x1, it.y), sy(x1, it.y, it.h), edge);
-    line(sx(x1, y1), sy(x1, y1, 0.0), sx(x1, y1), sy(x1, y1, it.h), edge);
-    line(sx(it.x, y1), sy(it.x, y1, 0.0), sx(it.x, y1), sy(it.x, y1, it.h), edge);
-    line(sx(it.x, y1), sy(it.x, y1, it.h), sx(x1, y1), sy(x1, y1, it.h), edge);
-    line(sx(x1, y1), sy(x1, y1, it.h), sx(x1, it.y), sy(x1, it.y, it.h), edge);
+// Keep the wall in the painter's draw list. A depth buffer would hide
+// the sorting mistake this lesson needs to demonstrate.
+fn masonry(it: Item, z: f64, h: f64, top: const u8[:], lit: const u8[:], dark: const u8[:]) {
+    let a=it.x;
+    let b=it.y;
+    let x=a+it.w;
+    let y=b+it.d;
+    face(x,b,z,x,y,z,x,y,h,x,b,h,dark);
+    face(a,y,z,x,y,z,x,y,h,a,y,h,lit);
+    face(a,b,h,x,b,h,x,y,h,a,y,h,top);
 }
 
-// A small round-headed traveller. (x, y) are the feet.
+fn draw_box(it: Item) {
+    let x=it.x+it.w/2;
+    let y=it.y+it.d/2;
+    let u=sx(x,y);
+    let v=sy(x,y,it.h);
+    if it.kind==1 {
+        masonry(it,0,it.h,"#f2cd88","#bf8055","#724053");
+        for j in 3 {
+            let h=j*0.36;
+            let b=it.y+it.d;
+            line_w(sx(it.x,b),sy(it.x,b,h),sx(it.x+it.w,b),sy(it.x+it.w,b,h),"#573042",0.48);
+            for k in floor(it.w/0.85) as i64 {
+                let a=it.x+0.9*k+0.12+(j%2)*0.46;
+                line_w(sx(a,b),sy(a,b,h),sx(a,b),sy(a,b,h+0.36),"#68353a",0.4);
+            }
+        }
+        masonry(it,1.08,1.24,"#ffdf9a","#73424a","#492838");
+        return;
+    }
+    masonry(it,0,it.h,"#fdc76c","#a6543d","#58283e");
+    masonry(it,0,0.42,"#e5b472","#896458","#463343");
+    masonry(it,1.68,2.77,"#fff49b","#ffb14f","#d46a36");
+    for i in 3 { rect(u+i*6.4-6.8,v+4,0.95,13,"#532438"); }
+    masonry(it,2.85,3,"#36526a","#2c3247","#241936");
+    tri(u-10,v+1,u,v-6,u,v+5,"#247578");
+    tri(u,v-6,u+10,v+1,u,v+5,"#184050");
+    ell(u,v-6,1.25,1.45,"#ffd05e");
+    radial_glow(u,v+10,9,"#ffb1348c","#ff6f1500");
+}
+
 fn walker(x: f64, y: f64, step: f64) {
-    save();
-    translate(sx(x, y), sy(x, y, 0.0) - 0.4 * abs(sin(step * 9.0)));
-    scale(1.3, 1.3);
-    let px = 0.0;
-    let py = 0.0;
-    ell(px, py + 0.5, 4.0, 1.6, "#00000066");
-    quad(px - 3.4, py, px + 3.4, py, px + 2.2, py - 8.0, px - 2.2, py - 8.0, "#ffd447");
-    rect(px - 2.2, py - 5.5, 4.4, 1.0, "#e07a2f");
-    ell(px, py - 10.2, 3.0, 3.0, "#ffe9b0");
-    rect(px - 3.0, py - 12.8, 6.0, 1.8, "#3a2f6b");
-    rect(px - 1.8, py - 10.4, 0.9, 1.0, "#2a2450");
-    rect(px + 0.9, py - 10.4, 0.9, 1.0, "#2a2450");
-    restore();
+    let px=sx(x,y);
+    let py=sy(x,y,0);
+    let a,b=path((step+0.04)%LOOP);
+    ell(px,py,4.6,1.7,"#361c4b8c");
+    actor(px,py,walk(step*0.9),1.6,"base","climber",sx(a,b)<px);
 }
 
 // The walker goes once round the wall: along the front, up the east side, back along the behind, down the west side.
@@ -76,17 +89,44 @@ fn path(t: f64) -> f64, f64 {
     return 0.1, 2.45 + s;
 }
 
-fn floor_tiles() {
-    // The ground: a diamond with a faint grid.
-    quad(sx(0.0, 0.0), sy(0.0, 0.0, 0.0), sx(8.0, 0.0), sy(8.0, 0.0, 0.0), sx(8.0, 7.0), sy(8.0, 7.0, 0.0), sx(0.0, 7.0), sy(0.0, 7.0, 0.0), "#233a5c");
-    for i in 9 {
-        let a = i * 1.0;
-        line(sx(a, 0.0), sy(a, 0.0, 0.0), sx(a, 7.0), sy(a, 7.0, 0.0), "#3b5a86");
+fn floor_tiles(t: f64) {
+    grad_rect(0,0,160,100,"#317e92","#17506a");
+    for i in 150 {
+        let x=scenic_seed(i)*160;
+        let y=scenic_seed(i+320)*100;
+        let u=x+sin(t*2+y)*2;
+        line_w(u,y,u+1+scenic_seed(i+80)*6,y,"#68ccbe85",0.55);
     }
-    for j in 8 {
-        let b = j * 1.0;
-        line(sx(0.0, b), sy(0.0, b, 0.0), sx(8.0, b), sy(8.0, b, 0.0), "#3b5a86");
+    let base=Item { 0,0,8,7,0,0 };
+    masonry(base,-0.6,0,"#a97c56","#6f4946","#472f46");
+    for i in 8 {
+        for j in 7 {
+            let path_tile=j>=2 && j<=4;
+            let tint=if path_tile { "#e4b470" } else { "#8cac4f" };
+            let tile=Item { i+0.015,j+0.015,0.97,0.97,0,0 };
+            masonry(tile,0,0.03,tint,tint,tint);
+            if !path_tile {
+                let u=sx(i+0.5,j+0.5);
+                let v=sy(i+0.5,j+0.5,0);
+                for k in 5 {
+                    let x=u+scenic_seed(i*3+j+k)*9-4;
+                    let y=v+scenic_seed(k*7+i)*3-1.5;
+                    line_w(x,y,x+0.4,y-1.3,"#476f40",0.6);
+                    if k==2 { ell(x,y-1.6,0.68,0.58,"#ffe384"); }
+                }
+            }
+        }
     }
+    for i in 3 {
+        let x=81+i*24;
+        let y=23+i*12;
+        draw_image("expedition/quay-house.svg",x-14,y-28,29,29);
+        for j in 3 {
+            let p=(t*0.6+j/3.0)%1;
+            ell(x-2+3*p,y-26-p*9,0.9+p*1.5,0.9+p,"#fffbd692");
+        }
+    }
+    draw_frame("motion/gull.webp",floor(t*18)%8,0,8,1,160-(t*13)%195,3+4*sin(t*2),16,16);
 }
 
 export "isometric-sort" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
@@ -129,8 +169,11 @@ export "isometric-sort" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: boo
         }
     }
 
-    rect(0, 0, 160, 100, "#12132e");
-    floor_tiles();
+    rect(0,0,160,100,"#317e92");
+    save();
+    translate(0,8);
+    scale(1,0.89);
+    floor_tiles(time);
     for i in count {
         let it = items[i];
         if it.kind == 2 { walker(it.x, it.y, time); } else { draw_box(it); }
@@ -144,10 +187,16 @@ export "isometric-sort" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: boo
             let lx = sx(fx, fy);
             let ly = sy(fx, fy, 0.0);
             ell(lx, ly, 0.9, 0.9, "#ffd447");
-            label_number(key_of(it), 1, lx, ly + 1.5, "#ffffff", 3.4, 1.0);
+            let moving=it.kind==2;
+            let y=if moving { ly-27 } else { min(ly+9,84.5) };
+            if !moving { line_w(lx,ly+0.9,lx,y,"#332034bb",0.48); }
+            round_rect(lx-4.4,y,8.8,5.1,0.9,if moving { "#0c4250" } else { "#261c37ee" });
+            label_number(key_of(it),1,lx,y+0.6,if moving { "#98ffdf" } else { "#fff2dc" },3.6,1);
         }
     }
 
+    restore();
+    rect(0,89,160,11,"#191932ed");
     if !sort_on {
         label("Creation order", 5, 91, "#ff7a7a", 5.0);
     } else if !split {

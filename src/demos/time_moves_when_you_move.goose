@@ -17,7 +17,7 @@ let GUNMEN = [Gunman { 146, 18, 1.41, 1.5 }, Gunman { 34, 7, 0.37, 1.0 }, Gunman
 struct Bullet { x: f64 = 0, y: f64 = 0, vx: f64 = 0, vy: f64 = 0, age: f64 = 0, live: bool = false }
 struct Shard { x: f64 = 0, y: f64 = 0, vx: f64 = 0, vy: f64 = 0, turn: f64 = 0 }
 struct World {
-    x: f64 = 20, y: f64 = 80, travel: f64 = -0.6,
+    x: f64 = 20, y: f64 = 80, travel: f64 = -0.6, stride: f64 = 0,
     clock: f64 = 0, scale: f64 = SLOWEST,
     bullets: Bullet[24] = [Bullet {}; 24], shots: i64 = 0,
     fired: i64[3] = [0; 3], flared: f64[3] = [-9; 3], alive: bool[3] = [true; 3],
@@ -25,7 +25,6 @@ struct World {
     hits: i64 = 0, flash: f64 = 9, cleared: f64 = 0,
 }
 var w = World {};
-var body = CourierTurn {};
 
 // The trick: every object in the world advances by this fraction of the real time step.
 // Standing still leaves a sliver of time, so bullets crawl instead of freezing.
@@ -63,6 +62,7 @@ fn step(ctrl: Pad, on: bool) {
         w.travel = atan2(ctrl.y, ctrl.x);
         let nx = w.x + cos(w.travel) * push * RUN * STEP;
         let ny = w.y + sin(w.travel) * push * RUN * STEP;
+        w.stride += hypot(nx-w.x,ny-w.y)*0.46;
         if !blocked(nx, w.y, 3) { w.x = nx; }
         if !blocked(w.x, ny, 3) { w.y = ny; }
     }
@@ -111,20 +111,76 @@ fn step(ctrl: Pad, on: bool) {
     if w.cleared > 2 { w = World {}; }
 }
 
-// A red glass gunman seen from above, arms out, pistol on the player.
+// Everything in the range except the runner uses the scaled game clock.
+fn range_floor() {
+    scene3(w.clock,0,1.14,0.98,"#6389ad","#90cde6",80,50,2,3000);
+    shape3(BLOCK,80,50,-4,210,150,6,"#477196");
+    for i in 10 {
+        for j in 6 {
+            shape3(BLOCK,8+i*16,10+j*16,-1,15.88,15.88,2,"#b6d5e0");
+        }
+    }
+    for j in 2 {
+        let y=96*j+2;
+        shape3(BLOCK,80,y,0.1,160,1,0.2,"#31749b");
+        for i in 10 {
+            shape3(BLOCK,8+16*i,j*110-5,0,15.7,9,6,"#456686",METAL);
+            shape3(BLOCK,8+16*i,j*110-5,3.1,10,0.8,0.3,"#a4ffff",NEON);
+        }
+        shape3(BLOCK,j*158+1,50,0,2,105,4,"#5b87a0");
+    }
+    for c in COVER {
+        let x=c.x+c.w/2;
+        let y=c.y+c.h/2;
+        shape3(ROUND,x,y,5,c.w,c.h,10,"#5994b2",METAL);
+        shape3(BLOCK,x,y,6,c.w+0.12,c.h+0.12,1,"#eaffff",NEON);
+        shape3(ROUND,x,y,10,c.w,c.h,3,"#f7ffff");
+        for i in 3 {
+            shape3(BLOCK,x-2+i*2,y,11.55,0.8,4,0.2,"#7191a9",0,0.4);
+        }
+    }
+}
+
 fn gunman(g: Gunman, k: i64) {
-    save();
-    translate(g.x, g.y);
-    ell(1.5, 1.5, 3.6, 5, "#d3d6de");
-    rotate(atan2(w.y - g.y, w.x - g.x));
-    if w.clock - w.flared[k] < 0.06 { ell(11, 0, 2.5, 1.6, "#ffd447"); }
-    quad(0, -4, 6, -0.6, 6, 0.6, 0, 4, "#b51a26");
-    rect(5, -0.6, 4.5, 1.2, "#202026");
-    ell(0, 0, 2.6, 4.8, "#e3323b");
-    quad(-2.4, -1, 0, -4.8, 2.4, -1, 0, 0, "#ff6d5e");
-    ell(0.4, 0, 2.2, 2.2, "#c8202c");
-    ell(-0.2, -0.6, 1.1, 1.1, "#ff7a6b");
-    restore();
+    let a=atan2(w.y-g.y,w.x-g.x);
+    push3(g.x,g.y,0,a);
+    for j in 2 {
+        let s=j*2-1;
+        rod3(0,s*1.6,5,s*2,s*2,0.6,1.3,"#940d39");
+        rod3(0,s*3,7,5,s,6,1.22,"#d21c38");
+    }
+    shape3(ROCK,0,0,6,5.6,8.5,8,"#dd1634");
+    shape3(GEM,0,0,11,7,7,8,"#fa2536",METAL);
+    shape3(BLOCK,2.48,0,11,1.4,4.2,1.5,"#5b1232");
+    shape3(BLOCK,6,0,6,5,1.8,2.4,"#202030");
+    if w.clock-w.flared[k]<0.065 {
+        shape3(GEM,10,0,6,6,4,4,"#ffcc42",NEON);
+    }
+    pop3();
+}
+
+fn range_scene() {
+    range_floor();
+    for g,k in GUNMEN { if w.alive[k] { gunman(g,k); } }
+    for s in w.shards {
+        if w.broke<0 { break; }
+        let age=w.clock-w.broke;
+        let z=max(1.0,6+age*(25-46*age));
+        shape3(GEM,s.x,s.y,z,4.4,2.1,3.6,"#e11432",METAL,s.turn+min(age,0.7)*6,s.turn);
+    }
+    push3(w.x,w.y,0,w.travel,0,0,0.85);
+    scout3(w.stride,"#173657","#253557",false);
+    shape3(ROUND,-3,0,7,3,5,6,"#0ed9ed");
+    shape3(BLOCK,0,0,14.6,4,1.4,0.4,"#52ffff",NEON);
+    pop3();
+    for b in w.bullets {
+        if !b.live { continue; }
+        let tail = min(b.age,0.55);
+        rod3(b.x,b.y,6,b.x-b.vx*tail,b.y-b.vy*tail,6,0.27,"#dd2537");
+        shape3(BALL,b.x,b.y,6,3.6,3.6,3.6,"#681330");
+        shape3(BALL,b.x,b.y,7,2.5,2.5,2.5,"#ff2716",NEON);
+    }
+    finish3();
 }
 
 export "time-moves-when-you-move" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
@@ -136,37 +192,7 @@ export "time-moves-when-you-move" fn draw(time: f64, dt: f64, px: f64, py: f64, 
         step(tick(replay), on);
     }
 
-    // A white room: pale floor, white blocks of cover with soft grey shadows.
-    rect(0, 0, W, H, "#eceef2");
-    for i in 16 { rect(i * 10, 0, 0.5, H, "#e0e3e9"); }
-    for i in 10 { rect(0, i * 10, W, 0.5, "#e0e3e9"); }
-    for c in COVER { rect(c.x + 3, c.y + 3, c.w, c.h, "#cdd1da"); }
-    for c in COVER { rect(c.x, c.y, c.w, c.h, "#ffffff"); dash_box(c.x, c.y, c.w, c.h, "#d6d9e0", 99); }
-
-    // Pale trails cover the last second of game time, so a crawling bullet leaves a short one.
-    for b in w.bullets {
-        if !b.live { continue; }
-        let back = min(b.age, 1.0);
-        let side = 1.1 / SHOT;
-        opacity(0.3);
-        quad(b.x - b.vx * back, b.y - b.vy * back, b.x - b.vy * side, b.y + b.vx * side,
-             b.x + b.vy * side, b.y - b.vx * side, b.x - b.vx * back, b.y - b.vy * back, "#ff5c5c");
-        opacity(1);
-    }
-    for g, k in GUNMEN { if w.alive[k] { gunman(g, k); } }
-    for s in w.shards {
-        if w.broke < 0 { break; }
-        save();
-        translate(s.x, s.y);
-        rotate(s.turn + (w.clock - w.broke) * 3);
-        quad(-2, -1, 1.5, -1.5, 2, 1, -1, 1.5, "#e8333a");
-        restore();
-    }
-    steer_courier(body, sim_time(), w.x, w.y, w.travel, w.travel, w.travel);
-    draw_steering_courier(body);
-    for b in w.bullets {
-        if b.live { ell(b.x, b.y, 1.3, 1.3, "#d8142a"); }
-    }
+    range_scene();
 
     // How fast the world runs right now: a cold rim while time is nearly still, and a bar.
     for k in 6 {
@@ -177,13 +203,16 @@ export "time-moves-when-you-move" fn draw(time: f64, dt: f64, px: f64, py: f64, 
         rect(W - k - 1, k + 1, 1, H - 2 * k - 2, "#7f9cff");
     }
     opacity(1);
-    rect(4, 94, 30, 2, "#d6d9e0");
-    rect(4, 94, 30 * w.scale, 2, "#e8333a");
+    round_rect(2,89,52,9,1,"#152239e8");
+    label("TIME",4,91.6,"#dafbff",3.6);
+    label_number(w.scale,2,52,91,"#ffffff",4.4,2);
+    rect(16,92,22,2.6,"#698298");
+    rect(16, 92, 22 * w.scale, 2.6, "#e8333a");
     for i in min(w.hits, 10) { rect(156 - i * 4, 4, 3, 3, "#d8142a"); }
     if w.flash < 0.3 {
         opacity(0.4 * (1 - w.flash / 0.3));
         rect(0, 0, W, H, "#ff2a2a");
         opacity(1);
-        ring(w.x, w.y, 4 + w.flash * 40, "#d8142a");
+        ring(screen3(0,w.x,w.y,5), screen3(1,w.x,w.y,5), 4 + w.flash * 40, "#d8142a");
     }
 }

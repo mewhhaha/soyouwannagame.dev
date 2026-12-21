@@ -204,9 +204,73 @@ fn sim_tick(evap: f64) {
 fn draw_scent() {
     for c in CELLS {
         let f = scent[c];
-        if f > 0.05 { opacity(min(1.0, f * 0.3)); rect((c % GW) * CELL, (c / GW) * CELL, CELL, CELL, "#ffc24a"); }
+        if f<=0.05 { continue; }
+        opacity(min(0.7,f*0.19));
+        ell((c%GW)*CELL+1,(c/GW)*CELL+1,2.1,2.1,"#fff46a");
     }
-    opacity(1.0);
+    opacity(1);
+}
+
+// The mossy branch occupies exactly the blocked rows of the centre column.
+fn branch(top: f64, bottom: f64) {
+    round_rect(79,top+0.9,4.7,bottom-top,1.8,"#45262a80");
+    round_rect(78,top,4,bottom-top,1.6,"#462028");
+    round_rect(78.4,top,2.7,bottom-top,1.2,"#89432a");
+    for i in floor((bottom-top)/2) as i64 {
+        let y=top+1+i*2;
+        let x=79+scenic_seed(i)*1.8;
+        line_w(x,y,x-0.45,y+1.6,"#cc783a",0.48);
+        if sin(i*1.1)>0 {
+            ell(79,y,1.7,1.6,"#44602d");
+            ell(78.8,y-0.5,1.4,1.1,"#9abb38");
+        }
+    }
+}
+
+fn colony(t: f64) {
+    draw_image("bg/woodland-floor.webp");
+    if toggle("scent") { draw_scent(); }
+    branch(0,8);
+    branch(22,84);
+    branch(96,100);
+    ell(NEST_X,NEST_Y+1,7,5.6,"#713520");
+    ell(NEST_X,NEST_Y,6.6,5.2,"#a65026");
+    ell(NEST_X,NEST_Y,3.8,3,"#2b1622");
+    for k in 28 {
+        let a=k*2.4;
+        let d=4+scenic_seed(k)*2.5;
+        ell(NEST_X+cos(a)*d,NEST_Y+sin(a)*d*0.85,1.1,0.82,if k%2==0 { "#d97831" } else { "#80321c" });
+    }
+    for k in 17 {
+        let a=k*2.4;
+        let d=1+(k%4)*1.2;
+        let x=FOOD_X+cos(a)*d;
+        let y=FOOD_Y+sin(a)*d;
+        ell(x,y,2,1.8,"#226133");
+        ell(x-0.25,y-0.42,1.8,1.55,"#8ac428");
+        ell(x-0.8,y-0.98,0.7,0.48,"#dcfa75");
+    }
+    for i in ANTS {
+        save();
+        translate(ax[i],ay[i]);
+        rotate(aa[i]);
+        let phase=sin(t*39+i)*0.46;
+        for j in 3 {
+            let x=(j-1)*0.58;
+            let reach=1.6*x;
+            let step=if j==1 { -phase } else { phase };
+            line_w(reach-step,-1.06,reach+step,1.06,"#311822",0.23);
+        }
+        ell(-0.96,0,0.85,0.69,"#281425");
+        ell(-1.1,-0.28,0.36,0.16,"#ad6c54");
+        ell(0,0,0.54,0.49,"#662528");
+        ell(0.8,0,0.62,0.59,"#261423");
+        if mode[i]==1 {
+            ell(1.55,0,1.02,0.96,"#2b6729");
+            ell(1.49,-0.2,0.84,0.76,"#abff37");
+        }
+        restore();
+    }
 }
 
 export "pheromone-trails" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
@@ -225,31 +289,15 @@ export "pheromone-trails" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: b
         } }
     }
 
-    draw_image("bg/burrow.webp");
-    rect(0, 0, W, H, "rgba(6,9,26,0.54)");
-    for c in CELLS { if solid[c] == 0 && ((c % GW) + (c / GW)) % 2 == 0 { rect((c % GW) * CELL, (c / GW) * CELL, CELL, CELL, "#211d19"); } }
-    if toggle("scent") { draw_scent(); }
-    // Walls.
-    for c in CELLS { if solid[c] == 1 { rect((c % GW) * CELL, (c / GW) * CELL, CELL, CELL, "#4a4540"); } }
-    // The nest: a mound with a hole in it.
-    ell(NEST_X, NEST_Y, 7.0, 7.0, "#5a3f2c"); ell(NEST_X, NEST_Y, 5.0, 5.0, "#7a5638"); ell(NEST_X, NEST_Y, 2.4, 2.4, "#120e0b");
-    // A heap of crumbs.
-    for k in 14 {
-        let a = k * 2.4;
-        let d = 1.0 + (k % 4) * 1.1;
-        ell(FOOD_X + cos(a) * d, FOOD_Y + sin(a) * d, 1.5, 1.5, if k % 2 == 0 { "#7be0a4" } else { "#4cc084" });
-    }
-    for i in ANTS {
-        ell(ax[i], ay[i], 0.95, 0.75, "#e9e2d8");
-        if mode[i] == 1 { ell(ax[i] + ang_cos(aa[i]) * 1.4, ay[i] + ang_sin(aa[i]) * 1.4, 0.9, 0.9, "#7be0a4"); }
-    }
+    colony(t);
+    if hover { ring_w(px,py,6.5,"#fffecc",0.42,1,1); }
 
     // Numbers.
-    rect(0, 0, W, 9.0, "rgba(10,8,6,0.65)");
-    label("FOOD HOME", 3, 2, "#8fa3bd", 3.6);
+    rect(0, 0, W, 7.5, "rgba(10,8,6,0.65)");
+    label("FOOD HOME", 3, 2, "#eedac6", 3.6);
     label_number(delivered, 0, 40, 1.5, "#7be0a4", 5.0);
-    label("SHORT ROUTE", 80, 2, "#8fa3bd", 3.6);
-    rect(110, 2.2, 28, 3.4, "#3b342d");
-    rect(110, 2.2, 28.0 * short_share, 3.4, "#ffc24a");
+    label("SHORT ROUTE", 80, 2, "#eedac6", 3.6);
+    rect(114, 2.2, 28, 3.4, "#3b342d");
+    rect(114, 2.2, 28.0 * short_share, 3.4, "#ffc24a");
     label_number(short_share * 100.0, 0, 157, 1.8, "#ffc24a", 4.0, 2);
 }

@@ -168,15 +168,48 @@ fn pack(turns_ok: bool) {
 // Draw one item's cells. `lit` is a hand-drawn bevel so the shapes read as objects.
 fn draw_cells(kind: i64, turn: i64, ox: f64, oy: f64, cell: f64, alpha: f64) {
     shape(kind, turn);
-    opacity(alpha);
+    save();
+    opacity(alpha*0.46);
     for k in cn {
-        let x = ox + cx[k] * cell;
-        let y = oy + cy[k] * cell;
-        rect(x + 0.4, y + 0.4, cell - 0.8, cell - 0.8, tint(kind));
-        rect(x + 0.4, y + 0.4, cell - 0.8, cell * 0.18, WHITE);
-        rect(x + 0.4, y + cell - 0.4 - cell * 0.15, cell - 0.8, cell * 0.15, "#00000055");
+        let x = ox + cx[k]*cell;
+        let y = oy + cy[k]*cell;
+        round_rect(x+0.18,y+0.18,cell-0.36,cell-0.36,0.65,tint(kind));
     }
-    opacity(1);
+    // Rotate the art about the centre of its occupied cells. The six
+    // drawings have identical padding in their 5 by 3 atlas slots.
+    opacity(alpha);
+    translate(ox+cw*cell/2,oy+ch*cell/2);
+    rotate(turn*PI/2);
+    draw_frame("expedition/field-kit.svg",kind%3,kind/3,3,2,-cell*2.5,-cell*1.5,5*cell,3*cell);
+    restore();
+}
+
+fn field_case() {
+    draw_image("bg/planks.webp");
+    rect(0,0,160,100,"#101426bc");
+    round_rect(94,2,64,96,2,"#191b25d9");
+    for i in COUNT {
+        round_rect(shelf_x(i)-1.5,shelf_y(i)-1,28,if i<6 { 11.5 } else { 16.4 },1,"#353845");
+    }
+    round_rect(2,14,92,72,5,"#201927");
+    round_rect(3,14,90,71,4,"#9f683d");
+    round_rect(4,15,88,69,3,"#58382f");
+    round_rect(6,18,84,64,2,"#1d2931");
+    for j in 2 {
+        let x=4+j*81;
+        for i in 2 {
+            let y=14+i*66;
+            round_rect(x,y,7,5,1.3,"#c78c42");
+            ell(x+3.5,y+2.5,1,1,"#573834");
+            round_rect(19+j*52,y,7,5,0.7,"#e3ac59");
+            rect(20+j*52,y+1,5,2,"#5e3d34");
+        }
+    }
+    for i in 48 {
+        round_rect(CX+(i%W)*CELL+0.3,CY+(i/W)*CELL+0.3,9.4,9.4,0.8,"#34404a");
+    }
+    rect(0,0,160,13,"#111627d9");
+    rect(0,87,160,13,"#111627ee");
 }
 
 fn shelf_x(i: i64) -> f64 { return 98.0 + (i % 2) * 31.0; }
@@ -208,7 +241,6 @@ export "grid-inventory" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: boo
     // Rebuild the case as it looks now: every earlier item that fitted, and this one once
     // it has landed.
     clear_case();
-    var placed = 0;
     var left_out = 0;
     var pi: i64[10] = [0; 10];
     for i in COUNT {
@@ -219,7 +251,6 @@ export "grid-inventory" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: boo
                 let last = it_first[i] + it_count[i] - 1;
                 shape(ORDER[i], t_turn[last]);
                 put(ORDER[i], t_x[last], t_y[last], i);
-                placed += 1;
             } else {
                 left_out += 1;
             }
@@ -230,17 +261,7 @@ export "grid-inventory" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: boo
     var free_cells = 0;
     for i in 48 { if occ[i] == 0 { free_cells += 1; } }
 
-    draw_image("bg/hull.webp");
-    opacity(0.7);
-    rect(0, 0, 160, 100, "#0a0b16");
-    opacity(1);
-
-    // The case.
-    rect(CX - 4, CY - 4, W * CELL + 8, H * CELL + 8, "#5a3a2a");
-    rect(CX - 2.5, CY - 2.5, W * CELL + 5, H * CELL + 5, "#2a1c18");
-    rect(CX, CY, W * CELL, H * CELL, "#15131f");
-    for x in W + 1 { line(CX + x * CELL, CY, CX + x * CELL, CY + H * CELL, "#2a2740"); }
-    for y in H + 1 { line(CX, CY + y * CELL, CX + W * CELL, CY + y * CELL, "#2a2740"); }
+    field_case();
     for i in COUNT {
         if pi[i] == 1 && it_fit[i] {
             let last = it_first[i] + it_count[i] - 1;
@@ -248,7 +269,7 @@ export "grid-inventory" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: boo
             draw_cells(ORDER[i], t_turn[last], CX + t_x[last] * CELL, CY + t_y[last] * CELL, CELL, 1.0);
             if pop > 0 {
                 shape(ORDER[i], t_turn[last]);
-                opacity(pop * 0.8);
+                opacity(pop * 0.42);
                 for k in cn {
                     rect(CX + (t_x[last] + cx[k]) * CELL, CY + (t_y[last] + cy[k]) * CELL, CELL, CELL, WHITE);
                 }
@@ -318,9 +339,9 @@ export "grid-inventory" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: boo
     label("free cells", CX + 30, 6.4, "#9aa0c8", 4.4);
     label_number(free_cells, 0, CX + 80, 6, if free_cells == 0 { RED } else { MOSS }, 5, 2);
     label("ITEMS", 98, 6, WHITE, 5);
-    label("left out", 130, 6.4, "#9aa0c8", 4.4);
+    label("left out", 124, 6.4, "#9aa0c8", 4.4);
     label_number(left_out, 0, 156, 6, if left_out > 0 { RED } else { MOSS }, 5, 2);
-    label(status, CX, 88.5, status_colour, 4.6);
+    label(status, CX, 90, status_colour, 4.35);
     if trying {
         label("turned", 98, 88.5, "#9aa0c8", 4.6);
         label_number(shown_turn * 90, 0, 142, 88.5, if shown_turn > 0 { GOLD } else { WHITE }, 4.6, 2);

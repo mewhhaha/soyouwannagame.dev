@@ -28,14 +28,14 @@ let METAL = 1.0;
 
 struct Guard {
     x: f64 = 0, y: f64 = 0, hx: f64 = 0, hy: f64 = 0, face: f64 = 0,
-    state: i64 = 0, tx: f64 = 0, ty: f64 = 0, wait: f64 = 0, alarm: f64 = 0, goal: i64 = -1,
+    phase: f64 = 0, state: i64 = 0, tx: f64 = 0, ty: f64 = 0, wait: f64 = 0, alarm: f64 = 0, goal: i64 = -1,
 }
 
 // One footstep, kept while its ripple plays: where, how long ago, and how far it reaches.
 struct Step { born: f64 = -99, reach: f64 = 0, cell: i64 = 0 }
 
 struct World {
-    px: f64 = 14, py: f64 = 28, speed: f64 = 0, stride: f64 = 0,
+    face: f64 = 0, px: f64 = 14, py: f64 = 28, speed: f64 = 0, stride: f64 = 0,
     guards: Guard[2] = [Guard {}; 2],
     steps: Step[4] = [Step {}; 4],
     head: i64 = 0,
@@ -240,12 +240,10 @@ fn route(t: f64) -> f64, f64, f64 {
     return 14.0, 28.0, 0.25;
 }
 
-var mode = 0.6;      // 1 running, 0.6 walking, 0.25 creeping, 0 still
 
 fn replay() -> Input {
     let t = sim_time();
     let tx, ty, m = route(t);
-    mode = m;
     let dx = tx - w.px;
     let dy = ty - w.py;
     let d = max(hypot(dx, dy), 0.001);
@@ -289,7 +287,7 @@ fn step(ctrl: Pad, by_path: bool) {
     w.px = nx;
     w.py = ny;
     w.speed = hypot(vx, vy);
-    mode = m;
+    if w.speed>1 { w.face=atan2(vy,vx); }
 
     // One footstep every stride. It floods outward and any guard it reaches goes to look.
     w.stride += w.speed * STEP;
@@ -311,40 +309,74 @@ fn step(ctrl: Pad, by_path: bool) {
             }
         }
     }
-    for g in 2 { step_guard(g); }
+    for g in 2 {
+        let x=w.guards[g].x;
+        let y=w.guards[g].y;
+        step_guard(g);
+        w.guards[g].phase+=hypot(w.guards[g].x-x,w.guards[g].y-y)*0.58;
+    }
 }
 
 // ---- drawing ----
 
-fn floor_art() {
-    rect(0, 0, W, H, "#10121f");
-    rect(CELL, CELL, 10 * CELL, 18 * CELL, "#3a2234");       // carpet
-    rect(11 * CELL, CELL, 11 * CELL, 18 * CELL, "#2b3048");   // stone
-    rect(22 * CELL, CELL, 9 * CELL, 18 * CELL, "#223540");    // metal
-    // Carpet pattern, stone joints and grating, so the surfaces can be told apart.
-    for i in 10 { line(CELL + i * 5, CELL, CELL + i * 5, 95, "rgba(255,120,150,0.07)"); }
-    for i in 9 { line(55 + i * 10, CELL, 55 + i * 10, 95, "rgba(255,255,255,0.07)"); }
-    for j in 9 { line(55, CELL + j * 10, 105, CELL + j * 10, "rgba(255,255,255,0.07)"); }
-    for i in 18 { line(110, CELL + i * 5, 155, CELL + i * 5, "rgba(120,220,255,0.10)"); }
-    for i in 9 { line(110 + i * 5, CELL, 110 + i * 5, 95, "rgba(120,220,255,0.10)"); }
-}
-
-fn walls_art() {
-    for i in 640 {
-        if wall[i] {
-            let x = (i % COLS) * CELL;
-            let y = (i / COLS) * CELL;
-            rect(x, y, CELL, CELL, "#3a4268");
-            rect(x, y, CELL, 1.2, "#566096");
+// Keep a five-unit tile exactly five screen units tall, even with a
+// tilted camera. The ripple can then use the navigation grid directly.
+fn hall(t: f64) {
+    let pitch=1.18;
+    let k=1/sin(pitch);
+    scene3(t,0,pitch,1,"#122037","#152338",80,50*k,0,100000);
+    shape3(BLOCK,80,50*k,-2,175,125,3,"#1e2133",GRAIN);
+    shape3(BLOCK,28,50*k,-0.5,50,100*k,1,"#8e2941",GRAIN);
+    for j in 2 {
+        let x=8+j*39;
+        shape3(BLOCK,x,50*k,0,0.65,98*k,0.15,"#efaa56");
+        for i in 17 {
+            shape3(BLOCK,x+1.6-j*3.2,(10+i*5)*k,0.1,1.3,1.3,0.18,"#ffc971",0,PI/4);
         }
     }
-}
-
-fn guard_art(g: i64) {
-    let gd = w.guards[g];
-    ell(gd.x, gd.y + 0.6, 3.2, 3.2, "#d8556a");
-    line(gd.x, gd.y, gd.x + cos(gd.face) * 6, gd.y + sin(gd.face) * 6, "#ffd0d8");
-    if gd.alarm > 0 { label("?", gd.x, gd.y - 12, "#ffd447", 8, 1); }
+    for j in 9 {
+        let y=(10+j*10)*k;
+        shape3(BLOCK,27.5,y,0.04,6,6,0.1,"#ab3a4b",GRAIN,PI/4);
+        for i in 5 {
+            shape3(BLOCK,60+i*10,y,-0.5,9.78,k*9.78,1,if (i+j)%2==0 { "#777383" } else { "#646376" },GRAIN);
+            shape3(BLOCK,60+i*10-4.9,y-5*k,0,1.4,1.4,0.14,"#d4ad76",METAL,PI/4);
+        }
+        for i in 3 {
+            let x=117.5+i*15;
+            shape3(BLOCK,x,y,-0.5,14.7,9.8*k,1,"#3d6874",METAL);
+            for s in 4 { shape3(BLOCK,x,y+(s-1.5)*2,0.1,10,0.72,0.15,"#152a3a"); }
+            shape3(DRUM,x-6,y-4,0.1,1.1,1.1,0.2,"#bdb7aa",METAL);
+        }
+    }
+    for i in 640 {
+        if !wall[i] { continue; }
+        let x=(i%COLS+0.5)*CELL;
+        let y=(i/COLS+0.5)*CELL*k;
+        shape3(BLOCK,x,y,3,4.92,4.92*k,6,"#39384f",GRAIN);
+        shape3(BLOCK,x,y,6,5.1,5.1*k,0.7,"#65536a");
+    }
+    for lamp in [[52.5,62.5],[52.5,82.5],[107.5,17.5],[107.5,37.5]] {
+        let x=lamp[0];
+        let y=lamp[1]*k;
+        shape3(BLOCK,x,y,7,5.6,5.6,2,"#643930",METAL);
+        shape3(DRUM,x,y,8,4,4,1,"#efa23b");
+        shape3(GEM,x,y,10,2.4,2.4,4+sin(t*12+x),"#ffca4e",NEON);
+        light3(x,y,10,19+sin(t*11+y));
+    }
+    for g in w.guards {
+        push3(g.x,g.y*k,0,g.face,0,0,0.75);
+        scout3(g.phase,"#ba2930","#e74338",true);
+        shape3(ROUND,0,0,14.6,5,5,1.7,"#aa2228");
+        shape3(BLOCK,4,0,11.4,1.6,8,1.4,"#251524");
+        shape3(BALL,6,0,6,4,4,4,"#ffe08e",NEON);
+        pop3();
+    }
+    push3(w.px,w.py*k,0,w.face,0,0,0.72);
+    scout3(w.stride*PI/4.5,"#20b996","#153956",false);
+    shape3(ROUND,-2,0,10,6,8.5,8,"#1be6ad");
+    shape3(CONE,-5,0,11,6,6,7,"#148b87",0,0,0,-1.7);
+    pop3();
+    finish3();
 }
 
 export "sound-propagation" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
@@ -357,8 +389,7 @@ export "sound-propagation" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: 
     }
     for i in steps { step(tick(replay()), by_path); }
 
-    floor_art();
-    walls_art();
+    hall(sim_time());
 
     // The ripples: every cell the noise reached, brightest at the front of the wave.
     for s in 4 {
@@ -372,7 +403,7 @@ export "sound-propagation" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: 
                     let edge = clamp(1.0 - (front - d) / 3.0, 0.0, 1.0);
                     let a = (0.18 + 0.6 * edge) * (1.0 - 0.75 * d / reach) * (1.0 - age / 1.2);
                     if a > 0.01 {
-                        opacity(a);
+                        opacity(min(0.82,a*1.6));
                         rect((i % COLS) * CELL, (i / COLS) * CELL, CELL, CELL, "#7be4ff");
                     }
                 }
@@ -381,15 +412,21 @@ export "sound-propagation" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: 
         }
     }
 
-    guard_art(0);
-    guard_art(1);
-
-    // The player.
-    ell(w.px, w.py + 0.6, BODY, BODY, "#79d6c0");
-    ell(w.px, w.py - 1.2, 1.0, 1.0, "#d8fff4");
-
-    label("carpet", 28, 90, "#9a7a90", 4, 1);
-    label("stone", 80, 90, "#8d93b8", 4, 1);
-    label("metal", 132, 90, "#7fa7bd", 4, 1);
-    label(if by_path { "noise follows the floor" } else { "noise goes straight through walls" }, 80, 0.6, "#f3f4ff", 4.2, 1);
+    for g in w.guards {
+        let x=g.x+cos(g.face)*5;
+        let y=g.y+sin(g.face)*5-2;
+        radial_glow(x,y,5,"#ffdd87b0","#ffa23700");
+        if g.alarm>0 {
+            ell(g.x,g.y-12,4.6,4.6,"#2b1323");
+            label("?",g.x,g.y-15.5,"#ffde62",7,1);
+        }
+    }
+    let materials=["carpet","stone","metal"];
+    for i in 3 {
+        let x=27.5+52.5*i;
+        round_rect(x-12,91,24,7,1.4,"#0a1422dd");
+        label(materials[i],x,92.6,"#f7edda",4,1);
+    }
+    rect(0,0,160,6.6,"#101222ee");
+    label(if by_path { "noise follows the floor" } else { "noise goes straight through walls" },80,1.2,"#f3f4ff",4.2,1);
 }

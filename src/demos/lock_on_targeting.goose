@@ -17,6 +17,7 @@ let ARC = 1.0;         // half the width of the swing, in radians
 struct Hero {
     x: f64 = -40, y: f64 = 24, face: f64 = -0.5,
     cam_x: f64 = 0, cam_y: f64 = 0, zoom: f64 = 0.8,
+    stride: f64 = 0,
     bars: f64 = 0,         // black bars slide in while locked, 0 to 1
     swing: f64 = -1,       // seconds into a swing, or -1
     checked: bool = false, // this swing has already been tested for a hit
@@ -46,6 +47,8 @@ fn step(ctrl: Pad) {
     let dx = ex - hero.x;
     let dy = ey - hero.y;
     let dist = max(hypot(dx, dy), 0.001);
+    let before_x = hero.x;
+    let before_y = hero.y;
     if locked {
         // Up and down change the distance. Left and right slide round the target, staying the
         // same distance away, so the knight circles it while still facing it.
@@ -78,6 +81,7 @@ fn step(ctrl: Pad) {
     hero.x = clamp(hero.x, -104.0, 104.0);
     hero.y = clamp(hero.y, -64.0, 64.0);
 
+    hero.stride += hypot(hero.x-before_x,hero.y-before_y)*0.47;
     if ctrl.action_pressed && hero.swing < 0 { hero.swing = 0; hero.checked = false; }
     if hero.swing >= 0 {
         hero.swing += STEP;
@@ -132,164 +136,107 @@ fn autopilot() -> Input {
     return Input { x: vx, y: vy, action: swing };
 }
 
-// ---- Zelda: Ocarina of Time Hyrule Courtyard rendering ----
-
-fn draw_floor() {
-    // Lush dark castle-grounds perimeter outside the sunlit stone courtyard.
-    rect(-420, -320, 840, 640, "#1d261e");
-    // 3D Blender sunlit Hyrule stone courtyard with central Triforce inlay!
-    draw_image("blender/hyrule-courtyard.webp", -114, -80, 228, 160);
-
-    // Sunlit stone parapet walls bounding the arena cleanly.
-    rect(-116, -83, 232, 4.5, "#7e7663");
-    rect(-116, 78.5, 232, 4.5, "#5c5649");
-    rect(-116, -83, 4.5, 166, "#7e7663");
-    rect(111.5, -83, 4.5, 166, "#5c5649");
-    box(-112, -79, 224, 158, "rgba(255,244,210,0.45)");
-
-    // Four carved Hyrule stone pillars at the arena corners with warm sunlight highlights & long shadows.
-    for i in 4 {
-        let px = if i % 2 == 0 { -111.0 } else { 111.0 };
-        let py = if i < 2 { -78.0 } else { 78.0 };
-        ell(px + 4.0, py + 4.5, 9.5, 7.0, "rgba(12,16,22,0.45)");
-        round_rect(px - 7.0, py - 7.0, 14.0, 14.0, 2.0, "#756d5c");
-        round_rect(px - 5.8, py - 5.8, 11.6, 11.6, 1.4, "#b8ad94");
-        round_rect(px - 3.6, py - 3.6, 7.2, 7.2, 1.0, "#dcd3be");
+// The combat floor is also a ruler. Each gold dash lies on the actual
+// circle the knight follows when strafing.
+fn court(t: f64, ex: f64, ey: f64) {
+    scene3(t,0,0.93,hero.zoom*1.17,"#33233f","#ed945d",hero.cam_x,hero.cam_y,6,550);
+    shape3(BLOCK,0,0,-6,620,510,9,"#6a4450",GRAIN);
+    for j in 12 {
+        for i in 16 {
+            let x = i*18-135;
+            let y = j*18-99;
+            let c = if (i+j)%2==0 { "#695570" } else { "#60536e" };
+            shape3(BLOCK,x,y,-1.2,17.8,17.8,2.4,c,GRAIN);
+            shape3(ROUND,x-8.8,y-8.8,0,2,2,0.25,"#b18562",METAL,PI/4);
+        }
+    }
+    for i in 2 {
+        hoop3(0,0,0,64+i*3,0.38,"#c7935d",METAL);
+        let s=i*2-1;
+        for j in 9 {
+            let x=j*30-120;
+            let y=s*88;
+            shape3(BLOCK,x,y,4,30,10,8,"#372c47",GRAIN);
+            shape3(HEX,x,y,10,13,13,22,"#54405b",GRAIN);
+            shape3(HEX,x,y,21,15,15,2,"#e19040",METAL);
+            shape3(GEM,x,y,27+sin(t*3+j),6,6,10,"#ff6e29",NEON);
+        }
+    }
+    if locked {
+        let r = hypot(hero.x-ex,hero.y-ey);
+        for i in 40 {
+            let a = i*PI/20;
+            rod3(ex+r*cos(a),ey+r*sin(a),0.3,ex+r*cos(a+0.07),ey+r*sin(a+0.07),0.3,0.35,"#ffcf60",NEON);
+        }
+        rod3(hero.x,hero.y,0.4,ex,ey,0.4,0.28,"#ffcf60",NEON);
     }
 }
 
-// Armored dark horned boss / Stalfos warrior with shield, broadsword & glowing eyes.
-fn draw_enemy(ex: f64, ey: f64, t: f64) {
-    let hit = hero.flash > 0;
-    let pulse = 1.0 + 0.04 * sin(t * 5.0);
-    let look = atan2(hero.y - ey, hero.x - ex);
+fn knight() {
+    push3(hero.x,hero.y,0,hero.face);
+    scout3(hero.stride,"#ca2134","#b5ccde",true);
+    shape3(ROUND,-0.5,0,15,7,2.4,2.8,"#e63731");
+    shape3(BALL,-4,0,15+sin(hero.stride)*0.6,6,2.3,3,"#bd1839");
+    shape3(BLOCK,-3.6,0,5,0.9,7.6,8,"#b9283e",0,0,0,0.3);
+    push3(4,-4,6,0,0,PI/2);
+    shape3(HEX,0,0,0,10,9,1.5,"#ffbe53",METAL);
+    shape3(HEX,0,0,1,8,7.2,1.2,"#22538c");
+    shape3(GEM,0,0,2,4,4,2,"#f8cb61");
+    pop3();
+    let swing = clamp(hero.swing/SWING,0,1);
+    let sweep = 0.88-2.2*sin(PI*swing);
+    push3(3.8,3,7,sweep,0,-0.42+0.5*sin(PI*swing));
+    rod3(-1,0,0,3,0,0,0.65,"#663122");
+    rod3(2,-2.7,0,2,2.7,0,0.52,"#ffce61",METAL);
+    shape3(BLOCK,7,0,0,10,1.75,0.7,"#def7ff",METAL);
+    shape3(GEM,12,0,0,4,1.8,0.7,"#c1edff",NEON);
+    pop3();
+    pop3();
+}
 
-    // Contact shadow + menacing dark shadow aura.
-    ell(ex + 2.2, ey + 3.2, 12.5, 9.5, "rgba(8,10,16,0.52)");
-    if !hit {
-        radial_glow(ex, ey, 16.0, "rgba(74,26,110,0.28)", "rgba(74,26,110,0.0)");
+// A floating, horned sentry turns to track the knight.
+fn sentry(x: f64, y: f64, t: f64) {
+    let c = if hero.flash>0.14 { "#fff8d6" } else { "#41295f" };
+    push3(x,y,10+1.6*sin(t*4),atan2(hero.y-y,hero.x-x));
+    shape3(ROCK,0,0,0,18,19,17,c,METAL,t*0.4);
+    shape3(ROUND,6,0,1,7,15,7,"#1b142b");
+    for i in 2 {
+        let s=i*2-1;
+        shape3(BALL,9,s*3,1,3,4,2,"#ff4821",NEON,0,s*0.42);
+        rod3(0,s*6,4,-2,s*10,8,2.2,"#eb864b");
+        shape3(CONE,-2,s*10,11,5,5,9,"#ffe7b5",0,0,-s*0.32,-0.45);
+        shape3(ROCK,4,s*11,-3+sin(t*4+s),7,6,8,c,METAL);
+        for j in 3 { shape3(CONE,7,s*11+j*1.5-1.5,-4,1.6,1.6,5,"#ffbd64",0,0,0,2.2); }
     }
+    shape3(GEM,3,0,7,6,6,6,"#ff4a26",NEON);
+    pop3();
+    light3(x,y,14,24);
+}
 
+fn reticle(x: f64, y: f64, t: f64) {
+    let sx = screen3(0,x,y,11);
+    let sy = screen3(1,x,y,11);
     save();
-    translate(ex, ey);
-    rotate(look);
-    scale(pulse, pulse);
-
-    // Tattered dark crimson/violet battle cape fluttering behind the boss.
-    let flap = sin(t * 5.5) * 1.4;
-    tri(-3.0, -7.0, -3.0, 7.0, -14.5, flap, if hit { "#ffffff" } else { "#3b1730" });
-    tri(-3.0, -5.0, -3.0, 5.0, -12.0, flap * 0.7, if hit { "#f0f4ff" } else { "#5e2144" });
-
-    // Heavy strapped round iron shield on left arm (-Y side).
-    ell(3.2, -9.2, 5.4, 2.8, if hit { "#ffffff" } else { "#2c3140" });
-    ell(3.4, -9.2, 4.0, 1.8, if hit { "#e8f0ff" } else { "#5c6478" });
-    ell(3.5, -9.2, 1.2, 1.1, if hit { "#ffffff" } else { "#c9a048" });
-
-    // Wicked dark serrated greatsword held on right arm (+Y side).
-    line_w(2.0, 8.6, 16.5, 6.2, if hit { "#ffffff" } else { "#262b38" }, 2.6);
-    line_w(3.5, 8.3, 15.8, 6.3, if hit { "#ffffff" } else { "#9fa9c2" }, 1.1);
-    // Gold crossguard.
-    line_w(3.0, 6.2, 4.2, 11.0, if hit { "#ffffff" } else { "#d4a644" }, 1.4);
-
-    // Broad iron-armored shoulders & spiked pauldrons.
-    ell(-0.8, 0, 7.5, 10.2, if hit { "#ffffff" } else { "#222634" });
-    ell(-0.4, -7.2, 4.2, 3.8, if hit { "#ffffff" } else { "#464d63" });
-    ell(-0.4, 7.2, 4.2, 3.8, if hit { "#ffffff" } else { "#464d63" });
-    ell(0.0, 0, 5.4, 7.0, if hit { "#e8ecff" } else { "#3c4357" });
-
-    // Dark horned skull/helm with sweeping curved ivory-bone horns!
-    let horn_col = if hit { "#ffffff" } else { "#e6dec8" };
-    tri(1.0, -4.5, -2.5, -12.5, 3.8, -7.0, horn_col);
-    tri(1.0, 4.5, -2.5, 12.5, 3.8, 7.0, horn_col);
-    ell(1.4, 0, 5.2, 5.0, if hit { "#ffffff" } else { "#231d30" });
-    ell(2.0, 0, 4.0, 3.8, if hit { "#f0f4ff" } else { "#3b324f" });
-
-    // Glowing fierce amber-crimson eyes locked onto Link!
-    additive(true);
-    radial_glow(4.4, -2.0, 3.2, "rgba(255,190,40,0.85)", "rgba(255,60,30,0.0)");
-    radial_glow(4.4, 2.0, 3.2, "rgba(255,190,40,0.85)", "rgba(255,60,30,0.0)");
-    additive(false);
-    ell(4.2, -2.0, 1.3, 1.0, "#ffea70");
-    ell(4.2, 2.0, 1.3, 1.0, "#ffea70");
-    ell(4.7, -2.0, 0.55, 0.55, "#ff3b30");
-    ell(4.7, 2.0, 0.55, 0.55, "#ff3b30");
-    restore();
-
-    // Hit spark shockwave when Link's sword connects!
-    if hit {
-        let u = 1.0 - hero.flash / 0.22;
-        additive(true);
-        opacity(1.0 - u);
-        radial_glow(ex, ey, 14 + u * 10, "rgba(255,244,170,0.8)", "rgba(255,180,50,0.0)");
-        ring_w(ex, ey, 9 + u * 16, "#ffe880", 1.4);
-        opacity(1);
-        additive(false);
-    }
-}
-
-// Link rendered via crisp vector SVG sprite + glowing Master Sword slash crescent!
-fn draw_hero() {
-    ell(hero.x + 1.8, hero.y + 2.8, 8.2, 6.6, "rgba(10,14,20,0.42)");
-
-    // Glowing Master Sword crescent slash arc during a swing.
-    if hero.swing >= 0 {
-        let u = hero.swing / SWING;
-        let head_a = hero.face - ARC + 2.0 * ARC * u;
-        let tail_a = max(hero.face - ARC, head_a - 1.15);
-        additive(true);
-        opacity(0.45 * (1.0 - u * 0.45));
-        arc_stroke(hero.x, hero.y, REACH - 1.5, tail_a, head_a, "#7ef5ff", 5.8);
-        opacity(0.85 * (1.0 - u * 0.35));
-        arc_stroke(hero.x, hero.y, REACH - 0.5, tail_a + 0.15, head_a, "#ffffff", 2.2);
-        opacity(1);
-        additive(false);
-        // Sweeping Master Sword blade along the leading edge of the arc.
-        line_w(hero.x + cos(head_a) * 5.0, hero.y + sin(head_a) * 5.0,
-               hero.x + cos(head_a) * (REACH + 1.5), hero.y + sin(head_a) * (REACH + 1.5), "#eef8ff", 1.8);
-    }
-
-    // Crisp top-down Link sprite facing right at angle = 0 (natural aspect 1.3913)!
-    let lh = 17.5;
-    let lw = lh * 1.3913;
-    draw_frame("sprites/scout.webp", 0, 0, 1, 1, hero.x - lw * 0.5, hero.y - lh * 0.5, lw, lh, false, hero.face);
-}
-
-// Iconic Ocarina of Time spinning golden Z-targeting reticle triangles, orbit guide & tether line!
-fn draw_lock(ex: f64, ey: f64, t: f64) {
-    let r = hypot(hero.x - ex, hero.y - ey);
-    // Dashed golden strafe orbit circle around the boss.
-    ring_w(ex, ey, r, "rgba(255,216,74,0.46)", 0.9, 3.0, 3.2);
-    // Subtle luminous golden Z-targeting tether line between Link and the boss.
-    line_w(hero.x, hero.y, ex, ey, "rgba(255,218,84,0.34)", 1.0, 2.4, 2.4);
-
-    // Spinning inward-pointing golden Z-targeting triangles!
-    let rad = 14.5 + 1.8 * sin(t * 7.0);
-    save();
-    translate(ex, ey);
-    rotate(t * 1.6);
+    translate(sx,sy);
+    rotate(t*0.65);
     for i in 4 {
-        save();
-        rotate(i * PI / 2.0 + PI / 4.0);
-        // Dark crisp shadow backing under each golden triangle.
-        tri(rad - 0.8, 0, rad + 6.4, -4.4, rad + 6.4, 4.4, "rgba(20,12,0,0.75)");
-        // Vibrant Ocarina gold triangle + bright specular core.
-        tri(rad, 0, rad + 5.6, -3.5, rad + 5.6, 3.5, "#ffd43b");
-        tri(rad + 1.4, 0, rad + 4.7, -1.8, rad + 4.7, 1.8, "#fff4b0");
-        restore();
+        rotate(PI/2);
+        let r = 13*hero.zoom+2;
+        tri(r-1,0,r+5,-3.5,r+5,3.5,"#251531");
+        tri(r,0,r+4,-2.4,r+4,2.4,"#ffde48");
     }
     restore();
-
-    // Hovering Navi-inspired glowing cyan-gold fairy target spark!
-    let fx = ex + cos(t * 2.8) * 14.0;
-    let fy = ey - 13.0 + sin(t * 4.2) * 2.5;
-    additive(true);
-    radial_glow(fx, fy, 6.2, "rgba(130,235,255,0.78)", "rgba(80,190,255,0.0)");
-    ell(fx, fy, 1.6, 1.6, "#ffffff");
-    additive(false);
+    if hero.flash>0 {
+        let p=1-hero.flash/0.22;
+        for i in 12 {
+            let a=i*2.4;
+            let d=10+p*(10+i);
+            line_w(sx+cos(a)*d,sy+sin(a)*d,sx+cos(a)*(d+7-7*p),sy+sin(a)*(d+7-7*p),"#ffeb89",1.3);
+        }
+    }
 }
 
 export "lock-on-targeting" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
-    let was = locked;
     locked = toggle("lock");
     framing = toggle("frame");
     let steps, reset = advance(time, dt, LOOP);
@@ -301,19 +248,13 @@ export "lock-on-targeting" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: 
     let ex = enemy_x(t);
     let ey = enemy_y(t);
 
-    rect(0, 0, 160, 100, "#1a221b");
-    save();
-    translate(80, 50);
-    scale(hero.zoom, hero.zoom);
-    translate(-hero.cam_x, -hero.cam_y);
-    draw_floor();
-    if locked { draw_lock(ex, ey, t); }
-    draw_enemy(ex, ey, t);
-    draw_hero();
-    restore();
+    court(t,ex,ey);
+    sentry(ex,ey,t);
+    knight();
+    finish3();
+    if locked { reticle(ex,ey,t); }
 
-    // Dramatic Ocarina of Time black cinematic letterbox bars sliding in while Z-locked!
-    let bar_h = 10.5 * hero.bars;
+    let bar_h = 5.0 * hero.bars;
     if bar_h > 0.2 {
         rect(0, 0, 160, bar_h, "#040406");
         rect(0, 100 - bar_h, 160, bar_h, "#040406");
@@ -331,7 +272,7 @@ export "lock-on-targeting" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: 
     if locked {
         // Mini golden Z-target triangle emblem.
         tri(8.8, hud_y + 2.4, 11.4, hud_y + 6.2, 6.2, hud_y + 6.2, "#ffd43b");
-        label("Z-LOCK", 14.0, hud_y + 2.3, "#ffe066", 4.1, 0);
+        label("LOCKED", 14.0, hud_y + 2.3, "#ffe066", 4.1, 0);
     } else {
         label("FREE CAM", 21.5, hud_y + 2.3, "#cfd6ec", 3.9, 1);
     }

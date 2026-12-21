@@ -592,3 +592,36 @@ fn fire_frame(x: f64, y: f64, size: f64, frame: f64, burst: bool) {
                x - size/2, y - size/2, size, size);
     restore();
 }
+
+// Local +X is forward. Measure phase in distance travelled so feet stop
+// during pauses and timeline seeks always recover the same pose.
+fn scout3(phase: f64, coat: const u8[:], helm: const u8[:], armed: bool) {
+    let stride = sin(phase);
+    for j in 2 {
+        let s = j*2-1;
+        let x = stride*s*2.2;
+        let z = 1+max(0,s*cos(phase))*abs(stride)*2;
+        rod3(0,s*1.35,5,x,s*1.6,z,1.12,"#29233b");
+        shape3(ROUND,x+0.4,s*1.6,z,3.8,2.4,2,"#472e2c");
+        shape3(BALL,0,s*3.1,7,3.4,2.8,3.4,coat);
+        let hand = if armed { 3.8 } else { -x };
+        rod3(0,s*3.1,7,hand,s*3,if armed { 6.4 } else { 4.3 },1.16,"#372634");
+    }
+    shape3(ROUND,0,0,5.6,5.4,6.6,6,coat);
+    shape3(ROUND,0,0,4.3,5.7,6.8,1,"#4c3235");
+    shape3(BLOCK,2.9,0,4.3,0.5,2,1.4,"#ffc54e",METAL);
+    push3(0.35,0,10.6+0.5*abs(stride));
+    shape3(ROUND,0,0,0,7.8,8,7.2,helm);
+    shape3(ROUND,3.1,0,0,2.7,7.2,4.4,"#152035");
+    for i in 2 { shape3(BALL,4.4,i*3-1.5,0,0.7,1.1,1.9,"#bcffff",NEON); }
+    shape3(ROUND,0,0,3.5,7.2,1.6,0.7,coat);
+    pop3();
+}
+
+fn carbine3() {
+    shape3(ROUND,6,2.7,6.9,7.5,2,2.5,"#29334b",METAL);
+    shape3(BLOCK,6,2.7,8.35,4,1.3,0.6,"#dd9a53");
+    rod3(8,2.7,7,12,2.7,7,0.68,"#101a26");
+    rod3(11,2.7,7,12,2.7,7,0.85,"#ffbe61");
+    rod3(3.8,-3,6.4,7,2.7,6.2,1.0,"#253147");
+}

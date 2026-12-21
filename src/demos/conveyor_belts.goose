@@ -225,21 +225,62 @@ fn lane_point(l: i64, s: f64) -> f64[2] {
 
 fn draw_belt(l: i64) {
     for i in 2 {
-        let x0 = LX[l * 3 + i];
-        let y0 = LY[l * 3 + i];
-        let x1 = LX[l * 3 + i + 1];
-        let y1 = LY[l * 3 + i + 1];
-        if abs(x1 - x0) + abs(y1 - y0) < 0.001 { continue; }
-        rect(min(x0, x1) - 3.6, min(y0, y1) - 3.6, abs(x1 - x0) + 7.2, abs(y1 - y0) + 7.2, "#27344a");
+        let n=l*3+i;
+        let d=seg_len(l,i);
+        if d<0.01 { continue; }
+        let a=atan2(LY[n+1]-LY[n],LX[n+1]-LX[n]);
+        push3(LX[n],LY[n],0,a);
+        shape3(BLOCK,d/2,0,1.3,d+7.5,7.6,2.6,"#172134",METAL);
+        for side in [-1,1] {
+            shape3(BLOCK,d/2,side*3.6,2.65,d+3,0.64,0.65,"#ecad49",METAL);
+        }
+        for j in floor(d/2.5) as i64 {
+            let u = (j*2.5+ticks*V)%d;
+            shape3(BLOCK,u,0,2.72,1.9,6.5,0.36,"#4c6077",METAL);
+        }
+        pop3();
+    }
+}
+
+fn machine(x: f64, y: f64, c: const u8[:], stop: bool) {
+    push3(x,y,0);
+    shape3(ROUND,0,0,5,12,16,10,"#21324a",METAL);
+    shape3(ROUND,0,0,8,12.4,16.3,2,c);
+    shape3(DRUM,0,0,10,9,9,1,"#0c1527");
+    let phase=if stop { 0.0 } else { ticks*0.08 };
+    for i in 4 { shape3(BLOCK,0,0,10.5,8,1.1,0.5,"#abc3d4",METAL,phase+PI*i/4); }
+    shape3(DRUM,0,0,11,3,3,1,c);
+    shape3(BLOCK,0,6.5,10,8,1.1,1,c,NEON);
+    pop3();
+}
+
+fn factory(t: f64, stopped: bool) {
+    scene3(t,0.035,1.02,0.99,"#141625","#1a2945",70,50,4,900);
+    shape3(BLOCK,80,50,-4,210,180,6,"#11192e");
+    for i in 10 {
+        for j in 8 {
+            let x=i*18-4;
+            let y=j*18-14;
+            shape3(BLOCK,x,y,-1,17.8,17.8,2,"#334056",GRAIN);
+            shape3(DRUM,x+7,y-7,0,1.3,1.3,0.15,"#202a3a",METAL);
+        }
     }
     for i in 2 {
-        let x0 = LX[l * 3 + i];
-        let y0 = LY[l * 3 + i];
-        let x1 = LX[l * 3 + i + 1];
-        let y1 = LY[l * 3 + i + 1];
-        if abs(x1 - x0) + abs(y1 - y0) < 0.001 { continue; }
-        rect(min(x0, x1) - 2.8, min(y0, y1) - 2.8, abs(x1 - x0) + 5.6, abs(y1 - y0) + 5.6, "#151e2e");
+        let y=5+90*i;
+        for j in 3 { rod3(-8,y+j*3,2,170,y+j*3,2,1.35,"#854224",METAL); }
+        for j in 8 { shape3(BLOCK,12+20*j,y+3,2,2,11,4,"#172b40",METAL); }
     }
+    for l in LANES { draw_belt(l); }
+    for x in [44,88] {
+        shape3(DRUM,x,50,1.5,12,12,3,"#102134");
+        shape3(DRUM,x,50,3,10,10,0.6,"#c27b30",METAL);
+        shape3(BLOCK,x,50,3.4,9,2,0.4,"#ffe095",NEON,ticks*0.06);
+    }
+    machine(1,22,"#ffac34",false);
+    machine(1,78,"#32ebd3",false);
+    machine(133,30,"#5bfada",false);
+    machine(133,70,if stopped { "#ff2335" } else { "#5bfada" },stopped);
+    if stopped { light3(129,69,11,20); }
 }
 
 fn draw_items(l: i64) {
@@ -253,8 +294,17 @@ fn draw_items(l: i64) {
         }
         let p = lane_point(l, at);
         let col = if kind[i] == 0 { "#ffbf5e" } else { "#6fe0c0" };
-        if hot[i] == 1 { rect(p[0] - 2.7, p[1] - 2.7, 5.4, 5.4, "#ffffff"); }
-        rect(p[0] - 2.1, p[1] - 2.1, 4.2, 4.2, col);
+        let x=p[0];
+        let y=p[1];
+        shape3(ROUND,x,y,5,4.45,4.45,4,col);
+        shape3(BLOCK,x,y,7,1.25,4.48,0.24,"#63402d");
+        shape3(BLOCK,x,y,7.14,4.45,0.85,0.17,"#ffe7b0");
+        if hot[i]==1 {
+            for j in [-1,1] {
+                shape3(BLOCK,x+j*2,y,7.3,0.6,4.6,0.24,"#ffffff",NEON);
+                shape3(BLOCK,x,y+j*2,7.3,4.6,0.6,0.24,"#ffffff",NEON);
+            }
+        }
     }
 }
 
@@ -268,35 +318,32 @@ export "conveyor-belts" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: boo
     let target = floor(t * 60.0) as i64;
     while ticks < target { sim_tick(make_every); }
 
-    draw_image("bg/hull.webp");
-    rect(0, 0, W, H, "rgba(6,9,26,0.54)");
-    for l in LANES { draw_belt(l); }
-    // The merge and the splitter.
-    rect(40.8, 44.0, 6.4, 12.0, "#27344a");
-    rect(41.6, 45.0, 4.8, 10.0, "#151e2e");
-    rect(81.0, 43.0, 14.0, 14.0, "#3b4c69");
-    rect(82.4, 44.4, 11.2, 11.2, "#151e2e");
-    label("merge", 49, 40, "#8fa3bd", 3.8);
-    label("splitter", 84, 36, "#8fa3bd", 3.8, 2);
-    // The makers and the users.
-    rect(1.0, 17.5, 4.6, 9.0, "#ffbf5e");
-    rect(1.0, 73.5, 4.6, 9.0, "#6fe0c0");
-    let stopped = t > 6.0 && t < 17.0;
-    rect(129.0, 25.0, 8.0, 10.0, "#3b4c69");
-    rect(129.0, 65.0, 8.0, 10.0, if stopped { "#ff4d5e" } else { "#3b4c69" });
-    if stopped { label("user stopped", 133.0, 77.0, "#ff4d5e", 3.8, 1); }
+    let stopped = t>6 && t<17;
+    factory(t,stopped);
     var total = 0;
     for l in LANES {
         draw_items(l);
         total = total + count[l];
     }
 
-    // The counter.
+    finish3();
+    for i in 2 {
+        let x=screen3(0,44+44*i,50,4);
+        let y=screen3(1,44+44*i,50,4);
+        let left=x-30;
+        round_rect(left,y-12,23,6,1,"#10192eee");
+        label(if i==0 { "merge" } else { "splitter" },left+11.5,y-11,"#efdbc1",3.7,1);
+    }
+    if stopped {
+        round_rect(118,77,37,7,1,"#2c101c");
+        label("user stopped",136.5,78.4,"#ff8b89",4,1);
+    }
     let tone = if gap_mode { "#6fe0c0" } else { "#ffbf5e" };
-    label(if gap_mode { "TRACK GAPS" } else { "MOVE EVERY ITEM" }, 156, 4, tone, 5.0, 2);
-    label("items touched per tick", 100, 38, "#8fa3bd", 3.8);
-    label_number(shown, 0, 100, 44, tone, 11.0);
-    label("of", 100, 58, "#8fa3bd", 3.8);
-    label_number(total, 0, 108, 58, "#f3f4ff", 3.8);
-    label("on the belts", 117, 58, "#8fa3bd", 3.8);
+    round_rect(95,2,63,11,1.5,"#111729ed");
+    label(if gap_mode { "TRACK GAPS" } else { "MOVE EVERY ITEM" },126.5,5,tone,4.7,1);
+    round_rect(2,2,86,11,1.5,"#0e172af2");
+    label("items touched per tick",5,5.4,"#ceddeb",3.55);
+    label_number(shown,0,66,4,tone,6.7,2);
+    label("/",68,5.3,"#97b3cd",4.4);
+    label_number(total,0,83,4,"#f3f4ff",6.7,2);
 }
