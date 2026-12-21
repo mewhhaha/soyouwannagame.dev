@@ -1,5 +1,6 @@
 namespace sword_trail_lesson;
 import stage;
+import sparring;
 import std;
 import math;
 
@@ -13,7 +14,7 @@ import math;
 let FPS = 60.0;
 let LOOP = 220;        // frames in the whole animation
 let CAP = 64;          // the most points the history can hold
-let SHOULDER_X = 60.0;
+let SHOULDER_X = 73.0;
 let SHOULDER_Y = 46.0;
 let ARM = 8.0;         // the hand is this far from the shoulder
 let BASE = 12.0;       // the ribbon starts this far along the blade from the hand
@@ -141,61 +142,9 @@ fn draw_trail(frame: i64, count: i64, smooth_it: bool) {
     }
 }
 
-// Agile Soulcalibur armored warrior silhouette standing on the sunlit stone castle terrace.
-fn warrior(a: f64, swing_speed: f64) {
-    let sx = SHOULDER_X;
-    let sy = SHOULDER_Y;
-    let billow = clamp(swing_speed * 0.25, -4.5, 4.5);
-
-    // Crisp contact ground shadow on the castle terrace stones.
-    opacity(0.45);
-    ell(sx + 1.0, 86.0, 18.0, 3.2, "#0c101c");
-    opacity(1.0);
-
-    // Flowing crimson battle cloak billowing with the sword momentum!
-    tri(sx - 4.0, sy + 2.0, sx - 20.0 - billow, 80.0, sx - 5.0, 77.0, "#7d1c2e");
-    tri(sx - 3.0, sy + 2.0, sx - 16.0 - billow * 0.7, 78.0, sx - 2.0, 72.0, "#b82d46");
-
-    // Wide martial stance armored greaves & dark steel boots.
-    line_w(sx - 4.0, 67.0, sx - 10.0, 84.5, "#191e2e", 5.0);
-    line_w(sx + 4.0, 67.0, sx + 10.5, 84.5, "#232a40", 5.0);
-    line_w(sx - 4.5, 68.0, sx - 9.8, 83.5, "#596a8c", 1.2);
-    line_w(sx + 4.5, 68.0, sx + 10.0, 83.5, "#7489b3", 1.2);
-
-    // Armored dark-steel cuirass, royal blue surcoat & ornate gold belt sash.
-    quad(sx - 9.0, 45.0, sx + 9.0, 45.0, sx + 7.5, 68.0, sx - 7.5, 68.0, "#1c243b");
-    quad(sx - 6.5, 46.0, sx + 6.5, 46.0, sx + 5.2, 65.0, sx - 5.2, 65.0, "#2d4c8c");
-    // Sunlit steel breastplate glint & gold waist belt.
-    quad(sx - 6.0, 47.0, sx + 6.0, 47.0, sx + 4.5, 55.0, sx - 4.5, 55.0, "#7c91b8");
-    rect(sx - 8.2, 62.0, 16.4, 2.8, "#f0c858");
-    rect(sx - 2.0, 61.5, 4.0, 3.8, "#fff2a8");
-
-    // Layered spiked steel pauldrons.
-    ell(sx - 9.5, 46.5, 4.6, 3.6, "#2c364f");
-    ell(sx - 9.5, 45.8, 3.5, 2.2, "#9cb2d6");
-    ell(sx + 9.5, 46.5, 4.6, 3.6, "#2c364f");
-    ell(sx + 9.5, 45.8, 3.5, 2.2, "#bdd2f5");
-
-    // Crested Soulcalibur knight helmet with dark visor slit & crimson plume.
-    tri(sx - 6.0, 33.0, sx - 17.0 - billow * 0.4, 29.0, sx - 9.0, 38.0, "#d9324b");
-    ell(sx, 36.5, 6.8, 7.2, "#242c42");
-    ell(sx + 0.6, 35.8, 5.6, 6.0, "#a8bddc");
-    ell(sx - 1.2, 34.0, 2.4, 2.8, "#e6f0ff");
-    rect(sx - 2.0, 36.0, 8.2, 2.0, "#121626");
-    ell(sx + 3.2, 37.0, 0.9, 0.6, "#7ef4ff");
-
-    // Articulated armored sword arm reaching cleanly to the grip.
-    let hx = sx + ARM * cos(a);
-    let hy = sy + ARM * sin(a);
-    line_w(sx + 2.0, sy, hx, hy, "#1c243b", 4.6);
-    line_w(sx + 2.0, sy, hx, hy, "#9eb3d6", 2.4);
-    ell(hx, hy, 2.8, 2.8, "#28324a");
-    ell(hx, hy, 1.8, 1.8, "#d4e2f7");
-}
-
 fn draw_steel_blade(a: f64, now: Blade, swing_speed: f64) {
-    let hx = SHOULDER_X + ARM * cos(a);
-    let hy = SHOULDER_Y + ARM * sin(a);
+    let hx = now.bx - BASE*cos(a);
+    let hy = now.by - BASE*sin(a);
     let ca = cos(a);
     let sa = sin(a);
     let nx = -sa;
@@ -263,10 +212,18 @@ export "sword-trail" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) 
     let a = a_deg * DEG;
 
     draw_trail(frame, count, smooth_it);
-    warrior(a, swing_speed);
+    let now = history[frame % CAP];
+    let hx = now.bx - BASE*cos(a);
+    let hy = now.by - BASE*sin(a);
+    let lean = angle_at((frame+LOOP-2)%LOOP)/105.0+0.38;
+    let whip = a_deg-angle_at((frame+LOOP-6)%LOOP);
+    save();
+    translate(54,85);
+    scale(1.43,1.43);
+    sparring::duelist((hx-54)/1.43,(hy-85)/1.43,lean,sin(time*6)*1.6-whip*0.022);
+    restore();
 
     // Gleaming steel blade drawn on top of its own silk trail.
-    let now = history[frame % CAP];
     draw_steel_blade(a, now, swing_speed);
 
     // Crisp stored tip sample dots (dark rim + golden core so they pop cleanly over bright stone!).

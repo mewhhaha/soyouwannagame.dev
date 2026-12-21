@@ -95,10 +95,10 @@ let SMOKE = embed_shader("frag", """
         // the top lumpy instead of flat.
         float lump = billow(vec3(p.xz * 0.3, now * 0.08) + 40.0);
         float top = SMOKEH * (0.3 + 0.7 * smoothstep(0.0, 0.7, amount)) * (0.5 + 0.95 * lump);
-        float thick = amount * (1.0 - smoothstep(top - 0.8, top + 0.1, p.y));
+        float thick = amount * (1.0 - smoothstep(top - 1.1, top + 0.1, p.y));
         // Noise takes bites out of the thin parts, and drifts slowly upward.
         float bite = billow(p * 0.55 + vec3(now * 0.05, -now * 0.16, now * 0.03));
-        thick = clamp(thick * 1.6 - bite * 0.8, 0.0, 1.0);
+        thick = clamp(thick * 1.85 - bite * 1.26, 0.0, 1.0);
         // Each bullet pushes the smoke away from its path. The hole closes as the shot ages.
         vec3 gun = vec3(who.x, GUNH, who.y);
         for (int i = 0; i < 8; i++) {
@@ -193,17 +193,46 @@ let SMOKE = embed_shader("frag", """
         // Colour what the ray hit.
         vec3 p = EYE + dir * t_hit;
         vec3 col;
+        // A floodlit loading bay. The painted stripes stop at the actual doorway.
+        vec2 q = p.xz;
+        vec2 lamp = abs(q-vec2(20.,12.))-vec2(2.8,0.);
+        float amber = exp(-0.15*dot(lamp,lamp));
+        float spill = exp(-0.04*dot(q-vec2(11.,6.),q-vec2(11.,6.)));
         if (kind < 0.5) {
-            // Floor, with a faint line round every cell.
-            vec2 edge = abs(fract(p.xz) - 0.5);
-            float seam = smoothstep(0.455, 0.49, max(edge.x, edge.y));
-            col = mix(vec3(0.27, 0.29, 0.37), vec3(0.2, 0.22, 0.29), seam);
-            if (p.x < 0.0 || p.z < 0.0 || p.x > GRID.x || p.z > GRID.y) col = vec3(0.1, 0.11, 0.16);
-            col *= 0.5 + 0.5 * sun_reaches(p + vec3(0.0, 0.02, 0.0));
+            vec2 tile = q*0.5;
+            vec2 f = abs(fract(tile)-0.5);
+            float edge = max(f.x,f.y);
+            float plate = hash(floor(tile));
+            col = mix(vec3(.103,.158,.205),vec3(.21,.30,.34),plate*.65);
+            col += .035*noise3(p*2.) + .06*step(.45,edge);
+            col *= 1.-.6*smoothstep(.47,.5,edge);
+            if (min(f.x,f.y)>.414) col *= .48;
+            float lane = abs(q.x-20.);
+            if (q.y>12. && abs(lane-2.45)<.085) col=vec3(.98,.68,.25);
+            if (q.y>13. && q.y<13.75 && lane<3.6)
+                col=mix(vec3(.08,.09,.11),vec3(1.,.57,.14),step(.5,fract(q.x-q.y)));
+            if (q.y>15. && lane<1.6 && abs(fract((q.y+lane*.62)/3.)-.5)<.065)
+                col=vec3(.68,.81,.82);
+            if (q.x<0. || q.y<0. || q.x>GRID.x || q.y>GRID.y) col*=.24;
+            col *= .32+.72*sun_reaches(p+vec3(0.,.02,0.));
+            col+=vec3(.07,.37,.45)*spill;
         } else if (kind < 1.5) {
-            float lit = max(dot(normal, SUN), 0.0);
-            col = vec3(0.5, 0.53, 0.66) * (0.42 + 0.7 * lit);
-            if (normal.y > 0.5) col = vec3(0.66, 0.69, 0.82);
+            vec2 faceUV = q;
+            if (normal.y<.5) faceUV=vec2(q.x+q.y,p.y);
+            vec2 f=abs(fract(faceUV*.5)-.5);
+            float rim=max(f.x,f.y);
+            col=mix(vec3(.16,.27,.34),vec3(.31,.44,.47),step(.37,rim));
+            if (rim>.46) col=vec3(.045,.085,.12);
+            if (min(f.x,f.y)>.4 && rim<.45) col=vec3(.56,.59,.56);
+            if (normal.y>.5) {
+                if (f.y<.22 && f.x<.28) col*=.4+.5*step(.34,fract(p.x*4.));
+                if (f.x>.31 && f.x<.37) col=vec3(.85,.44,.13);
+            } else {
+                col*=.42+.56*p.y/WALLH;
+                if (p.y>1.86 && p.y<2.1) col=vec3(.95,.35,.08);
+                if (p.y>1.3 && p.y<1.5 && f.x<.3) col=vec3(.34,.95,1.);
+            }
+            col*=.75+.48*max(dot(normal,SUN),0.);
         } else if (kind < 2.5) {
             // A smoke cell drawn as a box: warm next to the grenade, cool at the end of the walk.
             float lit = normal.y > 0.5 ? 1.0 : 0.55 + 0.35 * max(dot(normal, SUN), 0.0);
@@ -214,11 +243,12 @@ let SMOKE = embed_shader("frag", """
             if (normal.y < 0.5) edge.y = min(edge.y, 0.3);
             col *= 1.0 - 0.45 * smoothstep(0.43, 0.49, max(edge.x, edge.y));
         } else if (kind < 3.5) {
-            col = vec3(1.0, 0.17, 0.84) * (0.55 + 0.45 * clamp(p.y / 1.7, 0.0, 1.0));
+            col = mix(vec3(.10,.12,.17), vec3(1.,.42,.10),step(.95,p.y));
         } else {
             col = vec3(0.12, 0.13, 0.17);
         }
 
+        col+=vec3(1.,.35,.055)*amber*(.55+.05*sin(now*5.));
         // Now the smoke between the eye and that surface. Take even steps along the ray; at each
         // one ask how thick the smoke is, and let that much of it cover what is behind.
         if (!blocks) {
@@ -238,8 +268,10 @@ let SMOKE = embed_shader("frag", """
                         float a = 1.0 - exp(-thick * stride * 2.6);
                         // Two extra samples toward the sun: smoke on that side means this bit is shaded.
                         float shade = exp(-(smoke_at(q + SUN * 0.7, now) + smoke_at(q + SUN * 1.7, now)) * 1.5);
-                        vec3 tone = mix(vec3(0.3, 0.33, 0.45), vec3(1.0, 0.98, 0.94), shade);
-                        tone *= 0.82 + 0.18 * clamp(q.y / SMOKEH, 0.0, 1.0);
+                        vec3 tone = mix(vec3(.09,.145,.27), vec3(.71,.91,1.), shade);
+                        tone *= .53 + .56*clamp(q.y/SMOKEH,0.,1.);
+                        tone += vec3(.93,.26,.055)*amber*(.47+shade);
+                        tone += vec3(.06,.32,.38)*spill;
                         light += tone * a * (1.0 - covered);
                         covered += a * (1.0 - covered);
                     }
@@ -248,6 +280,7 @@ let SMOKE = embed_shader("frag", """
                 col = col * (1.0 - covered) + light;
             }
         }
+        col*=1.08-.86*dot(s,s);
         col += (hash(gl_FragCoord.xy + 17.0) - 0.5) / 255.0;
         color = vec4(col, 1.0);
     }
@@ -520,6 +553,14 @@ export "voxel-smoke" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) 
              stage_x(flash_x, GUN_H, flash_z), stage_y(flash_x, GUN_H, flash_z), SUN);
         additive(false);
     }
+    let sx = stage_x(GUN_X,GUN_H,GUN_Z);
+    let sy = stage_y(GUN_X,GUN_H,GUN_Z);
+    ring_w(sx,sy,4.4,"#ffcf80",0.45);
+    let angle = atan2(stage_y(aim_x,GUN_H,aim_z)-sy,stage_x(aim_x,GUN_H,aim_z)-sx);
+    line_w(sx,sy,sx+4.3*cos(angle),sy+4.3*sin(angle),"#131e32",1.3);
+    ell(sx,sy,2,1.8,"#ff9334");
+    line_w(sx,sy-1,sx+1.4,sy,"#19283a",0.94);
+    round_rect(2,89,52,9,1.3,"#071220df");
     label_number(filled, 0, 4, 91, WHITE, 5);
-    label("cells of smoke", 4 + (if filled >= 99.5 { 11.5 } else if filled >= 9.5 { 8.0 } else { 4.5 }), 91.6, STONE, 4);
+    label("cells of smoke", 4 + (if filled >= 99.5 { 11.5 } else if filled >= 9.5 { 8.0 } else { 4.5 }), 91.6, "#96e8f4", 4);
 }

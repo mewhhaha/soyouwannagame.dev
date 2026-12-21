@@ -1,5 +1,6 @@
 namespace smear_frames_lesson;
 import stage;
+import sparring;
 import std;
 import math;
 
@@ -103,60 +104,14 @@ fn smear(hx: f64, hy: f64, from: f64, to: f64) {
 // Expressive stylized castle-dojo warrior, drawn with feet at (0, 0) in whatever scale the caller sets.
 fn swordsman(f: i64, smeared: bool) {
     let a = blade_angle(f);
-    let lean = a * 0.055;
-    let scarf_whip = -a * 0.08;
-
-    // Flowing crimson scarf trailing dynamically behind the warrior!
-    tri(-4.0 + lean * 0.3, -29.0, -21.0 + scarf_whip, -26.0 - lean * 0.5, -14.0 + scarf_whip * 0.6, -20.0, "#b8233a");
-    tri(-4.0 + lean * 0.3, -29.0, -18.0 + scarf_whip, -25.0 - lean * 0.4, -12.0 + scarf_whip * 0.5, -23.0, "#f0445c");
-
-    // Athletic wide martial legs & wrapped shin guards.
-    bar(-5.0, 0.0, -3.5 + lean * 0.3, -12.5, 4.4, "#1a1f36");
-    bar(6.0, 0.0, 4.5 + lean * 0.2, -12.5, 4.4, "#242b47");
-    bar(-5.0, -2.5, -4.4 + lean * 0.1, -6.5, 4.6, "#dde5f5");
-    bar(5.8, -2.5, 5.2 + lean * 0.1, -6.5, 4.6, "#c4d0e6");
-
-    // Deep-teal samurai-ronin tunic, dark lapels & crimson obi belt!
-    quad(-9.5 + lean, -11.5, 9.5 + lean, -11.5, 11.5 + lean * 0.4, -29.5, -11.5 + lean * 0.4, -29.5, "#195e5c");
-    quad(-7.0 + lean, -12.5, 7.5 + lean, -12.5, 8.8 + lean * 0.4, -28.5, -7.0 + lean * 0.4, -28.5, "#269688");
-    // Diagonal dark kimono collar & bright crimson waist obi.
-    line_w(-4.0 + lean * 0.4, -29.0, 5.5 + lean * 0.7, -17.0, "#121a2b", 2.4);
-    quad(-10.0 + lean * 0.85, -13.5, 10.0 + lean * 0.85, -13.5, 10.4 + lean * 0.75, -17.0, -10.4 + lean * 0.75, -17.0, "#d9324b");
-    quad(-10.0 + lean * 0.85, -14.8, 10.0 + lean * 0.85, -14.8, 10.2 + lean * 0.8, -15.9, -10.2 + lean * 0.8, -15.9, "#ffd95c");
-
-    // Layered silver shoulder armor guard.
-    ell(lean * 0.4 + 9.5, -26.5, 4.6, 3.4, "#2a354d");
-    ell(lean * 0.4 + 9.5, -27.2, 3.6, 2.2, "#c6d6ee");
-
-    // Expressive stylized warrior head, spiky dark hair, crimson headband & focused anime eye!
-    let hx0 = lean * 0.4 + 1.5;
-    ell(hx0, -35.5, 6.2, 6.4, "#f5d7b8");
-    // Swept dark hair silhouette.
-    arc_fill(hx0 - 0.8, -36.5, 6.8, 2.6, 5.8, "#161a2e");
-    tri(hx0 - 5.0, -39.0, hx0 - 11.5, -42.5, hx0 - 1.5, -42.0, "#161a2e");
-    tri(hx0 - 2.0, -41.0, hx0 - 6.5, -45.5, hx0 + 3.5, -41.5, "#1f2542");
-    // Crimson martial headband.
-    bar(hx0 - 6.0, -38.8, hx0 + 6.0, -37.8, 2.1, "#e63946");
-    // Determined anime eye & brow.
-    ell(hx0 + 3.4, -35.2, 1.0, 1.2, "#14182b");
-    ell(hx0 + 3.6, -35.6, 0.35, 0.35, "#ffffff");
-    line_w(hx0 + 1.4, -37.2, hx0 + 5.2, -36.4, "#14182b", 0.9);
-
-    // The arm and the blade. The arm turns with the blade but not as far.
-    let sx = lean * 0.4 + 10.5;
-    let sy = -23.0;
-    let arm = (25.0 + a * 0.4) * DEG;
-    let hx = sx + 11.0 * sin(arm);
-    let hy = sy - 11.0 * cos(arm);
     let r = a * DEG;
-
-    // A smeared frame draws the multi-layered painterly crescent behind the blade!
-    if smeared && (f == 17 || f == 18) { smear(hx, hy, blade_angle(f - 1), a); }
-
-    // Sleeved arm & hand.
-    bar(sx, sy, hx, hy, 3.8, "#154a4a");
-    bar(sx, sy, hx, hy, 2.2, "#289c8e");
-    ell(hx, hy, 2.3, 2.3, "#f5d7b8");
+    let lean = (a-35.0)/90.0;
+    let arm = (25.0 + a*0.4)*DEG;
+    let hx = 9+10*sin(arm);
+    let hy = -24-10*cos(arm);
+    let wave = 2.4*sin(f*PI/10)-0.025*(a-blade_angle((f+LOOP-4)%LOOP));
+    if smeared && (f == 17 || f == 18) { smear(hx, hy, blade_angle(f-1), a); }
+    sparring::duelist(hx,hy,lean,wave);
 
     // Ornate golden katana guard & gleaming two-tone steel blade.
     let tx = hx + 33.0 * sin(r);
@@ -190,11 +145,8 @@ export "smear-frames" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool)
 
     // Main warrior performing the lightning sword slash on the castle terrace!
     save();
-    translate(56.0, 62.0);
-    scale(0.84, 0.84);
-    opacity(0.42);
-    ell(2.0, 1.0, 16.0, 3.0, "#0b0e18");
-    opacity(1.0);
+    translate(68,60);
+    scale(0.86,0.86);
     swordsman(frame, smeared);
     restore();
 

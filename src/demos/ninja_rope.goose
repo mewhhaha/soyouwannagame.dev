@@ -290,89 +290,44 @@ fn replay() -> Input {
     return Input { x: pump, jump: go };
 }
 
-// ---- Worms Cartoon Island & Rope Drawing ----
-
-fn draw_grass_island(x: f64, y: f64, wd: f64, ht: f64) {
-    // Rich cartoon brown soil cliff with dark ink outline & warm stone strata.
-    round_rect(x - 0.8, y, wd + 1.6, ht, 2.4, "#2c1b18");
-    grad_rect(x + 0.5, y + 3.0, wd - 1.0, ht - 3.0, "#9c6340", "#693e29");
-    // Cartoon rock pebbles & soil speckles inside the cliff.
-    let cols = max(1.0, floor((wd - 4.0) / 8.0)) as i64;
-    for r in 3 {
-        for c in cols {
-            let px = x + 4.0 + c * 8.0 + (r % 2) * 3.5;
-            let py = y + 8.0 + r * 7.0;
-            if px < x + wd - 3.0 && py < y + ht - 3.0 {
-                ell(px, py, 2.2, 1.4, if (c + r) % 2 == 0 { "#7d4b31" } else { "#b0744d" });
-            }
-        }
-    }
-    // Lush Worms grassy turf overhang along the top!
-    round_rect(x - 1.2, y - 0.6, wd + 2.4, 5.2, 2.2, "#194a24");
-    grad_rect(x - 0.3, y + 0.2, wd + 0.6, 3.6, "#6ee655", "#2ba83c");
-    // Scalloped hanging grass tufts & bright sunlit top rim.
-    let tufts = max(2.0, floor(wd / 5.5)) as i64;
-    for k in tufts {
-        let tx = x + 2.6 + k * (wd - 5.2) / max(1.0, tufts - 1.0);
-        ell(tx, y + 4.0, 2.6, 1.9, "#2ba83c");
-        ell(tx, y + 1.1, 2.2, 0.9, "#a8ff78");
-    }
-}
-
-fn draw_stone_column(x: f64, y: f64, wd: f64, ht: f64) {
-    // Hanging Worms stone cavern pillar with faceted rock blocks & moss tufts.
-    round_rect(x - 0.8, y - 1.0, wd + 1.6, ht + 1.8, 2.2, "#24273b");
-    grad_rect(x + 0.4, y, wd - 0.8, ht - 0.4, "#7983a3", "#4e5673");
-    // Left highlight rim & right shadow side.
-    rect(x + 0.6, y, 2.2, ht - 1.5, "#9ba6c7");
-    rect(x + wd - 2.6, y, 2.0, ht - 1.5, "#3b425c");
-    // Cracked cartoon stone brick seams.
-    let rows = max(1.0, floor(ht / 9.0)) as i64;
-    for r in rows {
-        let sy = y + 6.0 + r * 9.0;
-        if sy < y + ht - 3.0 {
-            line_w(x + 1.0, sy, x + wd - 1.0, sy, "#333952", 0.8);
-            let mx = x + wd * (if r % 2 == 0 { 0.42 } else { 0.65 });
-            line_w(mx, sy, mx, min(y + ht - 2.0, sy + 8.5), "#333952", 0.7);
-        }
-    }
-    // Hanging bright green moss pads & vines along corners.
-    ell(x + 2.5, y + ht - 1.2, 3.2, 1.8, "#2e9c3e");
-    ell(x + wd - 2.8, y + ht - 1.5, 2.8, 1.6, "#45c44e");
-    ell(x + wd * 0.5, y + ht - 0.8, 4.0, 1.7, "#36ad43");
-    line_w(x + 2.0, y + ht, x + 1.6, y + ht + 4.0, "#3db848", 0.8);
+fn lantern(x: f64, y: f64, t: f64) {
+    line_w(x,y-7,x,y,"#251939",0.7);
+    radial_glow(x,y,10+sin(7*t+x),"#ff9b45aa","#ff750000");
+    round_rect(x-1.6,y-2.2,3.2,4.4,0.65,"#ff9c36");
+    ell(x,y,1,1.9,"#fff9b7");
+    for i in 2 { rect(x-2,y-2.9+i*5,4,0.85,"#261334"); }
 }
 
 fn draw_world_scenery(t: f64) {
-    // Sunny Worms cartoon sky & ocean backdrop.
-    grad_rect(0.0, 0.0, 160.0, 100.0, "#1c94f0", "#7cd6ff");
-    draw_image("bg/worms-sky.webp", 0.0, 0.0, 160.0, 100.0);
-
-    // Stone cavern roof (TERRAIN[0]: y = -10..6).
-    grad_rect(0.0, 0.0, 160.0, 6.2, "#464d69", "#697394");
-    line_w(0.0, 6.2, 160.0, 6.2, "#24273b", 1.2);
-    for k in 14 {
-        let rx = k * 12.0 + 4.0;
-        ell(rx, 5.4, 4.5, 1.6, if k % 3 == 0 { "#3db848" } else { "#576080" });
+    draw_image("bg/moonvale.webp",-58,-6,220,138);
+    for i in 44 {
+        let x = (37*i+3*t)%160;
+        let y = 44+sin(i*4.3+t*0.9)*42;
+        ell(x,y,0.24,0.33,"#ffdd8e");
     }
-
-    // Hanging cartoon rock columns (TERRAIN[5] and TERRAIN[6]).
-    draw_stone_column(48.0, 0.0, 22.0, 36.0);
-    draw_stone_column(100.0, 0.0, 16.0, 52.0);
-
-    // Grassy cartoon island ledges (TERRAIN[4] and TERRAIN[7]).
-    draw_grass_island(0.0, 62.0, 34.0, 30.0);
-    draw_grass_island(124.0, 70.0, 36.0, 22.0);
-
-    // Animated sparkling Worms ocean waves along floor (y = 90..100).
-    grad_rect(0.0, 90.0, 160.0, 10.0, "#1d7de0", "#0e4d9e");
-    for k in 12 {
-        let wx = ((k * 16.0 + t * 8.0) % 176.0) - 8.0;
-        arc_stroke(wx, 92.2, 7.0, 3.6, 5.8, "#b8eeff", 1.1);
+    for i in [4,5,6,7] {
+        let s = TERRAIN[i];
+        if i==5 || i==6 {
+            draw_image("expedition/belfry.svg",s.x,s.h-52,s.w,52);
+            lantern(s.x+s.w*0.5,s.h+6,t);
+        } else {
+            draw_frame("expedition/belfry.svg",0,0,1,1,s.x,s.y,s.w,66,false,PI);
+            line_w(s.x,s.y,s.x+s.w,s.y,"#b7bdfc",0.8);
+            for j in 3 { lantern(s.x+6+j*10,s.y+8,t); }
+        }
     }
-    opacity(0.6);
-    line_w(0.0, 90.2, 160.0, 90.2, "#d8f6ff", 1.0);
-    opacity(1.0);
+    rect(0,0,160,6,"#16132e");
+    for i in 16 {
+        rect(i*10,3,9.7,2.6,"#403664");
+        tri(i*10,0,i*10+4,0,i*10+2,8,"#17132f");
+    }
+    grad_rect(0,90,160,10,"#595bba","#121436");
+    for i in 60 {
+        let x=(i*67+t*4)%164-3;
+        let y=90+(i%9)+sin(x*0.4+t*3)*0.45;
+        line_w(x,y,x+2+sin(t*3+i),y,"#98aaff91",0.4);
+    }
+    line_w(0,90,160,90,"#a4caff",0.65);
 }
 
 fn draw_motion_trail() {
@@ -417,7 +372,7 @@ fn draw_rope(pivots: bool) {
     for i in 0..last {
         draw_braided_segment(w.pivot_x[i], w.pivot_y[i], w.pivot_x[i + 1], w.pivot_y[i + 1]);
     }
-    draw_braided_segment(w.pivot_x[last], w.pivot_y[last], w.x, w.y - 0.5);
+    draw_braided_segment(w.pivot_x[last], w.pivot_y[last], w.x, w.y);
 
     // Metallic anchor claw at the hook point.
     let nx = if w.n > 1 { w.pivot_x[1] } else { w.x };
@@ -436,18 +391,44 @@ fn draw_rope(pivots: bool) {
     }
 }
 
-fn draw_worm_hero() {
-    // Draw custom Worms hero SVG, flipping with facing direction & tilting dynamically into swings!
-    let flip = w.face < 0;
-    let swing_tilt = if w.n > 0 { clamp(-w.vx * 0.0042, -0.5, 0.5) } else { clamp(w.vx * 0.002, -0.25, 0.25) };
-    let sh = 11.0;
-    let sw = sh * 1.1532;
-    if w.ground {
-        opacity(0.35);
-        ell(w.x, w.y + 3.0, 4.2, 1.2, "#102418");
-        opacity(1.0);
+// The scarf trails velocity. The grip always reaches along the last free segment.
+fn acrobat(t: f64) {
+    let drag = clamp(w.vx*0.045,-7.0,7.0);
+    let lift = clamp(w.vy*0.03,-4.0,4.0);
+    save();
+    translate(w.x,w.y);
+    if w.ground { ell(0,3,4,0.7,"#100e27"); }
+    let tail = -w.face*4-drag;
+    let wave = sin(15*t);
+    quad(0,-2,tail,-lift+wave-2,tail*1.6,-lift-wave-3,tail,1-lift+wave,"#ff334d");
+    tri(0,0,tail,-lift+wave,tail*1.25,3-lift,"#cf2043");
+    for i in 2 {
+        let sign = i*2-1;
+        let foot = sign*1.8-drag*0.45;
+        let y = if w.ground { 2.2 } else { 3.2+sign*sin(12*t)-abs(drag)*0.25 };
+        line_w(0,0,foot,y,"#100f27",2.0);
+        line_w(foot,y,foot+w.face*0.75,y,"#f0ab54",1.3);
     }
-    draw_frame("sprites/worm.webp", 0.0, 0.0, 1.0, 1.0, w.x - sw * 0.5, w.y - sh * 0.58, sw, sh, flip, swing_tilt);
+    ell(0,-0.5,2.8,2.6,"#291c40");
+    if w.n>0 {
+        let a = atan2(w.pivot_y[w.n-1]-w.y,w.pivot_x[w.n-1]-w.x);
+        let x = cos(a)*5.7;
+        let y = sin(a)*5.7;
+        line_w(0,0,x,y,"#201731",2.3);
+        ell(x,y,1.4,1.4,"#ffe7b0");
+    }
+    rotate(drag*0.055);
+    scale(w.face,1);
+    // Owl hood and two swept tufts.
+    tri(-4,-4,-5.1,-9,0,-6,"#ffbd50");
+    tri(1,-6,4.1,-8.7,3.7,-3,"#ffbd50");
+    ell(0,-4,4.35,3.95,"#e87925");
+    ell(0,-4.7,4.1,3.2,"#ffbf43");
+    ell(0.7,-3.6,3.7,2.45,"#180f2c");
+    for i in 2 { ell(-0.15+2.7*i,-3.6,0.57,1.26,"#d1ffff"); }
+    tri(-3,-7,2,-7,0.6,-5.4,"#fff2b6");
+    line_w(-2.2,-0.9,2.3,-0.6,"#ff3e39",1.4);
+    restore();
 }
 
 export "ninja-rope" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
@@ -474,7 +455,7 @@ export "ninja-rope" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
         line_w(w.x, w.y, ex, ey, "#fff4b8", 0.9, 1.6, 1.6);
         ring_w(ex, ey, 1.6, "#ff4d5a", 0.8);
     }
-    draw_worm_hero();
+    acrobat(sim_time());
 
     // Clean top-right pill readout for wrap mode & corner count.
     opacity(0.78);

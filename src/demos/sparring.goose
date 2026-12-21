@@ -76,3 +76,62 @@ fn exchange(t: f64) {
     impact(99,45,frame,48);
     hud(1,1-0.28*clamp(elapsed*9,0.0,1.0)*(1-reset));
 }
+
+// Both sword lessons use this pose, with planted feet at y=0. The blade
+// supplies the hand position so the grip can't separate from the weapon.
+fn duelist(hx: f64, hy: f64, lean: f64, wave: f64) {
+    let hip = 3.8*lean;
+    let low = 2.8*lean*lean;
+    let sx = 6*lean;
+    let sy = -27+low;
+    ell(0,0,20,2.1,"#100e2266");
+    for i in 2 {
+        let side = i*2-1;
+        let foot = side*13.0;
+        let knee = foot*0.68+3+lean*3;
+        let y = -9+low*0.55;
+        line_w(knee,y,foot,-1.7,"#0e1226",4.4);
+        line_w(knee,y,foot,-3.3,"#dfbe91",3);
+        line_w(knee,y,knee*0.4+foot*0.6,-4.7,"#834033",2.5);
+        line_w(foot-1,-1.1,foot+3,-1.1,"#171629",2.5);
+        quad(hip-4,-17+low,hip+5,-17+low,knee+4.4,y+1,knee-4.1,y+1,"#131830");
+        tri(hip+1,-16+low,knee+3.6,y,knee-2,y,"#363955");
+    }
+
+    // Two tails bend behind the collar as the weight comes forward.
+    let x = sx-16-lean*3;
+    let y = sy+wave;
+    quad(sx,sy-2,x,y-1,x-3,y+3,sx,sy+2,"#b41f3a");
+    tri(x+4,y-1,x-12,y-3-wave,x-3,y+3,"#ff4337");
+    tri(sx,sy,x-4,y+8,x,y+3,"#ef282c");
+
+    save();
+    translate(hip,-15+low);
+    rotate(lean*0.19);
+    draw_image("expedition/haori.svg",-12,-14,22,24);
+    restore();
+    save();
+    translate(sx+1,sy-1);
+    rotate(0.12*lean+wave*0.018);
+    draw_image("expedition/reed-hat.svg",-11,-16,24,18);
+    restore();
+
+    let ex = (sx+hx)*0.5-2;
+    let ey = (sy+hy)*0.5+5;
+    line_w(ex,ey,hx,hy,"#10152c",5.5);
+    line_w(ex,ey,hx,hy,"#bb6034",3.9);
+    line_w(ex,ey,hx,hy,"#ffd886",1);
+    save();
+    translate(sx-3,sy+2);
+    rotate(atan2(ey-sy-2,ex-sx+3));
+    let cuff = hypot(ey-sy-2,ex-sx+3);
+    quad(-4,-2,cuff+1,-4,cuff+2,5,-3,6,"#10152c");
+    quad(-3,-1,cuff,-3,cuff+1,4,-2,5,"#25727e");
+    tri(-3,-1,cuff,-3,1,1,"#63cabc");
+    tri(-2,5,cuff,-1,cuff,4,"#183650");
+    line_w(cuff-1,-3,cuff,4,"#ffbf61",0.9);
+    ring_w(1,1.1,1.65,"#ffeab1",0.6);
+    restore();
+    ell(hx,hy,2.9,2.9,"#14142b");
+    ell(hx,hy-0.6,2.25,1.8,"#ba3541");
+}

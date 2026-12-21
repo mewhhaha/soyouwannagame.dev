@@ -31,7 +31,7 @@ struct World {
     heading: f64 = -1.5708,   // the way the hero faces
     yaw: f64 = -1.5708,       // the way the camera points. It trails behind the heading.
     reach: f64 = 5,           // the arm's length now
-    wp: i64 = 1,
+    wp: i64 = 1, stride: f64 = 0,
     hit: bool = false,        // the arm was cut short this step
 }
 var w = World {};
@@ -85,10 +85,13 @@ fn step(arm_on: bool, wanted: f64, ease: f64) {
     let dy = WP_Y[w.wp] - w.y;
     let len = hypot(dx, dy);
     let c = tick(if len < 0.01 { Input {} } else { Input { x: dx / len, y: dy / len } });
+    let before = w.x;
+    let prev_y = w.y;
     let mx = c.x * SPEED * STEP;
     let my = c.y * SPEED * STEP;
     if !wall_at(w.x + mx + (if mx > 0 { 3.0 } else { -3.0 }), w.y) { w.x += mx; }
     if !wall_at(w.x, w.y + my + (if my > 0 { 3.0 } else { -3.0 })) { w.y += my; }
+    w.stride += hypot(w.x-before, w.y-prev_y)*1.6;
     if c.x != 0 || c.y != 0 { w.heading = atan2(c.y, c.x); }
     if len < 2 { w.wp = (w.wp + 1) % 13; }
 
@@ -106,56 +109,51 @@ fn step(arm_on: bool, wanted: f64, ease: f64) {
     }
 }
 
-// ---- what the camera sees ----
-
-fn draw_view(cx: f64, cy: f64, x0: f64, y0: f64) {
-    let size = 58.0;
-    rect(x0, y0, size, size / 2, "#10132a");
-    rect(x0, y0 + size / 2, size, size / 2, "#3a4260");
-    if wall_at(cx, cy) {
-        // The camera is inside the wall: nothing but the wall's insides.
-        rect(x0, y0, size, size, "#07080f");
-        box(x0 - 0.5, y0 - 0.5, size + 1, size + 1, RED);
-        return;
-    }
-    let aim = atan2(w.y - cy, w.x - cx);
-    for i in 58 {
-        let a = aim + (i / 58.0 - 0.5) * FOV;
-        let rx = cos(a);
-        let ry = sin(a);
-        var d = 0.0;
-        while d < 90 {
-            if wall_at(cx + rx * d, cy + ry * d) { break; }
-            d += 0.5;
-        }
-        // Is the hero in front of that wall? A ray against a circle of radius 3.
-        let hx = w.x - cx;
-        let hy = w.y - cy;
-        let along = hx * rx + hy * ry;
-        let off2 = hx * hx + hy * hy - along * along;
-        var seen = -1.0;
-        if along > 0 && off2 < 5 { seen = along - sqrt(5 - off2); }
-        let h = min(size, 130 / max(d, 1.0));
-        let shade = clamp(1.2 - d / 60, 0.3, 1.0);
-        let mid = y0 + size / 2;
-        let col = if (i % 2) == 0 { "#a4acdc" } else { "#959dd0" };
-        opacity(1);
-        rect(x0 + i, mid - h / 2, 1, h, col);
-        opacity(1 - shade);
-        rect(x0 + i, mid - h / 2, 1, h, "#0a0c18");
-        opacity(1);
-        if seen >= 0 && seen < d {
-            // Standing on the floor, half as tall as the wall at its distance.
-            let floor_y = min(y0 + size, mid + 65 / max(seen, 1.0));
-            let top = max(y0, floor_y - 65 / max(seen, 1.0));
-            rect(x0 + i, top, 1, floor_y - top, MINT);
-            rect(x0 + i, top, 1, (floor_y - top) * 0.25, "#d6fff3");
+// The eye sits directly over the end of the tested arm. A higher angle at
+// short distances keeps the player's feet and the next corner in view.
+fn station(time: f64) {
+    let pitch = atan2(5.5, w.reach);
+    let lens = 4*hypot(5.5, w.reach);
+    scene3(time, -PI/2-w.yaw, pitch, 78/lens, "#152948", "#ffae6a", w.x*4, w.y*4, 12, lens);
+    shape3(BLOCK,192,192,-5,900,900,5,"#222e42");
+    for j in 16 {
+        for i in 16 {
+            let x = i*24+12;
+            let y = j*24+12;
+            if grid[j*16+i] == 1 {
+                shape3(BLOCK,x,y,22,23.9,23.9,44,"#192436");
+                continue;
+            }
+            shape3(BLOCK,x,y,-1.2,23.9,23.9,2.4,if (i+j)%2==0 { "#48566a" } else { "#435063" },GRAIN);
+            for side in 4 {
+                let a = side*PI/2;
+                if !wall_at(x/4+3.1*cos(a), y/4+3.1*sin(a)) { continue; }
+                push3(x,y,0,a);
+                shape3(BLOCK,15,0,22,6,24,44,"#202d45");
+                shape3(BLOCK,12,0,18,0.8,23,26,"#416082");
+                shape3(BLOCK,11.8,0,5,1.3,24,6,"#263854");
+                shape3(BLOCK,11.9,0,33,1.2,24,4,"#e07739");
+                shape3(BLOCK,11.4,0,2,1.4,21,0.55,"#4fe0ff",NEON);
+                shape3(BLOCK,11.5,-10,21,2.6,2.5,42,"#192436",METAL);
+                shape3(BLOCK,11,0,29,1,13,1.6,"#acfaff",NEON);
+                for k in 4 {
+                    shape3(BLOCK,11.45,3+k*1.25,12,0.6,0.56,6,"#1a283d",0,0,-0.26);
+                }
+                shape3(BLOCK,8,0,0.08,0.65,23.8,0.13,"#ffb35a");
+                pop3();
+            }
         }
     }
-    box(x0 - 0.5, y0 - 0.5, size + 1, size + 1, "#4a5070");
+    // Cargo courier, with battery pack and footfalls driven by travel.
+    push3(w.x*4,w.y*4,0,w.heading-PI/2);
+    bot3(w.stride,"#ff7232");
+    shape3(ROUND,0,-2.8,5.3,5,2.2,5,"#273545");
+    shape3(BLOCK,0,-4,5.4,3.8,0.3,1.15,"#75fff6",NEON);
+    shape3(BLOCK,0,-3.81,10.7,7,0.5,1.2,"#ffffd6");
+    pop3();
+    light3(w.x*4,w.y*4,13,21);
+    finish3();
 }
-
-// ---- drawing ----
 
 fn draw_map(cx: f64, cy: f64, arm_on: bool, wanted: f64) {
     for ty in 0..16 {
@@ -226,6 +224,10 @@ export "camera-collision" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: b
     if reset {
         w = World {};
         w.reach = wanted;
+        if arm_on {
+            w.reach = arm_length(w.x,w.y,w.yaw,wanted);
+            w.hit = w.reach < wanted;
+        }
     }
     for i in steps {
         step(arm_on, wanted, ease);
@@ -233,26 +235,26 @@ export "camera-collision" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: b
     let cx = w.x - cos(w.yaw) * w.reach;
     let cy = w.y - sin(w.yaw) * w.reach;
 
-    rect(0, 0, 160, 100, "#0c0d18");
+    station(time);
+    round_rect(3,3,44,57,2,"#091528eb");
     save();
-    translate(2, 2);
-    draw_map(cx, cy, arm_on, wanted);
+    translate(5,5);
+    scale(0.415,0.415);
+    draw_map(cx,cy,arm_on,wanted);
     restore();
-
-    label("CAMERA VIEW", 100, 10, STONE, 5.0);
-    draw_view(cx, cy, 100, 20);
+    label_number(w.reach,1,8,54,WHITE,3.8);
+    label("/",23,54,STONE,3.8);
+    label_number(wanted,0,30,54,STONE,3.8);
     let inside = wall_at(cx, cy);
     if inside {
-        label("INSIDE A WALL", 129, 82, RED, 5.0, 1.0);
+        label("INSIDE A WALL", 25, 47, RED, 3.5, 1.0);
     } else if camera_blocked(cx, cy) {
-        label("CLIPPING A WALL", 129, 82, RED, 5.0, 1.0);
+        label("CLIPPING A WALL", 25, 47, RED, 3.5, 1.0);
+    } else if !arm_on && arm_length(w.x,w.y,w.yaw,wanted) < wanted {
+        label("WALL IN WAY", 25, 47, RED, 3.5, 1.0);
     } else if arm_on && w.hit {
-        label("ARM CUT SHORT", 129, 82, GOLD, 5.0, 1.0);
+        label("ARM CUT SHORT", 25, 47, GOLD, 3.5, 1.0);
     } else {
-        label("ARM CLEAR", 129, 82, MINT, 5.0, 1.0);
+        label("ARM CLEAR", 25, 47, MINT, 3.5, 1.0);
     }
-    label("ARM", 100, 91, STONE, 4.5);
-    label_number(w.reach, 0, 113, 91, WHITE, 4.5);
-    label("/", 121, 91, STONE, 4.5);
-    label_number(wanted, 0, 126, 91, STONE, 4.5);
 }

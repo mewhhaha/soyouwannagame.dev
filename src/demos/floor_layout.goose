@@ -10,9 +10,7 @@ import math;
 let GW = 9;
 let GH = 7;
 let CW = 16.0;        // size of one grid cell on the stage
-let CH = 13.0;
-let OX = 8.0;
-let OY = 5.0;
+let CH = 16.0;
 let ROUND = 9.0;
 
 var placed: u8[63] = [0; 63];
@@ -131,6 +129,48 @@ fn build(round: i64, target: i64, skip: bool) {
 let ROLE_COL = ["#6e78b0", "#46c2a0", "#d9534f", "#ffd447", "#4fb0ff"];
 let ROLE_NAME = ["", "start", "boss", "loot", "shop"];
 
+fn chamber(i: i64, job: i64, time: f64) {
+    shape3(ROCK,0,0,-4,14,13,9,"#474267",GRAIN,i);
+    shape3(BLOCK,0,0,-0.65,12.6,11.4,1.6,"#686081",GRAIN);
+    for j in 9 {
+        shape3(BLOCK,(j%3-1)*3.94,(j/3-1)*3.42,0.18,3.84,3.32,0.48,"#aaa1a0",GRAIN);
+    }
+    for j in 4 {
+        let x=(j%2*2-1)*5.35;
+        let y=(j/2*2-1)*4.65;
+        shape3(BLOCK,x,y,1.25,2,2,2.9,"#676480",GRAIN);
+        shape3(BLOCK,x,y,2.8,2.35,2.35,0.61,"#c0ab9a");
+        if j==0 || j==3 { shape3(GEM,x,y,3.6,1.1,1.1,2.6+0.48*sin(time*13+i),"#ff9c35",NEON); }
+    }
+    if job==0 {
+        for j in 3 {
+            shape3(BLOCK,-3+j*2.9,-3.95,1,2.8,1.6,1.7,"#777187");
+        }
+        if i%2==0 { shape3(HEX,-2,-1,1.4,2.4,2.4,2,"#85513a"); }
+        return;
+    }
+    let c=ROLE_COL[job];
+    shape3(BLOCK,0,0,0.49,6.8,8.5,0.18,c);
+    if job==1 {
+        rod3(-1,0,0,-1,0,8,0.28,GOLD);
+        shape3(BLOCK,1,0,6.5,4,0.5,2.8,c,NEON,sin(time*4)*0.25);
+    } else if job==2 {
+        shape3(ROUND,0,0,3.2,6,4,5.4,"#fff1c8");
+        for j in 2 {
+            let s=j*2-1;
+            shape3(BALL,s*1.35,1.96,3.3,1.8,0.9,2,INK);
+            shape3(CONE,s*2.9,0,5.4,2.5,2,5,"#f52b47",0,0,0,s*0.52);
+        }
+    } else if job==3 {
+        shape3(BLOCK,0,0,2.1,6,4.8,3.2,"#ae4721");
+        shape3(ROUND,0,0,4,6.2,5,1.7,c);
+        shape3(BLOCK,0,2.44,2.6,1.3,0.42,1.6,c,NEON);
+    } else {
+        for j in 2 { shape3(BLOCK,j*6-3,0,2.5,0.5,1,5,"#562d25"); }
+        for j in 5 { shape3(BLOCK,(j-2)*1.6,0,5,1.65,5,0.85,if j%2==0 { c } else { WHITE },0,0,-0.25); }
+    }
+}
+
 export "floor-layout" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     let target = clamp(number_control("rooms", 14) as i64, 6, 24);
     let skip = toggle("skip");
@@ -143,76 +183,70 @@ export "floor-layout" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool)
         build(round, target, skip);
     }
     let t = time - round * ROUND;
-    draw_image("bg/planks.webp");
-    rect(0, 0, W, H, "rgba(6,9,26,0.74)");
-
-    // The grid the rooms can use.
-    for y in GH {
-        for x in GW { rect(OX + x * CW + 8, OY + y * CH + 6, 1, 1, "#262540"); }
+    // Fit the completed floor so the view stays still as new rooms arrive.
+    var lo_x = GW;
+    var hi_x = 0;
+    var lo_y = GH;
+    var hi_y = 0;
+    for i in 63 {
+        if placed[i]==0 { continue; }
+        lo_x=min(lo_x,i%GW); hi_x=max(hi_x,i%GW);
+        lo_y=min(lo_y,i/GW); hi_y=max(hi_y,i/GW);
     }
-
-    // Rooms appear in the order they were added, spread over about three and a half seconds.
+    let zoom=min(1.72,min(150.0/((hi_x-lo_x+1)*CW),89.0/((hi_y-lo_y+1)*CH)));
+    scene3(time,0,1.08,zoom,"#191331","#54354b",(lo_x+hi_x)*CW/2,(lo_y+hi_y)*CH/2,1,650);
+    shape3(BLOCK,80,40,-11,350,240,4,"#262037",GRAIN);
+    for j in 94 {
+        let x=scenic_seed(j)*170-20;
+        let y=scenic_seed(j+144)*135-30;
+        shape3(ROCK,x,y,-9,12,10,9,"#39294b",GRAIN,j);
+        shape3(GEM,x,y,-3+2*sin(t+j),0.38,0.38,0.8,"#ff9b51",NEON);
+    }
     let step = 3.4 / target;
     let growth_end = 0.4 + step * count;
-    var newest = -1;
+    let newest = clamp(floor((t-0.4)/step) as i64,-1,count-1);
+    var jobs: i64[63] = [0;63];
+    var parent = -1;
     for i in 63 {
-        if placed[i] == 0 { continue; }
-        let when = 0.4 + step * order[i];
-        if t >= when { newest = max(newest, order[i]); }
-    }
-
-    // Doors first, so the rooms sit on top of them.
-    for i in 63 {
-        if placed[i] == 0 || from_room[i] < 0 { continue; }
-        if t < 0.4 + step * order[i] { continue; }
-        let a = from_room[i];
-        let ax = OX + (a % GW) * CW + 8;
-        let ay = OY + (a / GW) * CH + 6;
-        let bx = OX + (i % GW) * CW + 8;
-        let by = OY + (i / GW) * CH + 6;
-        line(ax, ay, bx, by, "#c9cbe0");
-    }
-
-    for i in 63 {
-        if placed[i] == 0 { continue; }
-        let when = 0.4 + step * order[i];
-        if t < when { continue; }
-        let grow_in = min(1.0, (t - when) / 0.18);
-        // Rooms are 14 by 11 whole stage units; a new room pops open from its centre.
-        let w = floor(14.0 * grow_in + 0.5);
-        let h = floor(11.0 * grow_in + 0.5);
-        let cx = OX + (i % GW) * CW + 8;
-        let cy = OY + (i / GW) * CH + 6;
-        let x0 = cx - floor(w / 2);
-        let y0 = cy - floor(h / 2);
-        var kind = 0;
-        // Once the walk is over, the special rooms are revealed one after another.
-        let job: i64 = role[i];
-        if special && job > 0 && t > growth_end + 0.4 + 0.35 * (job - 1) { kind = job; }
-        if order[i] == 0 { kind = 1; }
-        rect(x0, y0, w, h, ROLE_COL[kind]);
-        rect(x0 + 1, y0 + 1, w - 2, h - 2, if kind == 0 { "#242340" } else { "#12111f" });
-        if kind > 0 && grow_in >= 1.0 {
-            label(ROLE_NAME[kind], cx, cy - 1.6, ROLE_COL[kind], 3.2, 1.0);
+        if placed[i]==0 || order[i]>newest { continue; }
+        let x=(i%GW)*CW;
+        let y=(i/GW)*CH;
+        let a=from_room[i];
+        if a>=0 {
+            let dx=(a%GW)*CW-x;
+            let dy=(a/GW)*CH-y;
+            push3(x+dx/2,y+dy/2,0,atan2(dy,dx));
+            for j in 6 { shape3(BLOCK,j-2.5,0,0.15,0.92,3.8,0.6,"#d69254",GRAIN); }
+            for j in 2 { shape3(BLOCK,0,j*4-2,0.45,6,0.42,0.74,"#864134"); }
+            pop3();
+            if order[i]==newest && t<growth_end { parent=a; }
         }
-        // Dead ends get a marker before they get a job.
-        if special && kind == 0 && t > growth_end + 0.1 && doors(i % GW, i / GW) == 1 {
-            ring(cx, cy, 2.2, "#ffb347");
+        let job:i64=role[i];
+        if job==1 || (special && t>growth_end+0.4+0.35*(job-1)) { jobs[i]=job; }
+        let scale_in = clamp((t-0.4-step*order[i])/0.18,0.01,1);
+        push3(x,y,-4*(1-scale_in),0,0,0,scale_in);
+        chamber(i,jobs[i],time);
+        pop3();
+    }
+    finish3();
+    for i in 63 {
+        if placed[i]==0 || order[i]>newest { continue; }
+        let x=screen3(0,(i%GW)*CW,(i/GW)*CH,1);
+        let y=screen3(1,(i%GW)*CW,(i/GW)*CH,1);
+        let job=jobs[i];
+        if i==parent { box(x-6.7*zoom,y-5.8*zoom,13.4*zoom,11*zoom,WHITE); }
+        if job>0 {
+            let yy=y+2.6*zoom;
+            round_rect(x-7,yy,14,4.7,1,"#110f20");
+            label(ROLE_NAME[job],x,yy+0.5,ROLE_COL[job],3.2,1);
+        } else if special && t>growth_end+0.1 && doors(i%GW,i/GW)==1 {
+            ring_w(x,y,2.4*zoom,"#ffae43",0.9);
         }
     }
-
-    // The room whose neighbours are being looked at right now.
-    if t < growth_end && newest > 0 {
-        for i in 63 {
-            if placed[i] == 1 && order[i] == newest {
-                let a = from_room[i];
-                box(OX + (a % GW) * CW, OY + (a / GW) * CH, CW - 1, CH - 1, "#ffffff");
-            }
-        }
-    }
-
-    label("rooms", 3, 4, "#8d93b8", 4.0);
-    label_number(min(count, newest + 1), 0, 20, 4, "#f3f4ff", 4.0);
-    label("dead ends", 157, 4, "#8d93b8", 4.0, 2.0);
-    label_number(if t > growth_end + 0.1 { dead_ends } else { 0 }, 0, 157, 11, "#ffb347", 5.0, 2.0);
+    round_rect(3,3,33,8,2,"#120e24");
+    round_rect(114,3,43,8,2,"#120e24");
+    label("rooms",6,5,"#ddd9fc",4);
+    label_number(newest+1,0,32,5,WHITE,4,2);
+    label("dead ends",117,5,"#ddd9fc",4);
+    label_number(if t>growth_end+0.1 { dead_ends } else { 0 },0,154,5,SUN,4,2);
 }

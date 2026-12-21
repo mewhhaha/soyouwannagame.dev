@@ -2,14 +2,7 @@ namespace fire_spread_lesson;
 import stage;
 import std;
 import math;
-import vec;
-import gfx;
-
-// Far Cry 2 cellular fire propagation rendered in crisp 960x600 HD:
-// Each grid cell simulates fuel, heat diffusion, wind bias, sparks, wetness, and ash/embers.
-// The simulation state and terrain masks upload to GPU textures (LINEAR) and render as a
-// golden wind-swept African savanna with acacia trees, wooden outposts, pond, animated flames & smoke.
-
+// Fire moves through a grid of fuel. The rendered field follows that same grid.
 let W = 160;
 let H = 100;
 let N = 16000;
@@ -32,270 +25,11 @@ var fuel: u8[16000] = [0; 16000];
 var state: u8[16000] = [0; 16000];
 var age: u8[16000] = [0; 16000];   // steps since the cell burned out, so embers can fade
 var heat: f64[16000] = [0.0; 16000];
-var map_rgba: u8[64000] = [0; 64000];
-var sim_rgba: u8[64000] = [0; 64000];
-
+let TREES = [[34, 70], [48, 40], [66, 30], [96, 20], [104, 60], [92, 84], [142, 34], [150, 52], [20, 88], [58, 58], [120, 12]];
 var seed = 1;
 var ticks = 0;
 var last_time = -1.0;
 var built_break = false;
-var burning_now = 0;
-var map_dirty = true;
-
-let FIRE_FS = embed_shader("frag", """
-    #version 450
-    layout(location = 0) in vec2 uv;
-    layout(location = 0) out vec4 color;
-
-    layout(set = 3, binding = 0) uniform Numbers {
-        vec4 u_cfg;     // time, wind (-1..1), wet (0/1), hover (0/1)
-        vec4 u_ptr;     // px (0..160), py (0..100), 0, 0
-    };
-    layout(set = 2, binding = 0) uniform sampler2D u_map; // R=water, G=bare/dirt, B=acacia tree, A=outpost roof
-    layout(set = 2, binding = 1) uniform sampler2D u_sim; // R=burning, G=preheat, B=char/ash, A=ember glow
-
-    float hash(vec2 p) {
-        p = fract(p * vec2(0.1031, 0.1030));
-        p += dot(p, p.yx + 33.33);
-        return fract((p.x + p.y) * p.x);
-    }
-
-    float noise(vec2 p) {
-        vec2 i = floor(p);
-        vec2 f = fract(p);
-        vec2 u = f * f * (3.0 - 2.0 * f);
-        return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
-                   mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
-    }
-
-    float fbm(vec2 p) {
-        float v = 0.0;
-        float a = 0.5;
-        for (int i = 0; i < 4; i++) {
-            v += a * noise(p);
-            p = p * 2.05 + vec2(13.7, 7.3);
-            a *= 0.5;
-        }
-        return v;
-    }
-
-    void main() {
-        float t = u_cfg.x;
-        float wind = u_cfg.y;
-        bool wet = u_cfg.z > 0.5;
-        bool is_hover = u_cfg.w > 0.5;
-
-        vec2 p = uv * vec2(160.0, 100.0);
-        vec4 m_here = texture(u_map, uv);
-        vec4 s_here = texture(u_sim, uv);
-
-        float water_m = smoothstep(0.35, 0.65, m_here.r);
-        float bare_m  = smoothstep(0.35, 0.65, m_here.g);
-        float tree_m  = smoothstep(0.32, 0.68, m_here.b);
-        float roof_m  = smoothstep(0.40, 0.60, m_here.a);
-
-        // Tall dry golden savanna grass patches matching the simulation formula
-        float tall_n = sin(p.x * 0.09 + 1.3) + sin(p.y * 0.13 + p.x * 0.05) + sin((p.x + p.y) * 0.04);
-        float tall_m = smoothstep(0.85, 1.35, tall_n);
-
-        // 1. Wind-swept African savanna grass base
-        float sway = sin(p.x * 0.25 - t * (3.2 + abs(wind) * 4.5) * sign(wind + 0.001) + p.y * 0.14) * (0.45 + 0.85 * abs(wind));
-        vec2 gp = vec2(p.x * 1.4 + sway * 0.9, p.y * 2.4);
-        float blade = noise(gp * 1.6) * 0.6 + noise(gp * 3.8 + vec2(4.0, 9.0)) * 0.4;
-        float macro = fbm(p * 0.075);
-
-        // Warm sun-baked golden African grass palette (Far Cry 2 savanna)
-        vec3 short_dark = vec3(0.42, 0.44, 0.19);
-        vec3 short_lit  = vec3(0.64, 0.58, 0.24);
-        vec3 tall_dark  = vec3(0.62, 0.50, 0.19);
-        vec3 tall_gold  = vec3(0.88, 0.72, 0.30);
-
-        vec3 grass_col = mix(short_dark, short_lit, clamp(blade * 0.75 + macro * 0.45, 0.0, 1.0));
-        vec3 dry_col   = mix(tall_dark, tall_gold, clamp(blade * 0.85 + macro * 0.35, 0.0, 1.0));
-        // Sun-catching golden wind waves rolling across tall savanna grass
-        float wind_wave = 0.5 + 0.5 * sin(p.x * 0.15 - t * (2.6 + abs(wind) * 3.5) * (wind >= 0.0 ? 1.0 : -1.0) + macro * 5.0);
-        dry_col += vec3(0.11, 0.08, 0.02) * wind_wave * tall_m;
-        vec3 terrain = mix(grass_col, dry_col, tall_m);
-
-        // 2. Ploughed red African laterite earth (firebreak & rocky outcrops)
-        float furrow = 0.5 + 0.5 * sin(p.y * 2.8 + noise(p * 0.35) * 2.0);
-        float dirt_grain = fbm(p * 0.45);
-        vec3 dirt_col = mix(vec3(0.44, 0.25, 0.15), vec3(0.64, 0.39, 0.24), dirt_grain * 0.7 + furrow * 0.3);
-        // Subtle scattered savanna pebbles along bare earth
-        float pebble = smoothstep(0.84, 0.92, noise(p * 1.9));
-        dirt_col = mix(dirt_col, vec3(0.72, 0.64, 0.54), pebble * 0.45);
-        terrain = mix(terrain, dirt_col, bare_m);
-
-        // 3. Savanna watering hole / pond with muddy shore & sky reflections
-        float shore_ring = smoothstep(0.08, 0.36, m_here.r) * (1.0 - water_m);
-        terrain = mix(terrain, vec3(0.36, 0.26, 0.17), shore_ring * 0.85);
-        if (water_m > 0.01) {
-            float rip1 = sin(p.x * 1.1 + p.y * 0.6 + t * 2.2 + noise(p * 0.35) * 4.5);
-            float rip2 = sin(p.x * 0.7 - p.y * 1.3 - t * 1.7 + noise(p * 0.5 + 9.0) * 3.5);
-            float shallow = 1.0 - smoothstep(0.55, 0.96, m_here.r);
-            vec3 deep_w = vec3(0.10, 0.31, 0.44);
-            vec3 edge_w = vec3(0.24, 0.50, 0.52);
-            vec3 water_col = mix(deep_w, edge_w, shallow);
-            // Warm African sky specular glints on ripples
-            float glint = smoothstep(0.72, 0.98, (rip1 + rip2) * 0.5);
-            water_col += vec3(0.45, 0.46, 0.38) * glint * (wet ? 0.45 : 0.75);
-            terrain = mix(terrain, water_col, water_m);
-        }
-
-        // 4. Cast shadows from acacia tree canopies & wooden outpost shacks onto ground
-        vec2 sh_uv = clamp(uv - vec2(0.014, 0.018), vec2(0.0), vec2(1.0));
-        vec4 m_sh = texture(u_map, sh_uv);
-        float cast_sh = max(smoothstep(0.35, 0.75, m_sh.b) * 0.42, smoothstep(0.4, 0.6, m_sh.a) * 0.48);
-        terrain *= 1.0 - cast_sh * (1.0 - max(tree_m, roof_m)) * (1.0 - s_here.b * 0.5);
-
-        // 5. Dry African Acacia tree canopies (layered flat-topped foliage + sunlit crown)
-        if (tree_m > 0.01) {
-            vec2 tp = p + vec2(sway * 0.35, 0.0);
-            float leaf_n = fbm(tp * 0.75);
-            float crown_lit = smoothstep(0.32, 0.88, m_here.b);
-            vec3 aca_dark = vec3(0.13, 0.22, 0.10);
-            vec3 aca_mid  = vec3(0.25, 0.36, 0.14);
-            vec3 aca_sun  = vec3(0.42, 0.48, 0.19);
-            vec3 tree_col = mix(aca_dark, aca_mid, leaf_n);
-            tree_col = mix(tree_col, aca_sun, smoothstep(0.48, 0.82, leaf_n + crown_lit * 0.35));
-            // Subtle sunlit edge from top-left
-            float tl_edge = clamp(m_here.b - texture(u_map, clamp(uv + vec2(0.008, 0.010), 0.0, 1.0)).b, 0.0, 1.0);
-            tree_col += vec3(0.14, 0.14, 0.05) * tl_edge;
-            terrain = mix(terrain, tree_col, tree_m);
-        }
-
-        // 6. Weathered wooden & rusty corrugated tin outpost shacks
-        if (roof_m > 0.01) {
-            float plank = fract(p.y * 0.65);
-            float seam = 1.0 - smoothstep(0.08, 0.16, plank);
-            float rust = fbm(p * 0.42 + vec2(7.0, 2.0));
-            // Main roof ridge line (y=29 for main shack, y=78 for watch shed)
-            float ridge = min(abs(p.y - 29.0), abs(p.y - 78.0));
-            float slope_shade = p.y < 29.0 || (p.y > 60.0 && p.y < 78.0) ? 1.12 : 0.82;
-            vec3 wood_base = mix(vec3(0.46, 0.27, 0.18), vec3(0.58, 0.30, 0.17), rust);
-            // Corrugated weathered tin patch
-            float tin = smoothstep(0.55, 0.72, noise(p * 0.22));
-            wood_base = mix(wood_base, vec3(0.42, 0.40, 0.38), tin * 0.5);
-            wood_base *= slope_shade * (1.0 - 0.35 * seam);
-            // Wooden ridge beam
-            wood_base = mix(wood_base, vec3(0.28, 0.17, 0.11), 1.0 - smoothstep(0.4, 0.9, ridge));
-            terrain = mix(terrain, wood_base, roof_m);
-        }
-
-        // Wet rain-soaked savanna darkening & cool overcast ambiance
-        if (wet) {
-            terrain = mix(terrain * vec3(0.68, 0.76, 0.84) + vec3(0.02, 0.03, 0.06), terrain, water_m * 0.6);
-        }
-
-        // 7. Charred blackened ash & crackling glowing embers
-        float char_m = clamp(s_here.b, 0.0, 1.0);
-        float ember_age = clamp(s_here.a, 0.0, 1.0);
-        if (char_m > 0.01) {
-            float ash_n = fbm(p * 0.65);
-            vec3 soot = mix(vec3(0.06, 0.055, 0.055), vec3(0.16, 0.14, 0.13), ash_n);
-            // Skeletal charred branches remain faintly visible where acacia trees burned
-            if (tree_m > 0.2) {
-                float twig = smoothstep(0.56, 0.72, noise(p * 1.4));
-                soot = mix(soot, vec3(0.04, 0.035, 0.035), twig * 0.6);
-            }
-            // Glowing ember veins & pulsing hot coals inside freshly scorched ash
-            float coal_n = noise(p * 1.65 + vec2(0.0, t * 0.25));
-            float spark_n = noise(p * 3.6 - vec2(t * 1.5 * wind, t * 1.2));
-            float pulse = 0.7 + 0.3 * sin(t * 7.5 + ash_n * 18.0);
-            float embers = smoothstep(0.56, 0.86, coal_n) * ember_age * pulse;
-            float hot_flecks = smoothstep(0.80, 0.96, spark_n) * ember_age;
-            vec3 ember_col = vec3(1.15, 0.28, 0.04) * embers * 1.1 + vec3(1.4, 0.78, 0.18) * hot_flecks * 0.9;
-            terrain = mix(terrain, soot + ember_col, smoothstep(0.05, 0.85, char_m));
-        }
-
-        // 8. Warm flickering firelight cast onto surrounding unburnt savanna & pre-ignition glow
-        vec2 fire_glow_rad = vec2(0.025, 0.035);
-        float nearby_fire = 0.0;
-        nearby_fire += texture(u_sim, clamp(uv + vec2( fire_glow_rad.x, 0.0), 0.0, 1.0)).r;
-        nearby_fire += texture(u_sim, clamp(uv + vec2(-fire_glow_rad.x, 0.0), 0.0, 1.0)).r;
-        nearby_fire += texture(u_sim, clamp(uv + vec2(0.0,  fire_glow_rad.y), 0.0, 1.0)).r;
-        nearby_fire += texture(u_sim, clamp(uv + vec2(0.0, -fire_glow_rad.y), 0.0, 1.0)).r;
-        nearby_fire *= 0.25;
-
-        float flick = 0.88 + 0.12 * sin(t * 19.0 + p.x * 0.4) * cos(t * 13.0 + p.y * 0.3);
-        float preheat = clamp(s_here.g, 0.0, 1.0);
-        terrain += vec3(1.0, 0.42, 0.08) * (nearby_fire * 0.42 + smoothstep(0.20, 0.95, preheat) * 0.55) * flick * (1.0 - water_m);
-
-        // 9. Drifting dark billowing wildfire smoke plumes pushed downwind
-        float smoke_acc = 0.0;
-        vec2 wind_dir = vec2(wind * 0.032, -0.024);
-        for (int k = 1; k <= 5; k++) {
-            float kf = float(k) / 5.0;
-            vec2 sample_uv = clamp(uv - wind_dir * (kf * 3.8), vec2(0.0), vec2(1.0));
-            float src_fire = texture(u_sim, sample_uv).r;
-            float sn = fbm(p * (0.14 - kf * 0.04) - vec2(wind * t * 5.2, -t * 3.8) + float(k) * 5.3);
-            smoke_acc += src_fire * smoothstep(0.32, 0.78, sn) * (1.0 - kf * 0.45) * 0.38;
-        }
-        float smoke_m = clamp(smoke_acc, 0.0, 0.78);
-        vec3 smoke_col = mix(vec3(0.09, 0.085, 0.09), vec3(0.24, 0.21, 0.19), fbm(p * 0.18 - vec2(wind * t * 4.0, -t * 2.5)));
-        // Under-lighting on smoke bellies from flames below
-        smoke_col += vec3(0.45, 0.16, 0.03) * nearby_fire * 0.6;
-        vec3 col = mix(terrain, smoke_col, smoke_m);
-
-        // 10. Blazing multi-layered animated flame fronts leaning in the wind
-        vec2 flame_off1 = vec2(-wind * 0.011, 0.014);
-        vec2 flame_off2 = vec2(-wind * 0.021, 0.026);
-        float burn_base = s_here.r;
-        float burn_mid  = texture(u_sim, clamp(uv + flame_off1, 0.0, 1.0)).r;
-        float burn_tip  = texture(u_sim, clamp(uv + flame_off2, 0.0, 1.0)).r;
-
-        // Turbulent licking fire tongues scrolling upward & downwind
-        vec2 fp = p * vec2(0.36, 0.28) - vec2(wind * t * 8.5, -t * 10.5);
-        float f_turb1 = fbm(fp);
-        float f_turb2 = fbm(fp * 2.1 + vec2(3.1, -t * 6.0));
-        float tongue = f_turb1 * 0.65 + f_turb2 * 0.35;
-
-        float fire_field = max(burn_base * 1.15, max(burn_mid * (0.55 + 0.75 * tongue), burn_tip * smoothstep(0.42, 0.85, tongue) * 0.95));
-        float flame_intensity = clamp(fire_field * (0.75 + 0.55 * tongue) - 0.14, 0.0, 1.4);
-
-        if (flame_intensity > 0.01) {
-            // Physically rich fire color ramp: deep crimson -> blazing orange -> golden yellow -> white-hot core
-            vec3 c_red    = vec3(0.88, 0.14, 0.02);
-            vec3 c_orange = vec3(1.00, 0.48, 0.06);
-            vec3 c_yellow = vec3(1.00, 0.88, 0.28);
-            vec3 c_white  = vec3(1.00, 0.99, 0.86);
-            vec3 fcol = flame_intensity < 0.35 ? mix(c_red, c_orange, flame_intensity / 0.35)
-                      : (flame_intensity < 0.75 ? mix(c_orange, c_yellow, (flame_intensity - 0.35) / 0.40)
-                                                : mix(c_yellow, c_white, clamp((flame_intensity - 0.75) / 0.50, 0.0, 1.0)));
-            float fa = smoothstep(0.02, 0.30, flame_intensity);
-            col = mix(col, fcol, fa);
-            // Additive bright ember spark core
-            col += vec3(0.35, 0.16, 0.02) * smoothstep(0.55, 1.2, flame_intensity);
-        }
-
-        // Subtle glowing match ember around pointer when lighting the savanna
-        if (is_hover) {
-            float md = length(p - u_ptr.xy);
-            float match_glow = exp(-md * 0.45);
-            col += vec3(1.0, 0.65, 0.18) * match_glow * 0.75;
-            col = mix(col, vec3(1.0, 0.96, 0.75), 1.0 - smoothstep(0.6, 1.3, md));
-        }
-
-        // Subtle warm sunlit Far Cry 2 atmospheric grading & edge vignette
-        vec2 vig = (uv - 0.5) * vec2(1.12, 1.0);
-        col *= 1.0 - dot(vig, vig) * 0.24;
-        col = clamp(col, 0.0, 1.0);
-
-        color = vec4(col, 1.0);
-    }
-    """);
-
-struct Numbers {
-    u_cfg: float4,
-    u_ptr: float4,
-}
-
-var effect = gfx::Pipeline { 0 };
-var map_tex = gfx::Texture { 0 };
-var sim_tex = gfx::Texture { 0 };
-var linear = gfx::Sampler { 0 };
-var built = false;
-
 fn rnd() -> f64 {
     seed = (seed * 1103515245 + 12345) % 2147483648;
     return ((seed / 65536) % 32768) / 32768.0;
@@ -347,8 +81,7 @@ fn build_map(firebreak: bool) {
     }
     disc(40, 22, 3.0, BARE);
     disc(60, 78, 2.5, BARE);
-    let trees = [[34, 70], [48, 40], [66, 30], [96, 20], [104, 60], [92, 84], [142, 34], [150, 52], [20, 88], [58, 58], [120, 12]];
-    for t in trees {
+    for t in TREES {
         disc(t[0], t[1], 4.8, TREE);
         disc(t[0] + 2, t[1] - 1, 3.2, TREE);
     }
@@ -363,14 +96,8 @@ fn build_map(firebreak: bool) {
         let k = kind[i];
         let burnable = k == GRASS || k == TALL || k == TREE || k == ROOF;
         fuel[i] = (if burnable { 255 } else { 0 }) as u8;
-        map_rgba[i * 4]     = if k == WATER { 255 } else { 0 };
-        map_rgba[i * 4 + 1] = if k == BARE  { 255 } else { 0 };
-        map_rgba[i * 4 + 2] = if k == TREE  { 255 } else { 0 };
-        map_rgba[i * 4 + 3] = if k == ROOF  { 255 } else { 0 };
     }
     ticks = 0;
-    burning_now = 0;
-    map_dirty = true;
 }
 
 // How fast each kind burns, and how easily it catches.
@@ -401,10 +128,8 @@ fn fire_step() {
     let wet = toggle("wet");
     let wetness = if wet { 1.6 } else { 1.0 };
     // Every burning cell warms its neighbours up to three cells away.
-    var burning = 0;
     for i in N {
         if state[i] != BURNING { continue; }
-        burning = burning + 1;
         let x = i % W;
         let y = i / W;
         let power = if kind[i] == TREE { 0.04 } else if kind[i] == ROOF { 0.045 } else { 0.027 };
@@ -432,7 +157,6 @@ fn fire_step() {
             if sx >= 0 && sy >= 0 && sx < W && sy < H { heat[sy * W + sx] = heat[sy * W + sx] + 0.9; }
         }
     }
-    burning_now = burning;
     for i in N {
         if state[i] == UNBURNT {
             if fuel[i] > 0 {
@@ -464,7 +188,7 @@ fn lightning() {
 
 fn advance(time: f64, firebreak: bool) {
     let t = time % LOOP;
-    if t != last_time {
+    if t != last_time || firebreak != built_break {
         if last_time < 0.0 || t < last_time || t - last_time > 0.5 || firebreak != built_break {
             build_map(firebreak);
             built_break = firebreak;
@@ -479,28 +203,100 @@ fn advance(time: f64, firebreak: bool) {
     }
 }
 
-fn pack_sim() {
-    for i in N {
-        let s = state[i];
-        let f = fuel[i] as f64 / 255.0;
-        var burn = 0.0;
-        var pre = 0.0;
-        var ch = 0.0;
-        var emb = 0.0;
-        if s == UNBURNT {
-            pre = clamp(heat[i], 0.0, 1.0);
-        } else if s == BURNING {
-            burn = clamp(0.35 + 0.65 * f, 0.0, 1.0);
-            ch = clamp(1.0 - f, 0.0, 1.0);
-            emb = 1.0;
-        } else {
-            ch = 1.0;
-            emb = clamp(1.0 - (age[i] as f64) / 85.0, 0.0, 1.0);
+// Merge equal neighbours into strips instead of submitting 16,000 ground tiles.
+fn ground_type(i: i64) -> i64 {
+    if state[i] == ASH { return 4; }
+    if state[i] == BURNING { return 5; }
+    if heat[i]>0.23 { return 6; }
+    if kind[i] == TALL { return 1; }
+    if kind[i] == BARE { return 2; }
+    if kind[i] == WATER { return 3; }
+    return 0;
+}
+
+fn valley(wind: f64, time: f64) {
+    let colours = ["#9da640","#edb146","#b26036","#21a5ad","#312633","#883724","#ff9c32"];
+    shape3(BLOCK,80,50,-2.1,220,160,4,"#9da640",GRAIN);
+    for y in H {
+        var x = 0;
+        while x<W {
+            let from = x;
+            let surface = ground_type(y*W+x);
+            x += 1;
+            while x<W && ground_type(y*W+x)==surface { x += 1; }
+            let material = if surface==3 { WAVES } else { GRAIN };
+            shape3(BLOCK,(x+from)*0.5,y+0.5,-0.1,x-from+0.02,1.02,0.2,colours[surface],material);
         }
-        sim_rgba[i * 4]     = (burn * 255.0) as u8;
-        sim_rgba[i * 4 + 1] = (pre  * 255.0) as u8;
-        sim_rgba[i * 4 + 2] = (ch   * 255.0) as u8;
-        sim_rgba[i * 4 + 3] = (emb  * 255.0) as u8;
+    }
+    for i in 820 {
+        let x = (hash(i,153)*W) as i64;
+        let y = (hash(51,i)*H) as i64;
+        let k = y*W+x;
+        if state[k]==ASH && age[k]<48 {
+            let size = (1-age[k]/48.0)*(0.8+0.38*sin(i+time*11));
+            shape3(GEM,x,y,0.2,size,size,0.4,"#fe5221",NEON);
+        }
+        if state[k]!=UNBURNT || kind[k]>TALL { continue; }
+        let gold = kind[k]==TALL;
+        let shade = if gold { "#ffdd73" } else { "#c4cc54" };
+        let lean = wind*0.43 + sin(x*0.25-time*4+y*0.16)*0.18;
+        shape3(PEAK,x,y,0.8,1.4,0.75,if gold { 3.8 } else { 2.4 },shade,0,i,0,lean);
+    }
+    for tree in TREES {
+        let x=tree[0];
+        let y=tree[1];
+        let s=state[y*W+x];
+        shape3(HEX,x,y,3,1.6,1.6,6,"#4c3029");
+        for j in 5 {
+            let a = j*2.4;
+            let u = x+2.9*cos(a);
+            let v = y+2.9*sin(a);
+            rod3(x,y,3,u,v,6,0.45,"#4c3029");
+            if s!=ASH {
+                let foliage = if s==BURNING { "#bf441e" } else { ["#588638","#758d2f","#3d703b"][j%3] };
+                shape3(ROCK,u,v,6+j%3,6,6,5,foliage,GRAIN,a);
+            }
+        }
+        if s==UNBURNT { shape3(ROCK,x,y,9,7,7,5,"#a4bf3a",GRAIN); }
+    }
+    for hut in [[116,29],[51,78]] {
+        let x=hut[0];
+        let y=hut[1];
+        if state[y*W+x]!=ASH {
+            lodge3(x,y,0,if x==116 { 1.12 } else { 0.84 },"#bd462b");
+        } else {
+            for j in 4 { shape3(BLOCK,x-4+j*2.6,y,0.6,1.4,7,1.1,"#211e28",GRAIN,j*0.2); }
+        }
+    }
+}
+
+// Use the fire atlas only on active fuel. The same seed keeps each flame
+// anchored as it curls, and the smoke rises downwind from that cell.
+fn flames(time: f64, wind: f64) {
+    for i in N {
+        if state[i]!=BURNING { continue; }
+        let x=i%W;
+        let y=i/W;
+        let seed=hash(x,y);
+        if seed>0.14 && i!=52*W+22 { continue; }
+        let tall = kind[i]==TREE || kind[i]==ROOF;
+        let sx=screen3(0,x,y,0);
+        let sy=screen3(1,x,y,0);
+        let f=fuel[i]/255.0;
+        let h=(if tall { 23.0 } else { 12.0 })*(0.6+f*0.5+seed);
+        let rise=(time*0.72+seed*62)%1;
+        if seed<0.043 {
+            let smoke_x=sx+wind*rise*18;
+            let smoke_y=sy-0.7*h-rise*12;
+            radial_glow(smoke_x,smoke_y,4+rise*8,"#32253658","#37263900");
+            ell(smoke_x,smoke_y,0.28,0.4,"#ffd882");
+        }
+        save();
+        translate(sx,sy);
+        rotate(wind*0.29);
+        opacity(0.43);
+        fire_frame(0,-h*0.32,h,time*10+seed*70,false);
+        restore();
     }
 }
 
@@ -510,10 +306,11 @@ export "fire-spread" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) 
     let wet = toggle("wet");
 
     advance(time, firebreak);
+    scene3(time,0,1.13,0.99,"#d28b44","#fec86f",80,50,0,1700);
     // The pointer is a match.
     if hover {
-        let cx = floor(px) as i64;
-        let cy = floor(py) as i64;
+        let cx = floor(pick3(0,px,py)) as i64;
+        let cy = floor(pick3(1,px,py)) as i64;
         for dy in -1..2 {
             for dx in -1..2 {
                 if cx + dx >= 0 && cy + dy >= 0 && cx + dx < W && cy + dy < H {
@@ -523,35 +320,11 @@ export "fire-spread" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) 
         }
     }
 
-    if !gpu_ready() { return; }
-    if !built {
-        effect = screen_shader(FIRE_FS);
-        map_tex = gfx::texture2d(W, H);
-        sim_tex = gfx::texture2d(W, H);
-        linear = gfx::sampler(gfx::LINEAR, gfx::CLAMP);
-        built = true;
-        map_dirty = true;
-    }
-    if map_dirty {
-        gfx::update_texture(map_tex, map_rgba[..]);
-        map_dirty = false;
-    }
-    pack_sim();
-    gfx::update_texture(sim_tex, sim_rgba[..]);
-
-    let nums = Numbers {
-        float4 { time as f32, wind as f32, if wet { 1.0 } else { 0.0 }, if hover { 1.0 } else { 0.0 } },
-        float4 { px as f32, py as f32, 0.0, 0.0 },
-    };
-
-    gfx::begin_screen(float4 { 0.15, 0.12, 0.06, 1.0 });
-    gfx::bind(effect);
-    gfx::bind_texture(gfx::FRAGMENT, 0, map_tex, linear);
-    gfx::bind_texture(gfx::FRAGMENT, 1, sim_tex, linear);
-    gfx::uniforms(gfx::FRAGMENT, 0, nums);
-    gfx::draw(3);
-    gfx::end_pass();
-    gpu_present();
+    valley(wind,time);
+    finish3();
+    if wet { rect(0,0,160,100,"#10356b4a"); }
+    flames(time,wind);
+    if hover { ring_w(px,py,1.7,"#ffed91",0.4); }
 
     // Crisp wind ribbons drifting across the savanna (speed & direction match slider)
     for k in 14 {
