@@ -13,9 +13,9 @@ import math;
 let LOOP = 12.0;
 let RUN = 320.0;        // top speed on the ground
 let WISH_CAP = 30.0;    // the air rule treats your push as if it were no faster than this
-let SCALE = 0.1;        // stage units per speed unit
-let CX = 80.0;          // the player sits here on screen
-let CY = 34.0;
+let SCALE = 0.1;        // stage units per simulation unit
+let CX = 41.0;
+let CY = 29.0;
 
 struct Dot { x: f64 = 0, y: f64 = 0 }
 struct World {
@@ -93,6 +93,59 @@ fn arrow(x: f64, y: f64, dx: f64, dy: f64, color: const u8[:]) {
 
 fn gy(speed: f64) -> f64 { return 96 - (clamp(speed, 250.0, 700.0) - 250) / 450 * 21; }
 
+// The camera rides the simulated position and looks along the push direction.
+// Painted seams are fixed in the world so sideways velocity is visible.
+fn arena() {
+    let a = w.view;
+    let x = w.x*SCALE;
+    let y = w.y*SCALE;
+    let pitch = 0.29;
+    let reach = 40*cos(pitch);
+    scene3(w.t,-PI/2-a,pitch,2,"#411463","#ff803b",
+           x+reach*cos(a),y+reach*sin(a),8-40*sin(pitch),40);
+    for i in 60 {
+        let b = i*PI/30;
+        let h = 16+scenic_seed(i)*57;
+        push3(x+211*cos(b),y+211*sin(b),0,b);
+        shape3(BLOCK,0,0,h/2,24,20,h,"#372459");
+        shape3(BLOCK,-12,6,h/2,1,1.8,h,"#ff5070",NEON);
+        for j in 4 {
+            shape3(BLOCK,-12,0,h-4-j*4,1,17,1.3,"#a067ff",NEON);
+        }
+        pop3();
+    }
+    shape3(BLOCK,x,y,-1.7,480,480,3,"#2b2d57",METAL);
+    for i in 289 {
+        let u = (floor(x/20)+i%17-8)*20;
+        let v = (floor(y/20)+i/17-8)*20;
+        if (u-x)*cos(a)+(v-y)*sin(a) < -16 { continue; }
+        shape3(BLOCK,u,v,-0.5,19.86,19.86,1,"#313d63",METAL);
+        shape3(BLOCK,u,v+9.5,0.02,16,0.38,0.06,"#36e8ff",NEON);
+        shape3(BLOCK,u+9.5,v,0.02,0.38,16,0.06,"#ab6af6",NEON);
+        shape3(BLOCK,u+7,v+7,0.03,1.7,1.7,0.08,"#ffcb36",NEON);
+    }
+    // Wrist guards framing the view.
+    push3(x,y,8,a);
+    for j in 2 {
+        let s = 2*j-1;
+        push3(9+0.25*sin(w.t*6)*s,s*6.6,-4.54+0.15*s*cos(w.t*6),-0.45*s,0,-0.38);
+        shape3(ROUND,0,0,0,5,2.4,2.1,"#20213b");
+        shape3(ROUND,0,0,0.2,3.2,2.6,2.4,"#ec501b",METAL);
+        shape3(ROUND,1,0,0.3,0.5,2.75,2.5,"#ffd854",NEON);
+        for k in 4 {
+            shape3(ROUND,2.6,k*0.52-0.78,0.24,2.1,0.48,1.25,"#252338");
+        }
+        pop3();
+    }
+    pop3();
+    finish3();
+    ring_w(80,34,2,WHITE,0.5);
+    ell(80,34,0.48,0.48,WHITE);
+    ell(CX,CY,26,26,"rgba(10,11,30,0.82)");
+    ring_w(CX,CY,26,SKY,0.45);
+    round_rect(131,2,26,10,2,"rgba(10,11,30,0.84)");
+}
+
 export "air-strafing" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     let accel = number_control("accel", 10);
     let cap = toggle("cap");
@@ -103,19 +156,7 @@ export "air-strafing" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool)
         step(tick(pilot(accel)), accel, cap);
     }
 
-    // The floor: lines that slide past, so you can see the speed.
-    rect(0, 0, 160, 69, "#0d1018");
-    let first = floor((w.x - 800) / 200);
-    for i in 10 {
-        let sx = CX + ((first + i as f64) * 200 - w.x) * SCALE;
-        line(sx, 0, sx, 69, "#202a44");
-    }
-    let row = floor((w.y - 400) / 200);
-    for i in 6 {
-        let sy = CY + ((row + i as f64) * 200 - w.y) * SCALE;
-        if sy > 0 && sy < 69 { line(0, sy, 160, sy, "#202a44"); }
-    }
-
+    arena();
     // Where you have been.
     for k in 40 {
         let d = w.trail[(w.head + k) % 40];
@@ -124,15 +165,15 @@ export "air-strafing" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool)
             opacity(a);
             let sx = CX + (d.x - w.x) * SCALE;
             let sy = CY + (d.y - w.y) * SCALE;
-            if sy > 1 && sy < 68 { ell(sx, sy, 0.9, 0.9, WHITE); }
+            if hypot(sx-CX,sy-CY) < 25 { ell(sx, sy, 0.9, 0.9, WHITE); }
         }
     }
     opacity(1);
 
     // The ring is the ground speed. A velocity arrow that pokes out of it is going faster than you can run.
-    ring(CX, CY, RUN * SCALE * 0.6, "#3a4260", 2, 2);
+    ring(CX, CY, RUN * SCALE * 0.39, "#9299c0", 2, 2);
     let v = speed_of();
-    arrow(CX, CY, w.vx * SCALE * 0.6, w.vy * SCALE * 0.6, MINT);
+    arrow(CX, CY, w.vx * SCALE * 0.39, w.vy * SCALE * 0.39, MINT);
     if w.wish { arrow(CX, CY, cos(w.view) * 14, sin(w.view) * 14, GOLD); }
     ell(CX, CY, 3.2, 3.2, SKY);
     ell(CX + cos(w.view) * 1.6, CY + sin(w.view) * 1.6, 1.2, 1.2, WHITE);
@@ -151,7 +192,8 @@ export "air-strafing" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool)
     }
     label("speed", 6, 71.5, MINT, 4);
     label_number(floor(v), 0, 154, 3, WHITE, 6, 2);
-    label("velocity", 4, 56, MINT, 4);
-    label("push", 4, 61.5, GOLD, 4);
+    rect(14,58,51,9,"#14162e");
+    label("velocity", 17, 60, MINT, 4);
+    label("push", 49, 60, GOLD, 4);
     signal_jump(clock.prev.jump);
 }

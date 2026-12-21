@@ -207,7 +207,37 @@ fn is_floor(a: i64, t: f64, join: bool) -> bool {
     return tile[a] != 0 && shown[a] <= t && (join || tile[a] == 1);
 }
 
-let PIECE = ["#1a1424", "#161022"];
+let STRETCH = 1.2;
+fn furnish(i: i64, t: f64, round: i64) {
+    let x = (room_x[i]+room_w[i]*0.5)*TS;
+    let y = (room_y[i]+room_h[i]*0.5)*TS*STRETCH;
+    let w = room_w[i]*TS;
+    let h = room_h[i]*TS*STRETCH;
+    let theme = (i*7+round)%3;
+    push3(x,y,0.2);
+    if theme == 0 {
+        shape3(DRUM,0,0,1,7,7,2,"#5d4352");
+        shape3(DRUM,0,0,2,6,6,0.8,"#ffbe39",METAL);
+        shape3(GEM,0,0,6+sin(t*4+i),4,4,6,"#ff338d",NEON,t*2);
+    } else if theme == 1 {
+        shape3(BLOCK,0,0,0.1,w*0.49,h*0.75,0.18,"#b22848",GRAIN);
+        for j in 2 {
+            shape3(DRUM,0.2*w*(2*j-1),0,1.8,3.8,3.8,3.6,"#794930",GRAIN);
+            shape3(DRUM,0.2*w*(2*j-1),0,3.3,4,4,0.7,"#353242",METAL);
+        }
+    } else {
+        for j in 3 {
+            shape3(BLOCK,0,2*j-2,0.5+j*0.5,7,2,1+j,"#47344c");
+        }
+    }
+    for j in 2 {
+        let u = (2*j-1)*(w/2-2);
+        let v = 2-h/2;
+        shape3(HEX,u,v,1.65,2.4,2.4,3.3,"#50304a");
+        shape3(BALL,u,v,4.2,1.9,1.9,2.6+sin(t*12+i+j),"#ff9b27",NEON);
+    }
+    pop3();
+}
 
 export "bsp-dungeon" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     let limit = clamp(number_control("depth", 4) as i64, 1, 5);
@@ -219,52 +249,51 @@ export "bsp-dungeon" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) 
         built_depth = limit;
         build(round, limit);
     }
-    let t = time - round * ROUND;
-    draw_image("bg/crypt.webp");
-    rect(0, 0, W, H, "rgba(6,9,26,0.74)");
-
-    // The pieces, shaded in turn so you can see where each one ends.
+    var t = time - round * ROUND;
+    if !show_cuts { t += rooms_start(); }
+    scene3(t,0,asin(1/STRETCH),1,"#171328","#1d1b32",80,60,0,100000);
+    shape3(BLOCK,80,56,-3,180,140,4,"#211c33",GRAIN);
     if show_cuts {
         for i in MAXN {
-            if on[i] == 0 || leaf[i] == 0 { continue; }
-            if t < cut_time(depth[i]) { continue; }
-            rect(px0[i] * TS, py0[i] * TS, pw[i] * TS, ph[i] * TS, PIECE[(px0[i] + py0[i]) % 2]);
+            if on[i] == 0 || leaf[i] == 0 || t < cut_time(depth[i]) { continue; }
+            let x = (px0[i]+pw[i]*0.5)*TS;
+            let y = (py0[i]+ph[i]*0.5)*TS*STRETCH;
+            shape3(BLOCK,x,y,-0.6,pw[i]*TS,ph[i]*TS*STRETCH,0.6,if leaf_order[i]%2 == 0 { "#352e4e" } else { "#212541" },GRAIN);
         }
     }
-
-    // Walls: any stone tile touching a floor tile that has already appeared.
     for y in MH {
         for x in MW {
-            if is_floor(y * MW + x, t, join) { continue; }
+            let at = y*MW+x;
+            let u = (x+0.5)*TS;
+            let v = (y+0.5)*TS*STRETCH;
+            if is_floor(at,t,join) {
+                let age = t-shown[at];
+                var col = if scenic_seed(at) < 0.6 { "#c78658" } else { "#de9d63" };
+                if tile[at] == 2 { col = "#ffc976"; }
+                if age < 0.2 { col = "#ffefbb"; }
+                shape3(BLOCK,u,v,-0.6,3.94,4.74,1.2,col,GRAIN);
+                continue;
+            }
             var near = false;
             for dy in -1..2 {
                 for dx in -1..2 {
                     let ax = x + dx;
                     let ay = y + dy;
                     if ax < 0 || ay < 0 || ax >= MW || ay >= MH { continue; }
-                    if is_floor(ay * MW + ax, t, join) { near = true; }
+                    if is_floor(ay*MW+ax,t,join) { near = true; }
                 }
             }
-            if near { rect(x * TS, y * TS, TS, TS, "#40355c"); }
-        }
-    }
-
-    // Floor tiles. A tile that has just appeared flashes bright.
-    for y in MH {
-        for x in MW {
-            let k = tile[y * MW + x];
-            if !is_floor(y * MW + x, t, join) { continue; }
-            let age = t - shown[y * MW + x];
-            var col = if k == 1 { "#c9b78e" } else { "#a8946d" };
-            if (x + y) % 2 == 0 { col = if k == 1 { "#c2b087" } else { "#a28e68" }; }
-            rect(x * TS, y * TS, TS, TS, col);
-            if age < 0.25 {
-                opacity(1.0 - age / 0.25);
-                rect(x * TS, y * TS, TS, TS, "#fff6d8");
-                opacity(1.0);
+            if near {
+                let z = 2.8+scenic_seed(at);
+                shape3(BLOCK,u,v,0.5,4,4.8,z,"#392e50");
+                shape3(BLOCK,u,v,z/2+0.8,3.88,4.64,0.8,"#796a92",GRAIN);
             }
         }
     }
+    for i in MAXN {
+        if on[i] != 0 && leaf[i] == 1 && t > room_time(i)+0.21 { furnish(i,t,round); }
+    }
+    finish3();
 
     // The cuts, drawn as lines. Each one grows from its middle when its turn comes.
     if show_cuts {
@@ -274,7 +303,7 @@ export "bsp-dungeon" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) 
             if t < start { continue; }
             let grow = clamp((t - start) / 0.3, 0.0, 1.0);
             let age = t - cut_time(depth[i]);
-            opacity(if age < 0.3 { 1.0 } else { 0.55 });
+            opacity(if age < 0.3 { 1.0 } else { 0.42 });
             if cut_vertical[i] == 1 {
                 let x = (px0[i] + cut_at[i]) * TS;
                 let mid = (py0[i] + ph[i] / 2.0) * TS;
@@ -290,17 +319,7 @@ export "bsp-dungeon" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) 
         }
     }
 
-    // A small treasure in some rooms, so the finished level looks lived in.
-    if t > corridors_start() {
-        for i in MAXN {
-            if on[i] == 0 || leaf[i] == 0 { continue; }
-            if (i * 7 + round) % 3 != 0 { continue; }
-            let gx = (room_x[i] + room_w[i] / 2.0) * TS + 2;
-            let gy = (room_y[i] + room_h[i] / 2.0) * TS + 2;
-            quad(gx, gy - 1.6, gx + 1.3, gy, gx, gy + 1.6, gx - 1.3, gy, "#ff769d");
-        }
-    }
-
+    rect(0,92,160,8,"#101426");
     label("depth", 3, 94, "#8d93b8", 4.0);
     label_number(limit, 0, 17, 94, "#f3f4ff", 4.0);
     label_number(leaves, 0, 157, 94, "#f3f4ff", 4.0, 2.0);

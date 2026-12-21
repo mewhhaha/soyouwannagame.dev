@@ -1,6 +1,6 @@
 namespace attack_tokens_lesson;
 import stage;
-import kit;
+
 import std;
 import math;
 
@@ -20,11 +20,11 @@ let ORBIT = PI / 12;  // radians per second; a third of a turn per loop, so the 
 
 struct Enemy { attack: f64 = -1 }  // seconds into its attack, or -1 while circling without a token
 struct World {
-    tokens: f64 = -1, free: i64 = 0, next: i64 = 0, wait: f64 = 0.3, aim: f64 = -PI / 2,
+    tokens: f64 = -1, free: i64 = 0, next: i64 = 0, wait: f64 = 0.3, aim: f64 = -PI / 2, heading: f64 = -PI / 2,
     enemies: Enemy[6] = [Enemy {}; 6], hits: f64[2][24] = [[-9.0, 0.0]; 24], hit_count: i64 = 0,
 }
 var w = World {};
-var hero = CourierTurn {};
+
 
 // The director: a free token goes to the next enemy in turn that is only circling.
 // Holders close in, strike once, back off and hand the token back.
@@ -70,18 +70,68 @@ fn reach(a: f64) -> f64 {
     return mix_value(NEAR, RING, ease_in_out((a - HIT - STRIKE) / RETREAT));
 }
 
-// An inmate seen from above, facing +x: orange shoulders, dark hair, two fists.
-fn inmate(x: f64, y: f64, facing: f64, punch: f64) {
-    save();
-    translate(x, y);
-    rotate(facing);
-    ell(0.8, 0.8, 4.2, 5.6, "rgba(0,0,0,0.35)");
-    ell(2.4 + 2.5 * punch, -3.2, 1.3, 1.3, "#e8b08a");
-    ell(2.4, 3.2, 1.3, 1.3, "#e8b08a");
-    ell(0, 0, 3, 4.8, "#e07b39");
-    ell(-0.6, 0, 1.6, 3.9, "#b95e25");
-    ell(0.4, 0, 2.1, 2.1, "#2a1d1a");
-    restore();
+// The gloves follow the same wind-up, contact and recovery clock as the hits.
+fn fighter(x: f64, y: f64, a: f64, age: f64, step: f64, player: bool) {
+    let active = age >= 0;
+    let pull = clamp((age-APPROACH)/WINDUP,0,1);
+    let jab = clamp((age-HIT+0.07)/0.07,0,1)*clamp((HIT+0.22-age)/0.13,0,1);
+    let coat = if player { "#119fff" } else if active { "#ff8722" } else { "#bd3752" };
+    let trim = if player { "#67ffff" } else if active { "#ffe55a" } else { "#56203d" };
+    if active || player { hoop3(x,y,0.25,6.6,0.48,trim,NEON); }
+    push3(x,y,0,a);
+    for j in 2 {
+        let s = 2*j-1;
+        let foot = s*(1.9+step);
+        rod3(0,s*1.6,5,foot,s*2.1,1,1.3,"#252243");
+        shape3(ROUND,foot+0.5,s*2.1,1,3.8,2.7,2,coat);
+    }
+    push3(1.7*jab-0.8*pull,0,6+abs(step)*0.45,0.3*pull-jab*0.7);
+    shape3(ROUND,0,0,0,5.8,7.6,6,coat);
+    shape3(ROUND,0,0,-1.7,6,7.9,1.3,"#262037");
+    shape3(ROUND,0,0,5,6.9,7.4,6.5,"#232039");
+    shape3(ROUND,0,0,6,7.2,7.7,1.3,trim,NEON);
+    shape3(ROUND,3.2,0,4.6,1.8,6,2.5,"#ec986a");
+    for j in 2 {
+        let s = j*2-1;
+        let arm = if j == 0 { 4-2*pull+6*jab } else { 4.6 };
+        rod3(0,3.4*s,1,arm,s*3.6,2.6,1.48,"#743f4a");
+        shape3(BALL,0,s*3.6,1,4,4,4,coat);
+        shape3(ROUND,arm,s*3.6,2.8,4.1,3.8,4.4,trim,METAL);
+    }
+    pop3();
+    pop3();
+}
+
+fn roof(t: f64) {
+    scene3(t,0.12*sin(t*PI/4),0.85,1.17,"#391847","#de5471",CX,CY,5,260);
+    for i in 32 {
+        let x = 14*(i%16)-25;
+        let y = if i < 16 { -38 } else { -16 };
+        let z = scenic_seed(i)*66-30;
+        shape3(BLOCK,x,y,z-52,13,16,104,"#302754");
+        for j in 9 {
+            let c = if scenic_seed(39*i+j) > 0.6 { "#ff7585" } else { "#4850a3" };
+            shape3(BLOCK,x,y+8,z-3-6*j,9,0.4,1.6,c,NEON);
+        }
+    }
+    shape3(BLOCK,CX,CY,-24,119,96,47,"#131837");
+    for i in 80 {
+        shape3(BLOCK,26+12*(i%10),12+12*(i/10),-0.5,11.86,11.86,1,"#485372",METAL);
+    }
+    for j in 2 {
+        let s = j*2-1;
+        shape3(BLOCK,CX,CY+s*46,0,119,1,1.2,"#fd488b",NEON);
+        shape3(BLOCK,CX+s*57,CY,0,1,92,1.2,"#fd488b",NEON);
+        for i in 7 {
+            shape3(BLOCK,CX+s*53,18+i*12,1,4,6,2,"#202340");
+            shape3(BLOCK,CX+s*53,18+i*12,2,2,4,0.4,"#83efff",NEON);
+        }
+    }
+    hoop3(CX,CY,0.09,39,0.38,"#b6baff");
+    for i in 36 {
+        let a = i*PI/18;
+        shape3(BLOCK,CX+36*cos(a),CY+36*sin(a),0.1,2.5,0.54,0.1,"#bcc8fb",0,a);
+    }
 }
 
 export "attack-tokens" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
@@ -92,44 +142,31 @@ export "attack-tokens" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool
     for i in steps {
         tick(Input {});
         director_step();
+        let turn = w.aim-w.heading;
+        w.heading += atan2(sin(turn),cos(turn))*STEP*17;
     }
 
-    draw_image("bg/spires.webp");
     let t = sim_time();
+    roof(t);
     for e, i in w.enemies {
         let angle = angle_of(i);
         let r = reach(e.attack);
-        let x = CX + r * cos(angle);
-        let y = CY + r * sin(angle);
-        if e.attack >= 0 { ring(x, y, 6.5, GOLD); }  // holds a token
-        // The wind-up glows so the player can see the hit coming.
-        let windup = clamp((e.attack - APPROACH) / WINDUP, 0.0, 1.0);
-        if windup > 0 && e.attack < HIT + STRIKE {
-            additive(true);
-            opacity(0.9 * windup);
-            glow(x, y, 10, 255, 212, 71);
-            opacity(1);
-            additive(false);
+        let x = CX + r*cos(angle);
+        let y = CY + r*sin(angle);
+        let stride = if e.attack < 0 { 0.46 } else { 1.65 };
+        fighter(x,y,angle+PI,e.attack,stride*sin(t*16+i),false);
+        if e.attack >= APPROACH && e.attack < HIT {
+            light3(x,y,8,24*(e.attack-APPROACH)/WINDUP);
         }
-        let punch = if e.attack >= HIT && e.attack < HIT + STRIKE { 1.0 } else { 0.0 };
-        inmate(x, y, angle + PI, punch);
     }
-    steer_courier(hero, time, CX, CY, 0, 0, w.aim);
-    draw_steering_courier(hero);
-
-    // Each hit flashes the player red and bursts where the fist landed.
+    fighter(CX,CY,w.heading,-1,0.55*sin(t*10),true);
+    finish3();
     for h in w.hits {
         let age = t - h[0];
-        if age < 0 || age > 0.2 { continue; }
-        opacity(1 - age / 0.2);
-        ell(CX, CY, 7, 7, "rgba(255,93,108,0.5)");
-        ring(CX, CY, 6 + 30 * age, RED);
-        save();
-        translate(CX + 6 * cos(h[1]), CY + 6 * sin(h[1]));
-        rotate(PI / 4);
-        cross(0, 0, WHITE, 2 + 10 * age);
-        restore();
-        opacity(1);
+        if age < 0 || age >= 0.28 { continue; }
+        let x = CX+5*cos(h[1]);
+        let y = CY+5*sin(h[1]);
+        draw_frame("motion/impact.webp",floor(age*8/0.28),0,8,1,screen3(0,x,y,9)-14,screen3(1,x,y,9)-14,28,28);
     }
     // Pressure meter: one pip per recent hit, newest on the left, fading as it ages.
     rect(2, 2, 43, 10, "rgba(14,15,38,0.85)");

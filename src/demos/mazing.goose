@@ -241,16 +241,28 @@ fn sim_tick(check: bool, gap: i64) {
 fn creep_x(i: i64) -> f64 { centre_x(cc[i]) + (centre_x(cn[i]) - centre_x(cc[i])) * cp[i] }
 fn creep_y(i: i64) -> f64 { centre_y(cc[i]) + (centre_y(cn[i]) - centre_y(cc[i])) * cp[i] }
 
-fn draw_tower(c: i64, ghost: bool, ok: bool) {
-    let x = cell_x(c) * CS;
-    let y = TOP + cell_y(c) * CS;
-    if ghost {
-        rect(x + 0.4, y + 0.4, CS - 0.8, CS - 0.8, if ok { "rgba(95,224,160,0.55)" } else { "rgba(255,77,94,0.65)" });
-        return;
+// Orthographic projection keeps the bases aligned to the hit-test grid.
+let STRETCH = 1.25;
+
+fn turret(c: i64, t: f64) {
+    let x = centre_x(c);
+    let y = centre_y(c)*STRETCH;
+    let i = aim[c];
+    var a = t+0.27*c;
+    if i >= 0 && ticks-aim_age[c] < 3 && calive[i] == 1 {
+        let u = creep_x(i);
+        let v = creep_y(i)*STRETCH;
+        a = atan2(v-y,u-x);
+        let f = (ticks+c)%9/9.0;
+        rod3(x,y,3,u,v,1.5,0.12,"#ff8835",NEON);
+        shape3(BALL,mix_value(x,u,f),mix_value(y,v,f),3-1.5*f,1,1,1,"#fff675",NEON);
     }
-    rect(x + 0.1, y + 0.1, CS - 0.2, CS - 0.2, "#34445f");
-    rect(x + 0.7, y + 0.7, CS - 1.4, CS - 1.4, "#5d7399");
-    ell(x + CS / 2, y + CS / 2, 1.0, 1.0, "#ffd36b");
+    shape3(ROUND,x,y,0.7,4.92,6,1.6,"#23324c");
+    shape3(BLOCK,x,y,1.6,4.4,5.6,0.55,"#a2b3cd",METAL);
+    shape3(DRUM,x,y,2.2,3.8,3.8,1.1,"#224692");
+    shape3(BALL,x,y,2.9,3.15,3.15,2.3,"#508aff",METAL);
+    rod3(x,y,3,x+3*cos(a),y+3*sin(a),3,0.56,"#19213b");
+    shape3(BALL,x,y,4,1.6,1.6,0.6,"#8effff",NEON);
 }
 
 export "mazing" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
@@ -262,13 +274,21 @@ export "mazing" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     let target = floor(t * 60.0) as i64;
     while ticks < target { sim_tick(check, gap); }
 
-    draw_image("bg/reactor.webp");
-    rect(0, 0, W, H, "rgba(6,9,26,0.74)");
-    rect(0, TOP, W, H - TOP, "#141d2c");
-    for y in GH { for x in GW { if (x + y) % 2 == 0 { rect(x * CS, TOP + y * CS, CS, CS, "#17212f"); } } }
-    // The way in and the way out.
-    rect(0, TOP + (SPAWN / GW) * CS, CS, CS, "#7a5a1e");
-    rect(W - CS, TOP + (EXIT / GW) * CS, CS, CS, "#1f6b4f");
+    scene3(t,0,asin(1/STRETCH),1,"#233f32","#446142",80,50*STRETCH,0,100000);
+    shape3(BLOCK,80,60,-2,180,146,3,"#334d35",GRAIN);
+    for c in CELLS {
+        let x = centre_x(c);
+        let y = centre_y(c)*STRETCH;
+        let grass = if scenic_seed(c) < 0.55 { "#59823d" } else { "#638941" };
+        shape3(BLOCK,x,y,-0.6,4.95,6.17,1.2,grass,GRAIN);
+        if tower[c] == 1 { turret(c,t); }
+        else if c == SPAWN || c == EXIT {
+            shape3(DRUM,x,y,0.4,5,5,0.8,if c == SPAWN { "#ff5832" } else { "#49ffca" },NEON);
+        } else if scenic_seed(c+10) > 0.84 {
+            shape3(ROCK,x+1,y+1,0.3,1.8,1.6,1.1,"#a0b959");
+            shape3(ROCK,x,y-1,0.2,1.3,1.2,1.2,"#39823f");
+        }
+    }
 
     // The route a creep from the entrance would take right now.
     let has_path = dist[SPAWN] >= 0;
@@ -276,25 +296,28 @@ export "mazing" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
         var c = SPAWN;
         var walked = 0;
         while c != EXIT && walked < CELLS {
-            rect(cell_x(c) * CS + 1.4, TOP + cell_y(c) * CS + 1.4, CS - 2.8, CS - 2.8, "rgba(111,224,192,0.55)");
+            let x = centre_x(c);
+            let y = centre_y(c)*STRETCH;
+            shape3(BLOCK,x,y,0.19,4.98,6.22,0.35,"#c18a48",GRAIN);
+            shape3(DRUM,x,y,0.46,1.56,1.56,0.13,"#ffe575",NEON);
             c = downhill(c);
             walked = walked + 1;
         }
     }
-    for c in CELLS { if tower[c] == 1 { draw_tower(c, false, true); } }
-    // Shots.
-    for c in CELLS {
-        if tower[c] == 1 && aim[c] >= 0 && ticks - aim_age[c] < 3 && calive[aim[c]] == 1 {
-            line(centre_x(c), centre_y(c), creep_x(aim[c]), creep_y(aim[c]), "rgba(255,226,140,0.55)");
-        }
+    for i in MAXC {
+        if calive[i] == 0 { continue; }
+        let heading = atan2(centre_y(cn[i])-centre_y(cc[i]),centre_x(cn[i])-centre_x(cc[i]));
+        push3(creep_x(i),creep_y(i)*STRETCH,0.4,heading,0,0,0.43);
+        scout3(t*21+i,"#87132a","#ff4127",false);
+        pop3();
     }
+    finish3();
     for i in MAXC {
         if calive[i] == 0 { continue; }
         let x = creep_x(i);
-        let y = creep_y(i);
-        ell(x, y, 1.8, 1.8, "#ff7a5c");
-        ell(x - 0.4, y - 0.5, 0.8, 0.8, "#ffc2a8");
-        rect(x - 1.8, y - 3.4, 3.6 * chp[i] / 12.0, 0.8, "#6fe0b0");
+        let y = creep_y(i)-5;
+        rect(x-2.2,y,4.4,1,INK);
+        rect(x-2.2,y,4.4*chp[i]/12,0.78,"#6fffb0");
     }
 
     // The pointer shows what a tower here would do.
@@ -306,7 +329,7 @@ export "mazing" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
             if tower[c] == 0 && c != SPAWN && c != EXIT {
                 let ok = keeps_a_path(c);
                 search(-1);
-                draw_tower(c, true, ok || !check);
+                rect(gx*CS,TOP+gy*CS,CS,CS,if ok || !check { "rgba(95,224,160,0.6)" } else { "rgba(255,77,94,0.7)" });
                 label(if ok { "ok" } else { "blocks the path" }, clamp(px, 14.0, 146.0), py - 8.0, if ok { "#5fe0a0" } else { "#ff4d5e" }, 3.8, 1);
             }
         }

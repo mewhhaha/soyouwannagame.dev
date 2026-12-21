@@ -37,7 +37,6 @@ let AREA_TINT = [
     "rgba(62,213,152,0.42)",
     "rgba(136,150,179,0.38)",
 ];
-// Four distinct survivor accents: Bill (amber-olive), Zoey (rose), Louis (sky), Francis (mint).
 let SURV_ACCENT = ["#e8be5a", "#ff6b8b", "#6fb4ff", "#4de0aa"];
 let SURV_COAT = ["#45503a", "#5c2537", "#2b3d57", "#244743"];
 
@@ -198,241 +197,107 @@ fn survivor_aim_angle(s: i64, t: f64) -> f64 {
     return base[s] + sweep;
 }
 
-// ---- Left 4 Dead rain-lit dark city street & safehouse corridor ----
-
+// Mirror adjacent blocks so the wet street scrolls without a seam.
 fn draw_street(t: f64) {
-    // Deep stormy night canvas base.
-    grad_rect(0.0, 0.0, 160.0, 100.0, "#070a10", "#0b1018");
-
-    // Top and bottom weathered brick rooftops / alley walls flanking the street.
-    grad_rect(0.0, 10.5, 160.0, 4.5, "#151a24", "#222938");
-    grad_rect(0.0, BOTTOM, 160.0, 5.5, "#232a3a", "#111620");
-
-    // Wet rain-soaked asphalt road.
-    grad_rect(0.0, TOP, 160.0, BOTTOM - TOP, "#0e131c", "#18202e");
-    grad_rect(0.0, TOP + 10.0, 160.0, 16.0, "#141c28", "#101621");
-
-    // Scrolling sidewalk slabs, curbs & storm drains.
-    let slab_shift = (t * SPEED) % 14.0;
-    for i in 14 {
-        let sx = (i as f64) * 14.0 - slab_shift;
-        line_w(sx, 10.5, sx, TOP, "#0c1018", 0.55);
-        line_w(sx, BOTTOM, sx, BOTTOM + 5.5, "#0c1018", 0.55);
+    rect(0,0,W,H,"#070b16");
+    for i in 3 {
+        draw_frame("bg/neon-row.webp",0,0,1,1,i*160-(SPEED*t)%320,8,160,50,i == 1);
     }
-    // Crisp wet curb highlight bevels.
-    line_w(0.0, TOP, 160.0, TOP, "#3c4861", 0.8);
-    line_w(0.0, TOP + 0.9, 160.0, TOP + 0.9, "#070a10", 0.6);
-    line_w(0.0, BOTTOM, 160.0, BOTTOM, "#3c4861", 0.8);
-    line_w(0.0, BOTTOM - 0.8, 160.0, BOTTOM - 0.8, "#070a10", 0.6);
-
-    // Worn yellow dashed center road markings sliding past.
-    let dash_shift = (t * SPEED) % 18.0;
-    for i in 11 {
-        let dx = (i as f64) * 18.0 - dash_shift;
-        round_rect(dx, 32.3, 8.5, 1.3, 0.4, "rgba(180,152,72,0.28)");
-    }
-
-    // Wet asphalt puddles with raindrop ripples catching streetlamp sheen.
-    let pud_shift = (t * SPEED) % 48.0;
-    for i in 5 {
-        let px = (i as f64) * 48.0 - pud_shift + 18.0;
-        let py = if i % 2 == 0 { 22.5 } else { 42.0 };
-        ell(px, py, 11.5, 3.2, "rgba(6,10,16,0.58)");
-        ell(px - 1.5, py - 0.5, 7.5, 1.7, "rgba(86,122,168,0.16)");
-        let rip = (t * 2.2 + (i as f64) * 0.37) % 1.0;
-        opacity((1.0 - rip) * 0.28);
-        ring_w(px + 2.0, py, 0.8 + rip * 4.2, "#9ec4f2", 0.45);
-        opacity(1.0);
-    }
-
-    // Faded blood / infected splatter marks left on the wet asphalt.
     for sp in w.splats {
-        if sp.age < 7.0 && sp.x > 6.0 && sp.x < 158.0 {
-            let fade = clamp(1.0 - sp.age / 7.0, 0.0, 1.0);
-            opacity(fade * 0.45);
-            ell(sp.x, sp.y + 1.2, 4.2, 1.8, "#290d14");
-            ell(sp.x + 1.8, sp.y + 0.5, 2.2, 1.1, "#4a141e");
-            opacity(1.0);
+        if sp.age >= 1.8 { continue; }
+        opacity(1-sp.age/1.8);
+        ell(sp.x,sp.y+4,4,1.1,"#a22348");
+        if sp.age < 0.26 {
+            draw_frame("motion/impact.webp",floor(sp.age*8/0.26),0,8,1,sp.x-8,sp.y-8,16,16);
         }
     }
-
-    // Overhead sodium-vapor streetlamp pools scrolling along top & bottom curbs.
-    let lamp_shift = (t * SPEED) % 52.0;
-    for i in 4 {
-        let lx = (i as f64) * 52.0 - lamp_shift + 22.0;
-        let top_lamp = i % 2 == 0;
-        let ly = if top_lamp { TOP + 2.0 } else { BOTTOM - 2.0 };
-        let post_y = if top_lamp { 11.2 } else { BOTTOM + 4.2 };
-        additive(true);
-        radial_glow(lx, ly, 21.0, "rgba(255,176,84,0.22)", "rgba(255,140,40,0.0)");
-        radial_glow(lx, ly, 8.5, "rgba(255,222,150,0.24)", "rgba(255,176,84,0.0)");
-        additive(false);
-        // Streetlamp arm & glowing lantern head on the sidewalk curb.
-        line_w(lx, post_y, lx, ly, "#1e2430", 1.2);
-        ell(lx, post_y, 1.4, 1.4, "#0d1118");
-        ell(lx, ly, 1.2, 1.0, "#ffe4a8");
-    }
-
-    // Left safehouse steel door threshold & warm sanctuary beacon.
-    grad_rect(0.0, TOP, 8.5, BOTTOM - TOP, "rgba(180,62,48,0.26)", "rgba(0,0,0,0.0)", true);
-    rect(0.0, TOP + 4.0, 2.6, BOTTOM - TOP - 8.0, "#6e2724");
-    line_w(2.6, TOP + 4.0, 2.6, BOTTOM - 4.0, "#c2483c", 0.8);
-    additive(true);
-    radial_glow(3.5, GROUP_Y, 14.0, "rgba(255,130,72,0.22)", "rgba(0,0,0,0.0)");
-    additive(false);
-
-    // Far-right horror mist & infected spawn archway.
-    grad_rect(134.0, TOP, 26.0, BOTTOM - TOP, "rgba(5,7,12,0.0)", "rgba(4,5,10,0.92)", true);
-    let danger_pulse = 0.55 + 0.45 * sin(t * 5.2);
-    let horde_glow = if w.phase == PEAK || !w.director { 0.34 } else if w.phase == BUILD { 0.22 } else { 0.08 };
-    additive(true);
-    let horde_col = if horde_glow > 0.25 { "rgba(255,58,68,0.30)" } else { "rgba(255,58,68,0.14)" };
-    radial_glow(158.0, GROUP_Y, 22.0, horde_col, "rgba(0,0,0,0.0)");
-    opacity(danger_pulse * horde_glow);
-    radial_glow(156.0, TOP + 6.0, 9.0, "#ff4b5c", "#00000000");
-    radial_glow(156.0, BOTTOM - 6.0, 9.0, "#ff4b5c", "#00000000");
-    additive(false);
-    opacity(1.0);
+    opacity(1);
 }
-
-// ---- Warm volumetric flashlight cones sweeping down the dark street ----
 
 fn draw_flashlights(t: f64) {
     additive(true);
     for s in 4 {
-        let sx, sy = survivor_pos(s);
-        let ang = survivor_aim_angle(s, t);
-        let spread_outer = 0.24;
-        let spread_inner = 0.11;
-        let reach = 64.0;
-        let fx = sx + cos(ang) * 4.2;
-        let fy = sy + sin(ang) * 4.2;
-
-        // Soft wide outer volumetric scatter cone.
-        let ox1 = fx + cos(ang - spread_outer) * reach;
-        let oy1 = fy + sin(ang - spread_outer) * reach;
-        let ox2 = fx + cos(ang + spread_outer) * reach;
-        let oy2 = fy + sin(ang + spread_outer) * reach;
-        tri(fx, fy, ox1, oy1, ox2, oy2, "rgba(255,232,175,0.09)");
-
-        // Focused mid beam.
-        let mx1 = fx + cos(ang - spread_inner) * (reach * 0.78);
-        let my1 = fy + sin(ang - spread_inner) * (reach * 0.78);
-        let mx2 = fx + cos(ang + spread_inner) * (reach * 0.78);
-        let my2 = fy + sin(ang + spread_inner) * (reach * 0.78);
-        tri(fx, fy, mx1, my1, mx2, my2, "rgba(255,244,210,0.12)");
-
-        // Tight hot lens flare right at the weapon light.
-        radial_glow(fx + cos(ang) * 3.0, fy + sin(ang) * 3.0, 7.5, "rgba(255,246,214,0.28)", "rgba(255,220,140,0.0)");
+        let x,y = survivor_pos(s);
+        let a = survivor_aim_angle(s,t);
+        let u = x+6*cos(a);
+        let v = y+6*sin(a);
+        tri(u,v,u+54*cos(a-0.18),v+54*sin(a-0.18),u+54*cos(a+0.18),v+54*sin(a+0.18),"rgba(255,235,183,0.12)");
+        radial_glow(u,v,8,"rgba(255,233,174,0.44)","rgba(255,205,127,0)");
     }
     additive(false);
 }
 
-// ---- Silhouetted infected horde swarming from the darkness ----
-
-fn draw_infected(z: Zed, t: f64) {
-    let stride = sin(t * 17.0 + z.y * 0.7 + (z.kind as f64) * 2.1);
-    let reach = 3.2 + stride * 1.1;
-    let lit = clamp(1.0 - (z.x - GROUP_X - 10.0) / 72.0, 0.0, 1.0);
-    let lunge = if z.x <= GROUP_X + 16.0 { sin(t * 24.0 + z.y) * 1.4 } else { 0.0 };
-
-    // Grounded contact shadow on wet asphalt.
-    opacity(0.62);
-    ell(z.x + 0.6, z.y + 2.8, 3.6, 1.4, "#030508");
-    opacity(1.0);
-
-    // Hunched outstretched clawing arms lunging left toward the survivors.
-    let arm_c = if lit > 0.45 { "#2c3734" } else { "#171d20" };
-    let body_c = if lit > 0.45 { "#1e2725" } else { "#101419" };
-    let rim_c = if lit > 0.5 { "#7fa68a" } else { "#3e524a" };
-
-    line_w(z.x - 0.5, z.y - 2.1, z.x - reach - lunge, z.y - 2.7 + stride * 0.7, "#07090d", 2.0);
-    line_w(z.x - 0.5, z.y - 2.1, z.x - reach - lunge, z.y - 2.7 + stride * 0.7, arm_c, 1.1);
-    line_w(z.x - 0.5, z.y + 2.1, z.x - reach + lunge * 0.6, z.y + 2.6 - stride * 0.7, "#07090d", 2.0);
-    line_w(z.x - 0.5, z.y + 2.1, z.x - reach + lunge * 0.6, z.y + 2.6 - stride * 0.7, arm_c, 1.1);
-
-    // Hunched ragged silhouette torso & shoulders.
-    ell(z.x + 0.5, z.y, 2.7, 3.3, "#06080c");
-    ell(z.x + 0.3, z.y, 2.1, 2.7, body_c);
-
-    // Flashlight rim-highlight along the infected's leading silhouette edge!
-    if lit > 0.15 {
-        opacity(0.25 + 0.6 * lit);
-        arc_stroke(z.x - 0.1, z.y, 2.3, 2.15, 4.15, rim_c, 0.75);
-        opacity(1.0);
+// Each foot swings through with a bent knee and plants on the asphalt.
+fn legs(phase: f64, pants: const u8[:], speed: f64) {
+    ell(0,5,4.4,1.05,"rgba(0,2,12,0.74)");
+    for i in 2 {
+        let s = 2*i-1;
+        let x = s*speed*sin(phase);
+        let y = 4.8-max(0,s*cos(phase))*1.6;
+        let knee = 0.52*x+5-y;
+        line_w(0,0.6,knee,2.6,pants,1.72);
+        line_w(knee,2.6,x,y,"#192039",1.56);
+        rect(x-0.74,y-0.45,2.3,1,"#080e20");
     }
-
-    // Craned head silhouette & pale eerie infected eyes peeking from the dark.
-    ell(z.x - 1.1, z.y, 1.9, 1.7, "#06080c");
-    ell(z.x - 1.2, z.y, 1.35, 1.25, arm_c);
-    let eye_c = if z.x < GROUP_X + 24.0 { "#ff695e" } else { "#d9f09c" };
-    ell(z.x - 2.0, z.y - 0.55, 0.38, 0.38, eye_c);
-    ell(z.x - 2.0, z.y + 0.55, 0.38, 0.38, eye_c);
 }
 
-// ---- 4 Distinct L4D Survivor Silhouettes with rifles & muzzle flashes ----
+fn draw_infected(z: Zed, t: f64) {
+    let coat = ["#734167","#41706c","#9f4b39"];
+    let skin = ["#a6d99d","#a9d8bd","#d4ba91"];
+    let k = z.kind;
+    let phase = t*(z.speed-SPEED)*0.82+z.y;
+    let lunge = clamp((z.bite-0.54)*4,0,1);
+    save();
+    translate(z.x-3*lunge,z.y);
+    scale(-1,1);
+    legs(phase,coat[k],2.65);
+    translate(0,0.6*abs(sin(phase)));
+    let bend = k*0.36+lunge;
+    line_w(0,1,1+bend,-2.3,coat[k],3.54);
+    rect(0.5+bend,-5.1,3.54,3.66,"#1b2434");
+    rect(1+bend,-4.8,2.8,2.58,skin[k]);
+    rect(2.24+bend,-3.95,1.9,0.98,"#ff242c");
+    rect(3.2+bend,-3.88,0.77,0.52,"#fff4be");
+    for i in 2 {
+        let x = 3+0.72*sin(phase+i*PI)+bend;
+        let y = -1+cos(phase+i*PI)+i;
+        line_w(0,-1.7,x,y,coat[k],1.45);
+        line_w(x,y,x+1.9,y-0.6-lunge,skin[k],1.05);
+    }
+    restore();
+}
 
 fn draw_survivor(s: i64, t: f64) {
-    let sx, sy = survivor_pos(s);
-    let ang = survivor_aim_angle(s, t);
-    let bob = sin(t * 7.5 + (s as f64) * 1.6) * 0.45;
-    let firing = w.tracer[s] > 0.0;
-    let recoil = if firing { (w.tracer[s] / 0.08) * 1.3 } else { 0.0 };
-
-    // Contact shadow on wet asphalt.
-    opacity(0.65);
-    ell(sx - 0.5, sy + 2.9, 4.1, 1.5, "#04060b");
-    opacity(1.0);
-
-    // Tracer streak & bullet impact sparks when firing.
-    if firing {
-        let mu_x = sx + cos(ang) * 7.0;
-        let mu_y = sy + sin(ang) * 7.0;
-        let alpha = clamp(w.tracer[s] / 0.08, 0.0, 1.0);
-        additive(true);
-        opacity(alpha * 0.9);
-        line_w(mu_x, mu_y, w.target_x[s], w.target_y[s], "#ffcf66", 1.5);
-        line_w(mu_x, mu_y, w.target_x[s], w.target_y[s], "#ffffff", 0.55);
-        // Dramatic golden muzzle flash bloom!
-        radial_glow(mu_x + cos(ang) * 1.5, mu_y + sin(ang) * 1.5, 6.2, "rgba(255,232,140,0.9)", "rgba(255,140,32,0.0)");
-        ell(mu_x + cos(ang) * 1.6, mu_y + sin(ang) * 1.6, 2.5, 1.4, "#fffce0");
-        // Impact flash at target zombie!
-        radial_glow(w.target_x[s], w.target_y[s], 4.5, "rgba(255,215,120,0.85)", "rgba(255,90,40,0.0)");
-        additive(false);
-        opacity(1.0);
-    }
-
+    let x,y = survivor_pos(s);
+    let a = survivor_aim_angle(s,t);
+    let phase = t*5.2+s*1.6;
+    let kick = w.tracer[s]/0.08;
+    let c = SURV_ACCENT[s];
     save();
-    translate(sx - cos(ang) * recoil, sy + bob - sin(ang) * recoil);
-    rotate(ang);
-
-    // Tactical backpack silhouette.
-    round_rect(-4.2, -2.5, 2.6, 5.0, 0.8, "#080b12");
-    round_rect(-3.8, -2.1, 1.9, 4.2, 0.5, "#232a38");
-
-    // Broad survivor shoulders & distinct jacket silhouette.
-    ell(0.0, 0.0, 3.0, 3.7, "#070a10");
-    ell(0.0, 0.0, 2.4, 3.1, SURV_COAT[s]);
-    // Crisp survivor team rim trim so each of the 4 silhouettes pops immediately.
-    arc_stroke(0.0, 0.0, 2.5, -1.25, 1.25, SURV_ACCENT[s], 0.95);
-
-    // Arms gripping assault rifle / tactical shotgun.
-    line_w(0.5, 2.3, 4.2, 0.8, "#070a10", 2.0);
-    line_w(0.5, 2.3, 4.2, 0.8, SURV_COAT[s], 1.1);
-    line_w(0.5, -2.2, 3.4, -0.5, "#070a10", 1.9);
-    line_w(0.5, -2.2, 3.4, -0.5, SURV_COAT[s], 1.0);
-
-    // Weapon silhouette (receiver, stock, barrel & tactical flashlight rail).
-    rect(1.0, -0.75, 6.2, 1.5, "#080b12");
-    rect(1.4, -0.45, 5.5, 0.9, "#7d889c");
-    rect(5.4, -0.35, 2.0, 0.7, "#cdd6e8");
-
-    // Survivor head & distinct headgear accent (cap/bandana/hair).
-    ell(0.4, 0.0, 2.1, 2.0, "#070a10");
-    ell(0.5, 0.0, 1.55, 1.5, SURV_ACCENT[s]);
-    ell(0.9, -0.2, 0.75, 0.65, "#fff2d6");
-
+    translate(x,y);
+    legs(phase,"#48608b",1.72);
+    translate(-kick,0.38*abs(sin(phase)));
+    rect(-3.1,-2.3,2.5,4.4,"#15182a");
+    rect(-2,-2.6,4.2,4.4,SURV_COAT[s]);
+    rect(-2,-3.1,4.1,1.2,c);
+    rect(-2.2,-6.4,4.8,3.9,"#141527");
+    rect(-2.2,-6.6,4.8,1.9,c);
+    rect(0.3,-4.3,2.38,1.1,"#fff1c5");
+    rect(-2.7,-5.7,1.16,2.1,c);
+    rotate(a);
+    rect(0,-0.98,7.5,1.48,"#0b1120");
+    rect(1,-1.22,5.1,0.54,"#a1bbcc");
+    rect(2.9,0,1.1,1.72,"#13203e");
+    line_w(-1.6,-1.55,0,0.58,c,1.58);
+    line_w(0,0.58,3.6,-0.22,"#c6a081",1.26);
+    rect(6.6,-0.84,0.84,1.5,"#ffffae");
     restore();
+    if kick > 0 {
+        let u = x+7*cos(a)-kick;
+        let v = y+7*sin(a);
+        line_w(u,v,w.target_x[s],w.target_y[s],"#ffda87",0.7);
+        draw_frame("motion/impact.webp",floor((1-kick)*8),0,8,1,u-6,v-6,12,12);
+    }
 }
 
 // ---- Drifting atmospheric rain streaks ----
@@ -453,7 +318,7 @@ fn draw_rain(t: f64) {
     opacity(1.0);
 }
 
-// ---- Sleek Tactical L4D Header & Intensity Monitor Graph ----
+// Intensity history
 
 fn draw_hud_and_graph(t: f64) {
     let phase = if w.director { w.phase } else { CONSTANT };
@@ -582,9 +447,11 @@ export "ai-director" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) 
     draw_street(t);
     draw_flashlights(t);
 
-    for &z in w.zs {
-        if !z.alive { continue; }
-        draw_infected(z, t);
+    // Back rows first, so the closest figures occlude the others.
+    for row in 8 {
+        for z in w.zs {
+            if z.alive && floor((z.y-TOP)/5) == row { draw_infected(z,t); }
+        }
     }
     for s in 4 {
         draw_survivor(s, t);

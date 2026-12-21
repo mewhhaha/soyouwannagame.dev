@@ -8,7 +8,7 @@ import math;
 // in proportion to that. Everything is worked out from the time, so scrubbing is safe.
 
 let CRATES = 12;
-let FIRST = 2.0;       // when the first crate breaks
+let FIRST = 2.0;       // when the first crate opens
 let GAP = 2.6;         // seconds between crates
 let LOOP = FIRST + GAP * CRATES + 1.0;
 let HEALTH_GIFT = 35.0;
@@ -18,7 +18,7 @@ let AMMO_GIFT = 40.0;
 let HURT = [20.0, 5.0, 0.0, 20.0, 40.0, 0.0, 30.0, 0.0, 40.0, 20.0, 10.0, 40.0];
 let SHOT = [5.0, 5.0, 20.0, 0.0, 0.0, 20.0, 10.0, 5.0, 10.0, 5.0, 5.0, 20.0];
 
-// Level just before each crate breaks and just after: health in 0..11, ammo in 12..23.
+// Level just before each crate opens and just after: health in 0..11, ammo in 12..23.
 var before: f64[24] = [0.0; 24];
 var after: f64[24] = [0.0; 24];
 var kind: i64[12] = [0; 12];       // 0 = nothing, 1 = health, 2 = ammo
@@ -90,73 +90,75 @@ fn level(which: i64, t: f64) -> f64 {
     return rest;
 }
 
-fn crate_box(x: f64, y: f64, s: f64, shake: f64, cracking: f64) {
-    let h = s * 0.5;
-    // Soft warehouse floor contact shadow
-    ell(x, y + h + 1.2, h + 4.5, 3.0, "rgba(0,0,0,0.52)");
-    // Iconic weathered Half-Life 2 Supply Crate sprite
-    let tilt = shake * 0.09;
-    draw_frame("sprites/hl2-crate.webp", 0, 0, 1, 1, x - h + shake, y - h, s, s, false, tilt);
-    // Fracture crack lines right before smashing open
-    if cracking > 0.05 {
-        let cx = x + shake;
-        opacity(cracking);
-        line_w(cx - h * 0.15, y - h * 0.6, cx + h * 0.08, y - h * 0.1, "#12100d", 0.9);
-        line_w(cx + h * 0.08, y - h * 0.1, cx - h * 0.35, y + h * 0.45, "#12100d", 0.85);
-        line_w(cx + h * 0.08, y - h * 0.1, cx + h * 0.52, y + h * 0.22, "#12100d", 0.75);
-        additive(true);
-        radial_glow(cx, y, h * 0.85, "rgba(255,205,90,0.45)", "rgba(255,150,20,0.0)");
-        additive(false);
-        opacity(1.0);
+fn reward(k: i64) {
+    if k == 1 {
+        shape3(DRUM,0,0,0,10,10,15,"#10d9ed",NEON);
+        for j in 2 {
+            shape3(DRUM,0,0,j*15-7.5,11,11,2.4,"#ec4949",METAL);
+        }
+        shape3(BLOCK,0,5,0,2.7,1,8,"#ffffff",NEON);
+        shape3(BLOCK,0,5,0,8,1,2.7,"#ffffff",NEON);
+    } else if k == 2 {
+        for j in 3 {
+            let x = 5*j-5;
+            shape3(DRUM,x,0,-1.5,4.7,4.7,11,"#ffaa23",METAL);
+            shape3(CONE,x,0,6,4.2,4.2,6,"#ff6c30",METAL);
+            shape3(DRUM,x,0,-6,5,5,1.3,"#ffdb4d",METAL);
+        }
+    } else {
+        for j in 8 {
+            let a = j*PI/4;
+            shape3(BLOCK,5.6*cos(a),0,5.6*sin(a),5,4,4.5,"#9ba6bc",METAL,0,0,-a);
+        }
     }
 }
 
-// What a crate gives: glowing cyan HL2 Medkit Vial, gleaming brass Ammo Pack, or dim scrap.
-fn item(kind: i64, x: f64, y: f64, size: f64, with_glow: bool) {
-    if kind == 1 {
-        if with_glow {
-            additive(true);
-            radial_glow(x, y, size * 2.4, "rgba(56,242,255,0.55)", "rgba(56,242,255,0.0)");
-            additive(false);
-        }
-        // Sleek HL2 glowing cyan Medkit Vial canister
-        let w = size * 1.45;
-        let h = size * 1.9;
-        round_rect(x - w * 0.5, y - h * 0.5, w, h, size * 0.35, "#172936");
-        round_rect(x - w * 0.42, y - h * 0.34, w * 0.84, h * 0.68, size * 0.22, "#29e8ff");
-        // Glowing cyan liquid highlight
-        round_rect(x - w * 0.32, y - h * 0.26, w * 0.26, h * 0.52, size * 0.1, "#b8fbff");
-        // Titanium end-caps
-        round_rect(x - w * 0.48, y - h * 0.52, w * 0.96, h * 0.22, size * 0.15, "#8da0b3");
-        round_rect(x - w * 0.48, y + h * 0.30, w * 0.96, h * 0.22, size * 0.15, "#657687");
-        // Crisp white medical plus emblem
-        rect(x - size * 0.12, y - size * 0.44, size * 0.24, size * 0.88, "#ffffff");
-        rect(x - size * 0.44, y - size * 0.12, size * 0.88, size * 0.24, "#ffffff");
-    } else if kind == 2 {
-        if with_glow {
-            additive(true);
-            radial_glow(x, y, size * 2.4, "rgba(255,186,48,0.5)", "rgba(255,140,20,0.0)");
-            additive(false);
-        }
-        // Brass HL2 Ammo Pack with 3 gleaming cartridges
-        let w = size * 1.95;
-        let h = size * 1.65;
-        round_rect(x - w * 0.5, y - h * 0.15, w, h * 0.68, size * 0.2, "#242820");
-        round_rect(x - w * 0.44, y - h * 0.08, w * 0.88, h * 0.54, size * 0.15, "#4f5940");
-        for k in 3 {
-            let bx = x - size * 0.56 + (k as f64) * size * 0.56;
-            // Brass cartridge casing
-            round_rect(bx - size * 0.18, y - size * 0.38, size * 0.36, size * 0.92, size * 0.08, "#e6b432");
-            // Copper bullet tip
-            tri(bx - size * 0.17, y - size * 0.36, bx + size * 0.17, y - size * 0.36, bx, y - size * 0.78, "#d97c38");
-            // Specular brass gleam
-            rect(bx - size * 0.1, y - size * 0.3, size * 0.09, size * 0.72, "#fff2b2");
-        }
-    } else {
-        // Empty scrap / metal hex nut
-        ring_w(x, y, size * 0.58, "#6f778f", 0.9);
-        ell(x, y, size * 0.22, size * 0.22, "#2b3040");
+fn chest(t: f64, age: f64, k: i64) {
+    let settle = ease_in_out(clamp((1.4-age)/0.28,0,1));
+    let open = ease_in_out(clamp(age/0.32,0,1))*settle;
+    let shine = ["#a6b0d1","#0eeeff","#ffba21"];
+    scene3(t,0,0.44,1,"#122137","#473544",80,50,5,360);
+    for i in 12 {
+        shape3(BLOCK,i*16,50,-2,15.8,310,4,"#394460",METAL);
+        shape3(BLOCK,i*16,-12,29,15.7,10,60,"#283146",GRAIN);
+        shape3(BLOCK,i*16,-6,12,11,1,1,"#65ccff",NEON);
     }
+    for i in 9 {
+        shape3(BLOCK,10+i*20,72,0.1,10,3,0.1,"#f49b26",0,0.48);
+    }
+    shape3(DRUM,33,50,1,60,60,2,"#212638",METAL);
+    hoop3(33,50,2.2,27,0.7,"#ff9637",NEON);
+    let shake = if age > -0.34 && age < 0 { 0.6*sin(t*74) } else { 0.0 };
+    push3(33+shake,50,2,-0.27);
+    shape3(ROUND,0,0,8,37,22,16,"#c74c1d");
+    shape3(BLOCK,0,0,16,34,19,1,if open == 0 { "#202734" } else { shine[k] },NEON);
+    for j in 2 {
+        let x = 27*j-13.5;
+        shape3(BLOCK,x,0,8,5,23,17,"#29334b",METAL);
+        shape3(BLOCK,x,11.7,9,2,0.7,8,"#ffc652",NEON);
+    }
+    shape3(ROUND,0,11,12,8,3,7,"#242b3f",METAL);
+    shape3(BLOCK,0,12.6,12,4,0.4,1.6,"#fffacf",NEON);
+    push3(0,-11,16.5,0,open*1.93);
+    shape3(ROUND,0,11,3,38,23,6,"#ff8222");
+    shape3(BLOCK,0,11,0,34,20,1,"#3e4255");
+    for j in 2 { shape3(BLOCK,27*j-13.5,11,3,5,23.5,6.6,"#29334b",METAL); }
+    pop3();
+    pop3();
+    if age > 0.1 && settle > 0 {
+        let lift = ease_in_out(clamp((age-0.1)/0.38,0,1))*settle;
+        light3(33,50,24,36*settle);
+        push3(33,54,18+18*lift+sin(t*6),0.42*sin(age*6),0,0,lift);
+        reward(k);
+        pop3();
+        for j in 22 {
+            let a = j*2.4;
+            let f = (age*1.46+scenic_seed(j))%1.0;
+            let r = 1.7*(1-f)*settle;
+            shape3(GEM,33+21*cos(a),50+11*sin(a),19+f*30,r,r,2*r,shine[k],NEON);
+        }
+    }
+    finish3();
 }
 
 fn bar(y: f64, name: const u8[:], value: f64, target: f64, colour: const u8[:], is_health: bool) {
@@ -206,12 +208,8 @@ export "smart-loot" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     let health = level(0, t);
     let ammo = level(1, t);
 
-    // City 17 warehouse backdrop with subtle dark HUD-legibility glaze
-    rect(0, 0, 160, 100, "#121318");
-    draw_image("bg/hl2-warehouse.webp", 0, 0, 160, 100);
-    grad_rect(0, 0, 160, 100, "rgba(10,12,18,0.48)", "rgba(8,10,16,0.76)");
-
-    // Sleek Half-Life 2 HEV HUD glass card on the right
+    let age = t-ti;
+    chest(t,age,kind[i]);
     round_rect(69.5, 16.0, 87.0, 50.0, 3.5, "rgba(11,13,19,0.82)");
     box(70.0, 16.5, 86.0, 49.0, "rgba(255,174,43,0.32)");
     // Subtle HEV amber accent bar on top of HUD card
@@ -221,42 +219,6 @@ export "smart-loot" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     rect(0, 70.5, 160, 29.5, "rgba(10,12,18,0.86)");
     line_w(0, 70.5, 160, 70.5, "rgba(255,174,43,0.4)", 0.8);
 
-    // The HL2 Supply Crate: sitting on the warehouse floor, cracking, then smashing into splinters
-    let age = t - ti;
-    if age < 0 {
-        let cracking = clamp((age + 0.42) / 0.42, 0.0, 1.0);
-        let shake = if age > -0.35 { sin(t * 95.0) * 0.9 } else { 0.0 };
-        let grow = clamp((age + GAP - 1.1) / 0.3, 0.0, 1.0);
-        if grow > 0 { crate_box(32.0, 45.0, 24.0 * grow, shake, cracking); }
-    } else if age < 0.62 {
-        let a = age / 0.62;
-        // Impact flash burst
-        if a < 0.35 {
-            additive(true);
-            radial_glow(32.0, 45.0, 18.0 * (1.0 - a / 0.35), "rgba(255,215,110,0.8)", "rgba(255,140,30,0.0)");
-            additive(false);
-        }
-        // Flying yellow-and-black HL2 crate splinters
-        opacity(1.0 - a);
-        for k in 8 {
-            let kf = k as f64;
-            let ang = kf * PI / 4.0 + 0.35;
-            let spd = 18.0 + (k % 3) as f64 * 6.0;
-            let dx = 32.0 + (5.0 + spd * a) * cos(ang);
-            let dy = 45.0 + (5.0 + spd * a) * sin(ang) + 20.0 * a * a;
-            save();
-            translate(dx, dy);
-            rotate(ang + 6.5 * a);
-            rect(-4.2, -1.6, 8.4, 3.2, if k % 2 == 0 { "#d8a224" } else { "#1f1c18" });
-            rect(-3.6, -1.1, 7.2, 1.0, if k % 2 == 0 { "#f2c23a" } else { "#9e7418" });
-            restore();
-        }
-        opacity(1.0);
-        let lift = ease_in_out(clamp(age / 0.5, 0.0, 1.0));
-        item(kind[i], 32.0 + 36.0 * lift, 45.0 - 9.0 * lift, 5.0, true);
-    }
-
-    // Crisp pill badge showing what the crate decided
     if age > 0 && age < 1.15 {
         let word = if kind[i] == 1 { "MEDKIT VIAL" } else if kind[i] == 2 { "AMMO PACK" } else { "SCRAP" };
         let col = if verdict[i] == 2 { "#ff5d6c" } else if kind[i] == 1 { "#38f2ff" } else if kind[i] == 2 { "#ffbe3b" } else { "#9ea6ba" };
@@ -294,7 +256,7 @@ export "smart-loot" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
         let edge = if v == 1 { "#3ed598" } else if v == 2 { "#ff5d6c" } else { "#555c78" };
         round_rect(x, 74.5, 22.0, 15.0, 2.2, "rgba(20,24,36,0.92)");
         box(x, 74.5, 22.0, 15.0, edge);
-        item(kind[k], x + 11.0, 82.0, 3.8, false);
+        draw_frame("sprites/supplies.svg",kind[k],0,3,1,x+5.5,76.5,11,11);
         if v == 2 {
             line_w(x + 2.5, 76.5, x + 19.5, 87.5, "#ff4d5e", 1.3);
             line_w(x + 2.5, 87.5, x + 19.5, 76.5, "#ff4d5e", 1.3);

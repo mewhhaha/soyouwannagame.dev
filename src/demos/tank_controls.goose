@@ -4,7 +4,7 @@ import kit;
 import std;
 import math;
 
-// Resident Evil fixed-camera tank controls in a Spencer Mansion hallway:
+// Fixed-camera tank controls in a mansion:
 // The room is 90 x 90. Three fixed cameras watch it from different walls, cutting as the
 // character crosses zone borders. Tank controls turn the character and walk along their
 // facing, so camera cuts never flip your direction. Camera-relative controls walk toward
@@ -31,6 +31,7 @@ struct World {
     seen: i64 = 0,           // the zone the player still thinks they are looking at
     lag: f64 = 0,
     flash: f64 = 0,
+    stride: f64 = 0,
     wp: i64 = 1,
     held: Input = Input {},
     trail_x: f64[160] = [0.0; 160],
@@ -111,6 +112,7 @@ fn step(tank: bool) {
         vy = (fy * iy + fx * ix) * SPEED;
         if m > 0.1 { h.h = atan2(vy, vx); }
     }
+    w.stride += hypot(vx,vy)*STEP*0.39;
     h.x = clamp(h.x + vx * STEP, 5.0, ROOM - 5);
     h.y = clamp(h.y + vy * STEP, 5.0, ROOM - 5);
     for b in FURNITURE {
@@ -369,6 +371,78 @@ fn draw_keycap(x: f64, y: f64, lit: bool) {
     box(x, y, 4.4, 3.8, if lit { "#ffd447" } else { "#464252" });
 }
 
+// Three fixed cameras share the same furniture and collision coordinates.
+fn mansion(t: f64) {
+    let a = -PI/2-atan2(HEAD_Y[w.zone],HEAD_X[w.zone]);
+    scene3(t,a,0.62,1.22,"#1d1025","#191425",45,45,5,170);
+    for j in 18 {
+        let c = if j%2 == 0 { "#85442b" } else { "#6f362a" };
+        shape3(BLOCK,2.5+j*5,45,-0.6,4.92,90,1.2,c,GRAIN);
+    }
+    for k in 4 {
+        let h = k*PI/2;
+        if cos(h+a) < -0.5 { continue; }
+        push3(45,45,0,h);
+        let wallpaper = ["#4c654f","#553249","#354567","#5d3538"];
+        shape3(BLOCK,0,-46,17,94,2,34,wallpaper[k],GRAIN);
+        shape3(BLOCK,0,-44,5,92,2,10,"#462532",GRAIN);
+        for j in 4 {
+            shape3(BLOCK,0,-43.1,1+j*10,90,1,1,"#b47136",METAL);
+        }
+        for j in 7 {
+            shape3(BLOCK,j*15-45,-43.5,16,2,3,32,"#512b23",GRAIN);
+        }
+        for j in 3 {
+            let u = (j-1)*30;
+            shape3(BLOCK,u,-42,20,13,2,17,"#d6863e",METAL);
+            shape3(BLOCK,u,-40.8,20,11,0.6,15,"#263357");
+            if j == 1 {
+                shape3(BALL,0,-40,17,8,2,6,ZONE_COL[k%3]);
+                shape3(BALL,0,-40,22,5,2,6,"#db9057");
+            } else {
+                for n in 4 {
+                    shape3(BLOCK,u-2.6+n%2*5.2,-40,16.5+n/2*7,4.6,1,6.4,"#6b9bca",NEON);
+                }
+            }
+        }
+        pop3();
+    }
+    for i in 3 {
+        let palette = ["#6b1931","#edb551","#941d39"];
+        shape3(BLOCK,45,43,0.12+i*0.1,39-2*i,27-2*i,0.14,palette[i],GRAIN);
+    }
+    let table = FURNITURE[0];
+    for i in 4 {
+        let x = table.x+2+i%2*22;
+        let y = table.y+2+i/2*10;
+        shape3(DRUM,x,y,4,2.3,2.3,8,"#3e2228");
+        let u = 12+i%2*66;
+        let v = 12+i/2*66;
+        light3(u,v,16,43+sin(t*9+i)*3);
+        shape3(DRUM,u,v,5,1.3,1.3,10,"#ffbe5d",METAL);
+        shape3(CONE,u,v,12,6,6,6,"#ffb748",NEON);
+    }
+    shape3(ROUND,45,43,8,table.w,table.h,2,"#512523",GRAIN);
+    shape3(BLOCK,45,43,9.2,22,10,0.5,"#236058");
+    shape3(BLOCK,49,43,10,5,6,1,"#fcdfb4",0,0.25);
+    for i in 3 {
+        shape3(DRUM,38+i*2,43,10.5,1,1,3,"#ffe6ad");
+        shape3(BALL,38+i*2,43,12.6,1,1,1.9+0.6*sin(i+t*8),"#ff9b23",NEON);
+    }
+    shape3(ROUND,31,64,3,22,9,6,"#157169");
+    shape3(ROUND,31,60,6,22,3.8,9,"#184848");
+    for i in 2 { shape3(ROUND,21+i*20,64,5,3,9,6,"#1e6151"); }
+    shape3(DRUM,60.5,62.5,3,7,7,6,"#bd5633");
+    for j in 8 {
+        shape3(ROCK,60.5+3*cos(j*2.4),62.5+3*sin(j*2.4),9,4,4,11,"#55a440",0,j*2.4,0,0.75);
+    }
+    push3(w.hero.x,w.hero.y,0,w.hero.h,0,0,1.12);
+    scout3(w.stride,"#2758a5","#62adff",true);
+    carbine3();
+    pop3();
+    finish3();
+}
+
 export "tank-controls" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     let tank = toggle("tank");
     // Changing the scheme starts the walk over.
@@ -382,15 +456,14 @@ export "tank-controls" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool
         step(tank);
     }
 
-    // Moody Spencer Mansion obsidian-mahogany background
+    // Monitor surround
     grad_rect(0, 0, 160, 100, "#151014", "#0a080c", false);
-    line_w(78.5, 8.0, 78.5, 96.0, "rgba(182, 146, 94, 0.16)", 0.5);
 
     // Left: the mansion floorplan as it really is, with fixed cameras, view cones & walked trail.
     label("MANSION PLAN", 7, 4.5, "#c9baa0", 4.6);
     save();
-    translate(7.5, 22.5);
-    scale(0.71, 0.71);
+    translate(4, 25);
+    scale(0.54, 0.54);
     draw_room(w.zone, time);
     for k in w.trail_n {
         let u = (k + 1.0) / max(w.trail_n as f64, 1.0);
@@ -404,44 +477,23 @@ export "tank-controls" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool
 
     // Right: crisp active fixed-camera viewport (screen-up matches the active camera's heading!)
     let zcol = ZONE_COL[w.zone];
-    label(if w.zone == 0 { "CAM 01" } else if w.zone == 1 { "CAM 02" } else { "CAM 03" }, 82.5, 4.5, zcol, 4.8);
+    label(if w.zone == 0 { "CAM 01" } else if w.zone == 1 { "CAM 02" } else { "CAM 03" }, 58, 4.5, zcol, 4.8);
     if sin(time * 6.0) > -0.2 {
         ell(112.0, 6.8, 1.3, 1.3, "#ff3b4e");
     }
     label("REC", 115.0, 5.0, "#ff7888", 3.8);
 
-    // Viewport backing box
-    rect(82.5, 20.5, 75, 75, "#08070a");
-    let ang = -1.5708 - atan2(HEAD_Y[w.zone], HEAD_X[w.zone]);
     save();
-    translate(120, 58);
-    rotate(ang);
-    scale(0.75, 0.75);
-    translate(-45, -45);
-    draw_room(w.zone, time);
-    draw_hero(w.hero);
+    translate(57,18);
+    scale(0.635,0.635);
+    mansion(time);
     restore();
-
-    // Subtle horror vignette & monitor scan border inside camera viewport
-    grad_rect(82.5, 20.5, 75, 8.0, "rgba(6, 5, 10, 0.42)", "rgba(6, 5, 10, 0.0)", false);
-    grad_rect(82.5, 87.5, 75, 8.0, "rgba(6, 5, 10, 0.0)", "rgba(6, 5, 10, 0.48)", false);
-    // Corner viewfinder brackets inside active camera
-    line_w(85.0, 23.0, 90.0, 23.0, zcol, 0.7);
-    line_w(85.0, 23.0, 85.0, 28.0, zcol, 0.7);
-    line_w(150.0, 23.0, 155.0, 23.0, zcol, 0.7);
-    line_w(155.0, 23.0, 155.0, 28.0, zcol, 0.7);
-    line_w(85.0, 93.0, 90.0, 93.0, zcol, 0.7);
-    line_w(85.0, 88.0, 85.0, 93.0, zcol, 0.7);
-    line_w(150.0, 93.0, 155.0, 93.0, zcol, 0.7);
-    line_w(155.0, 88.0, 155.0, 93.0, zcol, 0.7);
-
-    // Camera cut flash
     if w.flash > 0 {
-        opacity(0.75 * w.flash / 0.1);
-        rect(82.5, 20.5, 75, 75, "#fff8e8");
-        opacity(1.0);
+        opacity(0.58*w.flash/0.1);
+        rect(57,18,101.6,63.5,"#fff8e8");
+        opacity(1);
     }
-    box(82.5, 20.5, 75, 75, zcol);
+    box(57,18,101.6,63.5,zcol);
 
     // Mode pill badge & live input keycaps
     round_rect(5.0, 90.8, 36.0, 7.2, 1.8, if tank { "rgba(62, 213, 152, 0.16)" } else { "rgba(255, 93, 108, 0.16)" });

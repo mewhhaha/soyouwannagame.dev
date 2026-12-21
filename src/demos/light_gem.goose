@@ -24,6 +24,7 @@ let WALLS = [Box { 54, 26, 8, 30 }, Box { 88, 50, 30, 8 }, Box { 14, 62, 22, 10 
 let LAMPS = [Lamp { 36, 34, 54, 1.3 }, Lamp { 122, 68, 52, 1.3 }];
 
 struct World {
+    heading: f64 = 0, stride: f64 = 0, patrol: f64 = 0,
     px: f64 = 12, py: f64 = 86, speed: f64 = 0, creep: bool = false,
     aware: f64 = 0,      // 0 the guard has noticed nothing, 1 the guard has you
     caught: f64 = 0,     // seconds left of the "caught" flash
@@ -182,8 +183,10 @@ fn step(ctrl: Pad, by_light: bool) {
     }
     w.speed = hypot(vx, vy);
     w.creep = ctrl.action;
+    if w.speed > 0 { w.heading = atan2(vy,vx); w.stride += STEP*w.speed*0.6; }
 
     let gx, gy, face = guard_at(sim_time());
+    w.patrol += abs(gx-w.gx)*0.63;
     w.gx = gx;
     w.gy = gy;
     w.face = face;
@@ -257,16 +260,16 @@ let FLOOR = embed_shader("frag", """
         vec2 p = uv * vec2(160.0, 100.0);
         float lit = min(0.04 + shine(lampa, p) + shine(lampb, p), 1.0);
 
-        // Flagstones: a faint grid and a little variation from stone to stone.
-        vec2 cell = floor(p / 8.0);
-        float tone = 0.9 + 0.1 * fract(sin(dot(cell, vec2(12.9, 78.2))) * 4375.5);
-        vec2 edge = abs(fract(p / 8.0) - 0.5);
-        float seam = smoothstep(0.47, 0.5, max(edge.x, edge.y));
-        vec3 stone = vec3(0.34, 0.36, 0.44) * tone * (1.0 - 0.35 * seam);
-
-        // Warm light on cold stone: shadows stay blue.
-        vec3 warm = vec3(1.0, 0.82, 0.55);
-        vec3 col = stone * (vec3(0.06, 0.08, 0.17) + warm * lit * 2.0);
+        vec2 tile = p / vec2(11., 6.);
+        tile.x += mod(floor(tile.y), 2.) * 0.5;
+        float tone = fract(sin(dot(floor(tile), vec2(12.9,78.2))) * 4375.5);
+        float grit = fract(sin(dot(floor(p * 2.0), vec2(29.3,51.4))) * 971.3);
+        vec2 edge = abs(fract(tile) - 0.5);
+        float d = max(edge.x,edge.y) + grit * 0.016;
+        float seam = smoothstep(0.45,0.49,d);
+        vec3 stone = vec3(0.46,0.41,0.39) * (0.72 + 0.27*tone + 0.14*grit);
+        stone *= 1.0 - 0.55*seam + 0.19*smoothstep(0.42,0.46,d);
+        vec3 col = stone * (vec3(0.13,0.19,0.39) + vec3(2.4,1.23,0.4)*lit);
 
         if (opts.x > 0.5) {
             // Show the number itself: bands of equal light, with a line between bands.
@@ -323,6 +326,44 @@ fn shade_wall(b: Box) {
     if w.gy > bottom { shade_edge(b.x, bottom, right, bottom, w.gy - bottom); }
 }
 
+fn watch(x: f64, y: f64, face: f64, phase: f64, sentry: bool, v: f64) {
+    save();
+    translate(x,y);
+    ell(0,1.4,5.3,4,"rgba(0,0,15,0.65)");
+    rotate(face);
+    let stride = sin(phase);
+    for j in 2 {
+        let s = 2*j-1;
+        ell(s*stride*3.5,s*1.6,2,1.15,"#342438");
+        line_w(0,s*3.2,2.4-s*stride*1.8,s*4.4,"#be8457",1.65);
+    }
+    if sentry {
+        line_w(1,4,8,4,"#f6e5bb",1.1);
+        line_w(3,2.5,3,5.4,GOLD,0.9);
+    }
+    opacity(0.78+v*0.22);
+    draw_frame("sprites/night-watch.svg",if sentry { 1 } else { 0 },0,2,1,-5,-5,10,10);
+    restore();
+}
+
+fn masonry(b: Box) {
+    rect(b.x,b.y,b.w,b.h,"#0e1020");
+    let nx = max(1,floor(b.w/6) as i64);
+    let ny = max(1,floor(b.h/6) as i64);
+    let dx = b.w/nx;
+    let dy = b.h/ny;
+    for i in nx {
+        for j in ny {
+            let x = b.x+i*dx;
+            let y = b.y+j*dy-1.6;
+            grad_rect(x,y,dx-0.35,dy-0.35,"#595671","#272840");
+            rect(x,y,dx-0.35,0.45,"#a68d89");
+            rect(x+1.4,y+1.4,dx-3,dy-3,"#383851");
+            if (i+j)%3 == 0 { ell(x+dx/2,y+dy/2,0.85,0.85,"#e59e47"); }
+        }
+    }
+}
+
 fn guard_mark() {
     let a = w.aware;
     if w.caught > 0.0 {
@@ -352,40 +393,37 @@ export "light-gem" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
         float4 { if toggle("bands") { 1.0 } else { 0.0 }, 0.0, 0.0, 0.0 },
     });
 
-    // Walls: dark stone with a lit top edge.
-    for b in WALLS {
-        rect(b.x, b.y, b.w, b.h, "#202538");
-        rect(b.x, b.y, b.w, 1.2, "#3c4466");
-        rect(b.x, b.y + b.h - 1, b.w, 1, "#12162a");
-    }
-    for l in LAMPS {
-        ell(l.x, l.y, 3.2, 3.2, "#ffeab0");
-        ring(l.x, l.y, 4.5, "rgba(255,230,160,0.5)", 0, 0);
+    for b in WALLS { masonry(b); }
+    for l,i in LAMPS {
+        ell(l.x,l.y+1,5,4,"#341c28");
+        ring_w(l.x,l.y,4,"#de7e2a",1);
+        ell(l.x,l.y,3,2.6,"#ff7b18");
+        for j in 5 {
+            let a = j*PI*0.4;
+            ell(l.x+4*cos(a),l.y+3.4*sin(a),0.72,0.72,"#412137");
+        }
+        fire_frame(l.x,l.y-3,16*strength(i),sim_time()*10+i,false);
     }
 
     // The guard's view.
     save();
     clip_sector(w.gx, w.gy, w.face, HALF_VIEW * 2, RANGE);
     for b in WALLS { shade_wall(b); }
-    rect(0, 0, W, H, "rgba(255,220,120,0.17)");
+    rect(0, 0, W, H, "rgba(255,206,93,0.24)");
     restore();
 
     // The player: darker when the light is low, as the gem says.
     let v = visibility();
-    ell(w.px, w.py, BODY, BODY, "#79d6c0");
-    opacity((1.0 - v) * 0.5);
-    ell(w.px, w.py, BODY + 0.2, BODY + 0.2, "#0a0e1c");
-    opacity(1);
-    if w.creep { ring(w.px, w.py, BODY + 2, "rgba(121,214,192,0.5)", 1.5, 1.5); }
-
-    // The guard.
-    ell(w.gx, w.gy, 3.4, 3.4, "#d8556a");
-    line(w.gx, w.gy, w.gx + cos(w.face) * 6, w.gy + sin(w.face) * 6, "#ffd0d8");
+    watch(w.px,w.py,w.heading,w.stride,false,v);
+    if v < 0.3 { ring_w(w.px,w.py,5.1,"#4bb7aa",0.48); }
+    if w.creep { ring(w.px,w.py,6.1,"#73eada",1.5,1.5); }
+    watch(w.gx,w.gy,w.face,w.patrol,true,1);
     guard_mark();
 
     // HUD.
     rect(0, 0, W, 15, "rgba(8,10,22,0.82)");
     gem(10, 7.5, v);
+    for i in 12 { rect(36+i*3.5,8,2.8,4,if v*12 > i { GOLD } else { "#34314b" }); }
     label("VISIBILITY", 22, 2, "#8d93b8", 4, 0);
     label_number(v * 100, 0, 22, 8, "#f3f4ff", 5, 0);
     label(if by_light { "guard reads the gem" } else { "guard reads the cone only" }, 156, 5, "#8d93b8", 4, 2);
