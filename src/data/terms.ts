@@ -601,6 +601,7 @@ export const TERMS: Term[] = [
     name: "Linked portals",
     problem: "What happens to speed through a portal?",
     area: "effects",
+    timeline: { seconds: 4.2, fps: 60 },
     game: "Portal",
     aka: ["Portal rendering", "Seamless teleport", "Linked doorways"],
     kw: "portal teleport window render to texture stencil clip recursive view momentum Portal Valve",
@@ -1122,6 +1123,7 @@ export const TERMS: Term[] = [
     name: "Door knockdown",
     problem: "When does a swinging door connect?",
     area: "top-down",
+    timeline: { seconds: 3, fps: 60 },
     game: "Hotline Miami",
     kw: "door swing swept arc hinge stun",
     short:
@@ -2907,6 +2909,7 @@ export const TERMS: Term[] = [
     name: "The last sliver of health",
     problem: "Why the last sliver of health lasts so long",
     area: "motion",
+    timeline: { seconds: 90, fps: 60 },
     game: "Assassin's Creed",
     aka: ["Hidden health", "Last bit of health", "Cheating death", "Near-death mercy"],
     kw: "health bar hidden hit points last sliver low health survive close call near death mercy fairness secret Assassin's Creed DOOM",
