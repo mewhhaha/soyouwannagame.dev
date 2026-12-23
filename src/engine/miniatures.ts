@@ -176,7 +176,7 @@ void main(){
  vec3 U=normalize(cross(L,vec3(0,0,1)));
  vec3 p=world-target;
  lightSpace=vec3(dot(U,p),dot(cross(L,U),p),-dot(L,p))/vec3(128.,128.,300.);
- if(shadow) {gl_Position=(paint.a==2. || paint.a==8.)?vec4(2.,2.,2.,1.):vec4(lightSpace,1.);return;}
+ if(shadow) {gl_Position=(paint.a==2. || paint.a==8. || paint.a>=16.)?vec4(2.,2.,2.,1.):vec4(lightSpace,1.);return;}
  vec3 view=p*camera;
  float w=1.-view.z/lens.y;
  gl_Position=vec4(view.xy*vec2(.0125,-.02)*lens.x,-view.z/420.,w);
@@ -195,6 +195,37 @@ uniform vec4 drops[14];
 uniform int count;
 uniform vec4 lamps[4];
 uniform int lampCount;
+#ifdef TORCHES
+// Torches light the ground in a cone, and walls stop them. Night dims the sun and the sky.
+uniform vec4 torches[4],cones[4],walls[24];
+uniform vec3 tints[4];
+uniform float tops[24],night;
+uniform int torchCount,wallCount;
+vec3 torchlight(vec3 N){
+ vec3 sum=vec3(0.);
+ vec3 at=world+N*.35;
+ for(int i=0;i<torchCount;i++){
+  vec3 from=torches[i].xyz,d=at-from;
+  float far=length(d.xy);
+  float power=1.-smoothstep(.88,1.,far/torches[i].w);
+  power*=smoothstep(cones[i].z-.012,cones[i].z+.012,dot(d.xy,cones[i].xy)/max(far,.01));
+  if(power<=0.)continue;
+  vec3 slope=1./(d+vec3(.00013,.00017,.00011));
+  for(int j=0;j<wallCount;j++){
+   vec3 a=(vec3(walls[j].xy,-9.)-from)*slope,b=(vec3(walls[j].zw,tops[j])-from)*slope;
+   vec3 low=min(a,b),high=max(a,b);
+   float enter=max(low.x,max(low.y,low.z)),leave=min(high.x,min(high.y,high.z));
+   if(leave>0. && enter<1.)power*=1.-smoothstep(0.,.022,min(leave,1.)-max(enter,0.));
+  }
+  float facing=dot(N,normalize(from-at));
+  power*=(N.z>.8?.72:.18+.95*max(0.,facing))*(.42+cones[i].w*exp(-far*3.2/torches[i].w));
+  // A light can't reach the top of something taller than itself.
+  if(N.z>.8 && at.z>from.z+3.2)power*=.3;
+  sum+=tints[i]*power;
+ }
+ return sum;
+}
+#endif
 float hash(vec3 p){
  p=fract(p*.1031);p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);
 }
@@ -216,6 +247,14 @@ void main(){
  vec3 N=normalize(n), V=normalize(eye-world), L=normalize(vec3(-.72,-.50,1.));
  vec3 base=pigment.rgb;
  int m=int(pigment.a);
+#ifdef TORCHES
+ vec3 torch=torchlight(N);
+ // Unseen things only show where a torch reaches them.
+ if(m>=16){
+  m-=16;
+  if(max(torch.r,max(torch.g,torch.b))<.03+.12*hash(floor(world*4.)))discard;
+ }
+#endif
  float shine=0.,rough=.25;
  float rim=pow(1.-clamp(dot(N,V),0.,1.),3.);
  if(m==2){frag=vec4(base,1.);return;}
@@ -258,6 +297,11 @@ void main(){
  col+=vec3(.18,.24,.31)*rim*max(0.,N.z+.2);
  if(m==6 || m==7)col+=pigment.rgb*(.18+rim*.43);
  if(m==1)shine+=highlight*.7;
+#ifdef TORCHES
+ if(m==8)col=pigment.rgb*(.62+.25*N.z+1.4*rim);
+ else col=col*night*mix(vec3(.80,.95,1.28),vec3(1.),night)+base*torch*1.5;
+ shine*=night;
+#endif
  for(int j=0;j<lampCount;j++){
   vec3 delta=lamps[j].xyz-world;
   float falloff=1.-smoothstep(0.,lamps[j].w,length(delta));
@@ -356,7 +400,7 @@ function createRenderer() {
       },
     };
   }
-  const solid = program(vertex, surface),
+  const plain = program(vertex, surface),
     shade = program(vertex, header + "void main(){}"),
     bloom = program(fullscreen, halo),
     post = program(fullscreen, finish);
@@ -374,6 +418,8 @@ function createRenderer() {
     return tex;
   }
   const shadowMap = texture(size, size, true, true);
+  // Only scenes with torches pay for them.
+  let torchlit: typeof plain | undefined;
   let colour = texture(w, h, false),
     depth = texture(w, h, true),
     soft = texture(w / 2, h / 2, false, false, 1);
@@ -423,6 +469,15 @@ function createRenderer() {
   let count = 0,
     lampCount = 0;
   const lamps = new Float32Array(16);
+  const torches = new Float32Array(16),
+    cones = new Float32Array(16),
+    tints = new Float32Array(12),
+    walls = new Float32Array(96),
+    tops = new Float32Array(24);
+  let torchCount = 0,
+    wallCount = 0,
+    night = 1,
+    unseen = 0;
   function add(kind: number, b: Basis, x: number, y: number, z: number, c: string, material: number) {
     if (x <= 0 || y <= 0 || z <= 0) return;
     const batch = batches[kind],
@@ -440,7 +495,7 @@ function createRenderer() {
       v[q + 9 + a] = b[3][a];
     }
     v.set(rgb(c), q + 12);
-    v[q + 15] = material;
+    v[q + 15] = material + unseen;
     batch.used += 16;
   }
   function draw(upload: boolean) {
@@ -490,7 +545,8 @@ function createRenderer() {
       distance = lens;
       target = [x, y, z];
       count = 0;
-      lampCount = 0;
+      lampCount = torchCount = wallCount = unseen = 0;
+      night = 1;
       camera = [
         [cos(a), -sin(a), 0],
         [sin(a) * sin(e), cos(a) * sin(e), -cos(e)],
@@ -514,6 +570,32 @@ function createRenderer() {
     },
     light(x: number, y: number, z: number, r: number) {
       if (lampCount < 4) lamps.set([x, y, z, r], lampCount++ * 4);
+    },
+    torch(
+      x: number,
+      y: number,
+      z: number,
+      angle: number,
+      half: number,
+      reach: number,
+      c: string,
+      core: number,
+    ) {
+      if (torchCount === 4) return;
+      torches.set([x, y, z, reach], torchCount * 4);
+      cones.set([cos(angle), sin(angle), half >= PI ? -2 : cos(half), core], torchCount * 4);
+      tints.set(rgb(c), torchCount++ * 3);
+    },
+    wall(x: number, y: number, w: number, h: number, height: number) {
+      if (wallCount === 24) return;
+      tops[wallCount] = height;
+      walls.set([x, y, x + w, y + h], wallCount++ * 4);
+    },
+    night(level: number) {
+      night = level;
+    },
+    unseen(on: number) {
+      unseen = on ? 16 : 0;
     },
     drop(x: number, y: number, z: number, r: number) {
       if (count < 14) drops.set([x, y, z, r], count++ * 4);
@@ -570,6 +652,10 @@ function createRenderer() {
       gl.bindFramebuffer(gl.FRAMEBUFFER, scene);
       gl.viewport(0, 0, w, h);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      const dark = night < 1 || torchCount > 0;
+      if (dark)
+        torchlit ??= program(vertex, surface.replace("in vec3 world", "#define TORCHES\nin vec3 world"));
+      const solid = dark ? torchlit! : plain;
       gl.useProgram(solid.p);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, shadowMap);
@@ -583,6 +669,16 @@ function createRenderer() {
       gl.uniform1i(solid.at("lampCount"), lampCount);
       gl.uniform4fv(solid.at("drops[0]"), drops);
       gl.uniform1i(solid.at("count"), count);
+      if (dark) {
+        gl.uniform4fv(solid.at("torches[0]"), torches);
+        gl.uniform4fv(solid.at("cones[0]"), cones);
+        gl.uniform3fv(solid.at("tints[0]"), tints);
+        gl.uniform4fv(solid.at("walls[0]"), walls);
+        gl.uniform1fv(solid.at("tops[0]"), tops);
+        gl.uniform1i(solid.at("torchCount"), torchCount);
+        gl.uniform1i(solid.at("wallCount"), wallCount);
+        gl.uniform1f(solid.at("night"), night);
+      }
       draw(false);
       gl.disable(gl.DEPTH_TEST);
       gl.bindVertexArray(null);
@@ -663,6 +759,19 @@ export function miniatureImports(str: (value: bigint) => string, ctx: CanvasRend
     screen3: (axis: number, x: number, y: number, z: number) => shared!.project(axis, x, y, z),
     pick3: (axis: number, x: number, y: number, p: number, wall: number) => shared!.pick(axis, x, y, p, wall),
     light3: (x: number, y: number, z: number, r: number) => shared!.light(x, y, z, r),
+    torch3: (
+      x: number,
+      y: number,
+      z: number,
+      angle: number,
+      half: number,
+      reach: number,
+      c: bigint,
+      core: number,
+    ) => shared!.torch(x, y, z, angle, half, reach, str(c), core),
+    wall3: (x: number, y: number, w: number, h: number, height: number) => shared!.wall(x, y, w, h, height),
+    night3: (level: number) => shared!.night(level),
+    unseen3: (on: number) => shared!.unseen(on),
     drop3: (x: number, y: number, z: number, r: number) => shared!.drop(x, y, z, r),
     finish3: () => shared!.present(ctx),
   };

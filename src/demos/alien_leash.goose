@@ -25,7 +25,7 @@ let CHASE = 1;
 let STUNNED = 2;
 
 struct World {
-    px: f64 = 15, py: f64 = 35,        // the player
+    px: f64 = 15, py: f64 = 35, pface: f64 = 0, pstride: f64 = 0,   // the player
     x: f64 = 135, y: f64 = 15, heading: f64 = PI,  // the creature
     mode: i64 = 0, stun: f64 = 0, lost: f64 = 0, chase_time: f64 = 0,
     goal_x: f64 = 135, goal_y: f64 = 15, wait: f64 = 0.5,
@@ -201,6 +201,8 @@ fn director_step(smallest: f64) {
 }
 
 fn step(ctrl: Pad, director: bool, smallest: f64) {
+    let ox = w.px;
+    let oy = w.py;
     // The player: the keyboard, or the route when nobody plays.
     if playing() {
         let nx = w.px + ctrl.x * PLAYER_SPEED * STEP;
@@ -211,6 +213,13 @@ fn step(ctrl: Pad, director: bool, smallest: f64) {
         let p = route_point(sim_time() / LOOP);
         w.px = p[0];
         w.py = p[1];
+    }
+
+    let moved = hypot(w.px - ox, w.py - oy);
+    if moved > 0.01 {
+        let turn = atan2(w.py - oy, w.px - ox) - w.pface;
+        w.pface += clamp(atan2(sin(turn), cos(turn)), -10 * STEP, 10 * STEP);
+        w.pstride += moved;
     }
 
     if w.relax > 0 { w.relax -= STEP; }
@@ -278,197 +287,135 @@ fn step(ctrl: Pad, director: bool, smallest: f64) {
     }
 }
 
-// ---- retro-CRT Sevastopol deck & Xenomorph rendering ----
+// ---- drawing ----
 
-fn draw_vent_hatch(x: f64, y: f64) {
-    round_rect(x - 2.6, y - 2.6, 5.2, 5.2, 0.7, "#071a12");
-    box(x - 2.4, y - 2.4, 4.8, 4.8, "#298f5c");
-    for s in 3 {
-        let sy = y - 1.3 + s * 1.3;
-        line_w(x - 1.6, sy, x + 1.6, sy, "#3cd888", 0.55);
-    }
-}
-
-fn draw_deck_schematic() {
-    // Deep CRT phosphor-green Sevastopol terminal backdrop.
-    rect(0, 0, W, H, "#030b07");
-    radial_glow(80, 50, 96, "rgba(18,78,48,0.34)", "rgba(2,8,5,0.0)");
-
-    // Crisp emerald tactical coordinate grid on walkable station corridors.
-    opacity(0.24);
-    for gx in 1..32 {
-        let major = gx % 2 == 0;
-        line_w(gx * 5.0, 0, gx * 5.0, H, if major { "#195e3c" } else { "#0d3522" }, if major { 0.45 } else { 0.3 });
-    }
-    for gy in 1..20 {
-        let major = gy % 2 == 0;
-        line_w(0, gy * 5.0, W, gy * 5.0, if major { "#195e3c" } else { "#0d3522" }, if major { 0.45 } else { 0.3 });
-    }
-    opacity(1);
-
-    // Subtle deck corridor zone labels baked into the CRT schematic floor.
-    opacity(0.32);
-    label("MEDBAY A", 38, 22, "#36c97f", 3.2, 1);
-    label("AIRLOCK B", 118, 22, "#36c97f", 3.2, 1);
-    label("CORRIDOR 04", 38, 83, "#36c97f", 3.0, 1);
-    label("REACTOR JUNCTION", 118, 83, "#36c97f", 3.0, 1);
-    opacity(1);
-
-    // Sevastopol corridor bulkheads: dark armored hull fill, structural diagonal hatch & bright phosphor edge walls.
-    for cy in ROWS {
-        for cx in COLS {
-            if !solid(cx, cy) { continue; }
+// Name every solid run of the map as one box, so a long wall stays one piece.
+fn bulkheads(draw_them: bool) {
+    for cy in 1..ROWS - 1 {
+        var cx = 1;
+        while cx < COLS - 1 {
+            if !solid(cx, cy) { cx += 1; continue; }
+            var end = cx;
+            while end < COLS - 1 && solid(end, cy) { end += 1; }
+            // Reach a little into the walls above and below, so no light slips through a joint.
+            let up = solid(cx, cy - 1);
             let x = cx * CELL;
             let y = cy * CELL;
-            rect(x, y, CELL, CELL, "#071811");
-            // Structural bulkhead inner diagonal truss.
-            line_w(x + 1.2, y + CELL - 1.2, x + CELL - 1.2, y + 1.2, "#0d2e20", 0.55);
-            if (cx + cy) % 2 == 0 {
-                line_w(x + 1.2, y + 1.2, x + CELL - 1.2, y + CELL - 1.2, "#0b271b", 0.45);
+            let wide = (end - cx) * CELL;
+            if draw_them {
+                bulkhead(x, y, wide, CELL);
+            } else {
+                wall3(x, if up { y - 0.5 } else { y }, wide, if up { CELL + 0.5 } else { CELL }, 11);
             }
-            // Crisp glowing bulkhead perimeter ONLY along corridor-facing edges.
-            let edge = "#38d986";
-            let inner = "#145938";
-            if !solid(cx, cy - 1) {
-                rect(x, y + 0.9, CELL, 1.0, inner);
-                line_w(x, y + 0.4, x + CELL, y + 0.4, edge, 0.9);
-            }
-            if !solid(cx, cy + 1) {
-                rect(x, y + CELL - 1.9, CELL, 1.0, inner);
-                line_w(x, y + CELL - 0.4, x + CELL, y + CELL - 0.4, edge, 0.9);
-            }
-            if !solid(cx - 1, cy) {
-                rect(x + 0.9, y, 1.0, CELL, inner);
-                line_w(x + 0.4, y, x + 0.4, y + CELL, edge, 0.9);
-            }
-            if !solid(cx + 1, cy) {
-                rect(x + CELL - 1.9, y, 1.0, CELL, inner);
-                line_w(x + CELL - 0.4, y, x + CELL - 0.4, y + CELL, edge, 0.9);
-            }
+            cx = end;
         }
-    }
-
-    // Recessed Sevastopol ceiling/wall air-vent hatches (iconic Alien traversal points).
-    draw_vent_hatch(75, 25);
-    draw_vent_hatch(55, 45);
-    draw_vent_hatch(115, 65);
-    draw_vent_hatch(25, 65);
-}
-
-// Raycasted Xenomorph vision fan clipped cleanly against corridor walls.
-fn draw_xeno_vision() {
-    let rays = 18;
-    let col = if w.mode == CHASE { "rgba(255,66,86,0.28)" } else { "rgba(182,255,108,0.16)" };
-    let rim = if w.mode == CHASE { "rgba(255,86,104,0.65)" } else { "rgba(170,255,112,0.45)" };
-
-    // Faint hearing proximity ring.
-    ell(w.x, w.y, HEAR_RANGE, HEAR_RANGE, "rgba(64,230,136,0.05)");
-    ring_w(w.x, w.y, HEAR_RANGE, "rgba(74,238,148,0.22)", 0.45, 1.6, 2.0);
-
-    var prev_x = w.x;
-    var prev_y = w.y;
-    for i in rays + 1 {
-        let a = w.heading - SEE_HALF + (2.0 * SEE_HALF) * (i as f64) / (rays as f64);
-        var r = 0.0;
-        while r < SEE_RANGE && !wall_at(w.x + r * cos(a), w.y + r * sin(a)) { r += 1.5; }
-        let ex = w.x + r * cos(a);
-        let ey = w.y + r * sin(a);
-        if i > 0 {
-            tri(w.x, w.y, prev_x, prev_y, ex, ey, col);
-            line_w(prev_x, prev_y, ex, ey, rim, 0.45);
-        }
-        prev_x = ex;
-        prev_y = ey;
     }
 }
 
-// Menacing dark-chitin Xenomorph silhouette with long undulating whip-tail & domed skull.
-fn draw_creature() {
-    let t = sim_time();
+fn bulkhead(x: f64, y: f64, wide: f64, deep: f64) {
+    shape3(BLOCK, x + wide / 2, y + deep / 2, 4.5, wide, deep, 10, "#42576a", GRAIN);
+    shape3(BLOCK, x + wide / 2, y + deep / 2, 9.8, wide - 1, deep - 1, 1.2, "#6a8296", GRAIN);
+    // Pipes run along the top and drop down the front.
+    rod3(x + 1, y + 3, 11, x + wide - 1, y + 3, 11, 0.9, "#c07a45", METAL);
+    rod3(x + 1, y + 6.4, 10.8, x + wide - 1, y + 6.4, 10.8, 0.6, "#8fa9b8", METAL);
+    let n = (wide / CELL) as i64;
+    for i in n {
+        let u = x + (i + 0.5) * CELL;
+        shape3(BLOCK, u - 3, y + deep + 0.2, 4.4, 1.2, 0.8, 9, "#5a7084", METAL);
+        shape3(BLOCK, u + 1, y + deep + 0.2, 6.8, 3.6, 0.5, 0.8, if i % 3 == 1 { "#ff9d54" } else { "#67e6d0" }, NEON);
+        for k in 2 { shape3(BLOCK, u + 1, y + deep + 0.15, 2 + k * 1.6, 4.6, 0.5, 0.7, "#263544"); }
+    }
+}
+
+fn station(time: f64) {
+    shape3(BLOCK, 80, 50, -4, 190, 140, 5, "#121b27");
+    for i in 112 {
+        let cx = i % 14 + 1;
+        let cy = i / 14 + 1;
+        if solid(cx, cy) { continue; }
+        let x = cx * CELL + 5;
+        let y = cy * CELL + 5;
+        shape3(BLOCK, x, y, -1, 9.7, 9.7, 2, if (cx + cy) % 2 == 0 { "#788a98" } else { "#6b7d8c" }, GRAIN);
+        if (cx * 7 + cy * 3) % 5 == 0 {
+            // A floor grate over blue light.
+            shape3(BLOCK, x, y, 0.05, 6.4, 6.4, 0.3, "#18384a");
+            for k in 4 { shape3(BLOCK, x - 2.4 + k * 1.6, y, 0.2, 0.7, 6.4, 0.4, "#4b6374", METAL); }
+        }
+    }
+    // The hull.
+    shape3(BLOCK, 80, 4, 5, 176, 12, 12, "#42576a", GRAIN);
+    shape3(BLOCK, 80, 97, 3, 176, 13, 8, "#42576a", GRAIN);
+    for s in 2 { shape3(BLOCK, 3 + s * 154.0, 50, 5, 13, 108, 12, "#42576a", GRAIN); }
+    for i in 14 {
+        let x = 15 + i * 10.0;
+        shape3(BLOCK, x, 10.2, 6.4, 5, 0.6, 1, if i % 4 == 0 { "#ff9d54" } else { "#67e6d0" }, NEON);
+        shape3(BLOCK, x + 5, 10.2, 5, 1.4, 1, 11, "#5a7084", METAL);
+    }
+    bulkheads(true);
+    // Lockers, barrels and a medical bed to hide behind. They sit clear of the walking lines.
+    let props = [[13.0, 13.0], [147.0, 13.0], [66.5, 13.0], [83.5, 13.0], [66.5, 72.0], [147.0, 72.5], [13.0, 72.5], [94.0, 57.0]];
+    for i in 8 {
+        let x = props[i][0];
+        let y = props[i][1];
+        if i % 2 == 0 {
+            shape3(DRUM, x, y, 2.4, 4, 4, 5, "#d29a3f", METAL);
+            shape3(DRUM, x, y, 3, 4.2, 4.2, 0.8, "#2c3947");
+        } else {
+            shape3(ROUND, x, y, 2.2, 4.6, 4.2, 4.4, "#5e8b77", GRAIN);
+            shape3(BLOCK, x, y, 4.6, 2.4, 1, 0.4, "#dff6e2");
+        }
+    }
+}
+
+// The creature: a long skull, a ribbed back and a tail that swings with its pace.
+fn creature(time: f64) {
     let chase = w.mode == CHASE;
     let rate = if chase { 15.0 } else { 7.5 };
-
-    // Subtle predator menace aura on the CRT floor.
-    additive(true);
-    radial_glow(w.x, w.y, if chase { 13.0 } else { 9.5 },
-        if chase { "rgba(255,58,76,0.34)" } else { "rgba(86,255,160,0.20)" },
-        "rgba(0,0,0,0.0)");
-    additive(false);
-
-    save();
-    translate(w.x, w.y);
-    rotate(w.heading);
-
-    // Long articulated biomechanical Xenomorph tail undulating behind it + razor blade tip.
-    var tx = -3.8;
+    let t = sim_time() * rate;
+    let shell = "#6f8ba6";
+    push3(w.x, w.y, 0, w.heading, 0, 0, 1.15);
+    var tx = -3.0;
     var ty = 0.0;
-    for s in 5 {
+    var tz = 5.2;
+    for s in 7 {
         let k = (s + 1) as f64;
-        let nx = -3.8 - k * 2.3;
-        let ny = sin(t * rate - k * 0.95) * (0.9 + k * 0.48);
-        line_w(tx, ty, nx, ny, "#07100e", 1.85 - k * 0.22);
-        line_w(tx, ty, nx, ny, "#2b5e4c", 0.65 - k * 0.08);
+        let nx = -3 - k * 1.9;
+        let ny = sin(t * 0.5 - k * 0.8) * (0.5 + k * 0.42);
+        let nz = 5.2 + 0.5 * k + 0.4 * sin(t * 0.4 + k);
+        rod3(tx, ty, tz, nx, ny, nz, 0.95 - k * 0.1, shell, METAL);
+        shape3(CONE, nx, ny, nz + 0.8, 0.9, 0.9, 1.6, "#5c7a93", METAL);
         tx = nx;
         ty = ny;
+        tz = nz;
     }
-    // Razor spear tip at the end of the tail.
-    tri(tx - 2.6, ty, tx + 0.5, ty - 1.1, tx + 0.5, ty + 1.1, "#4df0a4");
-
-    // Four stalking clawed limbs reaching out as it prowls.
-    let stride = sin(t * rate);
-    // Front grasping forearms
-    line_w(1.5, -2.1, 4.6 + stride * 1.4, -4.4, "#0b1714", 1.25);
-    line_w(4.6 + stride * 1.4, -4.4, 6.2 + stride * 1.6, -3.4, "#47a87c", 0.65);
-    line_w(1.5, 2.1, 4.6 - stride * 1.4, 4.4, "#0b1714", 1.25);
-    line_w(4.6 - stride * 1.4, 4.4, 6.2 - stride * 1.6, 3.4, "#47a87c", 0.65);
-    // Hind digitigrade legs
-    line_w(-2.0, -2.0, -4.2 - stride * 1.2, -4.1, "#0b1714", 1.2);
-    line_w(-2.0, 2.0, -4.2 + stride * 1.2, 4.1, "#0b1714", 1.2);
-
-    // Dark obsidian-chitin ribcage torso & protruding dorsal tubes.
-    ell(-0.8, 0, 4.2, 2.5, "#081210");
-    ell(-0.8, 0, 3.4, 1.9, "#142922");
-    // Dorsal biomechanical spines.
-    line_w(-2.6, -1.6, -4.2, -2.5, "#2f7859", 0.65);
-    line_w(-2.6, 1.6, -4.2, 2.5, "#2f7859", 0.65);
-    line_w(-0.8, -1.7, -2.2, -2.7, "#3ca378", 0.65);
-    line_w(-0.8, 1.7, -2.2, 2.7, "#3ca378", 0.65);
-
-    // Iconic elongated smooth Xenomorph skull protruding forward + glossy specular crown.
-    ell(2.4, 0, 4.1, 1.85, "#060e0d");
-    ell(2.6, 0, 3.4, 1.35, "#19362c");
-    ell(3.6, -0.3, 2.1, 0.55, if chase { "#ff8892" } else { "#6effc2" });
-    // Menacing inner jaw glint when hunting.
-    if chase {
-        ell(6.0, 0, 0.9, 0.7, "#ff3b52");
+    shape3(CONE, tx - 1.4, ty, tz, 1.4, 1.4, 3.6, "#a9ffe0", METAL, 0, 0, -PI / 2);
+    for s in 2 {
+        let side = s * 2.0 - 1;
+        let step = sin(t + s * PI);
+        // Hind legs, then the long arms.
+        rod3(-2, side * 1.6, 5, -1 + step * 2, side * 3.2, 3.2, 0.7, shell, METAL);
+        rod3(-1 + step * 2, side * 3.2, 3.2, -2.4 + step * 2.4, side * 3, 0.5, 0.5, shell, METAL);
+        rod3(2, side * 1.8, 6.4, 4.2 - step * 1.6, side * 3.8, 4.4, 0.6, shell, METAL);
+        rod3(4.2 - step * 1.6, side * 3.8, 4.4, 6.4 - step * 1.8, side * 3, 1.4, 0.45, shell, METAL);
     }
-    restore();
+    for k in 4 {
+        shape3(BALL, -2.6 + k * 1.5, 0, 5.8 + 0.4 * k, 2.6, 4 - 0.3 * abs(k - 1.5), 3.4, shell, METAL);
+        if k < 3 { for s in 2 { rod3(-2 + k * 1.4, s * 2 - 1.0, 7, -3.6 + k * 1.4, s * 4 - 2.0, 9.6, 0.32, "#5c7a93", METAL); } }
+    }
+    shape3(BALL, 3.6, 0, 8.6, 9.6, 3.2, 3.4, "#89a8c4", METAL, 0, 0, 0.12);
+    shape3(BALL, 7.2, 0, 7, 2.4, 2.2, 2, "#cfe4ec", METAL);
+    // A row of lights down the spine keeps it readable in the dark.
+    for k in 4 { shape3(BALL, 6 - k * 2.4, 0, 10.2 - 0.5 * k, 1.5, 0.7, 0.6, if chase { "#ff5a5e" } else { "#b8ff8a" }, NEON); }
+    pop3();
 }
 
-// Pulsing circular green M314 Motion Tracker ping ripple & Ripley blip.
-fn draw_motion_tracker_player(time: f64) {
-    let ping1 = (time * 0.85) % 1.0;
-    let ping2 = (time * 0.85 + 0.5) % 1.0;
-
-    additive(true);
-    radial_glow(w.px, w.py, 9.5, "rgba(62,255,152,0.34)", "rgba(62,255,152,0.0)");
-    // Concentric expanding M314 sonar ping waves.
-    opacity((1.0 - ping1) * 0.75);
-    ring_w(w.px, w.py, 3.2 + ping1 * 18.0, "#42ff9a", 0.8);
-    opacity((1.0 - ping2) * 0.45);
-    ring_w(w.px, w.py, 3.2 + ping2 * 18.0, "#24cf76", 0.55);
-    // Subtle rotating tracker sweep sector.
-    let sweep = time * 2.4;
-    opacity(0.28);
-    arc_fill(w.px, w.py, 10.0, sweep - 0.5, sweep, "rgba(74,255,162,0.5)");
-    opacity(1);
-    additive(false);
-
-    // Crisp phosphor-green player marker dot & tracking brackets.
-    ring_w(w.px, w.py, 4.2, "#4ef7a2", 0.6);
-    ell(w.px, w.py, 2.5, 2.5, "#144d30");
-    ell(w.px, w.py, 1.7, 1.7, "#8effc8");
-    ell(w.px, w.py, 0.7, 0.7, "#ffffff");
+fn survivor(time: f64) {
+    push3(w.px, w.py, 0, w.pface, 0, 0, 0.78);
+    scout3(w.pstride * 0.6, "#c9784a", "#f0e4c8", false);
+    // The motion tracker in both hands.
+    shape3(ROUND, 5, 0, 5.8, 2.6, 3.6, 2, "#33453f");
+    shape3(BLOCK, 5, 0, 7, 1.8, 2.6, 0.4, "#8affb4", NEON);
+    pop3();
 }
 
 export "alien-leash" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
@@ -476,76 +423,54 @@ export "alien-leash" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) 
     let smallest = number_control("leash", 16);
     let steps, reset = advance(time, dt, LOOP);
     if reset { w = World {}; }
-    for i in steps {
-        step(tick(Input {}), director, smallest);
-    }
+    for i in steps { step(tick(Input {}), director, smallest); }
 
-    draw_deck_schematic();
+    scene3(time, 0, 1.18, 1.0, "#060a12", "#060a12", 80, 50, 0, 420);
+    night3(0.42);
+    station(time);
+    bulkheads(false);
+    wall3(0, 90, 160, 10, 11);
+    let relax = w.relax > 0;
+    let leash = if relax { "#5cb8ff" } else { "#ff4fd4" };
+    let chase = w.mode == CHASE;
 
-    // The Director hint circle: magenta/pink when tightening pressure, cool cyan-blue when relaxing.
+    // The creature's eyes and ears: a cone the walls stop, and a small circle they don't.
+    torch3(w.x, w.y, 9, w.heading, SEE_HALF, SEE_RANGE, if chase { "#ff4a4a" } else { "#b8ff8a" }, 1.0);
+    hoop3(w.x, w.y, 0.8, HEAR_RANGE * (0.96 + 0.04 * sin(time * 5)), 0.16, if chase { "#ff7a6e" } else { "#b8ff8a" }, NEON);
+    torch3(w.px, w.py, 9, 0, PI, 19, "#ffe0a6", 1.0);
     if director {
-        let relax = w.relax > 0;
-        let hcol = if relax { "#5cb8ff" } else { "#ff36d0" };
-        additive(true);
-        radial_glow(w.hx, w.hy, w.hr,
-            if relax { "rgba(92,184,255,0.22)" } else { "rgba(255,54,208,0.22)" },
-            if relax { "rgba(92,184,255,0.02)" } else { "rgba(255,54,208,0.02)" });
-        additive(false);
-        ring_w(w.hx, w.hy, w.hr, hcol, 0.95, 2.5, 2.0);
-        // Subtle rotating tactical ticks along the director leash perimeter.
-        for k in 4 {
-            let a = time * 0.45 + k * PI / 2.0;
-            line_w(w.hx + cos(a) * (w.hr - 2.0), w.hy + sin(a) * (w.hr - 2.0),
-                   w.hx + cos(a) * (w.hr + 2.0), w.hy + sin(a) * (w.hr + 2.0), hcol, 0.75);
+        // The hint shines down from above, so it ignores the walls, like the director does.
+        torch3(w.hx, w.hy, 150, 0, PI, w.hr, leash, 0.5);
+        hoop3(w.hx, w.hy, 11.5, w.hr, 0.55, leash, NEON);
+        for k in 8 {
+            let a = time * 0.4 + k * PI / 4;
+            shape3(CONE, w.hx + (w.hr + 2.2) * cos(a), w.hy + (w.hr + 2.2) * sin(a), 11.5, 2, 2, 3, leash, NEON, 0, sin(a) * PI / 2, -cos(a) * PI / 2);
         }
-        // Soft center crosshair of the rough hint (intentionally offset from player!).
-        opacity(0.6);
-        line_w(w.hx - 2.5, w.hy, w.hx + 2.5, w.hy, hcol, 0.55);
-        line_w(w.hx, w.hy - 2.5, w.hx, w.hy + 2.5, hcol, 0.55);
-        opacity(1);
     }
-
-    draw_xeno_vision();
-    draw_motion_tracker_player(time);
-    draw_creature();
-
-    // Catch / alarm shockwave ring.
+    creature(time);
+    survivor(time);
+    // Tracker pings.
+    for k in 2 {
+        let u = (time * 0.8 + k * 0.5) % 1.0;
+        hoop3(w.px, w.py, 0.6, 3 + u * 13, 0.3 * (1 - u), "#8affb4", NEON);
+    }
     let age = sim_time() - w.caught;
+    if age >= 0 && age < 0.7 { hoop3(w.px, w.py, 2, 4 + 50 * age, 1.4 * (1 - age / 0.7), "#ff5a5e", NEON); }
+    finish3();
     if age >= 0 && age < 0.5 {
-        let u = age / 0.5;
-        opacity(1.0 - u);
-        ring_w(w.px, w.py, 5.0 + 42.0 * age, "#ff3b52", 1.4);
-        rect(0, 0, W, H, "rgba(255,40,60,0.14)");
+        opacity(0.4 * (1 - age / 0.5));
+        rect(0, 0, W, H, "#ff3040");
         opacity(1);
     }
 
-    // Subtle retro-CRT horizontal phosphor scanlines & terminal bezel vignette.
-    opacity(0.11);
-    for sy in 50 {
-        rect(0, sy * 2.0, W, 0.65, "#000000");
-    }
-    opacity(1);
-    box(0.5, 0.5, 159, 99, "rgba(66,232,148,0.38)");
-
-    // Top-left retro-CRT Status HUD.
-    round_rect(2.5, 2.0, 56.0, 12.8, 1.8, "rgba(2,12,8,0.90)");
-    box(2.7, 2.2, 55.6, 12.4, "rgba(62,235,148,0.45)");
-    ell(6.2, 5.8, 1.3, 1.3, if director { (if w.relax > 0 { "#5cb8ff" } else { "#ff36d0" }) } else { "#5e806f" });
-    label(if director { "DIRECTOR ON" } else { "DIRECTOR OFF" }, 9.2, 3.8,
-        if director { (if w.relax > 0 { "#7ccbff" } else { "#ff7be2" }) } else { "#769c88" }, 4.2);
-    let mode_col = if w.mode == CHASE { "#ff5468" } else if w.mode == STUNNED { "#7ccbff" } else { "#5ff5a8" };
-    label(if w.mode == CHASE { "HUNTING // CHASE" } else if w.mode == STUNNED { "BACKING OFF" } else { "STALKING // SEARCH" }, 5.0, 9.4, mode_col, 3.3);
-
-    // Top-right Director Leash Gauge.
-    if director {
-        let relax = w.relax > 0;
-        let gcol = if relax { "#5cb8ff" } else { "#ff36d0" };
-        round_rect(100.5, 2.0, 57.0, 12.8, 1.8, "rgba(2,12,8,0.90)");
-        box(100.7, 2.2, 56.6, 12.4, if relax { "rgba(92,184,255,0.48)" } else { "rgba(255,54,208,0.48)" });
-        label(if relax { "LEASH (RELAX)" } else { "LEASH RADIUS" }, 103.5, 3.8, "#8fd6b2", 3.5);
-        label_number(w.hr, 0, 154.8, 3.4, gcol, 4.4, 2);
-        round_rect(103.5, 9.8, 51.0, 2.8, 1.0, "#0b2419");
-        let bw = 51.0 * clamp(w.hr / 46.0, 0.0, 1.0);
-        if bw > 0.6 { round_rect(103.5, 9.8, bw, 2.8, 1.0, gcol); }
-    }
+    // What each brain is doing.
+    round_rect(3, 1.6, 62, 7.6, 2, "rgba(5,10,18,0.90)");
+    ell(7.6, 5.4, 1.5, 1.5, if director { leash } else { "#5d6d7c" });
+    label("DIRECTOR", 11, 3.4, "#dbe7f2", 4);
+    label(if !director { "OFF" } else if relax { "LOOSENS" } else { "TIGHTENS" }, 62, 3.4, if director { leash } else { "#8497a8" }, 4, 2);
+    round_rect(95, 1.6, 62, 7.6, 2, "rgba(5,10,18,0.90)");
+    let c = if chase { "#ff6a62" } else if w.mode == STUNNED { "#7ccbff" } else { "#b8ff8a" };
+    ell(99.6, 5.4, 1.5, 1.5, c);
+    label("CREATURE", 103, 3.4, "#dbe7f2", 4);
+    label(if chase { "SEES YOU" } else if w.mode == STUNNED { "BACKS OFF" } else { "SEARCHES" }, 154, 3.4, c, 4, 2);
 }

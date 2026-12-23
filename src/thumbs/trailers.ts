@@ -1809,7 +1809,7 @@ export const TRAILERS: Record<string, Trailer> = {
         set: { width: 82, occlusion: false },
         point: () => [127, 52],
         tag: "Open cone",
-        say: "The patrol is visible behind the cabinet.",
+        say: "The walker is visible behind the cabinet.",
       },
       {
         d: 3,
@@ -1817,7 +1817,7 @@ export const TRAILERS: Record<string, Trailer> = {
         set: { width: 82, occlusion: true },
         point: () => [127, 52],
         tag: "Solid cover",
-        say: "Watch the patrol emerge past the cabinet’s edge.",
+        say: "Watch the walker emerge past the cabinet’s edge.",
       },
     ],
   },
@@ -4645,7 +4645,7 @@ export const TRAILERS: Record<string, Trailer> = {
     shots: [
       {
         d: 3,
-        at: 7,
+        at: 1.9,
         set: { ghost: true, cheat: false },
         tag: "Ghost",
         tone: "on",
@@ -4653,13 +4653,13 @@ export const TRAILERS: Record<string, Trailer> = {
       },
       {
         d: 3,
-        at: 10.5,
+        at: 5,
         set: { ghost: true, cheat: false },
         say: "…and searches it while you go round.",
       },
       {
         d: 3,
-        at: 7,
+        at: 5,
         set: { ghost: true, cheat: true },
         tag: "Always knows",
         tone: "off",

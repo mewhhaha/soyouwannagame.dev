@@ -1193,10 +1193,10 @@ export const TERMS: Term[] = [
     kw: "stealth horror sight sector occlusion",
     short:
       "Step behind a cabinet and watch the cone break at its corners. Distance, direction and an unobstructed line all have to agree.",
-    body: "The dim floor and cabinets stay visible everywhere. A second pass draws the room and its patrol only inside the vision cone, and each solid cabinet cuts a wedge out of that cone. As the patrol passes behind a corner, only the part with a clear line to the observer is revealed. The player always knows the shape of the room, but never what is in it.",
+    body: "The dim library stays visible everywhere. The guard’s view is a torch: a direction, a width and a reach, and each solid cabinet cuts a wedge out of it. The three intruders are drawn only where that light arrives. As one passes behind a corner, only the part with a clear line to the guard is revealed. The player always knows the shape of the room, but never what is in it.",
     prompt:
-      "Aim across the middle cabinet. When the patrol disappears behind it, switch off occlusion and compare the same view.",
-    hint: "Move your pointer to aim. Widen the cone to see more of the patrol.",
+      "Aim across the middle cabinet. When the walker disappears behind it, switch off occlusion and compare the same view. Then look for the two who are hiding.",
+    hint: "Move your pointer to aim. Widen the cone to see more of the room.",
     controls: [range("width", "Cone (°)", 20, 140, 2, 66), toggle("occlusion", "Occlusion")],
     related: ["shadow-casting", "fog-of-war", "roof-cutaway"],
   },
@@ -1210,10 +1210,10 @@ export const TERMS: Term[] = [
     kw: "walls block light dynamic stealth dungeon field of view fov occluder raycast",
     short:
       "Move the light past a corner. Extending the obstacle’s edges away from the lantern draws the wedge that light cannot reach.",
-    body: "From the lamp, the game extends each edge of a wall outward and fills the area behind it with darkness. The same geometry answers two questions: where the light reaches, and what a character standing at the lamp can see. That is why top-down horror games so often tie vision to a light source.",
+    body: "From the lantern, the game extends each edge of a tomb outward and fills the area behind it with darkness. The same geometry answers two questions: where the light reaches, and what a character standing there can see. The creatures in this crypt are drawn only where the light reaches them, and in the dark only their eyes give them away. That is why top-down horror games so often tie vision to a light source.",
     prompt:
-      "Place the light beside a block. Trace a dark edge back toward the light and see which corner made it.",
-    hint: "Move your pointer to carry the light.",
+      "Place the lantern beside a tomb. Trace a dark edge back toward the light and see which corner made it. Then go and find what is behind the eyes.",
+    hint: "Move your pointer to carry the lantern.",
     related: ["vision-cone", "fog-of-war"],
   },
   {

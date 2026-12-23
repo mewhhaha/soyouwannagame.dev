@@ -178,13 +178,13 @@ fn turn_to(from: f64, to: f64, rate: f64) -> f64 {
 
 // ---- the story ----
 
-// Nobody playing: get seen in the open, break line of sight behind a block, and walk the long way
-// round to the guard's back while it searches the ghost.
+// Nobody playing: get seen in the open, break line of sight behind a block, wait out the search,
+// then creep up to the jewel behind the guard's back.
 fn route(t: f64) -> f64, f64 {
-    let wx = [150.0, 126.0, 126.0, 80.0, 30.0, 12.0, 12.0, 60.0, 150.0, 150.0, 150.0, 150.0, 150.0];
-    let wy = [30.0, 30.0, 78.0, 80.0, 80.0, 64.0, 88.0, 88.0, 88.0, 88.0, 70.0, 50.0, 30.0];
-    let wt = [0.0, 1.5, 3.5, 5.5, 8.0, 9.2, 10.5, 13.0, 17.0, 18.0, 20.0, 22.0, 24.0];
-    for i in 12 {
+    let wx = [150.0, 126.0, 126.0, 92.0, 92.0, 78.0, 78.0, 104.0, 144.0, 150.0, 150.0, 150.0];
+    let wy = [30.0, 30.0, 78.0, 79.0, 79.0, 54.0, 53.0, 82.0, 82.0, 66.0, 40.0, 30.0];
+    let wt = [0.0, 1.5, 3.4, 5.0, 13.4, 14.8, 16.4, 18.0, 19.6, 20.4, 22.0, 24.0];
+    for i in 11 {
         if t >= wt[i] && t < wt[i + 1] {
             let u = (t - wt[i]) / (wt[i + 1] - wt[i]);
             return wx[i] + (wx[i + 1] - wx[i]) * u, wy[i] + (wy[i + 1] - wy[i]) * u;
@@ -295,151 +295,120 @@ fn step(ctrl: Pad, cheat: bool) {
 
 // ---- drawing ----
 
-// Cut the part of the view that lies behind a wall: extend the wall's near edge away from the guard.
-fn shade_edge(ax: f64, ay: f64, bx: f64, by: f64, distance: f64) {
-    let k = 1 + RANGE / distance;
-    clip_out_quad(ax, ay, bx, by,
-        w.gx + (bx - w.gx) * k, w.gy + (by - w.gy) * k,
-        w.gx + (ax - w.gx) * k, w.gy + (ay - w.gy) * k);
-}
-
-fn shade_wall(b: Box) {
-    let right = b.x + b.w;
-    let bottom = b.y + b.h;
-    if w.gx < b.x { shade_edge(b.x, b.y, b.x, bottom, b.x - w.gx); }
-    if w.gx > right { shade_edge(right, b.y, right, bottom, w.gx - right); }
-    if w.gy < b.y { shade_edge(b.x, b.y, right, b.y, b.y - w.gy); }
-    if w.gy > bottom { shade_edge(b.x, bottom, right, bottom, w.gy - bottom); }
-}
-
-// Crisp dark architectural concrete walls with drop shadows & steel top coping.
-fn draw_wall(b: Box) {
-    // Deep nocturnal drop shadow.
-    round_rect(b.x + 1.8, b.y + 2.4, b.w, b.h, 1.0, "rgba(1,4,12,0.65)");
-    // Architectural masonry mass.
-    round_rect(b.x, b.y, b.w, b.h, 0.8, "#1b263b");
-    grad_rect(b.x + 0.5, b.y + 0.5, b.w - 1.0, b.h - 1.0, "#31415e", "#1d273c", false);
-    // Crisp top coping trim & recessed vertical seam grooves.
-    rect(b.x + 0.6, b.y + 0.5, b.w - 1.2, 1.2, "#6a80a8");
-    rect(b.x + 0.5, b.y + b.h - 1.1, b.w - 1.0, 0.9, "#0d1322");
-    let panels = max(2.0, floor(b.w / 10.0)) as i64;
-    for p in 1..panels {
-        let sx = b.x + b.w * p / (panels as f64);
-        line_w(sx, b.y + 1.7, sx, b.y + b.h - 1.2, "rgba(10,16,30,0.65)", 0.6);
-        line_w(sx + 0.5, b.y + 1.7, sx + 0.5, b.y + b.h - 1.2, "rgba(130,158,200,0.22)", 0.4);
+// A museum after closing time. The display plinths are the walls.
+fn museum(time: f64) {
+    shape3(BLOCK, 80, 50, -3.2, 176, 116, 4, "#2a3350");
+    for i in 160 {
+        let x = i % 16;
+        let y = i / 16;
+        shape3(BLOCK, x * 10 + 5.0, y * 10 + 5.0, -1, 9.85, 9.85, 2, if (x + y) % 2 == 0 { "#b9c3dc" } else { "#7886ab" }, GRAIN);
     }
-    box(b.x, b.y, b.w, b.h, "rgba(138,170,220,0.32)");
+    // A long carpet down the patrol route, with a gold edge.
+    shape3(BLOCK, 80, 30, 0.1, 136, 7.4, 0.3, "#c9a04e");
+    shape3(BLOCK, 80, 30, 0.2, 135, 6.2, 0.4, "#9c2f45", GRAIN);
+    // Outer walls, with framed paintings along the back.
+    shape3(BLOCK, 80, -3, 8, 176, 6, 16, "#59648c", GRAIN);
+    shape3(BLOCK, 80, 0.3, 1.2, 172, 1, 2.6, "#d9b365");
+    for s in 2 { shape3(BLOCK, s * 168 - 4.0, 50, 4, 8, 112, 8, "#4a5479", GRAIN); }
+    shape3(BLOCK, 80, 104, 1.5, 176, 7, 3, "#4a5479", GRAIN);
+    let art = ["#e2715a", "#58a6c4", "#e7b64f", "#7f6bc4", "#64b089", "#d8577d"];
+    for i in 6 {
+        let x = 14 + i * 26.4;
+        shape3(BLOCK, x, 0.4, 9.6, 13, 1.2, 9, "#c99a45", METAL);
+        shape3(BLOCK, x, 0.9, 9.6, 11, 1.2, 7, art[i], GRAIN);
+        shape3(ROCK, x + 2, 1.5, 8.4, 6, 0.8, 4, art[(i + 2) % 6]);
+        shape3(BALL, x - 2.6, 1.5, 11.2, 2.4, 0.6, 2.4, "#ffe9bd");
+    }
+    for i in 5 {
+        let b = WALLS[i];
+        let x = b.x + b.w / 2;
+        let y = b.y + b.h / 2;
+        shape3(BLOCK, x, y, 0.9, b.w + 1.4, b.h + 1.4, 1.8, "#8f9abd");
+        shape3(BLOCK, x, y, 5, b.w, b.h, 9, "#6b779f", GRAIN);
+        shape3(BLOCK, x, y, 9.8, b.w + 0.8, b.h + 0.8, 1.2, "#c6cfe6");
+        wall3(b.x, b.y, b.w, b.h, 11);
+        exhibit(i, x, y, time);
+    }
 }
 
-// Iconic Splinter Cell: Conviction luminous white translucent Ghost Silhouette + pulsing sonar ring!
-fn draw_ghost_lkp(x: f64, y: f64, face: f64, time: f64) {
-    // Pulsing white sonar ripple rings expanding smoothly from the frozen memory spot.
-    let p1 = (time * 0.9) % 1.0;
-    let p2 = (time * 0.9 + 0.5) % 1.0;
-    additive(true);
-    radial_glow(x, y, 12.0, "rgba(225,242,255,0.42)", "rgba(140,196,255,0.0)");
-    opacity((1.0 - p1) * 0.72);
-    ring_w(x, y, 4.5 + p1 * 13.0, "#eaf5ff", 0.75);
-    opacity((1.0 - p2) * 0.55);
-    ring_w(x, y, 4.5 + p2 * 13.0, "#a8d8ff", 0.55);
-    opacity(1);
-    additive(false);
-
-    // Crisp tactical perimeter lock ring.
-    ring_w(x, y, 5.2, "rgba(240,248,255,0.85)", 0.65, 1.8, 1.4);
-
-    // Translucent luminous white agent silhouette frozen in the pose last seen.
-    let shimmer = 0.76 + 0.14 * sin(time * 9.0);
-    save();
-    translate(x, y);
-    rotate(face);
-    opacity(shimmer);
-    // Frosted outer ghost silhouette.
-    ell(-0.4, 0, 2.7, 3.8, "rgba(210,235,255,0.45)");
-    ell(-0.1, 0, 2.1, 3.1, "rgba(245,250,255,0.82)");
-    // Frozen forward arms/weapon profile.
-    line_w(1.2, 1.4, 4.6, 1.1, "rgba(240,248,255,0.85)", 0.95);
-    // Crisp luminous head & iconic triple goggle gleam.
-    ell(0.5, 0, 1.85, 1.85, "#ffffff");
-    ell(1.5, -0.7, 0.4, 0.4, "#8cf5ff");
-    ell(1.75, 0.0, 0.45, 0.45, "#8cf5ff");
-    ell(1.5, 0.7, 0.4, 0.4, "#8cf5ff");
-    opacity(1);
-    restore();
-
-    // Clean high-contrast pill tag beneath the ghost.
-    let ly = if y > 82.0 { y - 12.2 } else { y + 6.4 };
-    round_rect(x - 14.5, ly, 29.0, 5.4, 1.4, "rgba(6,12,26,0.86)");
-    box(x - 14.3, ly + 0.15, 28.6, 5.1, "rgba(220,240,255,0.45)");
-    label("LAST SEEN", x, ly + 1.0, "#eef7ff", 3.4, 1);
+fn exhibit(i: i64, x: f64, y: f64, time: f64) {
+    if i == 0 {
+        // A row of vases.
+        for k in 3 {
+            let u = x - 6 + k * 6.0;
+            let c = if k == 1 { "#3f8fb4" } else { "#d8734f" };
+            shape3(BALL, u, y, 13, 4.4, 4.4, 5, c);
+            shape3(DRUM, u, y, 16, 1.8, 1.8, 3, c);
+            shape3(DRUM, u, y, 17.4, 3, 3, 0.6, "#ffe2a4");
+        }
+    } else if i == 1 {
+        // A ship.
+        for k in 7 { shape3(BLOCK, x - 6 + k * 2.0, y, 12 + 0.1 * (k - 3.0) * (k - 3.0), 2.1, 4.6 - 0.3 * abs(k - 3.0), 2.4, "#9b6238", GRAIN); }
+        for k in 2 {
+            rod3(x - 3 + k * 6.0, y, 12, x - 3 + k * 6.0, y, 20, 0.3, "#6d452c");
+            shape3(BLOCK, x - 3 + k * 6.0, y + 0.8, 16.6, 4.6, 0.7, 5, "#fff0cf", 0, 0, 0.15);
+        }
+    } else if i == 2 {
+        // The prize: a gem that turns under its own light.
+        shape3(DRUM, x, y, 11, 8, 8, 1.4, "#d9b365", METAL);
+        shape3(GEM, x, y, 16 + 0.5 * sin(time * 1.4), 6.4, 6.4, 8, "#ff5f9e", METAL, time * 0.8);
+        shape3(GEM, x, y, 16 + 0.5 * sin(time * 1.4), 2.4, 2.4, 3.4, "#ffc9e2", NEON, time * 0.8);
+        for s in 2 {
+            shape3(DRUM, x - 10 + s * 20.0, y, 12, 3, 3, 3, "#d9b365", METAL);
+            shape3(BALL, x - 10 + s * 20.0, y, 14.6, 4, 4, 4, "#d8dff3");
+        }
+    } else if i == 3 {
+        // A little dinosaur.
+        for k in 9 {
+            let u = (k - 4) as f64;
+            shape3(ROUND, x + u * 1.7, y, 13.5 + 1.1 * cos(u * 0.6) + (if k == 8 { 1.8 } else { 0.0 }), 1.5, 3.4 - 0.28 * abs(u), 2.6 - 0.2 * abs(u), "#fbf3dc");
+            if k == 3 || k == 5 { for s in 2 { rod3(x + u * 1.7, y - 1.4 + s * 2.8, 13, x + u * 1.7, y - 2 + s * 4.0, 10.4, 0.5, "#fbf3dc"); } }
+        }
+        shape3(ROUND, x + 8.4, y, 17, 3.4, 2.4, 2, "#fbf3dc");
+    } else {
+        // A globe on a stand.
+        shape3(DRUM, x, y, 11, 6, 6, 1.4, "#8b5b3a");
+        shape3(BALL, x, y, 15.4, 7, 7, 7, "#3c86b4", GRAIN);
+        shape3(ROCK, x + 1.2, y + 1.4, 16.2, 5, 4.6, 4.6, "#7fb46a", GRAIN, time * 0.2);
+        hoop3(x, y, 15.4, 4.3, 0.24, "#ffd98a", METAL);
+    }
 }
 
-// Agile sneaking Splinter Cell agent (Sam Fisher) with iconic tri-focal emerald NVG glow.
-fn draw_agent(x: f64, y: f64, face: f64, stride: f64) {
-    let sway = sin(stride * 0.55) * 0.35;
-    ell(x + 0.7, y + 1.1, 3.3, 2.7, "rgba(0,0,0,0.62)");
-    // Subtle dark-emerald stealth ring so the player reads effortlessly in midnight shadow.
-    radial_glow(x, y, 6.2, "rgba(56,238,148,0.22)", "rgba(56,238,148,0.0)");
-    ring_w(x, y, 4.0, "rgba(72,240,152,0.52)", 0.55);
-
-    save();
-    translate(x, y);
-    rotate(face);
-    // Agile crouched black ops shoulders & tac-suit seams.
-    ell(-0.5, 0, 2.5, 3.5, "#0b111c");
-    ell(-0.2, 0, 1.9, 2.8, "#1e2c3e");
-    line_w(-1.1, -1.7, 1.0, -1.3, "#364f6a", 0.5);
-    line_w(-1.1, 1.7, 1.0, 1.3, "#364f6a", 0.5);
-    // Suppressed Five-seveN pistol forward.
-    line_w(1.5, 1.4 + sway, 4.8, 1.1 + sway, "#2d3b4d", 0.85);
-    line_w(3.2, 1.25 + sway, 5.2, 1.05 + sway, "#111722", 0.65);
-    // Head + iconic Splinter Cell tri-focal emerald NVG goggles!
-    ell(0.4, 0, 1.8, 1.8, "#141d28");
-    additive(true);
-    radial_glow(2.0, 0, 3.6, "rgba(62,255,140,0.55)", "rgba(62,255,140,0.0)");
-    ell(1.55, -0.82, 0.5, 0.5, "#42ff96");
-    ell(1.95, 0.0, 0.55, 0.55, "#8affbe");
-    ell(1.55, 0.82, 0.5, 0.5, "#42ff96");
-    additive(false);
-    restore();
+fn thief() {
+    push3(w.px, w.py, 0, w.pface, 0, 0, 0.9);
+    scout3(w.pstride * 0.55, "#27314f", "#384668", false);
+    for k in 3 { shape3(BALL, 4.9, k * 2.0 - 2, 11, 1, 1.4, 1.4, "#7dffb0", NEON); }
+    shape3(ROUND, -3.4, 0, 6.6, 3, 5, 5, "#b7854c", GRAIN);
+    pop3();
 }
 
-// Patrolling mercenary guard with weapon-mounted flashlight.
-fn draw_guard(x: f64, y: f64, face: f64, stride: f64, state: i64) {
-    let sway = sin(stride * 0.5) * 0.3;
-    ell(x + 0.8, y + 1.2, 3.6, 3.0, "rgba(0,0,0,0.62)");
-    save();
-    translate(x, y);
-    rotate(face);
-    // Tactical dark vest & olive-crimson shoulder pads.
-    ell(-0.4, 0, 2.7, 3.8, "#1c1a28");
-    ell(-0.2, 0, 2.1, 3.2, "#4a323e");
-    ell(-0.4, 0, 1.5, 2.2, "#2a202d");
-    // Weapon + glowing flashlight barrel mount.
-    line_w(1.0, 1.5 + sway, 6.4, 1.1 + sway, "#161b26", 1.1);
-    line_w(2.2, 1.4 + sway, 4.6, 1.2 + sway, "#687389", 0.45);
-    additive(true);
-    radial_glow(6.4, 1.1 + sway, 3.4,
-        if state == CHASE { "rgba(255,90,104,0.85)" } else { "rgba(255,236,170,0.85)" },
-        "rgba(255,180,90,0.0)");
-    additive(false);
-    // Tactical helmet.
-    ell(0.4, 0, 2.0, 2.0, "#352a38");
-    ell(0.5, 0, 1.4, 1.4, "#c84f64");
-    ell(1.4, 0, 0.75, 1.0, "#15101a");
-    restore();
+fn guard_figure() {
+    push3(w.gx, w.gy, 0, w.face, 0, 0, 0.95);
+    scout3(w.gstride * 0.55, "#3c5b9c", "#4d70b8", true);
+    shape3(DRUM, 1, 0, 14.6, 9.6, 9.6, 0.8, "#22356a");
+    rod3(3, 2.8, 6.6, 7.6, 2.8, 6.6, 0.8, "#1c2438", METAL);
+    shape3(BALL, 8, 2.8, 6.6, 2, 2.4, 2.4, if w.state == CHASE { "#ff8a80" } else { "#fff3c4" }, NEON);
+    pop3();
 }
 
-fn room() {
-    // 3D Shadow Moses tactical deck transformed into moody midnight-blue Conviction compound.
-    draw_image("blender/shadow-moses.webp", 0, 0, W, H);
-    grad_rect(0, 0, W, H, "rgba(5,10,28,0.68)", "rgba(3,7,22,0.78)", false);
-    // Subtle dark tactical floor seams.
-    opacity(0.08);
-    for i in 1..16 { line_w(i * 10.0, 0, i * 10.0, H, "#7ca6e8", 0.35); }
-    for j in 1..10 { line_w(0, j * 10.0, W, j * 10.0, "#7ca6e8", 0.35); }
-    opacity(1);
-    box(0.5, 0.5, 159, 99, "rgba(96,126,184,0.35)");
+// The remembered spot, drawn as a pale copy of the player in the pose last seen.
+fn memory(time: f64) {
+    push3(w.lkp_x, w.lkp_y, 0, w.lkp_face, 0, 0, 0.98);
+    let c = "#b9e4ff";
+    for s in 2 {
+        let side = s * 2.0 - 1;
+        rod3(0, side * 1.35, 5, side * 1.8, side * 1.6, 1, 1.1, c, GHOST);
+        shape3(BALL, 0, side * 3.1, 7, 3.4, 2.8, 3.4, c, GHOST);
+        rod3(0, side * 3.1, 7, -side * 1.8, side * 3, 4.3, 1.1, c, GHOST);
+    }
+    shape3(ROUND, 0, 0, 5.6, 5.4, 6.6, 6, c, GHOST);
+    shape3(ROUND, 0.3, 0, 10.8, 7.8, 8, 7.2, c, GHOST);
+    for k in 3 { shape3(BALL, 4.7, k * 2.0 - 2, 11, 1, 1.4, 1.4, "#ffffff", NEON); }
+    pop3();
+    for k in 2 {
+        let u = (time * 0.7 + k * 0.5) % 1.0;
+        hoop3(w.lkp_x, w.lkp_y, 0.6, 5 + u * 12, 0.5 * (1 - u), "#a8dcff", NEON);
+    }
 }
 
 export "last-known-position" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
@@ -450,77 +419,39 @@ export "last-known-position" fn draw(time: f64, dt: f64, px: f64, py: f64, hover
     if reset { w = World {}; }
     for i in steps { step(tick(replay()), cheat); }
 
-    room();
-
-    // Warm volumetric flashlight beam (or crimson alert beam when engaged), occluded by walls.
-    save();
-    clip_sector(w.gx, w.gy, w.face, HALF_VIEW * 2, RANGE);
-    for b in WALLS { shade_wall(b); }
-    additive(true);
-    if w.state == CHASE {
-        radial_glow(w.gx, w.gy, RANGE, "rgba(255,68,86,0.44)", "rgba(255,40,60,0.02)");
-        radial_glow(w.gx, w.gy, RANGE * 0.45, "rgba(255,150,120,0.22)", "rgba(255,60,80,0.0)");
-    } else {
-        radial_glow(w.gx, w.gy, RANGE, "rgba(255,214,126,0.38)", "rgba(255,176,72,0.01)");
-        radial_glow(w.gx, w.gy, RANGE * 0.42, "rgba(255,245,205,0.24)", "rgba(255,210,120,0.0)");
-    }
-    additive(false);
-    // Crisp flashlight edge falloff lines.
-    let edge_col = if w.state == CHASE { "rgba(255,95,110,0.42)" } else { "rgba(255,222,145,0.28)" };
-    line_w(w.gx, w.gy, w.gx + cos(w.face - HALF_VIEW) * RANGE, w.gy + sin(w.face - HALF_VIEW) * RANGE, edge_col, 0.55);
-    line_w(w.gx, w.gy, w.gx + cos(w.face + HALF_VIEW) * RANGE, w.gy + sin(w.face + HALF_VIEW) * RANGE, edge_col, 0.55);
-    restore();
-
-    // Draw crisp architectural walls above the flashlight beam.
-    for b in WALLS { draw_wall(b); }
-
-    // The Ghost Silhouette at the Last Known Position while sight is broken.
-    if w.state == SEARCH && !cheat {
-        if show {
-            line_w(w.gx, w.gy, w.lkp_x, w.lkp_y, "rgba(218,238,255,0.34)", 0.65, 2.2, 2.2);
-            draw_ghost_lkp(w.lkp_x, w.lkp_y, w.lkp_face, time);
+    // The guard's torch is its view. The plinths stop the light and its eyes alike.
+    scene3(time, 0, 1.12, 0.98, "#0a0f20", "#0a0f20", 80, 47, 0, 420);
+    night3(0.34);
+    museum(time);
+    let sees = w.state == CHASE;
+    torch3(w.gx, w.gy, 10, w.face, HALF_VIEW, RANGE, if sees { "#ff6a62" } else { "#ffe2a0" }, 1.1);
+    torch3(75, 42, 20, 0, PI, 17, "#ff7fb4", 0.5);
+    guard_figure();
+    thief();
+    if w.state == SEARCH && !cheat && show {
+        memory(time);
+        torch3(w.lkp_x, w.lkp_y, 16, 0, PI, 17, "#7cc6ff", 0.6);
+        let n = 9;
+        for i in 1..n {
+            let u = ((i as f64) - 1 + (time * 1.6) % 1.0) / n;
+            shape3(GEM, w.gx + (w.lkp_x - w.gx) * u, w.gy + (w.lkp_y - w.gy) * u, 1.4, 1.1, 1.1, 1.1, "#bfe6ff", NEON);
         }
     }
-
-    // Agile sneaking agent drawn crisp over the floor.
-    draw_agent(w.px, w.py, w.pface, w.pstride);
-
-    // Shots: blazing muzzle flash, hot tracer streak, and ricochet impact burst.
     if w.shot_t > 0 {
-        let mx = w.gx + cos(w.face) * 6.0;
-        let my = w.gy + sin(w.face) * 6.0;
-        additive(true);
-        radial_glow(mx, my, 6.0, "rgba(255,232,140,0.95)", "rgba(255,140,40,0.0)");
-        line_w(mx, my, w.shot_x, w.shot_y, "rgba(255,192,68,0.85)", 1.7);
-        line_w(mx, my, w.shot_x, w.shot_y, "#ffffff", 0.65);
-        radial_glow(w.shot_x, w.shot_y, 5.2, "rgba(255,225,130,0.9)", "rgba(255,120,40,0.0)");
-        ring_w(w.shot_x, w.shot_y, 2.8 + (0.12 - w.shot_t) * 28.0, "#ffe89a", 0.65);
-        additive(false);
+        let mx = w.gx + cos(w.face) * 9;
+        let my = w.gy + sin(w.face) * 9;
+        rod3(mx, my, 6.4, w.shot_x, w.shot_y, 6, 0.36, "#fff0b0", NEON);
+        shape3(GEM, mx, my, 6.4, 5, 5, 5, "#ffd76a", NEON, time * 9);
+        shape3(GEM, w.shot_x, w.shot_y, 6, 4, 4, 4, "#fff3c8", NEON, time * 7);
     }
+    finish3();
 
-    draw_guard(w.gx, w.gy, w.face, w.gstride, w.state);
-
-    // Sleek nocturnal tactical HUD pill at top-left.
-    var status = "PATROLLING";
-    var dot_col = "#f5c85c";
-    var pill_w = 40.0;
-    if w.state == CHASE {
-        status = "SEES YOU";
-        dot_col = "#ff4d5f";
-        pill_w = 34.0;
-    } else if w.state == SEARCH {
-        status = "SEARCHING LAST KNOWN POSITION";
-        dot_col = "#dceeff";
-        pill_w = 88.0;
-    }
-    round_rect(3.0, 2.5, pill_w, 8.2, 2.0, "rgba(5,10,22,0.86)");
-    box(3.2, 2.7, pill_w - 0.4, 7.8, "rgba(130,164,218,0.28)");
-    ell(7.2, 6.6, 1.5, 1.5, dot_col);
-    label(status, 10.6, 4.7, "#e8f1ff", 3.8, 0);
-
-    if cheat {
-        round_rect(108.0, 2.5, 49.0, 8.2, 2.0, "rgba(42,10,18,0.88)");
-        box(108.2, 2.7, 48.6, 7.8, "rgba(255,82,102,0.5)");
-        label("OMNISCIENT AI", 132.5, 4.7, "#ff8b98", 3.6, 1);
-    }
+    var status = "ON PATROL";
+    var c = "#ffd98a";
+    if sees { status = "IT SEES YOU"; c = "#ff6a62"; }
+    if w.state == SEARCH { status = if cheat { "IT KNOWS ANYWAY" } else { "SEARCHING THE GHOST" }; c = if cheat { "#ff6a62" } else { "#a8dcff" }; }
+    let wide = if w.state == PATROL { 37.0 } else if sees { 42.0 } else { 64.0 };
+    round_rect(3, 88.5, wide, 8.5, 2, "rgba(6,10,24,0.88)");
+    ell(8, 92.7, 1.6, 1.6, c);
+    label(status, 12, 90.5, "#eef4ff", 4.4);
 }

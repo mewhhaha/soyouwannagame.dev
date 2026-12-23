@@ -401,44 +401,12 @@ fn step(ctrl: Pad, instant: bool) {
 
 // ---- drawing ----
 
-fn shade_edge(gx: f64, gy: f64, reach: f64, ax: f64, ay: f64, bx: f64, by: f64, distance: f64) {
-    let k = 1 + reach / distance;
-    clip_out_quad(ax, ay, bx, by,
-        gx + (bx - gx) * k, gy + (by - gy) * k,
-        gx + (ax - gx) * k, gy + (ay - gy) * k);
-}
-
-fn shade_wall(gx: f64, gy: f64, reach: f64, b: Box) {
-    let right = b.x + b.w;
-    let bottom = b.y + b.h;
-    if gx < b.x { shade_edge(gx, gy, reach, b.x, b.y, b.x, bottom, b.x - gx); }
-    if gx > right { shade_edge(gx, gy, reach, right, b.y, right, bottom, gx - right); }
-    if gy < b.y { shade_edge(gx, gy, reach, b.x, b.y, right, b.y, b.y - gy); }
-    if gy > bottom { shade_edge(gx, gy, reach, b.x, bottom, right, bottom, gy - bottom); }
-}
-
 fn tone(p: i64) -> const u8[:] {
     if p == SUSPICIOUS { return "#ffd447"; }
     if p == ALERT { return "#ff3b52"; }
     if p == EVASION { return "#ff8c2e"; }
     if p == CAUTION { return "#4ec2ff"; }
     return "#38f0a4";
-}
-
-fn cone_inner(p: i64) -> const u8[:] {
-    if p == SUSPICIOUS { return "rgba(255,212,71,0.46)"; }
-    if p == ALERT { return "rgba(255,52,72,0.50)"; }
-    if p == EVASION { return "rgba(255,140,46,0.46)"; }
-    if p == CAUTION { return "rgba(78,194,255,0.42)"; }
-    return "rgba(56,240,164,0.38)";
-}
-
-fn cone_outer(p: i64) -> const u8[:] {
-    if p == SUSPICIOUS { return "rgba(255,212,71,0.06)"; }
-    if p == ALERT { return "rgba(255,52,72,0.08)"; }
-    if p == EVASION { return "rgba(255,140,46,0.06)"; }
-    if p == CAUTION { return "rgba(78,194,255,0.05)"; }
-    return "rgba(56,240,164,0.05)";
 }
 
 fn name_of(p: i64) -> const u8[:] {
@@ -449,146 +417,99 @@ fn name_of(p: i64) -> const u8[:] {
     return "PATROL";
 }
 
-// Beveled Shadow Moses tactical steel barriers and armored military crates.
-fn draw_barrier(b: Box) {
-    // Directional arctic drop shadow.
-    round_rect(b.x + 1.4, b.y + 1.8, b.w, b.h, 1.0, "rgba(4,9,20,0.50)");
-    // Base steel casing.
-    round_rect(b.x, b.y, b.w, b.h, 0.9, "#263447");
-    grad_rect(b.x + 0.5, b.y + 0.5, b.w - 1.0, b.h - 1.0, "#4e627c", "#2d3b4e", false);
-    // Crisp top snow-frosted bevel highlight and bottom dark flange.
-    rect(b.x + 0.8, b.y + 0.4, b.w - 1.6, 1.1, "#b8d2ea");
-    rect(b.x + 0.5, b.y + b.h - 1.1, b.w - 1.0, 0.9, "#16202e");
-
-    if b.w >= 12.0 && b.h >= 12.0 {
-        // Armored Shadow Moses supply crate with recessed steel X-brace & tactical striping.
-        round_rect(b.x + 1.8, b.y + 2.0, b.w - 3.6, b.h - 3.8, 0.6, "#34465c");
-        line_w(b.x + 2.3, b.y + 2.5, b.x + b.w - 2.3, b.y + b.h - 2.3, "#233042", 0.9);
-        line_w(b.x + b.w - 2.3, b.y + 2.5, b.x + 2.3, b.y + b.h - 2.3, "#233042", 0.9);
-        // Subtle hazard amber bar along bottom edge.
-        rect(b.x + 2.2, b.y + b.h - 2.4, b.w - 4.4, 1.1, "#d9a23b");
-        for k in 3 {
-            rect(b.x + 3.0 + k * 3.4, b.y + b.h - 2.4, 1.3, 1.1, "#1a2230");
-        }
-    } else if b.w > b.h {
-        // Horizontal fortified blast barrier with riveted segments.
-        let segs = max(2.0, floor(b.w / 10.0)) as i64;
-        for s in 1..segs {
-            let sx = b.x + b.w * s / (segs as f64);
-            line_w(sx, b.y + 1.2, sx, b.y + b.h - 1.0, "#1c2636", 0.7);
-            line_w(sx + 0.6, b.y + 1.2, sx + 0.6, b.y + b.h - 1.0, "#768ea8", 0.4);
-        }
-        // Corner anchor bolts.
-        ell(b.x + 1.8, b.y + b.h * 0.5, 0.55, 0.55, "#94aec7");
-        ell(b.x + b.w - 1.8, b.y + b.h * 0.5, 0.55, 0.55, "#94aec7");
-    } else {
-        // Vertical fortified blast barrier.
-        let segs = max(2.0, floor(b.h / 11.0)) as i64;
-        for s in 1..segs {
-            let sy = b.y + b.h * s / (segs as f64);
-            line_w(b.x + 1.0, sy, b.x + b.w - 1.0, sy, "#1c2636", 0.7);
-            line_w(b.x + 1.0, sy + 0.6, b.x + b.w - 1.0, sy + 0.6, "#768ea8", 0.4);
-        }
-        ell(b.x + b.w * 0.5, b.y + 2.0, 0.55, 0.55, "#94aec7");
-        ell(b.x + b.w * 0.5, b.y + b.h - 2.0, 0.55, 0.55, "#94aec7");
-    }
-    box(b.x, b.y, b.w, b.h, "rgba(186,216,242,0.28)");
+// Patrol and suspicion belong to each guard. The other states are shared by everyone.
+fn phase_of(g: i64) -> i64 {
+    return if w.phase == PATROL && w.guards[g].aware > 0.12 { SUSPICIOUS } else { w.phase };
 }
 
-// Top-down Solid Snake sneaking silhouette with tactical rig and fluttering bandana tails.
-fn draw_snake(x: f64, y: f64, face: f64, stride: f64, time: f64) {
-    let sway = sin(stride * 0.55) * 0.35;
-    // Soft Soliton tactical locator halo + contact shadow.
-    radial_glow(x, y, 6.2, "rgba(62,238,186,0.24)", "rgba(62,238,186,0.0)");
-    ring_w(x, y, 4.1, "rgba(92,245,200,0.45)", 0.55);
-    ell(x + 0.7, y + 1.1, 3.4, 2.8, "rgba(4,9,18,0.52)");
-
-    save();
-    translate(x, y);
-    rotate(face);
-    // Flowing dark-navy bandana tails trailing behind his head.
-    let wag = sin(time * 7.5 + stride * 0.4) * 0.85;
-    line_w(-1.8, -0.5, -5.2, -1.6 + wag, "#20405a", 0.85);
-    line_w(-1.8, 0.5, -4.8, 1.4 + wag * 0.8, "#2d5a7a", 0.75);
-    // Broad sneaking-suit shoulders and arms.
-    ell(-0.3, 0, 2.5, 3.5, "#1b2738");
-    ell(0.0, 0, 1.9, 2.8, "#384d66");
-    // Chest harness straps.
-    line_w(-1.2, -1.8, 1.0, -1.3, "#111824", 0.65);
-    line_w(-1.2, 1.8, 1.0, 1.3, "#111824", 0.65);
-    // Forward sneaking hands / suppressed SOCOM pistol.
-    ell(2.3, 1.5 + sway, 0.9, 0.8, "#c89b7b");
-    line_w(2.2, 1.5 + sway, 4.7, 1.2 + sway, "#141a24", 0.8);
-    // Head + hair + headband highlight.
-    ell(0.4, 0, 1.85, 1.85, "#2b211a");
-    arc_stroke(0.4, 0, 1.75, -1.3, 1.3, "#4f7fa3", 0.65);
-    ell(1.4, 0, 0.75, 1.05, "#e0b694");
-    restore();
+fn container(b: Box, colour: const u8[:]) {
+    let x = b.x + b.w / 2;
+    let y = b.y + b.h / 2;
+    shape3(BLOCK, x, y, 5, b.w, b.h, 10, colour, GRAIN);
+    shape3(BLOCK, x, y, 10.2, b.w - 0.9, b.h - 0.9, 0.9, "#dbe8f5", GRAIN);
+    // Ribs along the long sides, and steel posts at the corners.
+    let across = b.w > b.h;
+    let ribs = (max(b.w, b.h) / 3.2) as i64;
+    for i in 1..ribs {
+        let u = (i as f64) / ribs;
+        if across {
+            shape3(BLOCK, b.x + b.w * u, y, 4.6, 0.9, b.h + 0.7, 8.4, colour);
+        } else {
+            shape3(BLOCK, x, b.y + b.h * u, 4.6, b.w + 0.7, 0.9, 8.4, colour);
+        }
+    }
+    for i in 4 {
+        shape3(BLOCK, b.x + b.w * (i % 2), b.y + b.h * (i / 2), 5, 1.3, 1.3, 10.4, "#5d6b7f", METAL);
+    }
 }
 
-// Top-down Shadow Moses Genome Soldier silhouette in arctic camo parka & FAMAS rifle.
-fn draw_guard(gd: Guard, phase: i64) {
-    let sway = sin(gd.stride * 0.5) * 0.3;
-    ell(gd.x + 0.8, gd.y + 1.2, 3.6, 3.0, "rgba(4,9,18,0.55)");
-    save();
-    translate(gd.x, gd.y);
-    rotate(gd.face);
-    // Arctic winter parka shoulders (cool pale slate-white with dark webbing).
-    ell(-0.4, 0, 2.7, 3.8, "#293444");
-    ell(-0.2, 0, 2.2, 3.3, "#bfc9d6");
-    // Dark tactical vest & shoulder harness.
-    ell(-0.3, 0, 1.6, 2.4, "#4b5a6e");
-    line_w(-1.2, -2.0, 0.8, -1.8, "#232c38", 0.7);
-    line_w(-1.2, 2.0, 0.8, 1.8, "#232c38", 0.7);
-    // FAMAS rifle held forward along facing direction.
-    line_w(1.0, 1.5 + sway, 6.2, 1.1 + sway, "#141a24", 1.1);
-    line_w(2.2, 1.4 + sway, 4.4, 1.25 + sway, "#687a90", 0.45);
-    if phase == ALERT || phase == CAUTION {
-        // Subtle red weapon sight glint when actively hunting.
-        ell(6.3, 1.1 + sway, 0.55, 0.55, "#ff4d5f");
+// A snowed-in helipad behind a fence, with containers for cover.
+fn helipad(time: f64) {
+    shape3(BLOCK, 80, 52, -5, 420, 330, 5, "#b9cadd", GRAIN);
+    for i in 40 {
+        let x = (i % 8) * 20 + 10.0;
+        let y = (i / 8) * 20 + 10.0;
+        shape3(BLOCK, x, y, -1.5, 19.6, 19.6, 3, if scenic_seed(i) < 0.5 { "#7f90a6" } else { "#8898ad" }, GRAIN);
     }
-    // Hooded arctic helmet & balaclava visor slit.
-    ell(0.4, 0, 2.0, 2.0, "#dce4ef");
-    ell(0.2, 0, 1.55, 1.55, "#9aa8ba");
-    ell(1.45, 0, 0.85, 1.15, "#1b2230");
-    // Crisp phase-colored collar/headset dot.
-    ell(-0.8, -1.2, 0.55, 0.55, tone(phase));
-    restore();
+    // The landing mark.
+    hoop3(80, 52, 0.05, 25, 0.75, "#f4d35e");
+    for s in 2 { shape3(BLOCK, 72 + s * 16.0, 45, 0.05, 2.6, 13, 0.5, "#f4d35e"); }
+    for i in 60 {
+        // Drifts pile up round the edges and thin out toward the middle.
+        let a = i * 2.4;
+        let r = 0.98 + 0.16 * scenic_seed(i);
+        let size = 9 + 14 * scenic_seed(i + 50);
+        shape3(DRUM, 80 + 80 * cos(a) * r, 52 + 52 * sin(a) * r, 0, size * 1.6, size, 0.5 + scenic_seed(i + 9), "#f4faff", GRAIN, a);
+    }
+    for i in 11 {
+        let x = i * 17 - 5.0;
+        rod3(x, -3, 0, x, -3, 10, 0.55, "#5b6a7e", METAL);
+    }
+    for k in 3 { rod3(-6, -3, 3 + k * 3, 166, -3, 3 + k * 3, 0.25, "#8c9db3", METAL); }
+    for s in 2 {
+        let x = s * 176 - 8.0;
+        shape3(BLOCK, x, 8, 8, 7, 7, 16, "#5c6d84", GRAIN);
+        shape3(BLOCK, x, 8, 17, 9, 9, 2, "#e7f1fb", GRAIN);
+        shape3(BALL, x, 12, 14, 2, 2, 2, "#ff5a4a", NEON);
+    }
+    let colours = ["#a4483c", "#2f6f8f", "#a4483c", "#38705c", "#c48a34"];
+    for i in 5 {
+        container(WALLS[i], colours[i]);
+        wall3(WALLS[i].x, WALLS[i].y, WALLS[i].w, WALLS[i].h, 11);
+    }
 }
 
-// Iconic giant crisp MGS flashing crimson "!" alert popup or golden/orange "?" popup.
-fn draw_alert_icon(x: f64, y: f64, is_alert: bool, col: const u8[:], time: f64, shout: f64) {
-    let pop = if shout > 0.7 { 1.0 + 0.28 * sin((1.2 - shout) * 16.0) } else { 1.0 };
-    let flash = is_alert && ((time * 12.0) as i64) % 2 == 0;
-    let cx = x;
-    let cy = if is_alert { max(24.5, y - 11.0) } else { max(23.5, y - 10.5) };
-
-    save();
-    translate(cx, cy);
-    scale(pop, pop);
-    if is_alert {
-        // Glowing crimson radial halo behind the iconic MGS "!".
-        additive(true);
-        radial_glow(0, 0, 8.5, if flash { "rgba(255,220,90,0.55)" } else { "rgba(255,48,66,0.55)" }, "rgba(255,40,60,0.0)");
-        additive(false);
-        // Thick dark outline backing for ultra-crisp legibility over snow.
-        round_rect(-2.5, -6.4, 5.0, 8.2, 1.2, "#12060a");
-        ell(0, 4.1, 2.3, 2.3, "#12060a");
-        // Giant bold MGS "!" bar & dot.
-        let main_col = if flash { "#ffeb6b" } else { "#ff2e44" };
-        let hi_col = if flash { "#ffffff" } else { "#ff9470" };
-        round_rect(-1.7, -5.6, 3.4, 6.6, 0.8, main_col);
-        rect(-0.9, -4.9, 1.0, 5.1, hi_col);
-        ell(0, 4.1, 1.5, 1.5, main_col);
-        ell(-0.35, 3.7, 0.55, 0.55, hi_col);
-    } else {
-        // Crisp iconic MGS "?" inside a dark halo badge.
-        radial_glow(0, 0, 6.8, "rgba(255,204,70,0.34)", "rgba(255,204,70,0.0)");
-        round_rect(-4.1, -5.5, 8.2, 9.8, 2.2, "rgba(10,14,24,0.88)");
-        ring_w(0, -0.6, 4.4, col, 0.6);
-        label("?", 0, -4.7, col, 8.2, 1);
+fn sneaker() {
+    push3(w.px, w.py, 0, w.pface, 0, 0, 0.86);
+    scout3(w.pstride * 0.55, "#2c4a68", "#3b6286", false);
+    // Headband tails flick with each step.
+    for s in 2 {
+        let wag = sin(sim_time() * 7 + s * 2);
+        rod3(-3.8, s * 1.6 - 0.8, 11.4, -8.4, s * 3 - 1.5 + wag, 10.2 + 0.6 * wag, 0.42, "#7de3ff");
     }
-    restore();
+    pop3();
+}
+
+fn guard_figure(gd: Guard, p: i64) {
+    push3(gd.x, gd.y, 0, gd.face, 0, 0, 0.9);
+    scout3(gd.stride * 0.55, "#e4ebf3", "#cbd6e2", true);
+    carbine3();
+    shape3(BLOCK, -1.4, 0, 15, 2.4, 4.6, 1, tone(p), NEON);
+    pop3();
+    // The noticing bar floats over the head and fills from the left.
+    if gd.aware > 0.02 && w.phase != ALERT {
+        shape3(BLOCK, gd.x, gd.y, 17.5, 12, 1, 1.8, "#0c1524");
+        let full = 11.2 * gd.aware;
+        shape3(BLOCK, gd.x - 5.6 + full / 2, gd.y + 0.6, 17.5, full, 1, 1.2, tone(p), NEON);
+    }
+    if w.phase == ALERT {
+        // The famous exclamation mark, popping as the shout goes out.
+        let pop = 1 + 0.5 * clamp((w.shout - 0.8) / 0.4, 0.0, 1.0);
+        push3(gd.x, gd.y, 18, 0, 0.8, 0, pop);
+        shape3(ROUND, 0, 0, 6.6, 3, 1.4, 7, "#ff4a50", NEON);
+        shape3(ROUND, 0, 0, 0.6, 3, 1.4, 2.6, "#ff4a50", NEON);
+        pop3();
+    }
 }
 
 export "alert-states" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
@@ -603,148 +524,80 @@ export "alert-states" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool)
     }
     for i in steps { step(tick(replay()), instant); }
 
-    // Shadow Moses snowy military heliport 3D Blender diorama.
-    draw_image("blender/shadow-moses.webp", 0, 0, W, H);
-    // Subtle tactical cool-arctic contrast wash so Soliton cones & barriers pop sharply.
-    grad_rect(0, 0, W, H, "rgba(8,18,32,0.28)", "rgba(5,12,24,0.38)", false);
-
-    // Subtle Soliton Radar tactical grid lines across the heliport deck.
-    opacity(0.09);
-    for gx in 1..16 {
-        line_w(gx * 10.0, 17, gx * 10.0, H, "#7ef7d4", 0.35);
-    }
-    for gy in 2..10 {
-        line_w(0, gy * 10.0, W, gy * 10.0, "#7ef7d4", 0.35);
-    }
-    opacity(1);
-
-    // Each guard's Soliton vision cone, cleanly occluded by barriers.
+    // Night. Each guard's view is a torch in the colour of its state, and the containers stop it.
+    scene3(time, 0, 1.04, 0.93, "#0b1626", "#16263c", 80, 43, 0, 420);
+    night3(0.40);
+    helipad(time);
     let reach = if w.phase == CAUTION { 62.0 } else { 48.0 };
     for g in 2 {
         let gd = w.guards[g];
-        let c_phase = if w.phase == PATROL && gd.aware > 0.12 { SUSPICIOUS } else { w.phase };
-        save();
-        clip_sector(gd.x, gd.y, gd.face, HALF_VIEW * 2, reach);
-        for b in WALLS { shade_wall(gd.x, gd.y, reach, b); }
-        radial_glow(gd.x, gd.y, reach, cone_inner(c_phase), cone_outer(c_phase));
-        // Crisp Soliton range rings & side borders inside the occluded sector.
-        opacity(0.45);
-        arc_stroke(gd.x, gd.y, reach - 0.5, gd.face - HALF_VIEW, gd.face + HALF_VIEW, tone(c_phase), 0.75);
-        opacity(0.24);
-        arc_stroke(gd.x, gd.y, reach * 0.55, gd.face - HALF_VIEW, gd.face + HALF_VIEW, tone(c_phase), 0.45);
-        opacity(0.55);
-        line_w(gd.x, gd.y, gd.x + cos(gd.face - HALF_VIEW) * reach, gd.y + sin(gd.face - HALF_VIEW) * reach, tone(c_phase), 0.65);
-        line_w(gd.x, gd.y, gd.x + cos(gd.face + HALF_VIEW) * reach, gd.y + sin(gd.face + HALF_VIEW) * reach, tone(c_phase), 0.65);
-        opacity(1);
-        restore();
+        torch3(gd.x, gd.y, 10, gd.face, HALF_VIEW, reach, tone(phase_of(g)), 0.9);
+        guard_figure(gd, phase_of(g));
     }
+    sneaker();
+    torch3(w.px, w.py, 14, 0, PI, 9, "#9fe8ff", 0.5);
 
-    // Crisp beveled Shadow Moses steel barriers & crates.
-    for b in WALLS { draw_barrier(b); }
-
-    // Radio alert shout shockwave rings.
+    // The last place anyone saw the player, shared by both guards.
+    if w.phase == ALERT || w.phase == EVASION {
+        let c = tone(w.phase);
+        let r = 5 + 1.2 * sin(time * 7);
+        hoop3(w.lkp_x, w.lkp_y, 0.6, r, 0.4, c, NEON);
+        for k in 4 {
+            let a = k * PI / 2 + time;
+            rod3(w.lkp_x + cos(a) * r, w.lkp_y + sin(a) * r, 0.6, w.lkp_x + cos(a) * (r + 3), w.lkp_y + sin(a) * (r + 3), 0.6, 0.4, c, NEON);
+        }
+    }
     if w.shout > 0 {
         let u = (1.2 - w.shout) / 1.2;
-        opacity(1.0 - u);
-        ring_w(w.shout_x, w.shout_y, 3.0 + u * 62.0, "#ff3b52", 1.2);
-        ring_w(w.shout_x, w.shout_y, 1.5 + u * 44.0, "#ffd447", 0.65);
-        opacity(1);
+        hoop3(w.shout_x, w.shout_y, 1, 4 + u * 70, 0.9 * (1 - u), "#ff6a5e", NEON);
     }
-
-    // Last Known Position tactical marker during ALERT or EVASION.
-    if w.phase == ALERT || w.phase == EVASION {
-        let lcol = tone(w.phase);
-        let pulse = 3.8 + 1.2 * sin(time * 7.0);
-        ring_w(w.lkp_x, w.lkp_y, pulse, lcol, 0.7, 1.8, 1.4);
-        line_w(w.lkp_x - 3.2, w.lkp_y, w.lkp_x + 3.2, w.lkp_y, lcol, 0.7);
-        line_w(w.lkp_x, w.lkp_y - 3.2, w.lkp_x, w.lkp_y + 3.2, lcol, 0.7);
-        round_rect(w.lkp_x - 6.0, w.lkp_y + 4.4, 12.0, 4.6, 1.2, "rgba(8,12,22,0.82)");
-        label("LKP", w.lkp_x, w.lkp_y + 5.1, lcol, 3.2, 1);
-    }
-
-    // Gunfire muzzle flash & hot tracer streak.
     if w.shot_t > 0 {
-        let g = w.guards[w.shot_from];
-        let mx = g.x + cos(g.face) * 5.8;
-        let my = g.y + sin(g.face) * 5.8;
-        additive(true);
-        radial_glow(mx, my, 5.5, "rgba(255,230,130,0.9)", "rgba(255,150,40,0.0)");
-        line_w(mx, my, w.shot_x, w.shot_y, "rgba(255,196,64,0.85)", 1.6);
-        line_w(mx, my, w.shot_x, w.shot_y, "#ffffff", 0.6);
-        radial_glow(w.shot_x, w.shot_y, 3.5, "rgba(255,210,120,0.8)", "rgba(255,100,40,0.0)");
-        additive(false);
+        let gd = w.guards[w.shot_from];
+        let mx = gd.x + cos(gd.face) * 11;
+        let my = gd.y + sin(gd.face) * 11;
+        rod3(mx, my, 6.4, w.shot_x, w.shot_y, 6, 0.35, "#fff0b0", NEON);
+        shape3(GEM, mx, my, 6.4, 5, 5, 5, "#ffd76a", NEON, time * 9);
     }
+    finish3();
 
-    // Sneaking Solid Snake & patrolling Genome Soldiers.
-    draw_snake(w.px, w.py, w.pface, w.pstride, time);
     for g in 2 {
         let gd = w.guards[g];
-        let g_phase = if w.phase == PATROL && gd.aware > 0.12 { SUSPICIOUS } else { w.phase };
-        draw_guard(gd, g_phase);
-
-        // Sleek awareness meter above each guard when noticing or alert.
-        if gd.aware > 0.02 || w.phase == ALERT {
-            let by = max(18.5, gd.y - 7.8);
-            round_rect(gd.x - 6.6, by - 0.5, 13.2, 2.8, 1.0, "rgba(6,10,18,0.88)");
-            rect(gd.x - 6.0, by, 12.0, 1.8, "#1b2638");
-            let fill_col = if gd.aware > 0.99 || w.phase == ALERT { "#ff3b52" } else { "#ffd447" };
-            rect(gd.x - 6.0, by, 12.0 * gd.aware, 1.8, fill_col);
-        }
-
-        // Iconic MGS "!" / "?" popups.
-        if w.phase == ALERT {
-            draw_alert_icon(gd.x, gd.y, true, "#ff3b52", time, w.shout);
-        } else if w.phase == EVASION {
-            draw_alert_icon(gd.x, gd.y, false, "#ff8c2e", time, 0);
-        } else if w.phase == PATROL && gd.aware > 0.12 {
-            draw_alert_icon(gd.x, gd.y, false, "#ffd447", time, 0);
+        if phase_of(g) == SUSPICIOUS || w.phase == EVASION {
+            let c = tone(phase_of(g));
+            let x = screen3(0, gd.x, gd.y, 24);
+            let y = screen3(1, gd.x, gd.y, 24);
+            label("?", x + 0.4, y - 5.6, "#0a1220", 11, 1);
+            label("?", x, y - 6, c, 11, 1);
         }
     }
-
-    // Light drifting Shadow Moses snow flurries.
-    opacity(0.45);
-    for s in 18 {
-        let sx = ((s * 37.3 + time * (11.0 + (s % 4) * 3.5)) % 164.0) - 2.0;
-        let sy = 18.0 + ((s * 23.7 + time * (8.0 + (s % 3) * 2.5)) % 84.0);
-        ell(sx, sy, 0.55 + (s % 2) * 0.25, 0.55 + (s % 2) * 0.25, "#eaf6ff");
+    opacity(0.7);
+    for s in 34 {
+        let near = 0.35 + 0.5 * scenic_seed(s);
+        let x = (scenic_seed(s + 40) * 170 + time * 16 * near + 2 * sin(time + s)) % 170.0 - 5;
+        let y = (scenic_seed(s + 80) * 110 + time * 22 * near) % 110.0 - 5;
+        ell(x, y, near * 0.7, near * 0.7, "#eaf6ff");
     }
     opacity(1);
 
-    // Sleek MGS Soliton Phase Header.
+    // The state machine itself: one plate per state, with the timer under it.
     var shown = w.phase;
     if w.phase == PATROL && most_aware() > 0.12 { shown = SUSPICIOUS; }
-    let active_col = tone(shown);
-
-    grad_rect(0, 0, W, 17.5, "rgba(5,11,18,0.94)", "rgba(8,16,26,0.86)", false);
-    rect(0, 17.2, W, 0.65, active_col);
-
+    let c = tone(shown);
+    grad_rect(0, 0, W, 18, "rgba(5,10,20,0.95)", "rgba(5,10,20,0.70)", false);
     for k in 5 {
-        let x = 3.5 + k * 31.0;
+        let x = 3 + k * 31.0;
         let skip = instant && (k == SUSPICIOUS || k == EVASION || k == CAUTION);
-        let is_cur = k == shown;
         opacity(if skip { 0.22 } else { 1.0 });
-        round_rect(x, 2.0, 29.0, 8.2, 1.5, if is_cur { tone(k) } else { "#132030" });
-        if !is_cur {
-            box(x + 0.2, 2.2, 28.6, 7.8, "rgba(110,160,196,0.22)");
-        }
-        let sz = if k == SUSPICIOUS { 3.3 } else { 3.7 };
-        let ty = if k == SUSPICIOUS { 4.3 } else { 4.0 };
-        label(name_of(k), x + 14.5, ty, if is_cur { "#060c14" } else { "#8aa6be" }, sz, 1);
+        round_rect(x, 2, 30, 8.4, 1.6, if k == shown { tone(k) } else { "#17253a" });
+        label(name_of(k), x + 15, if k == SUSPICIOUS { 4.4 } else { 4.1 }, if k == shown { "#07101c" } else { "#8ea6c2" }, if k == SUSPICIOUS { 3.5 } else { 4.0 }, 1);
         opacity(1);
     }
-
-    // Countdown timer track + numeric Soliton countdown.
     let timed = w.phase != PATROL;
-    let bar_w = if timed { 134.0 } else { 153.0 };
-    round_rect(3.5, 12.2, bar_w, 3.0, 1.0, "#122030");
+    let track = if timed { 138.0 } else { 154.0 };
+    round_rect(3, 12.4, track, 3, 1.5, "#17253a");
     var fill = 0.0;
     if shown == SUSPICIOUS { fill = most_aware(); } else if timed { fill = w.timer / w.total; }
-    let fw = bar_w * clamp(fill, 0.0, 1.0);
-    if fw > 0.5 {
-        round_rect(3.5, 12.2, fw, 3.0, 1.0, active_col);
-    }
-    if timed {
-        round_rect(140.0, 11.4, 16.5, 4.6, 1.0, "rgba(12,22,34,0.92)");
-        label_number(max(0.0, w.timer), 1, 154.8, 12.0, active_col, 3.6, 2);
-    }
+    let full = track * clamp(fill, 0.0, 1.0);
+    if full > 3 { round_rect(3, 12.4, full, 3, 1.5, c); }
+    if timed { label_number(max(0.0, w.timer), 1, 157, 11.6, c, 4.6, 2); }
 }
