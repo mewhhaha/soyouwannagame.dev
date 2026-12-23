@@ -131,7 +131,21 @@ function mesh(kind: number) {
       }
     }
   }
-  return new Float32Array(out);
+  // Faces share corners. Name each one once, so the graphics card works it out once.
+  const seen = new Map<string, number>();
+  const corners: number[] = [];
+  const order: number[] = [];
+  for (let i = 0; i < out.length; i += 6) {
+    const corner = out.slice(i, i + 6).map((v) => Math.fround(v) + 0);
+    const key = corner.join();
+    let at = seen.get(key);
+    if (at === undefined) {
+      seen.set(key, (at = seen.size));
+      corners.push(...corner);
+    }
+    order.push(at);
+  }
+  return { corners: new Float32Array(corners), order: new Uint16Array(order) };
 }
 
 const header = `#version 300 es
@@ -262,11 +276,30 @@ void main(){
  uv=vec2((gl_VertexID<<1)&2,gl_VertexID&2);
  gl_Position=vec4(uv*2.-1.,0.,1.);
 }`;
+// Glow is a wide blur, so half the width and height is plenty.
+const halo =
+  header +
+  `
+in vec2 uv;
+uniform sampler2D scene;
+out vec4 pixel;
+void main(){
+ vec2 scale=1./vec2(textureSize(scene,0));
+ vec3 glow=vec3(0.);
+ vec2 dir=vec2(1.,0.);
+ for(int i=0;i<12;i++){
+   float t=float(i)/12.;
+   vec4 tap=textureLod(scene,uv+dir*scale*(4.+t*t*42.),2.+t*2.);
+   glow+=tap.rgb*tap.a;
+   dir=mat2(-.7374,.6755,-.6755,-.7374)*dir;
+ }
+ pixel=vec4(glow/12.,1.);
+}`;
 const finish =
   header +
   `
 in vec2 uv;
-uniform sampler2D scene,depth;
+uniform sampler2D scene,depth,halo;
 uniform vec3 top,bottom;
 out vec4 pixel;
 void main(){
@@ -274,16 +307,14 @@ void main(){
  float d=texture(depth,uv).r;
  vec4 c=textureLod(scene,uv,.19);
  vec3 colour=d==1.?mix(bottom,top,uv.y):c.rgb;
- vec3 glow=vec3(0.);
+ vec3 glow=texture(halo,uv).rgb*12.;
  float occlusion=0.;
  vec2 dir=vec2(1.,0.);
- for(int i=0;i<12;i++){
+ if(d<1.)for(int i=0;i<12;i++){
    vec2 stepUV=dir*scale;
    float t=float(i)/12.;
    float delta=(d-texture(depth,uv+stepUV*(2.+t*13.)).r)*840.;
    occlusion+=smoothstep(.24,1.9,delta)*(1.-smoothstep(2.,9.,delta));
-   vec4 tap=textureLod(scene,uv+stepUV*(4.+t*t*42.),2.+t*2.);
-   glow+=tap.rgb*tap.a;
    dir=mat2(-.7374,.6755,-.6755,-.7374)*dir;
  }
  if(d<1. && min(c.r,min(c.g,c.b))<.91)colour*=1.-occlusion*.044;
@@ -296,9 +327,9 @@ void main(){
 
 function createRenderer() {
   const canvas = document.createElement("canvas");
-  const w = (canvas.width = 960),
-    h = (canvas.height = 600),
-    size = 1536;
+  let w = (canvas.width = 960),
+    h = (canvas.height = 600);
+  const size = 1536;
   const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false })!;
   if (!gl) throw Error("3D lessons require WebGL 2");
   function program(vs: string, fs: string) {
@@ -327,27 +358,29 @@ function createRenderer() {
   }
   const solid = program(vertex, surface),
     shade = program(vertex, header + "void main(){}"),
+    bloom = program(fullscreen, halo),
     post = program(fullscreen, finish);
-  function texture(width: number, height: number, depth: boolean, shadow = false) {
+  function texture(width: number, height: number, depth: boolean, shadow = false, levels = depth ? 1 : 6) {
     const tex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.texStorage2D(gl.TEXTURE_2D, depth ? 1 : 6, depth ? gl.DEPTH_COMPONENT24 : gl.RGBA8, width, height);
+    gl.texStorage2D(gl.TEXTURE_2D, levels, depth ? gl.DEPTH_COMPONENT24 : gl.RGBA8, width, height);
     const filter = depth && !shadow ? gl.NEAREST : gl.LINEAR;
     const set = (p: number, value: number) => gl.texParameteri(gl.TEXTURE_2D, p, value);
-    set(gl.TEXTURE_MIN_FILTER, depth ? filter : gl.LINEAR_MIPMAP_LINEAR);
+    set(gl.TEXTURE_MIN_FILTER, levels > 1 ? gl.LINEAR_MIPMAP_LINEAR : filter);
     set(gl.TEXTURE_MAG_FILTER, filter);
     set(gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     set(gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     if (shadow) set(gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
     return tex;
   }
-  const shadowMap = texture(size, size, true, true),
-    colour = texture(w, h, false),
-    depth = texture(w, h, true);
+  const shadowMap = texture(size, size, true, true);
+  let colour = texture(w, h, false),
+    depth = texture(w, h, true),
+    soft = texture(w / 2, h / 2, false, false, 1);
   function framebuffer(d: WebGLTexture | null, c?: WebGLTexture | null) {
     const f = gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, f);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, d, 0);
+    if (d) gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, d, 0);
     if (c) gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, c, 0);
     else {
       gl.drawBuffers([gl.NONE]);
@@ -357,14 +390,17 @@ function createRenderer() {
       throw Error("Incomplete miniature framebuffer");
     return f;
   }
-  const lights = framebuffer(shadowMap),
-    scene = framebuffer(depth, colour);
+  const lights = framebuffer(shadowMap);
+  let scene = framebuffer(depth, colour),
+    glow = framebuffer(null, soft);
   const batches = Array.from({ length: 10 }, (_, kind) => {
     const vao = gl.createVertexArray();
     gl.bindVertexArray(vao);
     const geo = mesh(kind);
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-    gl.bufferData(gl.ARRAY_BUFFER, geo, gl.STATIC_DRAW);
+    gl.bufferData(gl.ARRAY_BUFFER, geo.corners, gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, geo.order, gl.STATIC_DRAW);
     const buffer = gl.createBuffer();
     for (let i = 0; i < 7; i++) {
       if (i === 2) gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
@@ -372,7 +408,7 @@ function createRenderer() {
       gl.vertexAttribPointer(i, i === 6 ? 4 : 3, gl.FLOAT, false, i < 2 ? 24 : 64, 12 * (i < 2 ? i : i - 2));
       if (i >= 2) gl.vertexAttribDivisor(i, 1);
     }
-    return { vao, buffer, vertices: geo.length / 6, data: new Float32Array(1024), used: 0 };
+    return { vao, buffer, vertices: geo.order.length, data: new Float32Array(1024), used: 0 };
   });
   let frame = identity;
   const stack: Basis[] = [];
@@ -415,11 +451,25 @@ function createRenderer() {
         gl.bindBuffer(gl.ARRAY_BUFFER, b.buffer);
         gl.bufferData(gl.ARRAY_BUFFER, b.data, gl.STREAM_DRAW, 0, b.used);
       }
-      gl.drawArraysInstanced(gl.TRIANGLES, 0, b.vertices, b.used / 16);
+      gl.drawElementsInstanced(gl.TRIANGLES, b.vertices, gl.UNSIGNED_SHORT, 0, b.used / 16);
     }
   }
   return {
     gl,
+    /** Draw fewer pixels, for a device that can't keep up. */
+    resize(detail: number) {
+      if (w === Math.round(960 * detail)) return;
+      w = canvas.width = Math.round(960 * detail);
+      h = canvas.height = Math.round(600 * detail);
+      for (const buffer of [scene, glow]) gl.deleteFramebuffer(buffer);
+      for (const tex of [colour, depth, soft]) gl.deleteTexture(tex);
+      gl.activeTexture(gl.TEXTURE0);
+      colour = texture(w, h, false);
+      depth = texture(w, h, true);
+      soft = texture(w / 2, h / 2, false, false, 1);
+      scene = framebuffer(depth, colour);
+      glow = framebuffer(null, soft);
+    },
     begin(
       t: number,
       a: number,
@@ -534,17 +584,25 @@ function createRenderer() {
       gl.uniform4fv(solid.at("drops[0]"), drops);
       gl.uniform1i(solid.at("count"), count);
       draw(false);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.disable(gl.DEPTH_TEST);
       gl.bindVertexArray(null);
+      gl.bindTexture(gl.TEXTURE_2D, colour);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, glow);
+      gl.viewport(0, 0, w / 2, h / 2);
+      gl.useProgram(bloom.p);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, w, h);
       gl.useProgram(post.p);
       gl.uniform3fv(post.at("top"), top);
       gl.uniform3fv(post.at("bottom"), bottom);
-      gl.bindTexture(gl.TEXTURE_2D, colour);
-      gl.generateMipmap(gl.TEXTURE_2D);
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, depth);
       gl.uniform1i(post.at("depth"), 1);
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_2D, soft);
+      gl.uniform1i(post.at("halo"), 2);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       ctx.drawImage(canvas, 0, 0, 160, 100);
     },
@@ -552,6 +610,11 @@ function createRenderer() {
 }
 
 let shared: ReturnType<typeof createRenderer> | undefined;
+let detail = 1;
+/** Lessons share one renderer, so each sets its size just before drawing. */
+export function sizeMiniatures(value: number) {
+  detail = value;
+}
 export function miniatureImports(str: (value: bigint) => string, ctx: CanvasRenderingContext2D) {
   return {
     scene3(
@@ -567,6 +630,7 @@ export function miniatureImports(str: (value: bigint) => string, ctx: CanvasRend
       d: number,
     ) {
       if (!shared || shared.gl.isContextLost()) shared = createRenderer();
+      shared.resize(detail);
       shared.begin(t, a, e, k, str(top), str(bottom), x, y, z, d);
     },
     shape3: (

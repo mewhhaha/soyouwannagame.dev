@@ -10,6 +10,10 @@ import gfx;
 // The noise comes from a small table built here: two bytes per cell, a Worley value (round puffs)
 // and a plain random value. The table is 32 x 32 x 32 cells and wraps around. It is stored as one
 // strip of 33-texel-wide layers, one layer per height, so the card's own blending does the work.
+//
+// Marching is by far the slowest part, and clouds are soft. So the march runs on a picture with half
+// the width and height, a quarter of the pixels, and a second shader stretches that over the sharp
+// sky, sea and airship. Games do the same.
 
 let CLOUDS = embed_shader("frag", """
     #version 450
@@ -31,13 +35,33 @@ let CLOUDS = embed_shader("frag", """
     // How far a ray goes before the haze has swallowed everything.
     const float FAR = 26.0;
     // How many steps the view ray takes through the slab, and the light ray towards the sun.
-    const int STEPS = 80;
+    const int STEPS = 52;
     const int LIGHT_STEPS = 5;
 
-    // Colours of the sun, the haze at the horizon and the sky overhead. Set in main for this sun height.
+    // Colours of the sun, the haze at the horizon and the sky overhead for this sun height.
+    // A low sun makes everything warm: blend from the sunset colours to the daytime ones.
     vec3 sun_col;
     vec3 hz_col;
     vec3 top_col;
+    void set_colours() {
+        float up = smoothstep(0.0, 0.6, knobs.y);
+        sun_col = mix(vec3(1.0, 0.36, 0.14), vec3(1.0, 0.93, 0.82), up);
+        hz_col = mix(vec3(0.98, 0.42, 0.34), vec3(0.62, 0.78, 0.96), up);
+        top_col = mix(vec3(0.10, 0.10, 0.36), vec3(0.08, 0.27, 0.74), up);
+    }
+
+    // The ray through this pixel.
+    vec3 ray() {
+        vec2 p = uv * vec2(160.0, 100.0);
+        return normalize(vec3(p.x - 80.0, HORIZON - p.y, FOCAL));
+    }
+
+    // Four different ray starts, repeated over every 2 x 2 pixels. Between them they cover the gaps
+    // of one step evenly, and the stretch later averages exactly these four.
+    float stagger() {
+        vec2 odd = mod(floor(gl_FragCoord.xy), 2.0);
+        return 0.125 + 0.5 * abs(odd.x - odd.y) + 0.25 * odd.y;
+    }
 
     // One layer of the noise table, blended smoothly. A smoothstep on the sample point makes
     // the card's plain linear blend smooth too. y picks the layer.
@@ -98,25 +122,23 @@ let CLOUDS = embed_shader("frag", """
     }
 
     // March one ray through the slab. The light comes back already multiplied by opacity.
-    vec4 march(vec3 d, float jitter, float stop, out float seen_ship) {
+    vec4 march(vec3 d, float jitter) {
         float c = dot(d, sun.xyz);
         float wind = sun.w * 0.9;
         // Where the ray leaves the slab. The steps grow with distance: near clouds need the detail.
         float t1 = min(FAR, (d.y > 0.0 ? SLAB_HIGH : SLAB_LOW) / d.y);
         float grow = pow(1.0 + t1 / 2.2, 1.0 / float(STEPS));
         float dt = 2.2 * (grow - 1.0);
-        // A different start for every pixel turns the banding between steps into fine grain.
-        float t = dt * (jitter * 0.9 + 0.05);
+        // Neighbouring pixels start at different depths, which hides the banding between steps. They
+        // spread over two steps, because a ray crosses empty sky two steps at a time.
+        float t = dt * 2.0 * jitter;
         float trans = 1.0;
         vec3 light = vec3(0.0);
         vec3 ambient = mix(hz_col, top_col, 0.5);
         // A sun near the horizon shines along the slab, so thin it out a little or everything goes black.
         float beer_k = 0.42 + 0.45 * min(1.0, sun.y * 3.0);
         float hg = 0.5 * phase(c, 0.6) + 0.5 * phase(c, -0.15);
-        seen_ship = 1.0;
         for (int s = 0; s < STEPS; s++) {
-            // Remember how clear the way was up to the airship.
-            if (t < stop) seen_ship = trans;
             vec3 p = d * t + vec3(wind * 0.35, 0.0, wind * 0.55);
             float h = (p.y - SLAB_LOW) / (SLAB_HIGH - SLAB_LOW);
             // Cheap test first: skip the detail where the weather map says there is nothing.
@@ -162,6 +184,49 @@ let CLOUDS = embed_shader("frag", """
         return vec4(light, 1.0 - trans);
     }
 
+    void main() {
+        set_colours();
+        // The picture holds nothing brighter than 1, which would end up white anyway.
+        color = march(ray(), stagger());
+    }
+    """);
+
+// The sharp half: sky, sea and airship at full size, with the soft picture of the clouds on top.
+let SKY = embed_shader("frag", """
+    #version 450
+    layout(location = 0) in vec2 uv;
+    layout(location = 0) out vec4 color;
+    layout(set = 2, binding = 0) uniform sampler2D clouds;
+    layout(set = 3, binding = 0) uniform Numbers {
+        vec4 sun;    // direction towards the sun (x, y, z), time
+        vec4 knobs;  // coverage, sun height, light march on
+    };
+
+    // Where the horizon sits on screen and how far the camera zooms, in stage pixels.
+    const float HORIZON = 50.0;
+    const float FOCAL = 105.0;
+
+    // Colours of the sun, the haze at the horizon and the sky overhead for this sun height.
+    // A low sun makes everything warm: blend from the sunset colours to the daytime ones.
+    vec3 sun_col;
+    vec3 hz_col;
+    vec3 top_col;
+    void set_colours() {
+        float up = smoothstep(0.0, 0.6, knobs.y);
+        sun_col = mix(vec3(1.0, 0.36, 0.14), vec3(1.0, 0.93, 0.82), up);
+        hz_col = mix(vec3(0.98, 0.42, 0.34), vec3(0.62, 0.78, 0.96), up);
+        top_col = mix(vec3(0.10, 0.10, 0.36), vec3(0.08, 0.27, 0.74), up);
+    }
+
+    // The ray through this pixel.
+    vec3 ray() {
+        vec2 p = uv * vec2(160.0, 100.0);
+        return normalize(vec3(p.x - 80.0, HORIZON - p.y, FOCAL));
+    }
+
+    // A random number for this pixel, to jitter the ray starts.
+    float grain() { return fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))); }
+
     // A small airship to give the clouds a size: distance to its hull, and which part is nearest.
     vec2 airship(vec3 p) {
         float hull = (length(p / vec3(1.0, 0.36, 0.36)) - 1.0) * 0.36;
@@ -177,19 +242,19 @@ let CLOUDS = embed_shader("frag", """
         return hit;
     }
 
-    void main() {
-        // A low sun makes everything warm: blend from the sunset colours to the daytime ones.
-        float up = smoothstep(0.0, 0.6, knobs.y);
-        sun_col = mix(vec3(1.0, 0.36, 0.14), vec3(1.0, 0.93, 0.82), up);
-        hz_col = mix(vec3(0.98, 0.42, 0.34), vec3(0.62, 0.78, 0.96), up);
-        top_col = mix(vec3(0.10, 0.10, 0.36), vec3(0.08, 0.27, 0.74), up);
+    // Stretch the small picture. Four blended reads around the spot average the four ray starts, so
+    // the cloud comes out as smooth as if every ray had taken four times the steps.
+    vec4 stretch(vec2 at) {
+        vec2 px = 0.5 / vec2(textureSize(clouds, 0));
+        return 0.25 * (texture(clouds, at + px * vec2(-1.0, -1.0)) + texture(clouds, at + px * vec2(1.0, -1.0))
+                     + texture(clouds, at + px * vec2(-1.0, 1.0)) + texture(clouds, at + px * vec2(1.0, 1.0)));
+    }
 
-        vec2 p = uv * vec2(160.0, 100.0);
-        // The ray through this pixel.
-        vec3 d = normalize(vec3(p.x - 80.0, HORIZON - p.y, FOCAL));
+    void main() {
+        set_colours();
+        vec3 d = ray();
         float c = dot(d, sun.xyz);
-        // A random number for this pixel, to jitter the ray starts.
-        float jitter = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
+        float jitter = grain();
 
         // Sky: horizon haze up to deep blue, and a glow around the sun with its disc on top.
         vec3 col = mix(hz_col, top_col, sqrt(clamp(d.y * 2.2, 0.0, 1.0)));
@@ -237,11 +302,9 @@ let CLOUDS = embed_shader("frag", """
             }
         }
 
-        float clear;
-        vec4 cloud = march(d, jitter, ship_t, clear);
-        // The light of the clouds behind the ship is hidden by it. Clouds in front cover it.
-        vec3 sky_through = col * (1.0 - cloud.a) + cloud.rgb;
-        col = ship_t < 1e4 ? mix(cloud.rgb * (1.0 - clear), ship_col, clear) : sky_through;
+        vec4 cloud = stretch(uv);
+        // The ship flies in the clear air in front of the clouds, so it simply covers them.
+        col = ship_t < 1e4 ? ship_col : col * (1.0 - cloud.a) + cloud.rgb;
 
         // Squash very bright light so the sun and sunlit tops do not clip, then a square root for gamma.
         col = sqrt(clamp(col / (1.0 + 0.3 * col) * 1.3, 0.0, 1.0));
@@ -252,7 +315,14 @@ let CLOUDS = embed_shader("frag", """
 
 struct Numbers { sun: float4, knobs: float4 }
 
+// The size of the soft picture: half of 960 x 600 each way.
+let SOFT_W = 480;
+let SOFT_H = 300;
+
+var march = gfx::Pipeline { 0 };
 var effect = gfx::Pipeline { 0 };
+var soft = gfx::Texture { 0 };
+var soft_sampler = gfx::Sampler { 0 };
 var table = gfx::Texture { 0 };
 var table_sampler = gfx::Sampler { 0 };
 var built = false;
@@ -308,7 +378,10 @@ fn bake() -> u8[>..] {
 export "volumetric-clouds" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     if !gpu_ready() { return; }
     if !built {
-        effect = screen_shader(CLOUDS);
+        march = screen_shader(CLOUDS);
+        effect = screen_shader(SKY);
+        soft = gfx::texture2d(SOFT_W, SOFT_H, gfx::RGBA8, gfx::SAMPLED | gfx::COLOR_TARGET);
+        soft_sampler = gfx::sampler(gfx::LINEAR, gfx::CLAMP);
         table = gfx::texture2d(1056, 32);
         let texels = bake();
         gfx::update_texture(table, texels[..]);
@@ -322,13 +395,26 @@ export "volumetric-clouds" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: 
     let az = if hover { (px / 160.0 - 0.5) * 1.8 } else { 0.35 };
     let el = 0.02 + height * 1.0;
 
-    gfx::begin_screen(float4 { 0.0, 0.0, 0.0, 1.0 });
-    gfx::bind(effect);
-    gfx::bind_texture(gfx::FRAGMENT, 0, table, table_sampler);
-    gfx::uniforms(gfx::FRAGMENT, 0, Numbers {
+    let numbers = Numbers {
         float4 { (cos(el) * sin(az)) as f32, sin(el) as f32, (cos(el) * cos(az)) as f32, time as f32 },
         float4 { coverage as f32, height as f32, if toggle("light") { 1.0 } else { 0.0 }, 0.0 },
-    });
+    };
+
+    // The clouds, on the small picture.
+    var pass = gfx::PassDesc { .. };
+    pass.color[0] = soft;
+    gfx::begin_pass(pass);
+    gfx::bind(march);
+    gfx::bind_texture(gfx::FRAGMENT, 0, table, table_sampler);
+    gfx::uniforms(gfx::FRAGMENT, 0, numbers);
+    gfx::draw(3);
+    gfx::end_pass();
+
+    // Everything else, on the screen.
+    gfx::begin_screen(float4 { 0.0, 0.0, 0.0, 1.0 });
+    gfx::bind(effect);
+    gfx::bind_texture(gfx::FRAGMENT, 0, soft, soft_sampler);
+    gfx::uniforms(gfx::FRAGMENT, 0, numbers);
     gfx::draw(3);
     gfx::end_pass();
     gpu_present();

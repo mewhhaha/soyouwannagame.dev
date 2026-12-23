@@ -89,10 +89,105 @@ let SUN_B = [0.55, 0.24, 0.42, 1.0, 0.22, 1.0];
 // ---- drawing the glow ----
 // The shader is only told the seed's shape numbers and where the camera is. It fills in the haze
 // of unresolved stars, dust and gas between the 256 you can visit, using the same spiral.
+// The disc glows softly and is slow to add up, so it is drawn on a picture with half the width and
+// height, a quarter of the pixels. The next shader stretches it and adds everything sharp.
+let GLOW = embed_shader("frag", """
+    #version 450
+    layout(location = 0) in vec2 uv;
+    layout(location = 0) out vec4 color;
+    layout(set = 3, binding = 0) uniform Numbers {
+        vec4 shape;       // arms, twist, a number for colours, time
+        vec4 eye;         // where the camera is, and how close it is to the star it visits
+        vec4 ahead;       // the way it looks
+        vec4 across;      // its right
+        vec4 above;       // its up
+        vec4 sun;         // the star it visits, and that star's radius
+        vec4 sun_colour;
+        vec4 planets[4];  // place and radius
+        vec4 skins[4];    // colour, and 1 for a planet with a ring
+    };
+
+    float hash(vec2 p) {
+        p = fract(p * vec2(0.1031, 0.1030));
+        p += dot(p, p.yx + 33.33);
+        return fract((p.x + p.y) * p.x);
+    }
+    float noise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        vec2 u = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
+                   mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+    }
+
+    // The disc at p: rgb is the light it gives off, a is how much dust is in the way.
+    vec4 disc(vec3 p) {
+        float r = length(p.xz);
+        float turn = atan(p.z, p.x);
+        // Distance along the spiral. The stars were placed with this same formula.
+        float wave = 0.5 + 0.5 * cos(shape.x * (turn - r * shape.y));
+        float trail = 0.5 + 0.5 * cos(shape.x * (turn - r * shape.y + 0.30));
+        vec2 q = p.xz * 9.0;
+        float puff = noise(q) * 0.55 + noise(q * 2.7 + 3.0) * 0.30 + noise(q * 7.1) * 0.15;
+        float arm = pow(wave, 2.4) * smoothstep(0.02, 0.16, r);
+        float thin = exp(-abs(p.y) * (105.0 - 40.0 * arm));
+        float edge = smoothstep(1.12, 0.55, r);
+        vec3 cool = mix(vec3(0.22, 0.42, 1.0), vec3(0.40, 0.24, 1.0), shape.z);
+        vec3 hot = mix(vec3(1.0, 0.22, 0.42), vec3(0.15, 0.95, 0.80), step(0.62, fract(shape.z * 7.0)));
+        vec3 light = cool * (0.55 + 5.2 * arm * smoothstep(0.22, 0.80, puff)) * edge * thin;
+        // Knots of glowing gas along the arms, and clusters of young stars inside them.
+        float knot = smoothstep(0.58, 0.92, noise(p.xz * 17.0 + 20.0)) * arm * (0.35 + 1.1 * noise(p.xz * 60.0));
+        light += hot * knot * 7.0 * edge * thin;
+        // The bulge of old yellow stars.
+        float core = exp(-dot(p * vec3(1.0, 2.6, 1.0), p * vec3(1.0, 2.6, 1.0)) * 75.0);
+        light += vec3(1.0, 0.62, 0.30) * core * 5.0 + vec3(1.0, 0.88, 0.70) * core * core * core * 16.0;
+        light += vec3(1.0, 0.58, 0.34) * exp(-r * 5.0) * 4.0 * thin;
+        // Dust collects on the inner edge of each arm.
+        float dust = pow(trail, 5.0) * smoothstep(0.30, 0.65, puff) * edge * smoothstep(0.07, 0.18, r) * exp(-abs(p.y) * 110.0);
+        return vec4(light, dust * 60.0);
+    }
+
+    void main() {
+        vec2 s = (uv - 0.5) * vec2(1.6, -1.0);
+        vec3 ro = eye.xyz;
+        vec3 rd = normalize(ahead.xyz * 1.25 + across.xyz * s.x + above.xyz * s.y);
+        float visit = eye.w;
+
+        // Step through the slab the galaxy fills, adding light and letting dust absorb it.
+        const float HALF = 0.055;
+        float t0 = (-HALF * sign(rd.y) - ro.y) / rd.y, t1 = (HALF * sign(rd.y) - ro.y) / rd.y;
+        t0 = max(t0, 0.0);
+        t1 = min(t1, 3.6);
+        vec3 col = vec3(0.0);
+        float through = 1.0;
+        if (t1 > t0) {
+            const int STEPS = 30;
+            float pace = (t1 - t0) / float(STEPS);
+            // Four different starts, repeated over every 2 x 2 pixels. The stretch averages them.
+            vec2 odd = mod(floor(gl_FragCoord.xy), 2.0);
+            float t = t0 + pace * (0.125 + 0.5 * abs(odd.x - odd.y) + 0.25 * odd.y);
+            for (int i = 0; i < STEPS; i++) {
+                vec3 p = ro + rd * t;
+                if (dot(p.xz, p.xz) < 1.3) {
+                    vec4 d = disc(p);
+                    // Up close, the haze thins out so it does not drown the star being visited.
+                    float fade = mix(1.0, smoothstep(0.02, 0.35, t) * 0.55, visit);
+                    through *= exp(-d.a * pace * fade);
+                    col += d.rgb * pace * through * 4.4 * fade;
+                }
+                t += pace;
+            }
+        }
+        // The picture stores 0 to 1. The square root leaves room for light up to 4, and keeps the dark end fine.
+        color = vec4(sqrt(min(col * 0.25, 1.0)), through);
+    }
+    """);
+
 let GALAXY = embed_shader("frag", """
     #version 450
     layout(location = 0) in vec2 uv;
     layout(location = 0) out vec4 color;
+    layout(set = 2, binding = 0) uniform sampler2D glow;
     layout(set = 3, binding = 0) uniform Numbers {
         vec4 shape;       // arms, twist, a number for colours, time
         vec4 eye;         // where the camera is, and how close it is to the star it visits
@@ -135,33 +230,6 @@ let GALAXY = embed_shader("frag", """
         return c * 0.8 + vec3(0.05, 0.018, 0.085) * veil + vec3(0.004, 0.005, 0.014);
     }
 
-    // The disc at p: rgb is the light it gives off, a is how much dust is in the way.
-    vec4 disc(vec3 p) {
-        float r = length(p.xz);
-        float turn = atan(p.z, p.x);
-        // Distance along the spiral. The stars were placed with this same formula.
-        float wave = 0.5 + 0.5 * cos(shape.x * (turn - r * shape.y));
-        float trail = 0.5 + 0.5 * cos(shape.x * (turn - r * shape.y + 0.30));
-        vec2 q = p.xz * 9.0;
-        float puff = noise(q) * 0.55 + noise(q * 2.7 + 3.0) * 0.30 + noise(q * 7.1) * 0.15;
-        float arm = pow(wave, 2.4) * smoothstep(0.02, 0.16, r);
-        float thin = exp(-abs(p.y) * (105.0 - 40.0 * arm));
-        float edge = smoothstep(1.12, 0.55, r);
-        vec3 cool = mix(vec3(0.22, 0.42, 1.0), vec3(0.40, 0.24, 1.0), shape.z);
-        vec3 hot = mix(vec3(1.0, 0.22, 0.42), vec3(0.15, 0.95, 0.80), step(0.62, fract(shape.z * 7.0)));
-        vec3 light = cool * (0.55 + 5.2 * arm * smoothstep(0.22, 0.80, puff)) * edge * thin;
-        // Knots of glowing gas along the arms, and clusters of young stars inside them.
-        float knot = smoothstep(0.58, 0.92, noise(p.xz * 17.0 + 20.0)) * arm * (0.35 + 1.1 * noise(p.xz * 60.0));
-        light += hot * knot * 7.0 * edge * thin;
-        // The bulge of old yellow stars.
-        float core = exp(-dot(p * vec3(1.0, 2.6, 1.0), p * vec3(1.0, 2.6, 1.0)) * 75.0);
-        light += vec3(1.0, 0.62, 0.30) * core * 5.0 + vec3(1.0, 0.88, 0.70) * core * core * core * 16.0;
-        light += vec3(1.0, 0.58, 0.34) * exp(-r * 5.0) * 4.0 * thin;
-        // Dust collects on the inner edge of each arm.
-        float dust = pow(trail, 5.0) * smoothstep(0.30, 0.65, puff) * edge * smoothstep(0.07, 0.18, r) * exp(-abs(p.y) * 110.0);
-        return vec4(light, dust * 60.0);
-    }
-
     // Ray against a ball. Returns the near distance, or a very large number.
     float ball(vec3 ro, vec3 rd, vec3 at, float r) {
         vec3 o = ro - at;
@@ -175,29 +243,12 @@ let GALAXY = embed_shader("frag", """
         vec3 rd = normalize(ahead.xyz * 1.25 + across.xyz * s.x + above.xyz * s.y);
         float visit = eye.w;
 
-        // Step through the slab the galaxy fills, adding light and letting dust absorb it.
-        const float HALF = 0.055;
-        float t0 = (-HALF * sign(rd.y) - ro.y) / rd.y, t1 = (HALF * sign(rd.y) - ro.y) / rd.y;
-        t0 = max(t0, 0.0);
-        t1 = min(t1, 3.6);
-        vec3 col = vec3(0.0);
-        float through = 1.0;
-        if (t1 > t0) {
-            const int STEPS = 30;
-            float pace = (t1 - t0) / float(STEPS);
-            float t = t0 + pace * hash(gl_FragCoord.xy);
-            for (int i = 0; i < STEPS; i++) {
-                vec3 p = ro + rd * t;
-                if (dot(p.xz, p.xz) < 1.3) {
-                    vec4 d = disc(p);
-                    // Up close, the haze thins out so it does not drown the star being visited.
-                    float fade = mix(1.0, smoothstep(0.02, 0.35, t) * 0.55, visit);
-                    through *= exp(-d.a * pace * fade);
-                    col += d.rgb * pace * through * 4.4 * fade;
-                }
-                t += pace;
-            }
-        }
+        // The soft picture of the disc. Four blended reads average its four different ray starts.
+        vec2 px = 0.5 / vec2(textureSize(glow, 0));
+        vec4 soft = 0.25 * (texture(glow, uv + px * vec2(-1.0, -1.0)) + texture(glow, uv + px * vec2(1.0, -1.0))
+                          + texture(glow, uv + px * vec2(-1.0, 1.0)) + texture(glow, uv + px * vec2(1.0, 1.0)));
+        vec3 col = soft.rgb * soft.rgb * 4.0;
+        float through = soft.a;
         // Thousands of stars too faint to visit, scattered on the disc and thickest along the arms.
         float mid = -ro.y / rd.y;
         if (mid > 0.0) {
@@ -294,7 +345,10 @@ struct Camera { eye: float3, ahead: float3, across: float3, above: float3, close
 struct Spot { x: f64, y: f64, depth: f64 }
 
 let EMPTY = float4 { 0.0, 0.0, 0.0, 0.0 };
+var glow = gfx::Pipeline { 0 };
 var effect = gfx::Pipeline { 0 };
+var soft = gfx::Texture { 0 };
+var smooth_reads = gfx::Sampler { 0 };
 var built = false;
 
 fn wide(v: float3, w: f64) -> float4 { return float4 { v.x, v.y, v.z, w as f32 }; }
@@ -323,7 +377,10 @@ let NEAR = 0.115;
 fn paint(seed: i64, target: Star, index: i64, cam: Camera, time: f64) {
     if !gpu_ready() { return; }
     if !built {
+        glow = screen_shader(GLOW);
         effect = screen_shader(GALAXY);
+        soft = gfx::texture2d(480, 300, gfx::RGBA8, gfx::SAMPLED | gfx::COLOR_TARGET);
+        smooth_reads = gfx::sampler(gfx::LINEAR, gfx::CLAMP);
         built = true;
     }
     let size = 0.0085 + 0.004 * target.size;
@@ -347,7 +404,21 @@ fn paint(seed: i64, target: Star, index: i64, cam: Camera, time: f64) {
             if next() < 0.42 { 1.0 } else { 0.0 },
         };
     }
-    fill_screen(effect, pack);
+    var small = gfx::PassDesc { .. };
+    small.color[0] = soft;
+    gfx::begin_pass(small);
+    gfx::bind(glow);
+    gfx::uniforms(gfx::FRAGMENT, 0, pack);
+    gfx::draw(3);
+    gfx::end_pass();
+
+    gfx::begin_screen(float4 { 0.0, 0.0, 0.0, 1.0 });
+    gfx::bind(effect);
+    gfx::bind_texture(gfx::FRAGMENT, 0, soft, smooth_reads);
+    gfx::uniforms(gfx::FRAGMENT, 0, pack);
+    gfx::draw(3);
+    gfx::end_pass();
+    gpu_present();
 }
 
 export "seeded-galaxy" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {

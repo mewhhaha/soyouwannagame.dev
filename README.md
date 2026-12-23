@@ -19,6 +19,7 @@ The Vite build compiles the lessons with `goosew v2026.4-7`. Linux x64 builds ca
 
 - `src/demos/*.goose`: one Goose source file per demo, plus shared canvas declarations in `stage.goose` and the playable-lesson kit (fixed-step clock, keyboard or replay input, platformer bodies) in `kit.goose`. The player runs the Wasm compiled from the source shown under each lesson. Run `goosew guide` for the language reference.
 - `src/engine/`: the tiny drawing engine the demos share (`engine.ts`, `scene.ts`) and the animation loop (`runner.ts`).
+  Lessons that draw with the GPU render at the size the stage is shown, and `pace.ts` lowers that on devices that can't keep up. Lessons about single pixels are listed in `EXACT` in `goose.ts` and always keep a whole multiple of their size.
 - `src/data/terms.ts`: the lessons, their explanations, controls and the game each one comes from. `src/data/playlists.ts`: game and theme playlists. `src/data/engines.ts`: Godot and Unity links.
 - `src/routes/`: the feed, search results and watch pages.
 

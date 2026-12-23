@@ -1,4 +1,5 @@
-import { miniatureImports } from "./miniatures";
+import { miniatureImports, sizeMiniatures } from "./miniatures";
+import { createPacer, type Level } from "./pace";
 import * as engine from "./engine";
 import {
   courierBoot,
@@ -53,6 +54,25 @@ export function loadEngine(): Promise<void> {
 
 const decoder = new TextDecoder();
 
+/** Pixels per pixel of the lesson's own size, for the pictures it draws on the way to the screen. */
+const DETAIL: Record<Level, number> = { full: 1, middle: 0.8, low: 0.6 };
+
+/** Lessons about single pixels, dots or scan lines. Any size but a whole multiple smears them. */
+const EXACT = new Set([
+  "ascii-render",
+  "crt-phosphors",
+  "crt-scanlines",
+  "dither-fade",
+  "dithered-lighting",
+  "earthbound-backgrounds",
+  "lit-pixel-art",
+  "mipmapping",
+  "pixelated-3d",
+  "retro-isometric",
+  "screen-dither",
+  "stable-dither",
+]);
+
 function player(canvas: engine.Ctx, state: DemoState, id: string) {
   let ctx = canvas;
   let memory: WebAssembly.Memory;
@@ -71,6 +91,104 @@ function player(canvas: engine.Ctx, state: DemoState, id: string) {
   let lastCreatedTex: WebGLTexture | null = null;
   const gpuTextures = new Map<number, { object: WebGLTexture; w: number; h: number }>();
   const uploadCanvas = document.createElement("canvas");
+  // The host sizes its canvas by the screen's pixel density, which on a phone means nine times the
+  // pixels the lesson asked for, most of them lost when the picture shrinks to fit. Draw as many as
+  // the stage really shows instead, or fewer on a device that can't keep up. The host and the lesson
+  // keep working in the size they asked for. Only the calls that place a picture are scaled.
+  let base = { w: 0, h: 0, host: 0 };
+  let level: Level = "full";
+  let shown = 1;
+  let onScreen = true;
+  let ratio = 1;
+  let resizable = false;
+  /** Pictures as large as the screen, or down to half of it, follow its size. */
+  type Target = { w: number; h: number; depth: boolean; scale: number };
+  const targets = new Map<WebGLTexture, Target>();
+  // A lesson can ask the host how large the screen is and make a picture to match.
+  const scaleOf = (t: Target) =>
+    t.w === base.host && base.host !== base.w ? gpuCanvas.width / t.w : DETAIL[level];
+  const allocate = (t: Target) => {
+    t.scale = scaleOf(t);
+    const w = Math.round(t.w * t.scale),
+      h = Math.round(t.h * t.scale);
+    if (t.depth)
+      gl!.texImage2D(
+        gl!.TEXTURE_2D,
+        0,
+        gl!.DEPTH_COMPONENT32F,
+        w,
+        h,
+        0,
+        gl!.DEPTH_COMPONENT,
+        gl!.FLOAT,
+        null,
+      );
+    else gl!.texImage2D(gl!.TEXTURE_2D, 0, gl!.RGBA8, w, h, 0, gl!.RGBA, gl!.UNSIGNED_BYTE, null);
+  };
+  // Resizing wipes a picture. Some lessons build on the last one or only draw when a pose changes,
+  // so carry it over, stretched to the new size.
+  function carry(tex: WebGLTexture | null, was: number[], now: number[], change: () => void) {
+    const g = gl!;
+    const [from, to] = [g.createFramebuffer(), g.createFramebuffer()];
+    const copy = g.createRenderbuffer();
+    g.bindRenderbuffer(g.RENDERBUFFER, copy);
+    g.renderbufferStorage(g.RENDERBUFFER, g.RGBA8, now[0]!, now[1]!);
+    g.disable(g.SCISSOR_TEST);
+    const attach = () => {
+      g.bindFramebuffer(g.FRAMEBUFFER, tex && from);
+      if (tex) g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, tex, 0);
+    };
+    attach();
+    g.bindFramebuffer(g.DRAW_FRAMEBUFFER, to);
+    g.framebufferRenderbuffer(g.DRAW_FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.RENDERBUFFER, copy);
+    g.blitFramebuffer(0, 0, was[0]!, was[1]!, 0, 0, now[0]!, now[1]!, g.COLOR_BUFFER_BIT, g.LINEAR);
+    change();
+    attach();
+    g.bindFramebuffer(g.READ_FRAMEBUFFER, to);
+    g.blitFramebuffer(0, 0, now[0]!, now[1]!, 0, 0, now[0]!, now[1]!, g.COLOR_BUFFER_BIT, g.NEAREST);
+    g.bindFramebuffer(g.FRAMEBUFFER, null);
+    g.deleteFramebuffer(from);
+    g.deleteFramebuffer(to);
+    g.deleteRenderbuffer(copy);
+  }
+  function resize(next: Level) {
+    sizeMiniatures(DETAIL[next]);
+    if (!gl) return;
+    const scale = next === "full" ? shown : next === "middle" ? Math.min(shown, 1.25) * 0.8 : 0.6;
+    const w = Math.round(base.w * scale);
+    const h = Math.round(base.h * scale);
+    if (gpuCanvas.width !== w)
+      carry(null, [gpuCanvas.width, gpuCanvas.height], [w, h], () => {
+        gpuCanvas.width = w;
+        gpuCanvas.height = h;
+      });
+    level = next;
+    for (const [tex, target] of targets) {
+      const scale = scaleOf(target);
+      if (target.scale === scale) continue;
+      const change = () => {
+        gl!.bindTexture(gl!.TEXTURE_2D, tex);
+        allocate(target);
+      };
+      const size = (k: number) => [Math.round(target.w * k), Math.round(target.h * k)];
+      if (target.depth) change();
+      else carry(tex, size(target.scale), size(scale), change);
+    }
+  }
+  const observer = new ResizeObserver(([entry]) => {
+    const { width, height } = entry!.contentRect;
+    const wanted = (Math.min(width, height * 1.6) * devicePixelRatio) / (base.w || engine.W * engine.SCALE);
+    const steps = EXACT.has(id) ? 1 : 4;
+    const most = Math.min(devicePixelRatio, 2);
+    const next = Math.max(
+      1,
+      Math.min(Math.ceil(wanted * steps) / steps, steps === 1 ? Math.floor(most) : most),
+    );
+    if (next === shown) return;
+    shown = next;
+    if (gl) state.redraw();
+  });
+  observer.observe(canvas.canvas);
   const openGpu = gpu.imports.gs_gfx_open;
   gpu.imports.gs_gfx_open = (...args: unknown[]) => {
     // Create the context first, without multisampling. The host would ask for a multisampled
@@ -84,13 +202,48 @@ function player(canvas: engine.Ctx, state: DemoState, id: string) {
         lastCreatedTex = t;
         return t;
       };
+      const store = gl.texStorage2D.bind(gl);
+      gl.texStorage2D = (target, levels, format, wide, high) => {
+        const w = Number(wide),
+          h = Number(high);
+        if (resizable) {
+          const made = { w, h, depth: format === gl!.DEPTH_COMPONENT32F, scale: 1 };
+          allocate(made);
+          targets.set(lastCreatedTex!, made);
+        } else store(target, levels, format, w, h);
+      };
+      const bind = gl.bindFramebuffer.bind(gl);
+      gl.bindFramebuffer = (target, buffer) => {
+        onScreen = !buffer;
+        bind(target, buffer);
+      };
+      const attach = gl.framebufferTexture2D.bind(gl);
+      gl.framebufferTexture2D = (target, slot, kind, tex, mip) => {
+        if (tex) ratio = targets.get(tex)?.scale ?? 1;
+        attach(target, slot, kind, tex, mip);
+      };
+      for (const name of ["viewport", "scissor"] as const) {
+        const call = gl[name].bind(gl);
+        gl[name] = (x, y, w, h) => {
+          const k = onScreen ? gpuCanvas.width / (base.host || gpuCanvas.width) : ratio;
+          call(Math.round(x * k), Math.round(y * k), Math.round(w * k), Math.round(h * k));
+        };
+      }
     }
-    return (gpuOpened = Boolean(openGpu(...args)));
+    gpuOpened = Boolean(openGpu(...args));
+    if (gpuOpened) {
+      base = { w: Number(args[1]), h: Number(args[2]), host: gpuCanvas.width };
+      resize(level);
+    }
+    return gpuOpened;
   };
   const origTex2d = gpu.imports.gs_gfx_texture2d;
   gpu.imports.gs_gfx_texture2d = (w: number, h: number, format: number, usage: number) => {
     lastCreatedTex = null;
+    const [wide, high] = [Number(w), Number(h)];
+    resizable = (Number(usage) & 6) > 0 && wide * base.h === high * base.w && wide * 2 >= base.w;
     const tid = Number(origTex2d(w, h, format, usage));
+    resizable = false;
     if (tid > 0 && lastCreatedTex) {
       gpuTextures.set(tid, { object: lastCreatedTex, w: Number(w), h: Number(h) });
     }
@@ -98,6 +251,8 @@ function player(canvas: engine.Ctx, state: DemoState, id: string) {
   };
   const origReleaseTex = gpu.imports.gs_gfx_release_texture;
   gpu.imports.gs_gfx_release_texture = (tid: number) => {
+    const entry = gpuTextures.get(Number(tid));
+    if (entry) targets.delete(entry.object);
     gpuTextures.delete(Number(tid));
     return origReleaseTex(tid);
   };
@@ -132,8 +287,10 @@ function player(canvas: engine.Ctx, state: DemoState, id: string) {
   // The runner calls this when the lesson restarts or leaves the page. Browsers allow only a
   // handful of WebGL contexts at once, so give this one back straight away.
   state.m.release = () => {
+    observer.disconnect();
     gpu.gfx.close();
     gpuTextures.clear();
+    targets.clear();
     if (gpuOpened) gpuCanvas.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext();
     gpuOpened = false;
     gl = null;
@@ -546,13 +703,21 @@ function player(canvas: engine.Ctx, state: DemoState, id: string) {
   hostMemory.memory = memory;
   hostMemory.reserve = (instance.exports["goose.reserve"] as Function | undefined) ?? null;
   (instance.exports._start as () => void)();
-  return instance.exports;
+  return { exports: instance.exports, resize };
 }
+
+/** What each lesson settled on, kept so that opening it again starts at the right size. */
+const pacers = new Map<string, ReturnType<typeof createPacer>>();
 
 // A restart replaces runner scratch storage, giving the lesson fresh Goose globals.
 export function gooseDemo(id: string): Demo {
+  let pacer = pacers.get(id);
+  if (!pacer) pacers.set(id, (pacer = createPacer()));
   return (canvas, state) => {
-    const exports = (state.m.goose ??= player(canvas, state, id));
-    exports[id](state.t, state.dt, state.px, state.py, state.hover ? 1 : 0);
+    const { exports, resize } = (state.m.goose ??= player(canvas, state, id)) as ReturnType<typeof player>;
+    if (state.dt) pacer.frame(performance.now());
+    else pacer.pause();
+    resize(EXACT.has(id) ? "full" : pacer.level);
+    (exports[id] as Function)(state.t, state.dt, state.px, state.py, state.hover ? 1 : 0);
   };
 }
