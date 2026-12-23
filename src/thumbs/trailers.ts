@@ -5430,9 +5430,9 @@ export const TRAILERS: Record<string, Trailer> = {
         d: 3,
         at: 2.5,
         set: { threshold: 0.5, circles: true },
-        tag: "Circles",
+        tag: "Raw balls",
         tone: "off",
-        say: "The simulation only knows plain circles.",
+        say: "The simulation only knows plain balls.",
       },
       {
         d: 3.2,
@@ -5892,7 +5892,7 @@ export const TRAILERS: Record<string, Trailer> = {
         set: { seed: 1984, names: true, fly: true },
         tag: "Zoom in",
         tone: "on",
-        say: "…and every star has a name and an economy.",
+        say: "…every star, its name and its planets.",
       },
       {
         d: 3.2,

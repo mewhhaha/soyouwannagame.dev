@@ -10,8 +10,8 @@ import math;
 let COLS = 11;
 let ROWS = 8;
 let CELL = 10.0;
-let OX = 3.0;
-let OY = 10.0;
+let OX = 0.0;
+let OY = 0.0;
 let LOOP = 300.0;
 
 // Things on the board. Words are the kind 3; their `word` says which one.
@@ -27,9 +27,13 @@ let SOLID = 5;   // nothing walks into it
 let LOOSE = 6;   // it can be pushed
 let HOME = 7;    // touching it wins
 let WORD_NAMES = ["NEWT", "STONE", "STAR", "IS", "ME", "SOLID", "LOOSE", "HOME"];
-let WORD_COLOURS = [MOSS, STONE, SUN, WHITE, "#ff9f4a", "#ff9f4a", "#ff9f4a", "#ff9f4a"];
+let WORD_COLOURS = ["#3fd68f", "#a9b8d6", "#ffcf3f", "#ffffff", "#ff8b3d", "#ff8b3d", "#ff8b3d", "#ff8b3d"];
 
-struct Thing { kind: i64 = 0, x: i64 = 0, y: i64 = 0, word: i64 = 0 }
+struct Thing {
+    kind: i64 = 0, x: i64 = 0, y: i64 = 0, word: i64 = 0,
+    // Where it is drawn. These two glide after x and y, and no rule ever reads them.
+    sx: f64 = 0, sy: f64 = 0,
+}
 
 struct Level {
     things: Thing[40] = [Thing {}; 40],
@@ -41,7 +45,10 @@ struct Level {
     rule_count: i64 = 0,
     // Which words are part of a rule right now, by cell.
     lit: i64[88] = [0; 88],
-    time: f64 = 0, next: i64 = 0, won: f64 = -1, face: f64 = 1,
+    time: f64 = 0, next: i64 = 0, won: f64 = -1,
+    // For the picture: which way the newt faces, how far it has walked, how solid stone looks,
+    // and how brightly each word glows.
+    angle: f64 = 0, aim: f64 = 0, walk: f64 = 0, hard: f64 = 1, glow: f64[88] = [0.0; 88],
     dx: i64 = 0, dy: i64 = 0, repeat: f64 = 0,
 }
 var lv = Level {};
@@ -51,7 +58,7 @@ fn has(noun: i64, property: i64) -> bool {
 }
 
 fn add(kind: i64, x: i64, y: i64, word: i64 = 0) {
-    lv.things[lv.n] = Thing { kind, x, y, word };
+    lv.things[lv.n] = Thing { kind: kind, x: x, y: y, word: word, sx: x as f64, sy: y as f64 };
     lv.n += 1;
 }
 
@@ -144,7 +151,7 @@ fn move_me(dx: i64, dy: i64) {
             }
         }
     }
-    if dx != 0 { lv.face = dx; }
+    lv.aim = atan2(dy as f64, dx as f64);
 }
 
 fn check_win() {
@@ -173,9 +180,31 @@ let MOVES = [0, 0, 0, 2, 2, 0, 0, 0, 0, 3, 3];
 let DX = [1, -1, 0, 0];
 let DY = [0, 0, -1, 1];
 
+// Move the picture a little closer to the board.
+fn glide() {
+    let k = 0.11;
+    for i in lv.n {
+        let t = lv.things[i];
+        let dx = t.x - t.sx;
+        let dy = t.y - t.sy;
+        lv.things[i].sx = t.sx + dx * k;
+        lv.things[i].sy = t.sy + dy * k;
+        if t.kind == K_NEWT { lv.walk += k * hypot(dx, dy); }
+    }
+    var turn = (lv.aim - lv.angle) % TAU;
+    if turn > PI { turn -= TAU; }
+    if turn < -PI { turn += TAU; }
+    lv.angle += turn * 0.12;
+    let hard = if has(K_STONE, SOLID) || has(K_STONE, LOOSE) { 1.0 } else { 0.0 };
+    lv.hard += (hard - lv.hard) * 0.05;
+    for i in 88 { lv.glow[i] = lv.glow[i] + (lv.lit[i] - lv.glow[i]) * 0.08; }
+}
+let TAU = 6.2831853;
+
 fn step(ctrl: Pad, live: bool, pace: f64) {
     lv.time += STEP;
     if lv.won >= 0 { lv.won += STEP; }
+    glide();
     if playing() {
         if ctrl.jump_pressed || ctrl.action_pressed { load_level(); return; }
         let dx = if ctrl.x > 0.5 { 1 } else if ctrl.x < -0.5 { -1 } else { 0 };
@@ -197,47 +226,149 @@ fn step(ctrl: Pad, live: bool, pace: f64) {
     if lv.won > 1.8 || (!playing() && lv.time > 0.9 + 11 * pace + 2.0) { load_level(); }
 }
 
-fn newt(cx: f64, cy: f64, face: f64, me: bool) {
-    // Four feet, a body, a head, a tail.
-    for k in 4 {
-        rect(cx + (k - 1.5) * 2.4 - 0.6, cy + 1.6, 1.4, 2.0, MOSS);
+// ---- the picture ----
+fn mid(v: f64) -> f64 { (v + 0.5) * CELL }
+
+fn newt(x: f64, y: f64, time: f64, me: bool) {
+    let stride = lv.walk * 9;
+    let joy = if lv.won >= 0 { abs(sin(lv.won * 9)) * 6 * max(0.0, 1 - lv.won / 1.8) } else { 0.0 };
+    if me {
+        hoop3(x, y, 0.5, 5.6 + 0.3 * sin(time * 4), 0.3, "#eafff4", NEON);
     }
-    line(cx - face * 3.4, cy, cx - face * 5.2, cy - 1.8, MOSS);
-    ell(cx, cy, 4.0, 2.7, MOSS);
-    ell(cx + face * 3.2, cy - 0.7, 2.2, 2.0, "#5be3ab");
-    rect(cx + face * 3.6 - 0.5, cy - 1.7, 1.0, 1.0, INK);
-    if me { ring(cx, cy, 6.2, WHITE, 1.2, 1.4); }
+    push3(x, y, joy, lv.angle, 0, 0.05 * sin(stride), 1.12);
+    // Four feet on opposite beats, then the tail, body and head from back to front.
+    for j in 4 {
+        let side = j % 2 * 2 - 1;
+        let front = j / 2 * 2 - 1;
+        let beat = sin(stride + side * front * 1.57);
+        rod3(front * 1.7, side * 1.2, 1.8, front * 2 + beat, side * 2.9, 0.6, 0.6, "#25a870");
+        shape3(BALL, front * 2.2 + beat, side * 3.1, 0.5, 2, 1.5, 0.9, "#ff9446");
+    }
+    for j in 7 {
+        let u = j / 6.0;
+        let sway = sin(time * 3 + stride - u * 2.4) * u * 1.7;
+        let w = 2.7 * (1 - u * 0.75);
+        shape3(BALL, -2.2 - u * 4.0, sway, 1.9 + u * u * 1.2, w, w, w, "#2fc381");
+        if j < 5 { shape3(CONE, -2.2 - u * 4.0, sway, 2.9 + w * 0.3, 0.9, 0.9, 1.5, "#ff8f3d"); }
+    }
+    shape3(BALL, 0, 0, 2.1, 7, 4.3, 3.7, "#34d08b");
+    shape3(BALL, 0.3, 0, 1.6, 6.2, 3.9, 3, "#ffb066");
+    for j in 4 { shape3(CONE, 1.8 - j * 1.35, 0, 4.2, 1.2, 0.8, 1.9, "#ff8f3d"); }
+    for j in 5 { shape3(BALL, 1.5 - j * 0.9, (j % 2 * 2 - 1) * 1.45, 3.1, 0.9, 0.7, 0.6, "#147a55"); }
+    push3(3.7, 0, 3.4 + 0.15 * sin(time * 2.6));
+    shape3(BALL, 0, 0, 0, 4.4, 4.5, 3.3, "#3fe09a");
+    shape3(BALL, 0.5, 0, -0.7, 3.9, 4.0, 2, "#ffb066");
+    let open = if time % 3.1 > 2.96 { 0.25 } else { 1.0 };
+    for j in 2 {
+        let side = j * 2 - 1;
+        shape3(BALL, 0.5, side * 1.45, 1.5, 1.9, 1.7, 1.9, "#ffffff");
+        shape3(BALL, 1.15, side * 1.6, 1.65, 1.0, 1.1, 1.3 * open, "#13202c");
+        shape3(BALL, 1.5, side * 1.45, 2.0, 0.35, 0.35, 0.35, WHITE, NEON);
+        shape3(BALL, 1.3, side * 1.7, 0, 0.7, 0.7, 0.5, "#ff7d86");
+    }
+    pop3();
+    pop3();
 }
 
-fn stone(cx: f64, cy: f64, hard: bool) {
-    let x = cx - 4.3;
-    let y = cy - 4.3;
-    if hard {
-        rect(x, y, 8.6, 8.6, STONE2);
-        rect(x, y, 8.6, 1.4, STONE);
-        rect(x, y, 1.4, 8.6, STONE);
-        rect(x + 1.4, y + 1.4, 5.8, 5.8, "#7a80a6");
-    } else {
-        // Not solid any more: drawn faint, with a dashed edge.
-        opacity(0.3);
-        rect(x, y, 8.6, 8.6, STONE2);
-        opacity(1.0);
-        dash_box(x, y, 8.6, 8.6, STONE, 1.5);
+fn stone(i: i64, x: f64, y: f64) {
+    // While the rules call it solid it is a boulder. When they stop, it sinks into the grass
+    // and only its outline is left.
+    let up = lv.hard;
+    if up > 0.03 {
+        push3(x, y, -7 * (1 - up), scenic_seed(i) * 0.3 - 0.15);
+        shape3(ROUND, 0, 0, 3.0, 9.4, 9.2, 6.6, "#7f8cab", GRAIN);
+        shape3(ROUND, -0.5 + scenic_seed(i + 5), 0, 6.4, 7.0, 6.8, 2.6, "#a7b3cd", GRAIN);
+        shape3(ROCK, 2.9, 3.7, 1.6, 3.6, 2.6, 3.4, "#6c7897", GRAIN, i * 1.3);
+        shape3(BALL, -2.6, 2.4, 7.4, 3.6, 3.0, 1.0, "#5fb45a", GRAIN);
+        shape3(BALL, 2.8, -1.7, 7.3, 2.6, 3.2, 0.9, "#73c566", GRAIN);
+        pop3();
+    }
+    if up < 0.97 {
+        let g = 4.1 * (1 - up);
+        shape3(ROUND, x, y, 0.4, 2 * g, 2 * g, 0.7, "#a9d98a", GRAIN);
+        for j in 4 {
+            let a = [-g, g, g, -g][j];
+            let b = [-g, -g, g, g][j];
+            let c = [g, g, -g, -g][j];
+            let d = [-g, g, g, -g][j];
+            rod3(x + a, y + b, 1, x + c, y + d, 1, 0.16, "#f2f7ff", NEON);
+            rod3(x + a, y + b, 1.6 * g, x + c, y + d, 1.6 * g, 0.16, "#f2f7ff", NEON);
+            rod3(x + a, y + b, 1, x + a, y + b, 1.6 * g, 0.16, "#f2f7ff", NEON);
+        }
     }
 }
 
-fn star(cx: f64, cy: f64, time: f64) {
-    let s = 1.0 + 0.12 * sin(time * 4.0);
-    quad(cx, cy - 4.8 * s, cx + 1.6, cy, cx, cy + 4.8 * s, cx - 1.6, cy, SUN);
-    quad(cx - 4.8 * s, cy, cx, cy - 1.6, cx + 4.8 * s, cy, cx, cy + 1.6, SUN);
-    ell(cx, cy, 2.0, 2.0, "#fff0a8");
+fn star(x: f64, y: f64, time: f64) {
+    // Winning makes it grow, rise and spin.
+    let won = max(0.0, lv.won);
+    let size = 1.35 + 0.08 * sin(time * 4) + min(1.0, won * 2);
+    push3(x, y, 7.4 + sin(time * 2) + min(8.0, won * 12), sin(time * 1.3) * 0.7 + won * 9, 0.15, 0, size);
+    for j in 5 {
+        let a = j * TAU / 5;
+        shape3(CONE, sin(a) * 2.5, 0, cos(a) * 2.5, 3.7, 1.9, 4.4, "#ffd23d", 0, 0, 0, a);
+    }
+    shape3(BALL, 0, 0, 0, 4.3, 2.5, 4.3, "#ffe37a");
+    for j in 2 { shape3(BALL, j * 1.5 - 0.75, 1.25, 0.3, 0.5, 0.4, 1.0, "#4a2d18"); }
+    pop3();
+    for j in 6 {
+        let a = time * 1.6 + j * TAU / 6;
+        shape3(GEM, x + cos(a) * 5.2, y + sin(a) * 5.2, 5 + 2.5 * sin(time * 2 + j * 2), 0.7, 0.7, 1.1, "#fff0a0", NEON);
+    }
 }
 
-fn word_tile(word: i64, cx: f64, cy: f64, lit: bool) {
-    let col = WORD_COLOURS[word];
-    rect(cx - 4.6, cy - 4.6, 9.2, 9.2, if lit { col } else { "#1b1d33" });
-    box(cx - 4.6, cy - 4.6, 9.2, 9.2, if lit { col } else { "#3a3d66" });
-    label(WORD_NAMES[word], cx, cy - 1.6, if lit { INK } else { col }, 3.2, 1.0);
+fn word_block(t: Thing, glow: f64, face: const u8[:]) {
+    // A lit block rises a little and wears its own colour.
+    let x = mid(t.sx);
+    let y = mid(t.sy);
+    let z = glow * 1.6;
+    shape3(ROUND, x, y, 2.6 + z, 9.5, 9.3, 5.6, if glow > 0.5 { "#fff7e6" } else { "#4a4362" });
+    shape3(ROUND, x, y, 5.5 + z, 8.9, 8.7, 1.6, face);
+    if glow > 0.05 { shape3(ROUND, x, y, 0.4, 9.6 + glow * 0.8, 9.4 + glow * 0.8, 0.8, face, NEON); }
+}
+
+fn garden(time: f64) {
+    // A raised lawn with a hedge around it, floating in a pond.
+    shape3(BLOCK, 60, 40, -9, 420, 320, 6, "#2f9fc0", WAVES);
+    shape3(ROUND, 55, 40, -3.4, 128, 98, 7, "#a9754a", GRAIN);
+    shape3(ROUND, 55, 40, -2.25, 126, 96, 4.6, "#5fae4d", GRAIN);
+    for i in COLS * ROWS {
+        let x = i % COLS;
+        let y = i / COLS;
+        shape3(ROUND, mid(x), mid(y), 0, 9.8, 9.8, 0.9, if (x + y) % 2 == 0 { "#8fd45f" } else { "#7cc654" }, GRAIN);
+    }
+    for i in 58 {
+        // Hedge and flowers along the four sides.
+        let top = i < 32;
+        let k = if top { i / 2 } else { (i - 32) / 2 };
+        let far = i % 2;
+        let x = if top { k * 7.5 - 1 } else { -4.5 + far * 119 };
+        let y = if top { -4.5 + far * 89 } else { k * 7.0 - 1 };
+        if top && far == 1 || !top && far == 0 && k % 3 == 0 {
+            // Low flowers in front, so nothing on the lawn is hidden.
+            for j in 3 {
+                let fx = x + scenic_seed(i * 3 + j) * 6 - 3;
+                let fy = y + scenic_seed(i * 5 + j) * 3 - 1;
+                rod3(fx, fy, 0, fx + 0.2 * sin(time * 2 + i), fy, 2, 0.18, "#2f7d3c");
+                shape3(BALL, fx + 0.2 * sin(time * 2 + i), fy, 2.3, 1.9, 1.9, 1.1, if j == 0 { "#ff6f91" } else if j == 1 { "#fff3d6" } else { "#ffc93c" });
+                shape3(BALL, fx + 0.2 * sin(time * 2 + i), fy, 2.8, 0.8, 0.8, 0.6, "#f08a2c");
+            }
+        } else {
+            let s = 6.6 + 1.6 * scenic_seed(i);
+            shape3(BALL, x, y, 1.8, s + 1.5, s, s * 0.9, if i % 3 == 0 { "#3f9b4c" } else { "#35894a" }, GRAIN);
+        }
+    }
+    for i in 7 {
+        let x = [-24, -20, 134, 128, 30, 72, 141][i];
+        let y = [4, 58, 74, -6, -28, -31, 30][i];
+        shape3(BALL, x, y, -6.4, 17, 14, 6, "#74bd55", GRAIN);
+        if i % 3 != 2 { pine3(x, y, -4, 0.9 + 0.3 * scenic_seed(i)); } else { shape3(ROCK, x, y, -3, 6, 6, 6, "#8d97ad", GRAIN, i); }
+    }
+    for i in 9 {
+        // Lily pads.
+        let x = -30 + 190 * scenic_seed(i + 40);
+        shape3(DRUM, x, 97 + 14 * scenic_seed(i + 60), -5.8 + 0.2 * sin(time * 1.4 + i), 7, 6, 0.5, "#3fa35c");
+        if i % 2 == 0 { shape3(BALL, x, 97 + 14 * scenic_seed(i + 60), -5, 2.4, 2.4, 1.8, "#ff9cc2"); }
+    }
 }
 
 export "rules-as-objects" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
@@ -249,37 +380,62 @@ export "rules-as-objects" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: b
         step(tick(Input {}), live, pace);
     }
 
-    // The floor.
-    rect(OX - 1, OY - 1, COLS * CELL + 2, ROWS * CELL + 2, BG2);
-    for i in COLS * ROWS {
-        if (i % COLS + i / COLS) % 2 == 0 {
-            rect(OX + (i % COLS) * CELL, OY + (i / COLS) * CELL, CELL, CELL, "#1d1e2c");
+    scene3(time, -0.07 + 0.03 * sin(time * 0.4) + angle3(), 1.02, 1.0, "#8fdcf2", "#e8fbe0", 74, 41, 2, 420);
+    garden(time);
+    var lamps = 0;
+    for k in lv.n {
+        let t = lv.things[k];
+        let x = mid(t.sx);
+        let y = mid(t.sy);
+        if t.kind == K_STONE { stone(k, x, y); }
+        if t.kind == K_STAR { star(x, y, time); }
+        if t.kind == K_NEWT { newt(x, y, time, has(K_NEWT, ME)); }
+        if t.kind == K_WORD {
+            let glow = lv.glow[t.y * COLS + t.x];
+            word_block(t, glow, if glow > 0.5 { WORD_COLOURS[t.word] } else { "#2b2740" });
         }
     }
-    // Things, then words on top. Whether a stone is drawn hard depends on the rule table.
-    for pass in 2 {
-        for k in lv.n {
-            let t = lv.things[k];
-            let cx = OX + (t.x + 0.5) * CELL;
-            let cy = OY + (t.y + 0.5) * CELL;
-            if pass == 0 && t.kind == K_STONE { stone(cx, cy, has(K_STONE, SOLID) || has(K_STONE, LOOSE)); }
-            if pass == 0 && t.kind == K_STAR { star(cx, cy, time); }
-            if pass == 0 && t.kind == K_NEWT { newt(cx, cy, lv.face, has(K_NEWT, ME)); }
-            if pass == 1 && t.kind == K_WORD { word_tile(t.word, cx, cy, lv.lit[t.y * COLS + t.x] == 1); }
+    if lv.won >= 0 {
+        // Confetti from the star.
+        for i in 90 {
+            let a = scenic_seed(i) * TAU;
+            let v = 10 + 40 * scenic_seed(i + 100);
+            let z = 8 + (30 + 40 * scenic_seed(i + 200)) * lv.won - 48 * lv.won * lv.won;
+            shape3(BLOCK, mid(8) + cos(a) * v * lv.won, mid(4) + sin(a) * v * lv.won, max(z, 0.6), 1.7, 1.1, 0.3, WORD_COLOURS[i % 5], NEON, i + time * 6, time * 8 + i);
+        }
+    }
+    finish3();
+
+    for k in lv.n {
+        let t = lv.things[k];
+        if t.kind == K_WORD {
+            let glow = lv.glow[t.y * COLS + t.x];
+            let name = WORD_NAMES[t.word];
+            let size = if t.word >= 4 && t.word < 7 && t.word != ME || t.word == 1 { 2.8 } else if t.word == IS || t.word == ME { 4.4 } else { 3.4 };
+            label3(name, mid(t.sx), mid(t.sy), 6.4 + glow * 1.6, size, if glow > 0.5 { "#1d1830" } else { WORD_COLOURS[t.word] });
         }
     }
 
     // The rule table, as the game currently believes it.
-    label("RULES", 118, 10, STONE, 4.2);
+    opacity(0.86);
+    round_rect(123, 5, 34, 11 + 8 * max(lv.rule_count, 1), 2.4, "#1c1a2e");
+    opacity(1);
+    label("RULES NOW", 140, 8, "#a9b3d8", 3.4, 1.0);
     for i in lv.rule_count {
-        let y = 18.0 + i * 7.0;
-        label(WORD_NAMES[lv.rules[i * 2]], 118, y, WORD_COLOURS[lv.rules[i * 2]], 3.6);
-        label("IS", 118 + 17.0, y, WHITE, 3.6);
-        label(WORD_NAMES[lv.rules[i * 2 + 1]], 118 + 25.0, y, "#ff9f4a", 3.6);
+        let y = 15.5 + i * 8.0;
+        label(WORD_NAMES[lv.rules[i * 2]], 126, y, WORD_COLOURS[lv.rules[i * 2]], 3.0);
+        label("IS", 137.2, y, WHITE, 3.0);
+        label(WORD_NAMES[lv.rules[i * 2 + 1]], 143, y, "#ff9f4a", 3.0);
     }
-    if !live { label("RULES NEVER", 118, 76, RED, 3.6); label("REREAD", 118, 82, RED, 3.6); }
+    if !live {
+        round_rect(116, 86, 41, 10, 2.4, "#b3303f");
+        label("RULES NEVER REREAD", 136.5, 89.5, WHITE, 3.0, 1.0);
+    }
     if lv.won >= 0 {
-        rect(117, 58, 40, 11, SUN);
-        label("SOLVED", 137, 60.5, INK, 5.4, 1.0);
+        let pop = min(1.0, lv.won * 5);
+        opacity(pop);
+        round_rect(42, 78, 50, 15, 3, SUN);
+        label("SOLVED", 67, 81.4, INK, 8.6, 1.0);
+        opacity(1);
     }
 }

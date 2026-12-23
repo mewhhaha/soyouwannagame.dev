@@ -7,16 +7,16 @@ import math;
 // A sliding-tile board. The left board is the game: a move is worked out in one go. The right
 // board is what you see: it only plays back where each tile came from, so it can take its time.
 
-let CELL = 15.0;
-let GAP = 2.0;
-let LEFT_X = 6.0;
-let RIGHT_X = 84.0;
-let TOP = 17.0;
-let POP = 0.14;      // seconds for merged and new tiles to pop in
+let POP = 0.26;      // seconds for merged and new tiles to pop in
 let LOOP = 120.0;
 
 // Tile colours by value: 2, 4, 8 ... 2048.
-let TINT = ["#2d6a8f", "#2f8f9d", "#37a888", "#6bbf59", "#b5c94a", "#f0c83e", "#f29a3c", "#ef6a47", "#e04a6f", "#b04ab8", "#7a57e0"];
+let TINT = ["#4aa8e8", "#38cfc4", "#52d273", "#b4dd45", "#ffd035", "#ff9f2e", "#ff6b3d", "#f5426c", "#d63fc0", "#8c52f0", "#f8e7a0"];
+
+// Where the two boards stand on the desk: the middle of each, the size of a cell and the gap.
+struct Place { x: f64, y: f64, cell: f64, gap: f64 }
+let LOGIC = Place { x: 31.0, y: 45.0, cell: 10.8, gap: 1.5 };
+let VIEW = Place { x: 112.0, y: 46.0, cell: 16.6, gap: 2.1 };
 
 struct Slide {
     cells: i64[16] = [0; 16], gain: i64 = 0, changed: bool = false,
@@ -154,26 +154,117 @@ fn choose() -> i64 {
 
 fn ease(p: f64) -> f64 { 1.0 - (1.0 - p) * (1.0 - p) * (1.0 - p) }
 
-fn tile(v: i64, cx: f64, cy: f64, scale: f64) {
-    if v == 0 || scale <= 0.01 { return; }
-    var level = 0;
+fn at_x(p: Place, i: i64) -> f64 { p.x + (i % 4 - 1.5) * (p.cell + p.gap) }
+fn at_y(p: Place, i: i64) -> f64 { p.y + (i / 4 - 1.5) * (p.cell + p.gap) }
+
+// 2 is level 0, 4 is level 1, 8 is level 2 and so on.
+fn level(v: i64) -> i64 {
+    var n = 0;
     var rest = v;
-    while rest > 2 { rest = rest / 2; level += 1; }
-    let colour = if level < 11 { TINT[level] } else { WHITE };
-    let half = CELL / 2.0 * scale;
-    rect(cx - half + 0.5, cy - half + 0.5, 2 * half - 1.0, 2 * half - 1.0, colour);
-    let size = (if v >= 1024 { 5.0 } else if v >= 128 { 6.2 } else { 7.6 }) * scale;
-    label_number(v, 0, cx, cy - size / 2.0, if level >= 3 && level <= 5 { INK } else { WHITE }, size, 1);
+    while rest > 2 { rest = rest / 2; n += 1; }
+    return min(n, 10);
+}
+fn digits(v: i64, size: f64) -> f64 { return size * (if v >= 1024 { 0.36 } else if v >= 128 { 0.44 } else if v >= 16 { 0.56 } else { 0.66 }); }
+
+// Numbers go on after the 3D is finished, so each tile leaves a note of where its number belongs.
+struct Mark { v: i64 = 0, x: f64 = 0, y: f64 = 0, z: f64 = 0, size: f64 = 0 }
+var marks: Mark[64] = [Mark {}; 64];
+var mark_count = 0;
+
+// A block of candy. The bigger the number, the taller it stands.
+fn candy(v: i64, x: f64, y: f64, lift: f64, scale: f64, stretch: f64, numbered: bool = true) {
+    if v == 0 || scale < 0.02 { return; }
+    let n = level(v);
+    let w = VIEW.cell * scale;
+    let h = (4.0 + 0.85 * n) * scale * stretch;
+    let z = 1.6 + lift;
+    shape3(ROUND, x, y, z + h * 0.5, w, w, h, TINT[n]);
+    shape3(ROUND, x, y, z + h * 0.97, w * 0.86, w * 0.86, h * 0.2, TINT[n]);
+    // A strip of shine along the back edge.
+    shape3(ROUND, x - w * 0.12, y - w * 0.355, z + h * 1.06, w * 0.46, w * 0.055, 0.25, "#ffffff", NEON);
+    if n >= 6 { shape3(ROUND, x, y, z + 0.5, w * 1.05, w * 1.05, 0.7, TINT[n], NEON); }
+    if numbered && mark_count < 64 {
+        marks[mark_count] = Mark { v: v, x: x, y: y + w * 0.02, z: z + h * 1.07, size: digits(v, w) };
+        mark_count += 1;
+    }
 }
 
-fn slot(i: i64, x0: f64) -> f64 { x0 + GAP + (i % 4) * (CELL + GAP) + CELL / 2.0 }
-fn slot_y(i: i64) -> f64 { TOP + GAP + (i / 4) * (CELL + GAP) + CELL / 2.0 }
+fn sparks(x: f64, y: f64, z: f64, age: f64, c: const u8[:]) {
+    for k in 14 {
+        let a = k * PI / 7 + 0.2;
+        let v = 26 + 16 * scenic_seed(k);
+        let fade = max(0.0, 1 - age / 0.55);
+        shape3(GEM, x + cos(a) * v * age, y + sin(a) * v * age, z + 34 * age - 70 * age * age, 1.7 * fade, 1.7 * fade, 1.7 * fade, if k % 2 == 0 { c } else { "#fff6cf" }, NEON, a);
+    }
+    let ring = 9 + 26 * age;
+    if age < 0.35 { hoop3(x, y, 2.2, ring, 0.5 * (1 - age / 0.35), "#ffffff", NEON); }
+}
 
-fn board(x0: f64) {
-    let size = 4 * CELL + 5 * GAP;
-    rect(x0, TOP, size, size, "#10122a");
+// A flat tray with a rounded rim.
+fn tray(x: f64, y: f64, w: f64, h: f64, floor_colour: const u8[:], rim: const u8[:], shine: f64) {
+    shape3(BLOCK, x, y, 1.2, w, h, 2.4, floor_colour, shine);
+    let a = [-w / 2, w / 2, w / 2, -w / 2];
+    let b = [-h / 2, -h / 2, h / 2, h / 2];
+    for i in 4 {
+        let j = (i + 1) % 4;
+        rod3(x + a[i], y + b[i], 1.8, x + a[j], y + b[j], 1.8, 1.8, rim, shine);
+        shape3(BALL, x + a[i], y + b[i], 1.8, 3.6, 3.6, 3.6, rim, shine);
+    }
+}
+
+fn desk(time: f64) {
+    for i in 11 {
+        // Floorboards of the desk, each a slightly different brown.
+        let c = ["#b9764a", "#c5835a", "#ad6d45", "#bd7c50"][i * 7 % 4];
+        shape3(BLOCK, 80, -44 + i * 17, -2, 330, 16.6, 4, c, GRAIN);
+    }
+    // A plant, a mug and a pencil.
+    shape3(DRUM, 62, -9, 5, 13, 13, 11, "#f4efe6");
+    shape3(DRUM, 62, -9, 10.5, 11.6, 11.6, 0.5, "#5a3c2c", GRAIN);
+    for i in 13 {
+        let a = i * 2.4;
+        let lean = 4 + 5 * scenic_seed(i);
+        let tip = 17 + 8 * scenic_seed(i + 9);
+        let sway = 0.4 * sin(time * 1.3 + i);
+        rod3(62, -9, 10, 62 + cos(a) * lean + sway, -9 + sin(a) * lean, tip, 0.3, "#3f8f4e");
+        shape3(BALL, 62 + cos(a) * lean * 1.15 + sway, -9 + sin(a) * lean * 1.15, tip, 6.5, 3.4, 1.6, if i % 2 == 0 { "#4fb963" } else { "#379a55" }, 0, a, 0, 0.5);
+    }
+    shape3(DRUM, 146, -10, 5, 13, 13, 12, "#ff6f61");
+    shape3(DRUM, 146, -10, 10.9, 11, 11, 0.5, "#4a2a20");
+    for i in 9 {
+        let a = -1.2 + i * 0.3;
+        let b = a + 0.3;
+        rod3(152 + 4 * cos(a), -10, 5.5 + 4 * sin(a), 152 + 4 * cos(b), -10, 5.5 + 4 * sin(b), 0.9, "#ff6f61");
+    }
+    push3(33, 97, 0.9, -0.12);
+    rod3(-22, 0, 0, 18, 0, 0, 1.1, "#ffc83d");
+    rod3(18, 0, 0, 21, 0, 0, 0.8, "#f3d9b1");
+    rod3(21, 0, 0, 22.4, 0, 0, 0.35, "#2c2433");
+    rod3(-25, 0, 0, -22, 0, 0, 1.15, "#ff7f96");
+    pop3();
+}
+
+// The rules as they are held in memory: a flat screen, and nothing on it ever moves.
+fn tablet() {
+    let side = 4 * LOGIC.cell + 5 * LOGIC.gap;
+    tray(LOGIC.x, LOGIC.y + 6, side + 2, side + 14, "#0b1226", "#5d6b98", METAL);
     for i in 16 {
-        rect(slot(i, x0) - CELL / 2.0, slot_y(i) - CELL / 2.0, CELL, CELL, "#1b1d33");
+        let v = g.grid[i];
+        let x = at_x(LOGIC, i);
+        let y = at_y(LOGIC, i);
+        shape3(ROUND, x, y, 2.8, LOGIC.cell, LOGIC.cell, 0.4, if v == 0 { "#1a2646" } else { TINT[level(v)] }, if v == 0 { 0.0 } else { NEON });
+        var just = false;
+        for k in g.move.n { if g.move.merged[k] == 1 && g.move.to[k] == i && g.t < 0.6 { just = true; } }
+        if just || (i == g.spawn && g.t < 0.6) {
+            // White: just merged. Blue: the tile the game added.
+            let c = if just { "#ffffff" } else { "#6fd3ff" };
+            let e = LOGIC.cell / 2 + 0.5;
+            for q in 4 {
+                let side_x = [-1.0, 1.0, 1.0, -1.0];
+                let side_y = [-1.0, -1.0, 1.0, 1.0];
+                rod3(x + e * side_x[q], y + e * side_y[q], 3.3, x + e * side_x[(q + 1) % 4], y + e * side_y[(q + 1) % 4], 3.3, 0.45, c, NEON);
+            }
+        }
     }
 }
 
@@ -202,56 +293,88 @@ export "sliding-tiles" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool
         if playing() && ctrl.jump_pressed && stuck() { new_game(); }
     }
 
-    label("LOGIC", LEFT_X, 5, STONE, 4.6);
-    label("RIGHT AWAY", LEFT_X + 23, 5.6, STONE2, 3.6);
-    label("WHAT YOU SEE", RIGHT_X, 5, STONE, 4.6);
-    label("SLIDES AND POPS", RIGHT_X + 41, 5.6, STONE2, 3.6);
-    let side = 4 * CELL + 5 * GAP;
+    scene3(time, 0.05 * sin(time * 0.35) + angle3(), 1.0, 0.95, "#f6c48e", "#7d4a34", 78, 45, 2, 430);
+    desk(time);
+    tablet();
 
-    // Left: the finished board, the moment the move is made.
-    board(LEFT_X);
-    for i in 16 { tile(g.grid[i], slot(i, LEFT_X), slot_y(i), 1.0); }
-    for k in g.move.n {
-        if g.move.merged[k] == 1 && g.t < 0.6 {
-            let i = g.move.to[k];
-            box(slot(i, LEFT_X) - CELL / 2.0, slot_y(i) - CELL / 2.0, CELL, CELL, WHITE);
-        }
-    }
-    if g.spawn >= 0 && g.t < 0.6 {
-        dash_box(slot(g.spawn, LEFT_X) - CELL / 2.0, slot_y(g.spawn) - CELL / 2.0, CELL, CELL, SKY, 2.0);
-    }
+    // The tray on the right. It gets a small shove in the direction of the move.
+    let shove = 1.5 * exp(-9 * g.t) * sin(min(g.t * 30, PI));
+    let sx = (if g.dir == 0 { -shove } else if g.dir == 1 { shove } else { 0.0 }) * (if animate { 1 } else { 0 });
+    let sy = (if g.dir == 2 { -shove } else if g.dir == 3 { shove } else { 0.0 }) * (if animate { 1 } else { 0 });
+    let side = 4 * VIEW.cell + 5 * VIEW.gap;
+    tray(VIEW.x + sx, VIEW.y + sy + 4.6, side + 2, side + 11, "#f7e3c6", "#fff6e8", 0);
+    shape3(BLOCK, VIEW.x + sx, VIEW.y + sy, 1.5, side, side, 2.0, "#dcb78f");
+    for i in 16 { shape3(ROUND, at_x(VIEW, i) + sx, at_y(VIEW, i) + sy, 2.6, VIEW.cell, VIEW.cell, 1.0, "#c49a71"); }
 
-    // Right: each tile slides from where it was to where the logic put it, then merges and new
-    // tiles pop. The tween only changes the picture, never the board.
-    board(RIGHT_X);
+    // Each tile slides from where it was to where the logic put it, then merged and new tiles
+    // pop. The tween only changes the picture, never the board.
+    mark_count = 0;
     let span = if animate { tween } else { 0.0 };
     if g.t < span {
         let p = ease(g.t / span);
         for k in g.move.n {
             let a = g.move.from[k];
             let b = g.move.to[k];
-            let cx = slot(a, RIGHT_X) + (slot(b, RIGHT_X) - slot(a, RIGHT_X)) * p;
-            let cy = slot_y(a) + (slot_y(b) - slot_y(a)) * p;
-            tile(g.move.val[k], cx, cy, 1.0);
+            let far = if a == b { 0.0 } else { 1.0 };
+            // The tile underneath a merge hides its number once the other one is on top of it.
+            var covered = false;
+            for q in g.move.n {
+                if g.move.merged[q] == 1 && q != k && g.move.to[q] == b && p > 0.35 { covered = true; }
+            }
+            candy(g.move.val[k], mix_value(at_x(VIEW, a), at_x(VIEW, b), p) + sx, mix_value(at_y(VIEW, a), at_y(VIEW, b), p) + sy,
+                  1.4 + far * 2.4 * sin(PI * p) + g.move.merged[k] * 1.5 * p, 1.0, 1.0, !covered);
         }
     } else {
-        let u = clamp((g.t - span) / POP, 0.0, 1.0);
+        let since = g.t - span;
+        let u = clamp(since / POP, 0.0, 1.0);
         for i in 16 {
-            var s = 1.0;
-            if animate && u < 1.0 {
-                if i == g.spawn { s = u; }
+            var size = 1.0;
+            var lift = 1.4;
+            var stretch = 1.0;
+            var pops = false;
+            if animate {
+                if i == g.spawn && u < 1.0 { size = min(1.0, u * 2.2); lift = 1.4 + 26 * (1 - u) * (1 - u); }
                 for k in g.move.n {
-                    if g.move.merged[k] == 1 && g.move.to[k] == i { s = 1.0 + 0.2 * sin(PI * u); }
+                    if g.move.merged[k] == 1 && g.move.to[k] == i { pops = true; }
+                }
+                if pops {
+                    size = 1.0 + 0.13 * sin(PI * u);
+                    lift = 1.4 + 6 * sin(PI * u);
+                    stretch = 1 + 0.5 * exp(-7 * since) * cos(since * 26);
                 }
             }
-            tile(g.grid[i], slot(i, RIGHT_X), slot_y(i), s);
+            candy(g.grid[i], at_x(VIEW, i) + sx, at_y(VIEW, i) + sy, lift, size, stretch);
+            if pops && since < 0.55 { sparks(at_x(VIEW, i) + sx, at_y(VIEW, i) + sy, 7, since, TINT[level(g.grid[i])]); }
         }
     }
-    // Where the picture is in its tween.
-    rect(RIGHT_X, TOP + side + 2.0, side, 2.0, BG2);
-    if animate && span > 0 {
-        rect(RIGHT_X, TOP + side + 2.0, side * clamp(g.t / span, 0.0, 1.0), 2.0, SUN);
+    // How far the picture has got with this move.
+    let front = VIEW.y + side / 2 + 8.2;
+    let left = VIEW.x - side / 2 + 1;
+    rod3(left, front, 2.9, left + side - 2, front, 2.9, 0.7, "#d6b48e");
+    let done = if span > 0 { clamp(g.t / span, 0.0, 1.0) } else { 1.0 };
+    if done > 0.01 { rod3(left, front, 3.1, left + (side - 2) * done, front, 3.1, 0.8, "#ff7a3d", NEON); }
+    finish3();
+
+    for i in mark_count {
+        let m = marks[i];
+        number3(m.v as f64, 0, m.x, m.y, m.z, m.size, if level(m.v) >= 6 && level(m.v) < 10 { WHITE } else { "#2b2440" });
     }
-    label("SCORE", LEFT_X, 93.5, STONE, 4.2);
-    label_number(g.score, 0, LEFT_X + 24, 93.5, WHITE, 4.2);
+    for i in 16 {
+        if g.grid[i] != 0 { number3(g.grid[i] as f64, 0, at_x(LOGIC, i), at_y(LOGIC, i), 3.0, digits(g.grid[i], LOGIC.cell), "#10162c"); }
+    }
+    label3("THE BOARD", LOGIC.x, LOGIC.y + 29.6, 2.8, 4.4, "#8fe6ff");
+    label3("done at once", LOGIC.x, LOGIC.y + 34.0, 2.8, 3.4, "#7f93c4");
+    label3("WHAT YOU SEE", VIEW.x - 17, VIEW.y + side / 2 + 4.4, 2.8, 4.6, "#5a3c2c");
+    label3("catching up", VIEW.x + 22, VIEW.y + side / 2 + 4.6, 2.8, 3.6, if done < 1 { "#e0552a" } else { "#c9a883" });
+
+    opacity(0.84);
+    round_rect(3.5, 3.5, 33, 15, 2.2, "#2a1c28");
+    opacity(1);
+    label("SCORE", 7, 6, "#ffcf9f", 3.0);
+    label_number(g.score, 0, 7, 10.4, WHITE, 5.6);
+    if playing() && stuck() {
+        round_rect(38, 40, 84, 18, 3, "#2a1c28");
+        label("NO MOVES LEFT", 80, 43.4, SUN, 5.6, 1.0);
+        label("Space starts over", 80, 51, WHITE, 3.6, 1.0);
+    }
 }

@@ -175,6 +175,65 @@ fn fill_screen<T>(effect: gfx::Pipeline, numbers: T) {
     gfx::end_pass();
     gpu_present();
 }
+
+// Shapes a shader draws with rays have jagged edges: each pixel is all inside or all outside.
+// This pass looks for a jump in brightness and blends along it (the idea behind FXAA).
+let SMOOTH_EDGES = embed_shader("frag", """
+    #version 450
+    layout(location = 0) in vec2 uv;
+    layout(location = 0) out vec4 color;
+    layout(set = 2, binding = 0) uniform sampler2D picture;
+    float bright(vec2 at) { return dot(texture(picture, at).rgb, vec3(0.30, 0.59, 0.11)); }
+    void main() {
+        vec2 px = 1.0 / vec2(textureSize(picture, 0));
+        vec3 here = texture(picture, uv).rgb;
+        float m = dot(here, vec3(0.30, 0.59, 0.11));
+        float a = bright(uv + px * vec2(-0.5, -0.5)), b = bright(uv + px * vec2(0.5, -0.5));
+        float c = bright(uv + px * vec2(-0.5, 0.5)), d = bright(uv + px * vec2(0.5, 0.5));
+        float low = min(m, min(min(a, b), min(c, d))), high = max(m, max(max(a, b), max(c, d)));
+        if (high - low < max(0.035, high * 0.09)) { color = vec4(here, 1.0); return; }
+        // Turn the brightness slope by a quarter to get the direction the edge runs in.
+        vec2 along = vec2((c + d) - (a + b), (a + c) - (b + d));
+        along *= 1.0 / (min(abs(along.x), abs(along.y)) + max((a + b + c + d) * 0.03, 0.008));
+        along = clamp(along, -6.0, 6.0) * px;
+        vec3 close = 0.5 * (texture(picture, uv - along / 6.0).rgb + texture(picture, uv + along / 6.0).rgb);
+        vec3 wide = 0.5 * close + 0.25 * (texture(picture, uv - along * 0.5).rgb + texture(picture, uv + along * 0.5).rgb);
+        float w = dot(wide, vec3(0.30, 0.59, 0.11));
+        color = vec4(w < low || w > high ? close : wide, 1.0);
+    }
+    """);
+
+struct Smoother { effect: gfx::Pipeline, picture: gfx::Texture, linear: gfx::Sampler }
+var smoother = Smoother { gfx::Pipeline { 0 }, gfx::Texture { 0 }, gfx::Sampler { 0 } };
+
+// Everything drawn between these two calls has its edges smoothed before it is shown.
+fn smooth_begin() {
+    if smoother.effect.id == 0 {
+        smoother.effect = screen_shader(SMOOTH_EDGES);
+        smoother.picture = gfx::texture2d(960, 600, gfx::RGBA8, gfx::SAMPLED | gfx::COLOR_TARGET);
+        smoother.linear = gfx::sampler(gfx::LINEAR, gfx::CLAMP);
+    }
+    var pass = gfx::PassDesc { .. };
+    pass.color[0] = smoother.picture;
+    gfx::begin_pass(pass);
+}
+fn smooth_end() {
+    gfx::end_pass();
+    gfx::begin_screen(float4 { 0.0, 0.0, 0.0, 1.0 });
+    gfx::bind(smoother.effect);
+    gfx::bind_texture(gfx::FRAGMENT, 0, smoother.picture, smoother.linear);
+    gfx::draw(3);
+    gfx::end_pass();
+    gpu_present();
+}
+// Like fill_screen, with smooth edges.
+fn fill_screen_smooth<T>(effect: gfx::Pipeline, numbers: T) {
+    smooth_begin();
+    gfx::bind(effect);
+    gfx::uniforms(gfx::FRAGMENT, 0, numbers);
+    gfx::draw(3);
+    smooth_end();
+}
 extern fn panel_slice(sx: f64, sy: f64, sw: f64, sh: f64, x: f64, y: f64, w: f64, h: f64);
 extern fn mix_square(x: f64, y: f64, size: f64, angle: f64, fraction: f64);
 struct CourierLeg { hip_y: f64, heel_x: f64, heel_y: f64, lift: f64, toe: f64 }
@@ -474,6 +533,28 @@ extern fn pick3(axis: f64, px: f64, py: f64, plane: f64 = 0, wall: bool = false)
 extern fn light3(x: f64, y: f64, z: f64, radius: f64);
 extern fn drop3(x: f64, y: f64, z: f64, radius: f64);
 extern fn finish3();
+
+// Lay text on the 3D scene, centred on (x, y, z). Call these after finish3.
+// Flat text lies on the ground. Standing text is on a wall that faces the front.
+fn lay3(x: f64, y: f64, z: f64, standing: bool) {
+    let sx = screen3(0, x, y, z);
+    let sy = screen3(1, x, y, z);
+    let v = if standing { [0.0, -1.0] } else { [1.0, 0.0] };
+    matrix(screen3(0, x + 1, y, z) - sx, screen3(1, x + 1, y, z) - sy,
+           screen3(0, x, y + v[0], z + v[1]) - sx, screen3(1, x, y + v[0], z + v[1]) - sy, sx, sy);
+}
+fn label3(text: const u8[:], x: f64, y: f64, z: f64, size: f64, c: const u8[:], standing: bool = false) {
+    save();
+    lay3(x, y, z, standing);
+    label(text, 0, -size / 2, c, size, 1.0);
+    restore();
+}
+fn number3(value: f64, decimals: f64, x: f64, y: f64, z: f64, size: f64, c: const u8[:], standing: bool = false) {
+    save();
+    lay3(x, y, z, standing);
+    label_number(value, decimals, 0, -size / 2, c, size, 1.0);
+    restore();
+}
 
 fn angle3() -> f64 { number_control("camera", 0)*PI/180 }
 
