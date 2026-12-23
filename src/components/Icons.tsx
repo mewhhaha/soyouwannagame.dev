@@ -70,7 +70,7 @@ export const GitHubIcon = () => (
   </svg>
 );
 export const Mark = () => (
-  <img src={`${import.meta.env.BASE_URL}monkey-mark.svg`} width="26" height="26" alt="" />
+  <img src={`${import.meta.env.BASE_URL}monkey-mark.svg`} width="32" height="32" alt="" />
 );
 export const BookmarkIcon = () => <Icon d="M6 3h12v18l-6-4.2L6 21zm1.5 1.5v13.6l4.5-3.15 4.5 3.15V4.5z" />;
 export const BookmarkFilledIcon = () => <Icon d="M6 3h12v18l-6-4.2L6 21z" />;

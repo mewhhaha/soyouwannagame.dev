@@ -57,6 +57,9 @@ function keyboard(state: DemoState) {
   const down = (e: KeyboardEvent) => {
     const k = PAD_KEYS[e.code];
     if (!k || e.metaKey || e.ctrlKey || e.altKey || editable(e)) return;
+    // Someone tabbing through the page presses Space to use a button, not to jump.
+    if (k === "jump" && (e.target as HTMLElement | null)?.matches?.(":is(button, a, summary):focus-visible"))
+      return;
     e.preventDefault();
     held.add(k);
     tapped.add(k);

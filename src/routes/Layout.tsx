@@ -17,7 +17,7 @@ function Logo() {
     >
       <Mark />
       <span class="logo-name">
-        soyouwannagame<sup>dev</sup>
+        soyouwannagame<span>.dev</span>
       </span>
     </Link>
   );

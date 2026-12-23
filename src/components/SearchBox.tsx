@@ -137,7 +137,6 @@ export function SearchBox() {
         <For each={suggestions()}>
           {(t, i) => (
             <li
-              class="menu-row"
               id={`s-${t.id}`}
               role="option"
               aria-selected={i() === active() ? "true" : "false"}

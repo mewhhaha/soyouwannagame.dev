@@ -1,6 +1,6 @@
 import { isServer } from "@solidjs/web";
 import { Link, useNavigate, useRouter } from "@tanstack/solid-router";
-import { createEffect, createSignal, For, onSettled, Show } from "solid-js";
+import { createEffect, createSignal, onSettled, Show } from "solid-js";
 import { demoOf, type Term } from "../data/terms";
 import { PAD_KEYS, type DemoHandle, type Value } from "../engine/runner";
 import { usePrefs } from "../lib/prefs";
@@ -10,15 +10,13 @@ import {
   DefaultViewIcon,
   ExitFullscreenIcon,
   FullscreenIcon,
-  GearIcon,
   NextIcon,
   PauseIcon,
   PlayIcon,
   TheaterIcon,
 } from "./Icons";
-import { OptionDeck } from "./OptionDeck";
+import { SettingsMenu } from "./SettingsMenu";
 
-const SPEEDS = [0.25, 0.5, 1, 1.5, 2];
 const clock = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
 const wrapAngle = (angle: number) => ((((Math.round(angle) + 180) % 360) + 360) % 360) - 180;
 
@@ -81,6 +79,10 @@ export function Player(props: { term: Term; next?: Term; playlist?: string }) {
     const tilt = Math.round(drag.tilt + (105 * (e.clientY - drag.y)) / e.currentTarget.clientHeight);
     const elevation = Math.min(40, Math.max(-35, tilt));
     if (yaw !== value("yaw", 0) || elevation !== value("elevation", 0)) set({ yaw, elevation });
+  };
+  const changeSpeed = (to: number) => {
+    setSpeed(to);
+    handle?.setSpeed(to);
   };
   const togglePlay = () => {
     const next = !playing();
@@ -282,51 +284,24 @@ export function Player(props: { term: Term; next?: Term; playlist?: string }) {
             </span>
           </div>
 
-          <Show when={props.term.controls?.length}>
-            <OptionDeck
+          <div class="chrome-end">
+            <SettingsMenu
               controls={(props.term.controls ?? []).filter(
                 (c) => !c.view || c.view === (inspecting() ? "model" : "scene"),
               )}
               flag={(c) => !!value(c.key, c.def)}
               amount={(c) => display(c.key, c.def)}
+              speed={speed()}
               onToggle={(c, on) => toggle(c.key, on)}
               onAmount={(c, amount) =>
                 set(c.disables ? { [c.disables]: false, [c.key]: amount } : { [c.key]: amount })
               }
+              onSpeed={changeSpeed}
+              onReset={() => {
+                set(initial());
+                changeSpeed(1);
+              }}
             />
-          </Show>
-
-          <div class="chrome-end">
-            <button
-              type="button"
-              class="chrome-button"
-              aria-label="Playback speed"
-              popovertarget="speed-menu"
-            >
-              <GearIcon />
-              <Show when={speed() !== 1}>
-                <span class="speed-badge">{speed()}×</span>
-              </Show>
-            </button>
-            <div id="speed-menu" class="speed-menu" popover>
-              <fieldset>
-                <legend>Playback speed</legend>
-                <For each={SPEEDS}>
-                  {(s) => (
-                    <label class="menu-row">
-                      <input
-                        type="radio"
-                        name="speed"
-                        value={s}
-                        checked={s === 1}
-                        onChange={() => (setSpeed(s), handle?.setSpeed(s))}
-                      />
-                      {s === 1 ? "Normal" : `${s}×`}
-                    </label>
-                  )}
-                </For>
-              </fieldset>
-            </div>
             <Show when={!fullscreen()}>
               <button
                 type="button"
