@@ -72,6 +72,9 @@ export const GitHubIcon = () => (
 export const Mark = () => (
   <img src={`${import.meta.env.BASE_URL}monkey-mark.svg`} width="32" height="32" alt="" />
 );
+export const GamepadIcon = () => (
+  <Icon d="M7.5 6h9A5.5 5.5 0 0 1 22 11.5c0 3.5-.6 6.5-2.6 6.5-1.7 0-2.4-2.5-4-2.5H8.6c-1.6 0-2.3 2.5-4 2.5C2.600 18 2 15 2 11.500A5.500 5.500 0 0 1 7.500 6zM7 8.500V10.200H5.300v1.600H7v1.700h1.600v-1.700h1.700v-1.600H8.600V8.500zm8.300 2.800a1.100 1.100 0 1 0 0 2.200 1.100 1.100 0 0 0 0-2.200zm2-2.800a1.100 1.100 0 1 0 0 2.200 1.100 1.100 0 0 0 0-2.200z" />
+);
 export const BookmarkIcon = () => <Icon d="M6 3h12v18l-6-4.2L6 21zm1.5 1.5v13.6l4.5-3.15 4.5 3.15V4.5z" />;
 export const BookmarkFilledIcon = () => <Icon d="M6 3h12v18l-6-4.2L6 21z" />;
 export const MoreIcon = () => (

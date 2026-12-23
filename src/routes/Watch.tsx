@@ -10,6 +10,7 @@ import { Player } from "../components/Player";
 import { isInteractive, VideoCard } from "../components/VideoCard";
 import { playlistById, playlistsFor } from "../data/playlists";
 import { areaById, byId, demoOf, inArea, TERMS, type Term } from "../data/terms";
+import { TOUCH_PADS } from "../data/touchPads";
 import type { CommentsLoadResult } from "../lib/comments";
 import { loadSource } from "../lib/demoSource";
 import { highlight } from "../lib/highlight";
@@ -288,7 +289,7 @@ function WatchPage(props: {
           <div class="lesson-prompt">
             <p>{props.term.prompt}</p>
             <Show when={props.term.play ?? props.term.hint}>
-              {(hint) => <p class={["lesson-hint", { playable: !!props.term.play }]}>{hint()}</p>}
+              {(hint) => <p class={["lesson-hint", { playable: props.term.id in TOUCH_PADS }]}>{hint()}</p>}
             </Show>
           </div>
         </div>

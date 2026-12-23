@@ -5,17 +5,21 @@ import { demoOf, type Term } from "../data/terms";
 import { PAD_KEYS, type DemoHandle, type Value } from "../engine/runner";
 import { usePrefs } from "../lib/prefs";
 import { reducedMotion } from "../lib/site";
+import { TOUCH_PADS } from "../data/touchPads";
 import { DemoCanvas } from "./DemoCanvas";
 import {
+  CloseIcon,
   DefaultViewIcon,
   ExitFullscreenIcon,
   FullscreenIcon,
+  GamepadIcon,
   NextIcon,
   PauseIcon,
   PlayIcon,
   TheaterIcon,
 } from "./Icons";
 import { SettingsMenu } from "./SettingsMenu";
+import { TouchControls } from "./TouchControls";
 
 const clock = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
 const wrapAngle = (angle: number) => ((((Math.round(angle) + 180) % 360) + 360) % 360) - 180;
@@ -36,6 +40,7 @@ export function Player(props: { term: Term; next?: Term; playlist?: string }) {
   const [speed, setSpeed] = createSignal(1);
   const [now, setNow] = createSignal(clock(start));
   const [fullscreen, setFullscreen] = createSignal(false);
+  const [touching, setTouching] = createSignal(false);
   const [idle, setIdle] = createSignal(false);
   let handle: DemoHandle | undefined;
   let root: HTMLDivElement | undefined;
@@ -88,6 +93,14 @@ export function Player(props: { term: Term; next?: Term; playlist?: string }) {
     const next = !playing();
     setPlaying(next);
     handle?.setPlaying(next);
+  };
+  const touchPad = () => (props.term.play ? TOUCH_PADS[props.term.id] : undefined);
+  const setTouch = (on: boolean) => {
+    setTouching(on);
+    handle?.touch(on);
+    if (!on) return;
+    if (!playing()) togglePlay();
+    root?.scrollIntoView({ block: "start" });
   };
   const seek = (t: number) => {
     // Adding the duration to a positive fraction loses enough precision
@@ -172,7 +185,7 @@ export function Player(props: { term: Term; next?: Term; playlist?: string }) {
 
   return (
     <div
-      class={["player", { paused: !playing(), idle: idle(), fullscreen: fullscreen() }]}
+      class={["player", { paused: !playing(), idle: idle(), fullscreen: fullscreen(), touching: touching() }]}
       ref={(el) => (root = el)}
       onPointerMove={wake}
       onPointerLeave={() => setIdle(true)}
@@ -203,6 +216,7 @@ export function Player(props: { term: Term; next?: Term; playlist?: string }) {
             handle = h;
             if (Object.keys(values()).length) h.setMany(values());
             h.setSpeed(speed());
+            if (touching()) h.touch(true);
             if (pendingSeek !== undefined) {
               h.seek(pendingSeek);
               onFrame(h.time);
@@ -285,6 +299,19 @@ export function Player(props: { term: Term; next?: Term; playlist?: string }) {
           </div>
 
           <div class="chrome-end">
+            <Show when={touchPad()}>
+              <button
+                type="button"
+                class="settings-button play-button"
+                aria-pressed={touching() ? "true" : "false"}
+                onClick={() => setTouch(!touching())}
+              >
+                <Show when={touching()} fallback={<GamepadIcon />}>
+                  <CloseIcon />
+                </Show>
+                {touching() ? "Stop" : "Play"}
+              </button>
+            </Show>
             <SettingsMenu
               controls={(props.term.controls ?? []).filter(
                 (c) => !c.view || c.view === (inspecting() ? "model" : "scene"),
@@ -323,6 +350,15 @@ export function Player(props: { term: Term; next?: Term; playlist?: string }) {
           </div>
         </div>
       </div>
+      <Show when={touching() && touchPad()}>
+        {(pad) => (
+          <TouchControls
+            pad={pad()}
+            press={(key, down) => handle?.press(key, down)}
+            onClose={() => setTouch(false)}
+          />
+        )}
+      </Show>
     </div>
   );
 }
