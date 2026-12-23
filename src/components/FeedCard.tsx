@@ -161,19 +161,20 @@ export function FeedCard(props: { term: Term; eager?: boolean }) {
             <div id={menuId()} class="card-menu" popover ref={(el) => (menu = el)}>
               <ul>
                 <li>
-                  <button type="button" onClick={share}>
+                  <button type="button" class="menu-row" onClick={share}>
                     <ShareIcon />
                     Share
                   </button>
                 </li>
                 <li>
-                  <button type="button" onClick={copy}>
+                  <button type="button" class="menu-row" onClick={copy}>
                     <LinkIcon />
                     Copy link
                   </button>
                 </li>
                 <li>
                   <Link
+                    class="menu-row"
                     to="/watch/$id"
                     params={{ id: props.term.id }}
                     search={{ code: true }}
@@ -186,7 +187,7 @@ export function FeedCard(props: { term: Term; eager?: boolean }) {
                 <For each={docs()}>
                   {([engine, label, href]) => (
                     <li>
-                      <a href={href} rel="noopener">
+                      <a class="menu-row" href={href} rel="noopener">
                         <ExternalIcon />
                         <span>
                           {engine}: <code>{label}</code>

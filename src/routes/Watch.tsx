@@ -151,7 +151,7 @@ function WatchPage(props: {
   const resolvedCodeHtml = () => props.codeHtml ?? prefetchedCode();
 
   return (
-    <div class={["watch", { theater: theater() }]}>
+    <div class={["watch", { theater: theater() }]} data-area={props.term.area}>
       <div class="watch-player">
         <Show
           when={!showSprite() && props.term.film}
@@ -193,7 +193,7 @@ function WatchPage(props: {
           )}
         </Show>
         <Show when={!props.term.film}>
-          <div class="lesson-modes" role="group" aria-label="Lesson view">
+          <div class="lesson-modes segmented" role="group" aria-label="Lesson view">
             <button
               type="button"
               class="chip"
@@ -222,7 +222,7 @@ function WatchPage(props: {
         </Show>
         <Show when={props.term.film}>
           {(film) => (
-            <div class="film-views" role="group" aria-label="Lesson view">
+            <div class="film-views segmented" role="group" aria-label="Lesson view">
               <button
                 type="button"
                 class="chip"
@@ -267,9 +267,9 @@ function WatchPage(props: {
           </Link>
           <div class="watch-actions">
             <span class="copy">
-              <button type="button" class="pill-button" onClick={share}>
+              <button type="button" class="pill-button share" aria-label="Share" onClick={share}>
                 <ShareIcon />
-                Share
+                <span>Share</span>
               </button>
               <span class="tip" role="status">
                 {shared()}
@@ -285,7 +285,12 @@ function WatchPage(props: {
             height="88"
             alt=""
           />
-          <p class="lesson-prompt">{props.term.prompt}</p>
+          <div class="lesson-prompt">
+            <p>{props.term.prompt}</p>
+            <Show when={props.term.play ?? props.term.hint}>
+              {(hint) => <p class={["lesson-hint", { playable: !!props.term.play }]}>{hint()}</p>}
+            </Show>
+          </div>
         </div>
 
         <section class={["description", { expanded: expanded() }]} aria-label="Description">

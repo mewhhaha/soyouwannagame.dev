@@ -72,6 +72,7 @@ export function Guide(props: { onPick?: () => void }) {
                 to="/"
                 search={{ area: a.id, list: undefined }}
                 class="guide-item"
+                data-area={a.id}
                 onClick={() => props.onPick?.()}
               >
                 <AreaAvatar area={a.id} size={24} />
