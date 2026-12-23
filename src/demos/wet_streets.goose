@@ -148,44 +148,244 @@ let TOWN = """
         return stone * (0.35 + 0.9 * exp(-h * 0.35)) + light;
     }
 
-    // Somebody walking home under a red umbrella. p is metres across and metres up.
-    vec4 walker(vec2 p, float time) {
-        float step_phase = time * 4.6;
-        p.y -= 0.025 * abs(sin(step_phase));
-        // Legs, coat, head.
-        float body = 0.0;
-        for (int i = 0; i < 2; i++) {
-            float swing = sin(step_phase + 3.1416 * float(i));
-            float foot_x = (i == 0 ? -0.085 : 0.085);
-            float lift = 0.10 * max(0.0, swing);
-            body = max(body, inside(p.x, foot_x - 0.055, foot_x + 0.055, 0.01) * inside(p.y, lift, 0.75, 0.01));
-        }
-        float flare = 0.17 + 0.10 * smoothstep(1.45, 0.55, p.y);
-        body = max(body, inside(p.x, -flare, flare, 0.012) * inside(p.y, 0.56, 1.36, 0.02));
-        body = max(body, smoothstep(0.215, 0.195, length((p - vec2(0.0, 1.30)) * vec2(1.0, 1.35))));
-        body = max(body, smoothstep(0.125, 0.105, length((p - vec2(0.0, 1.56)) * vec2(1.05, 0.9))));
-        vec3 c = vec3(0.012, 0.012, 0.022);
-        c += vec3(1.0, 0.08, 0.40) * 0.34 * smoothstep(0.76, 1.0, -p.x / flare) + vec3(0.05, 0.6, 1.0) * 0.30 * smoothstep(0.76, 1.0, p.x / flare);
-        // The umbrella glows: the street lights it from the far side.
-        vec2 u = p - vec2(0.03, 1.50);
-        float dome = u.y - 0.40 * sqrt(max(0.0, 1.0 - u.x * u.x / 0.49));
-        float hem = 0.040 * abs(sin(u.x * 11.0)) - 0.02;
-        float cloth = smoothstep(0.01, -0.01, dome) * smoothstep(-0.01, 0.01, u.y - hem) * step(abs(u.x), 0.70);
-        float rib = 0.0;
-        for (int i = -2; i <= 2; i++) {
-            float curve = u.x - float(i) * 0.285 * sqrt(max(0.0, 1.0 - u.y * u.y / 0.17));
-            rib = max(rib, smoothstep(0.014, 0.004, abs(curve)));
-        }
-        vec3 silk = vec3(1.0, 0.035, 0.045) * (0.42 + 1.0 * smoothstep(0.42, 0.0, u.y)) * (1.0 - 0.55 * rib);
-        silk += vec3(1.0, 0.45, 0.35) * smoothstep(-0.05, 0.0, dome) * 0.55;
-        c = mix(c, silk, cloth);
-        body = max(body, inside(u.x, -0.012, 0.012, 0.004) * inside(u.y, -0.2, 0.47, 0.01));
-        return vec4(c, max(body, cloth));
+    // ---- the walker ----
+    // Somebody walking home under a red umbrella, built from simple solids. figure(p) says how far
+    // p is from the nearest one, so a ray can step forward by that much and never pass through.
+    // p is in metres: x to the right, y up from the road, z down the street, away from us.
+    const vec3 STANDS = vec3(0.62, 0.0, 4.6);
+    const vec3 HAND = vec3(0.105, 1.17, 0.17);
+    const vec3 POLE = vec3(-0.075, 0.984, -0.160);   // the way the umbrella leans
+
+    float ball(vec3 p, vec3 r) {
+        float k = length(p / r);
+        return k * (k - 1.0) / max(length(p / (r * r)), 1e-3);
+    }
+    // A limb from a to b, ra thick at one end and rb at the other.
+    float limb(vec3 p, vec3 a, vec3 b, float ra, float rb) {
+        vec3 ab = b - a;
+        float t = clamp(dot(p - a, ab) / dot(ab, ab), 0.0, 1.0);
+        return length(p - a - ab * t) - mix(ra, rb, t);
+    }
+    float melt(float a, float b, float k) {
+        float h = max(k - abs(a - b), 0.0) / k;
+        return min(a, b) - h * h * k * 0.25;
+    }
+    vec2 nearer(vec2 a, float d, float id) { return d < a.x ? vec2(d, id) : a; }
+
+    // Where a foot is during the walk. For half the cycle it stands still on the road, so it moves
+    // back past the body exactly as fast as the body moves forward. Then it swings ahead.
+    vec3 foot(float cycle) {
+        float u = fract(cycle);
+        if (u < 0.5) return vec3(0.0, 0.0, 0.256 - 1.024 * u);
+        float s = (u - 0.5) * 2.0;
+        return vec3(0.0, 0.13 * sin(3.1416 * s) * (1.15 - 0.5 * s), -0.256 + 0.512 * s * s * (3.0 - 2.0 * s));
     }
 
-    // They stay a few steps ahead of the camera.
+    // Umbrella space: y runs along the pole, zero at the top of the canopy.
+    vec3 umbrella_space(vec3 p) {
+        vec3 right = normalize(cross(POLE, vec3(0.0, 0.0, 1.0)));
+        vec3 q = p - HAND - POLE * 0.90;
+        return vec3(dot(q, right), dot(q, POLE), dot(q, cross(right, POLE)));
+    }
+
+    // The answer is the distance and what is there: 1 coat, 2 legs, 3 boots, 4 hair, 5 scarf,
+    // 6 skin, 7 canopy, 8 pole and tip, 9 bag.
+    vec2 figure(vec3 p, float time) {
+        float cycle = time * 0.75 / 1.024;
+        float swing = sin(cycle * 6.2832);
+        vec2 hit = vec2(9.0, 0.0);
+
+        for (int i = 0; i < 2; i++) {
+            float side = i == 0 ? -1.0 : 1.0;
+            vec3 at = foot(cycle + 0.5 * float(i));
+            vec3 ankle = vec3(side * 0.072, at.y + 0.085, at.z - 0.02);
+            vec3 hip = vec3(side * 0.082, 0.84, 0.0);
+            // The leg is two bones of fixed length, so the knee bends forward by whatever is left.
+            vec3 mid = 0.5 * (hip + ankle);
+            float half_way = 0.5 * length(hip - ankle);
+            vec3 knee = mid + vec3(0.0, 0.10, 1.0) * sqrt(max(0.0, 0.153 - half_way * half_way));
+            hit = nearer(hit, min(limb(p, hip, knee, 0.078, 0.053), limb(p, knee, ankle, 0.053, 0.038)), 2.0);
+            // The heel lifts first when a step begins.
+            float pitch = at.y * 4.2 * (at.z < 0.0 ? 1.0 : -0.45);
+            vec3 b = p - ankle;
+            b.yz = mat2(cos(pitch), -sin(pitch), sin(pitch), cos(pitch)) * b.yz;
+            float boot = limb(b, vec3(0.0, 0.17, 0.0), vec3(0.0, 0.0, 0.0), 0.054, 0.041);
+            boot = melt(boot, ball(b - vec3(0.0, -0.035, 0.055), vec3(0.051, 0.046, 0.128)), 0.04);
+            boot = min(boot, max(limb(b, vec3(0.0, -0.04, -0.03), vec3(0.0, -0.07, -0.03), 0.042, 0.040), -b.y - 0.085));
+            hit = nearer(hit, boot, 3.0);
+        }
+
+        // Everything above the hips rises and falls a little, twice per cycle.
+        p.y -= 0.018 * cos(cycle * 12.566);
+        float twist = 0.09 * swing * smoothstep(0.8, 1.3, p.y);
+        vec3 q = p;
+        q.xz = mat2(cos(twist), -sin(twist), sin(twist), cos(twist)) * q.xz;
+
+        // The coat: an oval tube, narrow at the belt and wide at the hem. Folds deepen on the way down.
+        float drop = clamp((0.98 - q.y) / 0.50, 0.0, 1.0);
+        float up = clamp((q.y - 0.98) / 0.32, 0.0, 1.0);
+        float wide = mix(0.128, 0.225, pow(drop, 0.85)) + 0.040 * up * (2.0 - up);
+        vec3 s = q - vec3(0.018 * swing * drop, 0.0, -0.03 * drop);
+        float turn = atan(s.x, s.z);
+        wide += drop * (0.013 * sin(turn * 7.0 + 0.6 * swing) + 0.007 * sin(turn * 12.0 + 2.0));
+        float coat = length(s.xz * vec2(1.0, 1.32)) - wide;
+        coat = max(coat, max(0.47 + 0.012 * sin(turn * 3.0 + cycle * 6.28) - q.y, q.y - 1.33));
+        coat = melt(coat, limb(q, vec3(-0.135, 1.315, 0.0), vec3(0.135, 1.315, 0.0), 0.062, 0.062), 0.09);
+        // A belt, and a vent up the middle of the back.
+        coat -= 0.007 * inside(q.y, 0.955, 1.0, 0.006);
+        coat += 0.012 * smoothstep(0.016, 0.0, abs(s.x + 0.012 * drop)) * step(s.z, 0.0) * step(q.y, 0.80);
+        // One arm swings. The other holds the umbrella up.
+        vec3 elbow = vec3(-0.225, 1.075, -0.03 + 0.085 * swing);
+        vec3 wrist = vec3(-0.215, 0.845, 0.045 + 0.19 * swing);
+        float arm = min(limb(q, vec3(-0.170, 1.305, 0.0), elbow, 0.060, 0.050), limb(q, elbow, wrist, 0.050, 0.043));
+        vec3 bend = vec3(0.250, 1.070, 0.035);
+        arm = min(arm, min(limb(q, vec3(0.170, 1.305, 0.0), bend, 0.060, 0.052), limb(q, bend, HAND + vec3(0.022, -0.012, -0.02), 0.052, 0.042)));
+        coat = melt(coat, arm, 0.035);
+        hit = nearer(hit, coat * 0.80, 1.0);
+        hit = nearer(hit, min(ball(q - wrist - vec3(0.0, -0.065, 0.01), vec3(0.027, 0.048, 0.033)), ball(q - HAND, vec3(0.034, 0.042, 0.036))), 6.0);
+
+        // Head, a bob of hair, and a scarf with one end hanging down the back.
+        vec3 h = p - vec3(0.0, 1.525, 0.012);
+        hit = nearer(hit, min(ball(h, vec3(0.076, 0.105, 0.092)), limb(p, vec3(0.0, 1.34, 0.0), vec3(0.0, 1.46, 0.0), 0.05, 0.045)), 6.0);
+        float sway = 0.008 * swing;
+        float hair = ball(h - vec3(0.0, 0.022, -0.020), vec3(0.100, 0.106, 0.110));
+        hair = melt(hair, ball(h - vec3(sway, -0.060, -0.030), vec3(0.108, 0.082, 0.096)), 0.06);
+        hair = -melt(-hair, h.y + 0.122, 0.03);
+        hair += 0.0011 * sin(atan(h.x, h.z) * 26.0 + 3.0 * h.y);
+        hit = nearer(hit, hair * 0.85, 4.0);
+        vec3 n = p - vec3(0.0, 1.378 + 0.08 * p.z, 0.0);
+        float scarf = length(vec2(length(n.xz * vec2(1.0, 1.1)) - 0.078, n.y * 0.85)) - 0.040 - 0.004 * sin(atan(n.x, n.z) * 9.0 + n.y * 60.0);
+        vec3 tail = p - vec3(-0.055 + 0.02 * sin(time * 2.1 + p.y * 7.0), 1.225, -0.152 - 0.015 * sin(time * 2.7 + p.y * 9.0));
+        vec3 edge = abs(tail) - vec3(0.038, 0.135, 0.004);
+        scarf = min(scarf, length(max(edge, 0.0)) + min(max(edge.x, max(edge.y, edge.z)), 0.0) - 0.010);
+        hit = nearer(hit, scarf * 0.85, 5.0);
+
+        // A bag on the hip, with its strap across the back.
+        vec3 bag = q - vec3(-0.150, 0.865, -0.105);
+        bag.xz = mat2(0.80, -0.60, 0.60, 0.80) * bag.xz;
+        edge = abs(bag) - vec3(0.090, 0.065, 0.028);
+        float leather = length(max(edge, 0.0)) + min(max(edge.x, max(edge.y, edge.z)), 0.0) - 0.018;
+        leather = min(leather, limb(q, vec3(-0.150, 0.925, -0.130), vec3(0.0, 1.17, -0.150), 0.010, 0.010));
+        leather = min(leather, limb(q, vec3(0.0, 1.17, -0.150), vec3(0.120, 1.365, -0.058), 0.010, 0.010));
+        hit = nearer(hit, leather, 9.0);
+
+        // The umbrella: part of a big thin ball, cut to eight panels that hang in between the ribs.
+        vec3 u = umbrella_space(p);
+        float around = atan(u.x, u.z) / 0.7854;
+        float part = abs(fract(around) - 0.5) * 2.0;      // 1 on a rib, 0 between two
+        float r = length(u.xz);
+        float sag = (1.0 - part * part) * r * r * 0.085;
+        float canopy = abs(length(u + vec3(0.0, 0.80 + sag, 0.0)) - 0.80) - 0.006;
+        canopy = max(canopy, r - 0.635 + 0.060 * (1.0 - part * part));
+        canopy = max(canopy, -0.45 - u.y);
+        hit = nearer(hit, canopy * 0.80, 7.0);
+        float pole = limb(u, vec3(0.0, 0.055, 0.0), vec3(0.0, -0.93, 0.0), 0.007, 0.009);
+        // The handle ends in a hook.
+        vec3 hook = u - vec3(0.0, -0.97, 0.040);
+        pole = min(pole, length(vec2(length(hook.yz) - 0.040, hook.x)) - 0.012 + 0.05 * step(0.0, hook.y) * step(0.0, hook.z));
+        hit = nearer(hit, pole, 8.0);
+        return hit;
+    }
+
+    // The walker as seen along a ray. The last number is 1 where the ray hits.
     vec4 walker_at(vec2 dir, float cam) {
-        return walker(vec2(dir.x * 4.6 - 0.62 - 0.05 * sin(opts.x * 0.5), dir.y * 4.6 + cam), opts.x);
+        vec3 from = vec3(0.0, cam, 0.0) - STANDS - vec3(0.05 * sin(opts.x * 0.5), 0.0, 0.0);
+        vec3 ray = normalize(vec3(dir, 1.0));
+        // Most rays go nowhere near. Test against a box first.
+        vec3 a = (vec3(-0.80, -0.02, -0.72) - from) / ray, b = (vec3(0.80, 2.22, 0.72) - from) / ray;
+        vec3 low = min(a, b), high = max(a, b);
+        float t = max(low.x, max(low.y, low.z)), end = min(high.x, min(high.y, high.z));
+        if (t > end) return vec4(0.0);
+        vec2 hit = vec2(1.0, 0.0);
+        for (int i = 0; i < 80 && t < end; i++) {
+            hit = figure(from + ray * t, opts.x);
+            if (hit.x < 0.0012) break;
+            t += hit.x;
+        }
+        if (hit.x > 0.008) return vec4(0.0);
+
+        vec3 p = from + ray * t;
+        // The surface faces the way the distance grows fastest.
+        vec3 n = vec3(0.0);
+        for (int i = 0; i < 4; i++) {
+            vec3 e = 0.5773 * (2.0 * vec3(float(((i + 3) >> 1) & 1), float((i >> 1) & 1), float(i & 1)) - 1.0);
+            n += e * figure(p + e * 0.0025, opts.x).x;
+        }
+        n = normalize(n);
+        int id = int(hit.y + 0.5);
+
+        vec3 u = umbrella_space(p);
+        float weave = 0.0, gloss = 0.15;
+        vec3 paint = vec3(0.0);
+        if (id == 1) {
+            paint = vec3(0.60, 0.42, 0.24);
+            weave = noise(p.xy * 90.0);
+            paint *= 0.88 + 0.18 * weave;
+            paint *= 1.0 - 0.45 * inside(p.y, 0.945, 1.012, 0.006) * step(abs(p.x), 0.172);
+            paint *= 1.0 - 0.35 * smoothstep(0.60, 0.47, p.y);      // soaked at the hem
+        } else if (id == 2) paint = vec3(0.040, 0.042, 0.075);
+        else if (id == 3) { paint = mix(vec3(0.24, 0.085, 0.045), vec3(0.50, 0.36, 0.24), smoothstep(0.030, 0.022, p.y - foot(opts.x * 0.75 / 1.024 + (p.x > 0.0 ? 0.5 : 0.0)).y)); gloss = 0.35; }
+        else if (id == 4) { paint = vec3(0.045, 0.026, 0.030); gloss = 0.30; }
+        else if (id == 5) {
+            paint = mix(vec3(0.82, 0.78, 0.70), vec3(0.10, 0.32, 0.42), step(0.55, fract(p.y * 17.0 + 0.3 * p.x)));
+            paint *= 0.85 + 0.25 * noise(p.xy * 120.0);
+        } else if (id == 6) paint = vec3(0.72, 0.45, 0.34);
+        else if (id == 7) { paint = vec3(0.80, 0.020, 0.035); gloss = 0.35; }
+        else if (id == 8) { paint = vec3(0.30, 0.24, 0.20); gloss = 0.8; }
+        else { paint = vec3(0.17, 0.065, 0.035); gloss = 0.5; }
+
+        // Light comes from the real signs on both sides, so it changes as they pass.
+        float under = id == 7 ? 1.0 : 0.62;               // the canopy keeps the sky off
+        vec3 light = vec3(0.13, 0.10, 0.21) * (0.65 + 0.5 * n.y) * under;
+        light += vec3(0.30, 0.13, 0.17) * max(0.0, 0.35 + 0.65 * n.z);
+        light += vec3(0.95, 0.52, 0.27) * 0.23 * pow(max(0.0, abs(n.x)), 1.5);     // shop windows
+        light += vec3(0.20, 0.08, 0.17) * max(0.0, -n.y);                          // the wet road
+        vec3 shine = vec3(0.0), through = vec3(0.0);
+        float row = floor((STANDS.z + opts.w) / SIGNS);
+        for (int k = 0; k < 6; k++) {
+            float sd = k < 3 ? -1.0 : 1.0, sign_id = row + float(k % 3);
+            vec4 sg = sign_at(sign_id, sd);
+            vec3 to = vec3(sd * (WALL - 0.6), 0.5 * (sg.x + sg.y), sign_id * SIGNS - opts.w) - STANDS - p;
+            float gap = dot(to, to);
+            to /= sqrt(gap);
+            vec3 hue = mix(neon(sg.w), vec3(0.75, 0.60, 0.62), 0.38) * 14.0 / (3.0 + gap);
+            light += hue * max(0.0, 0.18 + 0.82 * dot(n, to)) * 0.62;
+            through += hue * max(0.0, -dot(n, to));
+            shine += hue * pow(max(0.0, dot(n, normalize(to - ray))), 42.0) * 1.7;
+        }
+        float facing = max(0.0, -dot(n, ray));
+        float rim = pow(1.0 - facing, 3.0);
+        // Corners and folds close to other surfaces get less light.
+        float open = clamp(0.35 + 0.65 * figure(p + n * 0.07, opts.x).x / 0.056, 0.0, 1.0);
+        if (id == 1 && n.y < -0.5) open *= 0.06;                // up inside the coat
+        vec3 c = paint * light * open;
+        if (id == 7) {
+            float around = atan(u.x, u.z) / 0.7854, r = length(u.xz);
+            float rib = abs(fract(around) - 0.5) * 2.0;
+            float seam = smoothstep(1.0 - 0.020 / max(r, 0.03), 1.0, rib);
+            bool inner = dot(n, u + vec3(0.0, 0.80, 0.0)) < 0.0;
+            // Thin cloth: the far lights shine through it.
+            c += paint * (through * 0.30 + vec3(0.62, 0.30, 0.26) * (0.45 + 0.55 * smoothstep(0.1, 0.6, r)));
+            c *= inner ? 0.42 : 1.0;
+            c *= 1.0 - 0.45 * seam;
+            c += (inner ? vec3(0.22) : vec3(0.0)) * smoothstep(0.985, 1.0, rib) * step(0.05, r);
+            c += vec3(0.10, 0.004, 0.006) * smoothstep(0.60, 0.63, r + 0.060 * (1.0 - rib * rib));
+            if (!inner) {
+                // Beads of water, sliding down toward the hem, and rain bursting on the top.
+                vec2 bead = vec2(around * 9.0, r * 34.0 - opts.x * (0.5 + 1.3 * step(0.8, hash(vec2(floor(around * 9.0), 3.0)))));
+                vec2 f = fract(bead) - 0.5;
+                float drop = step(0.80, hash(floor(bead))) * smoothstep(0.26, 0.05, length(f * vec2(1.0, 0.7))) * smoothstep(0.08, 0.2, r) * step(0.12, opts.y);
+                c += drop * (light * 0.22 + 0.05);
+                vec2 tap = vec2(u.x, u.z) * 30.0;
+                float splash = step(0.972, hash(floor(tap) + floor(opts.x * 13.0))) * smoothstep(0.42, 0.10, length(fract(tap) - 0.5)) * smoothstep(-0.05, 0.3, n.y);
+                c += splash * vec3(0.42, 0.38, 0.48) * step(0.12, opts.y);
+            }
+        }
+        float wet_look = 0.45 + 0.55 * opts.y;
+        c += shine * gloss * wet_look * open;
+        // Backlight from the bright end of the street catches every edge.
+        c += (vec3(0.80, 0.28, 0.46) + light * 0.4) * rim * (id == 7 ? 0.22 : 0.42) * open;
+        return vec4(c, 1.0);
     }
 
     // What a ray sees of the street. The camera is at height cam. At minus EYE, the answer is the
