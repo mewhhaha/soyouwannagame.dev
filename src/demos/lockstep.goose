@@ -129,18 +129,60 @@ fn checksum(m: Machine&) -> f64 {
     return sum as f64;
 }
 
-fn panel(m: Machine&, other: Machine&, x0: f64, y0: f64, mark_diff: bool) -> i64 {
-    rect(x0, y0, 76, 44, "#101322");
-    ell(x0 + ROCK_X, y0 + ROCK_Y, ROCK_R, ROCK_R, "#2a2f4a");
-    ell(x0 + ROCK_X, y0 + ROCK_Y, ROCK_R - 1.5, ROCK_R - 1.5, "#363c5e");
+// ---- the picture ----
+// One machine: a little battlefield in a screen. Returns how many units stand somewhere else on
+// the other machine.
+fn screen(m: Machine&, other: Machine&, x0: f64, mark_diff: bool, t: f64) -> i64 {
+    let y0 = 0.0;
+    shape3(BLOCK, x0 + 38, 22, -3, 82, 50, 5, "#2a2f45", METAL);
+    shape3(BLOCK, x0 + 38, 22, -0.6, 76, 44, 1.4, "#d9b26a", GRAIN);
+    for k in 2 {
+        let side = k * 2 - 1;
+        rod3(x0 - 2, 22 + side * 24, 0.2, x0 + 78, 22 + side * 24, 0.2, 1.3, "#4a5478", METAL);
+        rod3(x0 + 38 + side * 40, -2, 0.2, x0 + 38 + side * 40, 46, 0.2, 1.3, "#4a5478", METAL);
+    }
+    for k in 26 {
+        shape3(DRUM, x0 + 5 + 66 * scenic_seed(k), 4 + 36 * scenic_seed(k + 40), 0.08, 6 + 9 * scenic_seed(k + 80), 4 + 5 * scenic_seed(k + 70), 0.12, if k % 3 == 0 { "#c79a55" } else { "#a9b465" }, GRAIN);
+    }
+    // The rock in the middle, a keep in one corner and a few palms.
+    shape3(ROCK, x0 + ROCK_X, y0 + ROCK_Y, 1.6, 11, 11, 9, "#8f7a6b", GRAIN);
+    shape3(ROCK, x0 + ROCK_X + 2, y0 + ROCK_Y - 1.4, 4, 6, 6, 7, "#a48d7b", GRAIN, 1);
+    for k in 7 {
+        let x = x0 + [5, 73, 70, 6, 44, 30, 72][k];
+        let y = [5, 5, 39, 39, 4, 41, 22][k];
+        rod3(x, y, 0, x + 0.6, y, 4.6, 0.4, "#8c5b39");
+        for j in 5 {
+            let a = j * 1.2566 + k;
+            rod3(x + 0.6, y, 4.7, x + 0.6 + 2.6 * cos(a), y + 2.6 * sin(a), 4.0 + 0.2 * sin(t * 2 + j), 0.42, "#3f9a4c");
+        }
+    }
     var off = 0;
     for i in UNITS {
         let far = abs(m.x[i] - other.x[i]) + abs(m.y[i] - other.y[i]) > 0.6;
         if far { off += 1; }
-        rect(x0 + m.x[i] - 0.35, y0 + m.y[i] - 0.35, 0.7, 0.7, if far && mark_diff { RED } else { "#4cc9f0" });
+        let lost = far && mark_diff;
+        let x = x0 + m.x[i];
+        let y = y0 + m.y[i];
+        let coat = if lost { "#ff2f45" } else if i % 5 == 0 { "#ffffff" } else { "#2f86ff" };
+        shape3(CONE, x, y, 0.8, 0.95, 0.95, 1.9, coat, if lost { NEON } else { 0.0 });
+        shape3(GEM, x, y, 1.75, 0.62, 0.62, 0.7, "#f0c79a");
+        if i % 25 == 0 {
+            // Every twenty-fifth soldier carries a banner.
+            rod3(x, y, 1, x, y, 5.4, 0.12, "#4b3427");
+            shape3(BLOCK, x + 0.95, y, 4.7, 1.9, 0.16, 1.4, coat);
+        }
     }
-    ring(x0 + m.tx, y0 + m.ty, 2.5, SUN);
+    let grow = 0.5 * sin(t * 5);
+    hoop3(x0 + m.tx, y0 + m.ty, 0.5, 3.4 + grow, 0.28, "#ffe04a", NEON);
     return off;
+}
+
+fn packet(x: f64, y: f64, big: bool) {
+    if big {
+        shape3(ROUND, x, y, 2.4, 6.4, 4.4, 4.0, "#ffd23f", NEON);
+    } else {
+        shape3(BALL, x, y, 1.6, 1.5, 1.5, 1.5, "#8fc8ff", NEON);
+    }
 }
 
 export "lockstep" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
@@ -163,44 +205,63 @@ export "lockstep" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     run_to(ma, ticks, 1);
     run_to(mb, ticks, if bug { 2 } else { 1 });
 
-    draw_image("bg/glade.webp");
-    rect(0, 0, W, H, "rgba(6,9,26,0.74)");
-    label("player A", 2, 2, WHITE, 4.5);
-    label("player B", 82, 2, WHITE, 4.5);
-    panel(ma, mb, 2, 9, false);
-    let off = panel(mb, ma, 82, 9, true);
+    scene3(time, 0.0 + 0.02 * sin(time * 0.4), 1.12, 0.95, "#2a3566", "#4a63a0", 80, 46, 0, 420);
+    shape3(BLOCK, 80, 40, -8, 420, 300, 4, "#3a4a80", GRAIN);
+    screen(ma, mb, 1, false, time);
+    let off = screen(mb, ma, 83, true, time);
     let same = checksum(ma) == checksum(mb);
 
-    // The wire between them. Each turn, each side sends a tiny packet; commands are bigger.
-    label("turn", 2, 55, "#8d93b8", 4.0);
-    label_number(n as f64, 0, 24, 55, WHITE, 4.0, 2.0);
-    if same {
-        label("in sync", 158, 55, MOSS, 4.5, 2.0);
-    } else {
-        label_number(off as f64, 0, 120, 55, RED, 4.0, 2.0);
-        label("units differ", 122, 55, RED, 4.0);
-        label("OUT OF SYNC", 36, 54.5, RED, 4.5);
+    // The line between the two machines: one cable each way. Every turn each side sends a tiny
+    // packet. A command makes it a bigger, golden one.
+    for k in 2 {
+        let y = 55 + k * 7.0;
+        rod3(26, y, 0, 134, y, 0, 0.8, "#0d1226");
+        rod3(26, y, 0, 26, 46, 0, 0.8, "#0d1226");
+        rod3(134, y, 0, 134, 46, 0, 0.8, "#0d1226");
+        rod3(26, y, 0.8, 134, y, 0.8, 0.16, if waiting { "#ff5266" } else { "#4b69b5" }, NEON);
     }
-    line(30, 64, 130, 64, "#2a2f4a");
-    line(30, 68, 130, 68, "#2a2f4a");
     for m in TURNS + 1 {
         let age = (t - starts[m]) / lag;
         if age >= 0 && age < 1 {
-            ell(30 + 100 * age, 64, 0.9, 0.9, "#8d93b8");
-            ell(130 - 100 * age, 68, 0.9, 0.9, "#8d93b8");
+            packet(26 + 108 * age, 55, false);
+            packet(134 - 108 * age, 62, false);
         }
     }
     var pending = false;
     for c in SCRIPT {
         let age = (t - starts[c.turn]) / lag;
-        if age >= 0 && age < 1 { rect(28 + 100 * age, 62.4, 4.4, 3.2, SUN); }
+        if age >= 0 && age < 1 { packet(26 + 108 * age, 55, true); }
         // Between being given and running, the command waits for its turn.
-        if t >= starts[c.turn] && n < c.turn + LEAD { pending = true; }
+        if t >= starts[c.turn] && n < c.turn + LEAD {
+            pending = true;
+            for k in 2 {
+                // A flag stands where the army will go, on both machines.
+                let x = c.x + 1 + k * 82.0;
+                if k == 1 && age < 1 { continue; }
+                rod3(x, c.y, 0, x, c.y, 11, 0.35, "#fff1c4");
+                shape3(BLOCK, x + 2.6, c.y, 9.2, 5, 0.3, 3.4, "#ffd23f", NEON);
+            }
+        }
     }
+    finish3();
+
+    label3("PLAYER A", 39, 49.2, 0.2, 3.6, "#dfe6ff");
+    label3("PLAYER B", 121, 49.2, 0.2, 3.6, "#dfe6ff");
+    opacity(0.88);
+    round_rect(3, 69, 154, 28, 2.4, "#0c1124");
+    opacity(1);
+    label("turn", 7, 72, "#93a0c8", 3.6);
+    label_number(n as f64, 0, 25, 71.6, WHITE, 4.2, 2.0);
     if waiting {
-        label("waiting for packets", 80, 70, RED, 4.0, 1.0);
+        label("waiting for packets", 80, 71.8, "#ff7a86", 4.0, 1.0);
     } else if pending {
-        label("command stamped: run in 2 turns", 80, 70, SUN, 4.0, 1.0);
+        label("command waits two turns", 80, 71.8, "#ffd23f", 4.0, 1.0);
+    }
+    if same {
+        label("in sync", 153, 71.6, "#6ff0b0", 4.4, 2.0);
+    } else {
+        label_number(off as f64, 0, 128, 71.8, "#ff5266", 4.0, 2.0);
+        label("differ", 153, 71.8, "#ff5266", 4.0, 2.0);
     }
 
     // What was sent so far. Lockstep: a short header each turn from each side, 14 bytes per
@@ -212,18 +273,17 @@ export "lockstep" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     let turns = n + 1;
     let lock_bytes = turns * 12 + cmds * 14;
     let pos_bytes = turns * UNITS * 4;
-    label("commands only", 2, 74, MOSS, 4.0);
-    label_number(lock_bytes as f64, 0, 140, 74, MOSS, 4.0, 2.0);
-    label("bytes", 142, 74, MOSS, 4.0);
-    rect(2, 80, 156, 3, "#1a1d33");
-    rect(2, 80, max(1.0, 156.0 * lock_bytes / pos_bytes), 3, MOSS);
-    label("every unit's position", 2, 86, SUN, 4.0);
-    label_number(pos_bytes as f64, 0, 140, 86, SUN, 4.0, 2.0);
-    label("bytes", 142, 86, SUN, 4.0);
-    rect(2, 92, 156, 3, "#1a1d33");
-    rect(2, 92, 156, 3, SUN);
+    label("commands only", 7, 79, "#6ff0b0", 3.4);
+    label_number(lock_bytes as f64, 0, 140, 79, "#6ff0b0", 3.4, 2.0);
+    label("bytes", 142, 79, "#6ff0b0", 3.4);
+    round_rect(7, 83.6, 146, 2, 1, "#212a4a");
+    round_rect(7, 83.6, max(1.4, 146.0 * lock_bytes / pos_bytes), 2, 1, "#6ff0b0");
+    label("every unit's position", 7, 87.4, "#ff9d5c", 3.4);
+    label_number(pos_bytes as f64, 0, 140, 87.4, "#ff9d5c", 3.4, 2.0);
+    label("bytes", 142, 87.4, "#ff9d5c", 3.4);
+    round_rect(7, 92, 146, 2, 1, "#ff9d5c");
     // A 28.8k modem moves about 3600 bytes a second: the positions would need 20000.
-    let limit = 156.0 * 3600.0 / 20000.0;
-    rect(2 + limit - 0.4, 90, 0.8, 7, WHITE);
-    label("28.8k line", 4 + limit, 96.5, WHITE, 3.0);
+    let limit = 146.0 * 3600.0 / 20000.0;
+    rect(7 + limit - 0.4, 91, 0.8, 4, WHITE);
+    label("a 28.8k modem carries this much", 7 + limit + 2, 94.6, WHITE, 2.2);
 }

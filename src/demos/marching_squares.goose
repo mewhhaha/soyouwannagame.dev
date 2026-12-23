@@ -2,6 +2,8 @@ namespace marching_squares_lesson;
 import stage;
 import std;
 import math;
+import vec;
+import gfx;
 
 // Diggable terrain from a grid of numbers. Each grid point holds a density: 0 is air, 1 is rock,
 // and 0.5 is the surface. Digging just lowers the numbers near the drill.
@@ -116,36 +118,303 @@ fn put(x: f64, y: f64, edge: u8) {
     vn = vn + 1;
 }
 
-// Fill the current shape (a convex polygon) as a fan of triangles. `grow` pushes the outline out a
-// hair so neighbouring shapes overlap and no seams show. The shape is moved by (ox, oy) after
-// being measured from (x0, y0) and scaled by k, which lets the close-up reuse it.
+// Fill the current shape (a convex polygon) as a fan of triangles, for the close-up. The square
+// at (x0, y0) lands on (ox, oy), k times as large.
 var gx_: f64[8] = [0.0; 8];
 var gy_: f64[8] = [0.0; 8];
 
-fn fill_shape(x0: f64, y0: f64, ox: f64, oy: f64, k: f64, grow: f64, color: const u8[:]) {
+fn fill_shape(x0: f64, y0: f64, ox: f64, oy: f64, k: f64, color: const u8[:]) {
     if vn < 3 { return; }
-    var mx = 0.0;
-    var my = 0.0;
-    for i in vn { mx = mx + vx[i]; my = my + vy[i]; }
-    mx = mx / vn;
-    my = my / vn;
     for i in vn {
-        let dx = vx[i] - mx;
-        let dy = vy[i] - my;
-        let len = max(hypot(dx, dy), 0.01);
-        gx_[i] = ox + (vx[i] - x0 + dx / len * grow) * k;
-        gy_[i] = oy + (vy[i] - y0 + dy / len * grow) * k;
+        gx_[i] = ox + (vx[i] - x0) * k;
+        gy_[i] = oy + (vy[i] - y0) * k;
     }
     for i in 1..(vn - 1) {
         quad(gx_[0], gy_[0], gx_[i], gy_[i], gx_[i + 1], gy_[i + 1], gx_[i + 1], gy_[i + 1], color);
+        // Cover the hairline between this piece and the next.
+        if i + 2 < vn { line_w(gx_[0], gy_[0], gx_[i + 1], gy_[i + 1], color, 0.5); }
     }
 }
 
-fn rock_colour(y: f64) -> const u8[:] {
-    if y < 58.0 { return "#8b5a3c"; }
-    if y < 80.0 { return "#74483f"; }
-    return "#5a3d52";
-}
+// ---- the picture ----
+// The outline is flat, so the shader gives the rock a thickness: the hill is a slice of ground cut
+// open at the front. A ray that enters through a tunnel walks on until it meets a side or the back.
+let CAVE = embed_shader("frag", """
+    #version 450
+    layout(location = 0) in vec2 uv;
+    layout(location = 0) out vec4 color;
+    layout(set = 3, binding = 0) uniform Numbers {
+        vec4 head;           // time, mode, how far the drill has turned, the pointer is digging
+        vec4 rig;            // the drill's place, and the way it points
+        vec4 grains[174];    // the grid of numbers, four to a vec4
+    };
+    const float DEEP = 13.0;
+
+    float hash(vec2 p) {
+        p = fract(p * vec2(0.1031, 0.1030));
+        p += dot(p, p.yx + 33.33);
+        return fract((p.x + p.y) * p.x);
+    }
+    float noise(vec2 p) {
+        vec2 i = floor(p), f = fract(p);
+        vec2 u = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + 1.0), u.x), u.y);
+    }
+    float grain(ivec2 g) {
+        g = clamp(g, ivec2(0), ivec2(32, 20));
+        int i = g.y * 33 + g.x;
+        return grains[i / 4][i % 4];
+    }
+    float blend(vec2 p) {
+        vec2 g = clamp(p / 5.0, vec2(0.0), vec2(31.999, 19.999));
+        ivec2 i = ivec2(g);
+        vec2 f = fract(g);
+        return mix(mix(grain(i), grain(i + ivec2(1, 0)), f.x), mix(grain(i + ivec2(0, 1)), grain(i + ivec2(1, 1)), f.x), f.y);
+    }
+    // Is this spot rock? The same rule as build_cell: find the shape for the square, then ask
+    // which side of its outline the spot is on.
+    bool rock(vec2 p) {
+        if (p.y > 99.9) return true;
+        p.x = clamp(p.x, 0.01, 159.9);
+        if (p.y < 0.01) return false;
+        if (head.y < 0.5) return grain(ivec2(floor(p / 5.0 + 0.5))) >= 0.5;
+        ivec2 i = ivec2(p / 5.0);
+        vec2 f = p / 5.0 - vec2(i);
+        float v[4];
+        v[0] = grain(i); v[1] = grain(i + ivec2(1, 0)); v[2] = grain(i + ivec2(1, 1)); v[3] = grain(i + ivec2(0, 1));
+        // Most squares are all rock or all air, and those need no outline.
+        vec4 full = step(0.5, vec4(v[0], v[1], v[2], v[3]));
+        float corners = full.x + full.y + full.z + full.w;
+        if (corners < 0.5) return false;
+        if (corners > 3.5) return true;
+        vec2 at[4];
+        at[0] = vec2(0.0); at[1] = vec2(1.0, 0.0); at[2] = vec2(1.0); at[3] = vec2(0.0, 1.0);
+        vec2 first = vec2(-1.0), last = vec2(-1.0);
+        bool started = false, inside = true;
+        for (int k = 0; k < 4; k++) {
+            int n = (k + 1) & 3;
+            for (int part = 0; part < 2; part++) {
+                vec2 q;
+                if (part == 0) {
+                    if (v[k] < 0.5) continue;
+                    q = at[k];
+                } else {
+                    if ((v[k] >= 0.5) == (v[n] >= 0.5)) continue;
+                    q = mix(at[k], at[n], head.y > 1.5 ? (0.5 - v[k]) / (v[n] - v[k]) : 0.5);
+                }
+                if (!started) { first = q; started = true; }
+                else if ((q.x - last.x) * (f.y - last.y) - (q.y - last.y) * (f.x - last.x) < -1e-4) inside = false;
+                last = q;
+            }
+        }
+        if (!started) return false;
+        if ((first.x - last.x) * (f.y - last.y) - (first.y - last.y) * (f.x - last.x) < -1e-4) inside = false;
+        return inside;
+    }
+
+    float ground(float x) { return 44.0 + 6.0 * sin(x * 0.05) + 4.0 * sin(x * 0.13 + 1.0); }
+
+    // Layers of soil and stone, with pebbles, fossils and gems set in them.
+    vec3 strata(vec2 p) {
+        float down = p.y - ground(p.x) + 3.0 * noise(p * 0.12) + 1.2 * noise(p * 0.5);
+        vec3 c = mix(vec3(0.42, 0.21, 0.10), vec3(0.33, 0.15, 0.09), smoothstep(6.0, 8.0, down));
+        c = mix(c, vec3(0.36, 0.13, 0.13), smoothstep(16.0, 17.2, down));
+        c = mix(c, vec3(0.24, 0.10, 0.17), smoothstep(28.0, 29.2, down));
+        c = mix(c, vec3(0.13, 0.08, 0.17), smoothstep(41.0, 42.5, down));
+        c *= 0.78 + 0.32 * noise(p * 0.9) + 0.20 * noise(p * 3.1);
+        vec2 cell = floor(p / 6.5), f = fract(p / 6.5) - 0.5;
+        float h = hash(cell);
+        vec2 off = f - 0.5 * (vec2(hash(cell + 3.0), hash(cell + 9.0)) - 0.5);
+        float size = 0.10 + 0.13 * hash(cell + 5.0);
+        float stone = length(off * vec2(1.0, 1.3) + 0.03 * (noise(p * 1.5) - 0.5)) - size;
+        if (h > 0.45) c = mix(c, c * 1.5 + 0.03 * (1.0 - 5.0 * off.y), smoothstep(0.02, -0.02, stone));
+        return c;
+    }
+    vec4 gems(vec2 p) {
+        vec2 cell = floor(p / 9.0), f = fract(p / 9.0) - 0.5;
+        if (hash(cell + 40.0) < 0.80 || p.y < ground(p.x) + 14.0) return vec4(0.0);
+        vec2 q = f - 0.4 * (vec2(hash(cell + 1.0), hash(cell + 2.0)) - 0.5);
+        float a = 0.0;
+        vec3 hue = hash(cell + 7.0) < 0.33 ? vec3(0.1, 0.9, 1.0) : hash(cell + 7.0) < 0.66 ? vec3(1.0, 0.25, 0.65) : vec3(1.0, 0.75, 0.15);
+        float shade = 1.0;
+        for (int i = 0; i < 3; i++) {
+            float t = -0.6 + 0.6 * float(i);
+            vec2 r = mat2(cos(t), sin(t), -sin(t), cos(t)) * (q - vec2(0.0, 0.10));
+            r.y += 0.10;
+            float d = max(abs(r.x) * 1.0 + max(0.0, -r.y - 0.08) * 0.7, abs(r.y) * 0.36) - 0.055;
+            if (d < 0.0) { a = 1.0; shade = r.x > 0.0 ? 0.65 : 1.25; }
+        }
+        return vec4(hue * shade, a);
+    }
+
+    // The digging machine: cab, glass, tracks and a spiral cone. x points the way it drills.
+    vec2 machine(vec3 p) {
+        vec3 q = p - vec3(-1.4, 0.2, 0.0);
+        float cab = length(max(abs(q) - vec3(1.9, 1.3, 1.2), 0.0)) - 0.9;
+        vec2 hit = vec2(cab, 1.0);
+        float glass = length((q - vec3(0.5, -1.6, 0.0)) / vec3(1.5, 1.25, 1.5)) - 1.0;
+        if (glass * 1.2 < hit.x) hit = vec2(glass * 1.2, 2.0);
+        vec3 t = vec3(q.x - clamp(q.x, -1.7, 1.7), q.y - 2.2, abs(q.z) - 1.7);
+        float track = max(length(t.xy) - 0.95, abs(t.z) - 0.55);
+        if (track < hit.x) hit = vec2(track, 3.0);
+        float along = p.x - 1.4;
+        float turn = atan(p.y - 0.2, p.z);
+        float wide = 2.5 * (1.0 - along / 5.2) + 0.28 * sin(turn * 2.0 - along * 4.0 + head.z);
+        float cone = max((length(vec2(p.y - 0.2, p.z)) - wide) * 0.72, max(-along, along - 5.2));
+        if (cone < hit.x) hit = vec2(cone, 4.0);
+        float pipe = max(length(q.xz - vec2(-1.8, 0.8)) - 0.35, max(-3.6 - q.y, q.y));
+        if (pipe < hit.x) hit = vec2(pipe, 5.0);
+        return hit;
+    }
+
+    vec3 sky(vec2 p) {
+        vec3 c = mix(vec3(0.10, 0.36, 0.72), vec3(0.95, 0.74, 0.55), pow(clamp(p.y / 52.0, 0.0, 1.0), 1.4));
+        float sun = length(p - vec2(112.0, 17.0));
+        c += vec3(1.0, 0.75, 0.35) * (smoothstep(6.0, 5.4, sun) * 1.1 + 0.38 * exp(-sun * 0.06));
+        float far = 36.0 - 9.0 * noise(vec2(p.x * 0.045, 3.0)) - 3.0 * noise(vec2(p.x * 0.17, 8.0));
+        c = mix(c, vec3(0.45, 0.42, 0.62), 0.85 * smoothstep(-0.3, 0.3, p.y - far));
+        float near = 43.0 - 8.0 * noise(vec2(p.x * 0.07 + 20.0, 5.0)) - 2.0 * noise(vec2(p.x * 0.3, 1.0));
+        c = mix(c, vec3(0.24, 0.38, 0.42), 0.9 * smoothstep(-0.3, 0.3, p.y - near));
+        float puff = noise(vec2(p.x * 0.05 + head.x * 0.03, p.y * 0.16)) * 0.7 + noise(vec2(p.x * 0.14 + head.x * 0.04, p.y * 0.4)) * 0.3;
+        return mix(c, vec3(1.0, 0.95, 0.92), 0.8 * smoothstep(0.56, 0.72, puff) * smoothstep(34.0, 8.0, p.y));
+    }
+
+    void main() {
+        vec2 p = uv * vec2(160.0, 100.0);
+        // The eye floats in front of the middle and a little above it, so tunnels show their floors.
+        vec3 eye = vec3(80.0 + 14.0 * sin(head.x * 0.25), 30.0, 210.0);
+        vec3 ray = normalize(vec3(p, 0.0) - eye);
+        float across = 1.0 / -ray.z;
+        vec3 c;
+        vec2 lamp = rig.xy + rig.zw * 4.0;
+        bool front = rock(p);
+        float depth = 0.0;
+        vec2 hit = p, n = vec2(0.0);
+        if (!front) {
+            // Walk in until the outline is crossed, then halve the last step to land on it.
+            depth = DEEP;
+            for (int i = 1; i <= 13; i++) {
+                float d = DEEP * float(i) / 13.0;
+                if (rock(p + ray.xy * across * d)) {
+                    float lo = d - DEEP / 13.0, hi = d;
+                    for (int k = 0; k < 7; k++) {
+                        float m = 0.5 * (lo + hi);
+                        if (rock(p + ray.xy * across * m)) hi = m; else lo = m;
+                    }
+                    depth = hi;
+                    break;
+                }
+            }
+            hit = p + ray.xy * across * depth;
+        }
+        // Which way the outline faces here. Blocks and midpoints face in steps, so feel around.
+        for (int i = 0; i < 10 && !front; i++) {
+            float a = 0.6283 * float(i);
+            vec2 s = vec2(cos(a), sin(a));
+            if (!rock(hit + s * 0.9)) n += s;
+        }
+        float bare = length(n);
+        n = bare > 0.01 ? n / bare : vec2(0.0);
+        float under = hit.y - ground(hit.x);
+        vec2 to = lamp - hit;
+        float beam = 1.0 / (1.0 + dot(to, to) * 0.012);
+        float sunlit = exp(-max(0.0, under + 1.0) * 0.13);
+        vec3 glow = vec3(1.0, 0.66, 0.30);
+        if (front) {
+            // The cut face: evenly lit, with a bright lip where it meets a tunnel or the sky.
+            c = strata(p) * (1.02 - 0.0045 * max(0.0, under)) * 1.7;
+            vec4 g = gems(p);
+            c = mix(c, g.rgb * (0.65 + 0.35 * sin(head.x * 3.0 + p.x)), g.a);
+            float lip = 0.0;
+            for (int i = 0; i < 8; i++) {
+                float a = 0.7854 * float(i);
+                if (!rock(p + 0.75 * vec2(cos(a), sin(a)))) lip += 0.125;
+            }
+            float blade = 1.6 + 1.5 * noise(vec2(p.x * 1.7, 2.0));
+            bool turf = false;
+            for (int i = 1; i <= 4; i++) if (!rock(p - vec2(0.0, blade * float(i) * 0.25))) turf = true;
+            if (turf && under < 5.0 + 3.0 * noise(vec2(p.x * 0.3, 1.0))) c = mix(vec3(0.16, 0.52, 0.12), vec3(0.48, 0.80, 0.18), lip * 1.6 + 0.4 * noise(p * vec2(4.0, 1.0)));
+            else c += vec3(0.34, 0.20, 0.13) * smoothstep(0.0, 0.5, lip);
+            c += glow * 0.10 * beam;
+        } else if (depth < DEEP - 0.01) {
+            // A side of the tunnel, or the top of the hill.
+            vec2 skin = vec2(dot(hit, vec2(-n.y, n.x)), depth);
+            c = strata(hit) * (0.75 + 0.5 * noise(skin * vec2(0.9, 0.9)));
+            bool lawn = under < 5.0 && n.y < -0.35;
+            if (lawn) c = mix(vec3(0.20, 0.55, 0.13), vec3(0.45, 0.76, 0.20), noise(skin * 1.6)) * (0.75 + 0.35 * noise(skin * vec2(5.0, 2.0)));
+            float day = 0.25 + 1.1 * max(0.0, dot(n, normalize(vec2(0.35, -1.0))));
+            c *= day * (0.12 + 1.3 * sunlit) + 0.13 + glow * 3.4 * beam * (0.25 + 0.75 * max(0.0, dot(n, normalize(to))));
+            c *= 1.0 - 0.45 * depth / DEEP;
+        } else if (hit.y > ground(hit.x) + 1.5) {
+            // The back of the tunnel.
+            c = strata(hit + 31.0) * 0.55;
+            vec4 g = gems(hit + 27.0);
+            c = mix(c, g.rgb * 0.5, g.a);
+            float close = 0.0;
+            for (int i = 0; i < 8; i++) {
+                float a = 0.7854 * float(i);
+                if (rock(hit + 2.6 * vec2(cos(a), sin(a)))) close += 0.125;
+            }
+            c *= (0.16 + 0.7 * sunlit + glow * 3.2 * beam) * (1.0 - 0.6 * close);
+        } else {
+            c = sky(p);
+            // The same hill goes on behind.
+            float back = ground(hit.x) + 1.5;
+            c = mix(c, vec3(0.25, 0.48, 0.17), smoothstep(-0.2, 0.2, hit.y - back + 1.6 + 0.8 * noise(hit * vec2(1.4, 0.2))));
+        }
+
+        // The machine sits halfway into the slice.
+        vec2 way = rig.zw;
+        float flip = way.x < 0.0 ? -1.0 : 1.0;
+        vec3 from = vec3(p - rig.xy, 5.5) + ray * -4.0;
+        float t = 0.0;
+        vec2 got = vec2(9.0, 0.0);
+        if (length(p - rig.xy) < 11.0) {
+            for (int i = 0; i < 48; i++) {
+                vec3 q = from + ray * t;
+                q = vec3(dot(q.xy, way), dot(q.xy, vec2(-way.y, way.x)) * flip, q.z);
+                got = machine(q);
+                if (got.x < 0.02 || t > 18.0) break;
+                t += got.x * 0.85;
+            }
+            // Rock in front of it hides it, except the part that has just been cut open.
+            if (got.x < 0.05) {
+                vec3 w = from + ray * t;
+                vec3 q = vec3(dot(w.xy, way), dot(w.xy, vec2(-way.y, way.x)) * flip, w.z);
+                vec2 e = vec2(0.03, 0.0);
+                vec3 m = normalize(vec3(machine(q + e.xyy).x - machine(q - e.xyy).x, machine(q + e.yxy).x - machine(q - e.yxy).x, machine(q + e.yyx).x - machine(q - e.yyx).x));
+                vec3 world = vec3(way * m.x + vec2(-way.y, way.x) * flip * m.y, m.z);
+                vec3 paint = got.y < 1.5 ? vec3(1.0, 0.56, 0.05) : got.y < 2.5 ? vec3(0.10, 0.32, 0.42) : got.y < 3.5 ? vec3(0.09, 0.09, 0.12) : got.y < 4.5 ? vec3(0.62, 0.66, 0.74) : vec3(0.30, 0.30, 0.34);
+                if (got.y < 1.5 && abs(q.y - 0.9) < 0.35) paint = fract((q.x + q.y) * 0.8) > 0.5 ? vec3(0.08) : vec3(1.0, 0.75, 0.10);
+                if (got.y > 2.5 && got.y < 3.5) paint *= 0.7 + 1.6 * step(0.5, fract(q.x * 1.4 - head.z * 0.15));
+                float lit = 0.35 + 0.75 * max(0.0, dot(world, normalize(vec3(0.3, -0.8, 0.6))));
+                vec3 half_way = normalize(vec3(0.3, -0.8, 0.6) - ray);
+                c = paint * lit * 1.25 + vec3(1.0, 0.9, 0.75) * pow(max(0.0, dot(world, half_way)), 34.0) * (got.y > 1.5 && got.y < 2.5 ? 1.2 : 0.55);
+                if (got.y < 2.5 && got.y > 1.5) c += vec3(0.25, 0.6, 0.7) * pow(1.0 - max(0.0, -dot(world, ray)), 2.0);
+            }
+        }
+        // Chips fly from the tip.
+        for (int i = 0; i < 9; i++) {
+            float age = fract(head.x * 1.9 + float(i) * 0.111);
+            vec2 v = vec2(hash(vec2(float(i), floor(head.x * 1.9 + float(i) * 0.111))) - 0.5, -0.9 * hash(vec2(float(i) + 9.0, 1.0)));
+            vec2 q = p - rig.xy - way * 5.5 - v * age * 20.0 + way * age * 5.0 - vec2(0.0, 16.0 * age * age);
+            c = mix(c, vec3(0.95, 0.60, 0.28), smoothstep(0.65, 0.35, max(abs(q.x), abs(q.y)) / (1.0 - 0.6 * age)));
+        }
+        float halo = length(p - lamp);
+        c += glow * 0.16 * exp(-halo * 0.20) * step(ground(rig.x), rig.y);
+        c *= 1.10 - 0.5 * dot(uv - 0.5, uv - 0.5);
+        c = pow(clamp(c * 1.08 / (0.92 + 0.30 * c), 0.0, 1.0), vec3(0.76));
+        color = vec4(c, 1.0);
+    }
+    """);
+
+struct Numbers { head: float4, rig: float4, grains: float4[174] }
+var effect = gfx::Pipeline { 0 };
+var built = false;
+// Where the pointer was, so the machine can face the way it is dragged.
+var old_x = 0.0;
+var old_y = 0.0;
+var aim = 0.0;
 
 export "marching-squares" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     let mode = clamp(number_control("mode", 2) as i64, 0, 2);
@@ -167,54 +436,33 @@ export "marching-squares" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: b
     // The pointer digs too, while it is over the picture.
     if hover { dig(px, py, 0.4 * clamp(dt * 30.0, 0.0, 2.0)); }
 
-    // Sky, and a dark back wall under where the hill first was.
-    rect(0, 0, W, H, "#9ccbee");
-    rect(0, 0, W, 16, "#6aa6dc");
-    rect(0, 16, W, 14, "#7db4e6");
-    rect(0, 30, W, 14, "#8cc0ea");
-    ell(100, 14, 7, 7, "#ffe9a6");
-    for i in 160 {
-        let x = i * 1.0;
-        let s = surface(x);
-        rect(x, s + 3.0, 1.2, H - s, "#2a2038");
-    }
-    rect(0, 78, W, 22, "#211a30");
-    opacity(0.5);
-    rect(0, 90, W, 10, "#171123");
-    opacity(1.0);
-
-    // The rock.
-    for cy in (GY - 1) {
-        for cx in (GX - 1) {
-            let colour = rock_colour(cy * SP);
-            if mode == 0 {
-                // Blocks: each grid point is a square, either rock or not.
-                if dens[cy * GX + cx] >= 0.5 { rect(cx * SP - 2.5 + 0.0, cy * SP - 2.5, SP, SP, colour); }
-            } else {
-                build_cell(cx, cy, mode == 2);
-                fill_shape(0.0, 0.0, 0.0, 0.0, 1.0, 0.3, colour);
-            }
+    let dx = if hover { px } else { drill_x(target) };
+    let dy = if hover { py } else { drill_y(target) };
+    if hover {
+        if hypot(dx - old_x, dy - old_y) > 0.4 {
+            aim = atan2(dy - old_y, dx - old_x);
+            old_x = dx;
+            old_y = dy;
         }
+    } else {
+        let next = min(target + 0.05, LOOP - 0.001);
+        let last = max(next - 0.1, 0.0);
+        aim = atan2(drill_y(next) - drill_y(last), drill_x(next) - drill_x(last));
+        old_x = dx;
+        old_y = dy;
     }
-    // Last row and column of blocks, which the loop above leaves out.
-    if mode == 0 {
-        for gx in GX { if dens[(GY - 1) * GX + gx] >= 0.5 { rect(gx * SP - 2.5, (GY - 1) * SP - 2.5, SP, SP, rock_colour((GY - 1) * SP)); } }
-        for gy in GY { if dens[gy * GX + GX - 1] >= 0.5 { rect((GX - 1) * SP - 2.5, gy * SP - 2.5, SP, SP, rock_colour(gy * SP)); } }
-    }
-
-    // A grass line wherever the rock meets the air, drawn from the same shapes.
-    if mode > 0 {
-        for cy in (GY - 1) {
-            for cx in (GX - 1) {
-                build_cell(cx, cy, mode == 2);
-                for i in vn {
-                    let j = (i + 1) % vn;
-                    if vedge[i] == 1 && vedge[j] == 1 && vn > 2 {
-                        line(vx[i], vy[i], vx[j], vy[j], if vy[i] < 70 { "#5fd17a" } else { "#a58bc9" });
-                    }
-                }
-            }
+    if gpu_ready() {
+        if !built { effect = screen_shader(CAVE); built = true; }
+        var pack = Numbers {
+            float4 { time as f32, mode as f32, (time * 14) as f32, 0.0 },
+            float4 { dx as f32, dy as f32, cos(aim) as f32, sin(aim) as f32 },
+            [float4 { 0.0, 0.0, 0.0, 0.0 }; 174],
+        };
+        for i in 173 {
+            pack.grains[i] = float4 { dens[i * 4] as f32, dens[i * 4 + 1] as f32, dens[i * 4 + 2] as f32, dens[i * 4 + 3] as f32 };
         }
+        pack.grains[173].x = dens[692] as f32;
+        fill_screen_smooth(effect, pack);
     }
 
     // The grid numbers: a dot for each point, bright where the rock is.
@@ -222,18 +470,12 @@ export "marching-squares" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: b
         for gy in GY {
             for gx in GX {
                 let d = dens[gy * GX + gx];
-                let r = 0.4 + 0.9 * d;
-                ell(gx * SP, gy * SP, r, r, if d >= 0.5 { "#ffffff" } else { "#232a4a" });
+                let r = 0.35 + 0.75 * d;
+                ell(gx * SP, gy * SP, r + 0.25, r + 0.25, "#1a1030");
+                ell(gx * SP, gy * SP, r, r, if d >= 0.5 { "#ffffff" } else { "#57c8ff" });
             }
         }
     }
-
-    // The drill, or the pointer.
-    let dx = if hover { px } else { drill_x(target) };
-    let dy = if hover { py } else { drill_y(target) };
-    ring(dx, dy, BRUSH, "#ffffff", 1.5, 1.5);
-    ell(dx, dy, 2.2, 2.2, "#ffb347");
-    ell(dx, dy, 0.9, 0.9, "#3a2a14");
 
     // A close-up of the square under the drill: which corners are rock, and the shape it gets.
     // The close-up shows the mixed square nearest the drill (or the one under it, if none is mixed).
@@ -248,17 +490,21 @@ export "marching-squares" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: b
             if m != 0 && m != 15 { near = mid; cx = qx; cy = qy; }
         }
     }
+    // Mark that square in the picture.
+    box(cx * SP, cy * SP, SP, SP, "#ffffff");
     let k = 4.0;
     let bx = 132.0;
-    let by = 10.0;
-    rect(bx - 2, by - 8, 4 * SP + 4, 4 * SP + 18, "#0e0c18");
-    box(bx - 2, by - 8, 4 * SP + 4, 4 * SP + 18, "#3a3560");
+    let by = 13.0;
+    opacity(0.90);
+    round_rect(bx - 5, 4, 4 * SP + 10, 39, 2.4, "#1a1230");
+    opacity(1);
+    rect(bx, by, 4 * SP, 4 * SP, "#3a2c5c");
     let case = build_cell(cx, cy, mode == 2);
     if mode > 0 {
-        fill_shape(cx * SP, cy * SP, bx, by, k, 0.0, "#8b5a3c");
+        fill_shape(cx * SP, cy * SP, bx, by, k, "#c0763f");
         for i in vn {
             let j = (i + 1) % vn;
-            if vedge[i] == 1 && vedge[j] == 1 { line(bx + (vx[i] - cx * SP) * k, by + (vy[i] - cy * SP) * k, bx + (vx[j] - cx * SP) * k, by + (vy[j] - cy * SP) * k, "#5fd17a"); }
+            if vedge[i] == 1 && vedge[j] == 1 { line_w(bx + (vx[i] - cx * SP) * k, by + (vy[i] - cy * SP) * k, bx + (vx[j] - cx * SP) * k, by + (vy[j] - cy * SP) * k, "#8dff6a", 0.9); }
         }
     }
     for q in 4 {
@@ -267,11 +513,20 @@ export "marching-squares" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: b
         let gx = cx + (if ex { 1 } else { 0 });
         let gy = cy + (if ey { 1 } else { 0 });
         let d = dens[gy * GX + gx];
-        ell(bx + (if ex { 20.0 } else { 0.0 }), by + (if ey { 20.0 } else { 0.0 }), 1.8, 1.8, if d >= 0.5 { "#ffffff" } else { "#232a4a" });
+        let sx = bx + (if ex { 20.0 } else { 0.0 });
+        let sy = by + (if ey { 20.0 } else { 0.0 });
+        // In block mode every corner fills its own quarter of the square.
+        if mode == 0 && d >= 0.5 { rect(if ex { bx + 10 } else { bx }, if ey { by + 10 } else { by }, 10, 10, "#c0763f"); }
+        ell(sx, sy, 2.2, 2.2, "#1a1230");
+        ell(sx, sy, 1.7, 1.7, if d >= 0.5 { "#ffffff" } else { "#57c8ff" });
     }
-    label("square", bx, by - 6, "#8d93b8", 3.6);
-    label("case", bx, by + 22, "#8d93b8", 3.6);
-    label_number(case, 0, bx + 14, by + 22, "#ffffff", 3.6);
+    label("this square", bx + 10, 6.4, "#c7bbec", 3.0, 1);
+    label("case", bx, 37, "#c7bbec", 3.6);
+    label_number(case, 0, bx + 20, 36.6, "#ffffff", 4.4, 2);
 
-    label(if mode == 0 { "blocks" } else if mode == 1 { "marching squares" } else { "with interpolation" }, 4, 4, "#0e0c18", 4.5);
+    let name = if mode == 0 { "BLOCKS" } else if mode == 1 { "16 SHAPES" } else { "INTERPOLATED" };
+    opacity(0.90);
+    round_rect(4, 4, if mode == 2 { 40.0 } else { 32.0 }, 9, 2.4, "#1a1230");
+    opacity(1);
+    label(name, 7.4, 6.6, if mode == 2 { "#8dff6a" } else { "#ffd35c" }, 4.0);
 }
