@@ -21,13 +21,13 @@ let ROCKS = 5;
 struct Rock { x: f64, y: f64, vx: f64, vy: f64, r: f64, ang: f64, spin: f64, flash: f64 = -9 }
 
 struct World {
-    x: f64 = 20, y: f64 = 56, vx: f64 = 0, vy: f64 = 0, ang: f64 = 0,
+    x: f64 = 20, y: f64 = 57.6, vx: f64 = 0, vy: f64 = 0, ang: f64 = 0,
     burn: f64 = 0, flash: f64 = -9,
     rocks: Rock[5] = [
         Rock { x: 6, y: 34, vx: -1.2, vy: 1.5, r: 13, ang: 0.3, spin: 0.25 },
         Rock { x: 155, y: 93, vx: 1.2, vy: 1, r: 12, ang: 1.0, spin: -0.25 },
         Rock { x: 80, y: 3, vx: -2.5, vy: -1.5, r: 10, ang: 2.0, spin: 0.35 },
-        Rock { x: 108, y: 58, vx: -6, vy: 3, r: 7, ang: 0.0, spin: -0.4 },
+        Rock { x: 104, y: 24, vx: -5, vy: 2, r: 7, ang: 0.0, spin: -0.4 },
         Rock { x: 45, y: 78, vx: 5, vy: -4, r: 5, ang: 0.8, spin: 0.6 },
     ],
 }
@@ -50,12 +50,12 @@ fn gap(a: f64, b: f64, size: f64) -> f64 {
 fn replay() -> Input {
     let t = sim_time();
     if t < 1.2 { return Input { y: -1 }; }
-    if t < 3.5 { return Input {}; }
-    if t < 4.5 { return Input { x: 1 }; }
-    if t < 5.4 { return Input { y: -1 }; }
-    if t < 7.3 { return Input {}; }
-    if t < 8.0 { return Input { x: -1 }; }
-    if t < 9.0 { return Input { y: -1 }; }
+    if t < 5.0 { return Input {}; }
+    if t < 6.0 { return Input { x: 1 }; }
+    if t < 6.9 { return Input { y: -1 }; }
+    if t < 8.5 { return Input {}; }
+    if t < 9.2 { return Input { x: -1 }; }
+    if t < 10.4 { return Input { y: -1 }; }
     return Input {};
 }
 
@@ -111,75 +111,55 @@ fn collide(seamless: bool) {
     }
 }
 
-// ---- drawing ----
+// ---- the picture ----
+// The camera looks straight down from far away, so the edges of the picture are the edges of the
+// world and the two halves of a wrapped object fit together.
+fn space(time: f64) {
+    for i in 170 {
+        let r = 0.5 + 0.9 * scenic_seed(i + 700);
+        let z = -60 - 200 * scenic_seed(i + 300);
+        shape3(GEM, -20 + 200 * scenic_seed(i), -20 + 140 * scenic_seed(i + 250), z, r, r, r, if i % 5 == 0 { "#ffd7a0" } else { "#b6dafe" }, NEON);
+    }
+    shape3(BALL, 118, 30, -190, 46, 46, 46, "#4a3f96", PLANET, time * 0.02);
+    push3(118, 30, -190, 0.4, 0.5, 0.25);
+    hoop3(0, 0, 0, 33, 1.2, "#8f76c8");
+    hoop3(0, 0, 0, 37, 0.8, "#6a58b0");
+    pop3();
+    shape3(BALL, 22, 82, -170, 20, 20, 20, "#e07b5a", PLANET, time * 0.05);
+}
 
-let FONT_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 .:-/";
-let FONT = [11245, 27566, 14627, 27502, 31143, 31140, 14699, 23533, 29847, 4714, 23469, 18727, 24557, 27501, 11114, 27556, 11123, 27565, 14478, 29842, 23407, 23402, 23549, 23213, 23186, 29351, 31599, 11415, 25255, 25230, 23497, 31118, 14831, 29330, 31727, 31694, 0, 2, 1040, 448, 4772];
+// A boulder made of lumps, so its outline is uneven.
+fn draw_rock(i: i64, r: Rock, x: f64, y: f64, color: const u8[:]) {
+    push3(x, y, 0, r.ang, r.ang * 0.4, 0);
+    shape3(ROCK, 0, 0, 0, r.r * 1.9, r.r * 1.75, r.r * 1.7, color, GRAIN);
+    for k in 6 {
+        let a = k * 1.047 + scenic_seed(i * 9 + k);
+        let d = r.r * 0.56;
+        let q = r.r * (0.75 + 0.35 * scenic_seed(i * 5 + k + 30));
+        shape3(ROCK, d * cos(a), d * sin(a), r.r * 0.25 * sin(k * 2.0), q, q, q, color, GRAIN, a);
+    }
+    // Ore in the cracks.
+    for k in 3 { shape3(GEM, r.r * 0.55 * cos(k * 2.1 + i), r.r * 0.55 * sin(k * 2.1 + i), r.r * 0.72, r.r * 0.2, r.r * 0.2, r.r * 0.24, "#6be7ff", NEON); }
+    pop3();
+}
 
-fn glyph(code: u8, x: f64, y: f64, color: const u8[:]) {
-    for k in 0..FONT_CHARS.len {
-        if FONT_CHARS[k] == code {
-            for dot in 15 {
-                if (FONT[k] / (1 << (14 - dot))) % 2 == 1 {
-                    rect(x + dot % 3, y + dot / 3, 1, 1, color);
-                }
-            }
+fn draw_ship(x: f64, y: f64, ang: f64, burn: bool, color: const u8[:], t: f64) {
+    push3(x, y, 0, ang, 0, 0, SIZE);
+    shape3(ROUND, 0, 0, 0, 7, 2.6, 2.2, "#eef2ff");
+    shape3(CONE, 4.6, 0, 0, 2.5, 2.1, 3.4, color, 0, 0, 0, PI / 2);
+    shape3(BALL, 1, 0, 1, 3, 1.8, 1.6, "#2b6fd0", METAL);
+    for k in 2 {
+        let s = k * 2 - 1;
+        shape3(WEDGE, -1.6, s * 2.6, 0, 4, 3.4, 0.7, color, 0, 0);
+        rod3(-3.6, s * 1.5, 0, -1, s * 1.5, 0, 0.75, "#59617f", METAL);
+        rod3(-0.4, s * 4, 0, 2.6, s * 4, 0, 0.3, "#ffd447", METAL);
+        if burn {
+            let len = 3 + 1.4 * sin(t * 80 + k);
+            shape3(CONE, -3.8 - len / 2, s * 1.5, 0, 1.6, 1.6, len, "#ff8a2e", NEON, 0, 0, -PI / 2);
+            shape3(CONE, -3.8 - len / 4, s * 1.5, 0, 0.9, 0.9, len / 2, "#fff0a0", NEON, 0, 0, -PI / 2);
         }
     }
-}
-
-fn write(text: const u8[:], x: f64, y: f64, color: const u8[:]) {
-    for n in 0..text.len { glyph(text[n], x + n * 4, y, color); }
-}
-
-// A one-unit line is thick on this stage, so draw hairlines at half scale.
-fn hairline(x1: f64, y1: f64, x2: f64, y2: f64, color: const u8[:]) {
-    save();
-    scale(0.5, 0.5);
-    line(x1 * 2, y1 * 2, x2 * 2, y2 * 2, color, 0.0, 0.0);
-    restore();
-}
-
-// The jagged outline of a rock: nine points whose distance from the centre wobbles.
-let BUMPS = [1.0, 0.8, 1.0, 0.75, 0.95, 1.0, 0.8, 0.95, 0.85];
-
-fn draw_rock(r: Rock, x: f64, y: f64, color: const u8[:], fill: const u8[:]) {
-    for k in 9 {
-        let a0 = r.ang + k * 6.2831853 / 9;
-        let a1 = r.ang + (k + 1) * 6.2831853 / 9;
-        let r0 = r.r * BUMPS[k];
-        let r1 = r.r * BUMPS[(k + 1) % 9];
-        let x0 = x + cos(a0) * r0;
-        let y0 = y + sin(a0) * r0;
-        let x1 = x + cos(a1) * r1;
-        let y1 = y + sin(a1) * r1;
-        quad(x, y, x0, y0, x1, y1, x1, y1, fill);
-        hairline(x0, y0, x1, y1, color);
-    }
-}
-
-fn draw_ship(x: f64, y: f64, ang: f64, burn: bool, color: const u8[:]) {
-    let c = cos(ang);
-    let s = sin(ang);
-    // Nose, two wing tips and a notch at the back.
-    let nx = x + c * 5.0 * SIZE;
-    let ny = y + s * 5.0 * SIZE;
-    let lx = x - c * 3.5 * SIZE - s * 3.0 * SIZE;
-    let ly = y - s * 3.5 * SIZE + c * 3.0 * SIZE;
-    let rx = x - c * 3.5 * SIZE + s * 3.0 * SIZE;
-    let ry = y - s * 3.5 * SIZE - c * 3.0 * SIZE;
-    let bx = x - c * 2.0 * SIZE;
-    let by = y - s * 2.0 * SIZE;
-    quad(nx, ny, lx, ly, bx, by, rx, ry, "#26305f");
-    hairline(nx, ny, lx, ly, color);
-    hairline(lx, ly, bx, by, color);
-    hairline(bx, by, rx, ry, color);
-    hairline(rx, ry, nx, ny, color);
-    if burn {
-        let len = 3.0 + 2.0 * sin(sim_time() * 80.0);
-        hairline(bx - s * 1.2, by + c * 1.2, x - c * (2.0 + len), y - s * (2.0 + len), SUN);
-        hairline(bx + s * 1.2, by - c * 1.2, x - c * (2.0 + len), y - s * (2.0 + len), SUN);
-    }
+    pop3();
 }
 
 export "screen-wrap" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
@@ -192,8 +172,8 @@ export "screen-wrap" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) 
         collide(seamless);
     }
 
-    draw_image("bg/cosmos.webp");
-    rect(0, 0, W, H, "rgba(6,9,26,0.54)");
+    scene3(time, 0, PI / 2, 1, "#0a0d2c", "#1d1450", 80, 50, 0, 900);
+    space(time);
 
     let t = sim_time();
     for i in ROCKS {
@@ -204,9 +184,9 @@ export "screen-wrap" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) 
                 if !seamless && (ox != 0 || oy != 0) { continue; }
                 let x = r.x + ox * W;
                 let y = r.y + oy * H;
-                if x + r.r < 0 || x - r.r > W || y + r.r < 0 || y - r.r > H { continue; }
+                if x + r.r * 1.2 < 0 || x - r.r * 1.2 > W || y + r.r * 1.2 < 0 || y - r.r * 1.2 > H { continue; }
                 let copy = reveal && (ox != 0 || oy != 0);
-                draw_rock(r, x, y, if hot { RED } else if copy { MINT } else { "#cfd4f5" }, "#161b44");
+                draw_rock(i, r, x, y, if hot { "#ff5d6c" } else if copy { "#3fd9a8" } else { "#a9927f" });
             }
         }
     }
@@ -215,12 +195,17 @@ export "screen-wrap" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) 
             if !seamless && (ox != 0 || oy != 0) { continue; }
             let x = w.x + ox * W;
             let y = w.y + oy * H;
-            if x + 8 < 0 || x - 8 > W || y + 8 < 0 || y - 8 > H { continue; }
+            if x + 10 < 0 || x - 10 > W || y + 10 < 0 || y - 10 > H { continue; }
             let copy = reveal && (ox != 0 || oy != 0);
             let hot = t - w.flash < 0.25;
-            draw_ship(x, y, w.ang, w.burn > 0, if hot { RED } else if copy { MINT } else { GOLD });
+            draw_ship(x, y, w.ang, w.burn > 0, if hot { "#ff3b4e" } else if copy { "#2fe0a8" } else { "#ff7a3c" }, t);
         }
     }
 
-    write(if seamless { "DRAWN ON BOTH SIDES" } else { "TELEPORTS AT THE EDGE" }, 4, 94, if seamless { MINT } else { SUN });
+    finish3();
+
+    opacity(0.8);
+    round_rect(3, 88, if seamless { 82.0 } else { 86.0 }, 9, 2.4, "#0d1130");
+    opacity(1);
+    label(if seamless { "drawn on both sides" } else { "teleports at the edge" }, 7, 90.4, if seamless { MINT } else { SUN }, 4.2);
 }

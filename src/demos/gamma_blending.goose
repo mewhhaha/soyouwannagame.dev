@@ -56,10 +56,44 @@ let GAMMA_FS = embed_shader("frag", """
         return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
     }
 
-    float light_pool(vec2 p, vec2 center, float reach) {
-        vec2 d = (p - center) * vec2(1.0, 1.18) / reach;
-        float k = max(0.0, 1.0 - dot(d, d));
-        return k * k;
+    // ---- the stage: white statues in front of a white curtain ----
+    float statue(vec3 p) {
+        // A ball on a column, a leaning ring, and a stack of blocks.
+        vec3 q = p - vec3(-2.2, 0.0, 0.2);
+        float d = length(vec2(max(length(q.xz) - 0.42, 0.0), max(abs(q.y - 0.5) - 0.5, 0.0))) - 0.04;
+        d = min(d, length(q - vec3(0.0, 1.55, 0.0)) - 0.52);
+        q = p - vec3(0.0, 1.05, 0.0);
+        q.xz = mat2(0.90, 0.43, -0.43, 0.90) * q.xz;
+        d = min(d, length(vec2(length(q.xy) - 0.78, q.z)) - 0.27);
+        q = p - vec3(2.25, 0.45, 0.3);
+        q.xz = mat2(0.83, -0.56, 0.56, 0.83) * q.xz;
+        vec3 b = abs(q) - vec3(0.55, 0.40, 0.55);
+        d = min(d, length(max(b, 0.0)) + min(max(b.x, max(b.y, b.z)), 0.0) - 0.05);
+        q.y -= 0.86;
+        q.xz = mat2(0.70, 0.71, -0.71, 0.70) * q.xz;
+        b = abs(q) - vec3(0.36, 0.34, 0.36);
+        return min(d, length(max(b, 0.0)) + min(max(b.x, max(b.y, b.z)), 0.0) - 0.05);
+    }
+    float curtain(vec3 p) { return 2.2 - p.z - 0.15 * sin(p.x * 5.0 + 0.6 * sin(p.x * 1.7)) - 0.05 * sin(p.x * 11.0); }
+    float scene(vec3 p) { return min(min(statue(p), curtain(p) * 0.7), p.y); }
+
+    // One spotlight: how much of its light reaches this point.
+    float spotlight(vec3 p, vec3 n, vec3 lamp, vec3 aim) {
+        vec3 to = lamp - p;
+        float far = length(to);
+        to /= far;
+        // The beam is a cone with a soft edge.
+        float cone = smoothstep(0.900, 0.985, dot(-to, normalize(aim - lamp)));
+        if (cone <= 0.0) return 0.0;
+        // Look back at the lamp: a statue in the way makes a shadow.
+        float open = 1.0, t = 0.08;
+        for (int i = 0; i < 30; i++) {
+            float d = statue(p + to * t);
+            open = min(open, 9.0 * d / t);
+            t += clamp(d, 0.05, 0.5);
+            if (open < 0.02 || t > far) break;
+        }
+        return cone * clamp(open, 0.0, 1.0) * (0.10 + 1.0 * max(dot(n, to), 0.0));
     }
 
     void main() {
@@ -108,57 +142,44 @@ let GAMMA_FS = embed_shader("frag", """
             return;
         }
 
-        // Bottom section: dark textured stone wall lit by overlapping red and blue spotlights.
-        vec2 wp = vec2(p.x, p.y - scene_y);
-        float row = floor(wp.y / 6.5);
-        float shift = mod(row, 2.0) * 7.5;
-        vec2 block_uv = vec2((wp.x + shift) / 15.0, wp.y / 6.5);
-        vec2 bid = floor(block_uv);
-        vec2 bf = fract(block_uv);
+        // Bottom section: white statues lit by a red and a blue spotlight.
+        vec3 o = vec3(0.0, 1.70, -5.6);
+        vec3 d = normalize(vec3((p.x - 80.0) / 80.0, (73.0 - p.y) / 80.0 - 0.07, 1.25));
+        float t = 3.5;
+        for (int i = 0; i < 80; i++) {
+            float gap = scene(o + d * t);
+            t += gap * 0.9;
+            if (gap < 0.002 || t > 14.0) break;
+        }
+        vec3 at = o + d * t;
+        vec2 e = vec2(0.002, 0.0);
+        vec3 n = normalize(vec3(scene(at + e.xyy) - scene(at - e.xyy), scene(at + e.yxy) - scene(at - e.yxy), scene(at + e.yyx) - scene(at - e.yyx)));
+        float corner = 0.45 + 0.55 * clamp(scene(at + n * 0.3) / 0.3, 0.0, 1.0);
 
-        float mx = smoothstep(0.025, 0.075, bf.x) * smoothstep(0.025, 0.075, 1.0 - bf.x);
-        float my = smoothstep(0.045, 0.125, bf.y) * smoothstep(0.045, 0.125, 1.0 - bf.y);
-        float seam = mx * my;
-        float grain = vnoise(wp * 0.95) * 0.6 + vnoise(wp * 2.4 + 9.2) * 0.4;
-        float stone_var = hash21(bid * vec2(3.7, 5.1));
+        // Lamp and target of each beam. The target is a spot on the stage, given in the picture.
+        vec3 warm_lamp = vec3(-4.6, 5.6, -4.2);
+        vec3 cool_lamp = vec3(4.6, 5.6, -4.2);
+        vec3 warm_aim = vec3((u_lamps.x - 80.0) * 0.072, 1.6 - (u_lamps.y - 73.0) * 0.06, 0.6);
+        vec3 cool_aim = vec3((u_lamps.z - 80.0) * 0.072, 1.6 - (u_lamps.w - 73.0) * 0.06, 0.6);
+        float fw = spotlight(at, n, warm_lamp, warm_aim) * corner;
+        float fc = spotlight(at, n, cool_lamp, cool_aim) * corner;
 
-        // Neutral light-mid stone reflectance in sRGB so the lamps drive the colour cleanly.
-        float surf_v = (0.64 + 0.12 * stone_var + 0.10 * grain) * mix(0.50, 1.0, seam);
-        vec3 wall_srgb = vec3(surf_v * 0.96, surf_v * 0.98, surf_v * 1.03);
+        vec3 warm_srgb = vec3(1.0, 0.16, 0.10);
+        vec3 cool_srgb = vec3(0.10, 0.42, 1.0);
+        vec3 paint = vec3(0.93, 0.92, 0.90);
+        float faint = 0.05 * corner;
 
-        // Two overlapping soft radial spotlights (red-warm on left, blue-cool on right/pointer).
-        vec2 w_pos = u_lamps.xy;
-        vec2 c_pos = u_lamps.zw;
-        float fw = light_pool(p, w_pos, 46.0);
-        float fc = light_pool(p, c_pos, 46.0);
-
-        vec3 warm_srgb = vec3(1.0, 0.22, 0.12);
-        vec3 cool_srgb = vec3(0.12, 0.47, 1.0);
-
-        // Identical attenuation & ambient in both modes: only the blending colour space changes.
+        // The same two lamps in both modes. Only the numbers that get added up change: the stored
+        // values, or the light they stand for.
         vec3 lit;
         if (is_lin) {
-            vec3 surf_lin = to_linear(wall_srgb);
-            vec3 light_lin = vec3(0.012) + to_linear(warm_srgb) * fw + to_linear(cool_srgb) * fc;
-            lit = to_srgb(surf_lin * light_lin);
+            vec3 light = vec3(faint * 0.25) + to_linear(warm_srgb) * fw + to_linear(cool_srgb) * fc;
+            lit = to_srgb(to_linear(paint) * light);
         } else {
-            vec3 light_srgb = vec3(0.012) + warm_srgb * fw + cool_srgb * fc;
-            lit = clamp(wall_srgb * light_srgb, 0.0, 1.0);
-        }
-
-        // Crisp glowing lamp sconces at both spotlight centres.
-        for (int k = 0; k < 2; k++) {
-            vec2 lp = k == 0 ? w_pos : c_pos;
-            vec3 bulb_col = k == 0 ? vec3(1.0, 0.72, 0.58) : vec3(0.66, 0.82, 1.0);
-            float d = length(p - lp);
-            float shd = 1.0 - smoothstep(1.8, 4.0, length(p - (lp + vec2(0.8, 1.2))));
-            lit *= 1.0 - shd * 0.45;
-            float ring_m = 1.0 - smoothstep(2.5, 2.9, d);
-            float core_m = 1.0 - smoothstep(1.6, 2.0, d);
-            float spec_m = 1.0 - smoothstep(0.45, 0.85, length(p - (lp - vec2(0.55, 0.55))));
-            lit = mix(lit, vec3(0.16, 0.14, 0.16), ring_m);
-            lit = mix(lit, bulb_col, core_m);
-            lit = mix(lit, vec3(1.0), spec_m * 0.9);
+            // Half of a stored value is only about a fifth of the light, so the edge of each beam
+            // goes dark too soon, and the two add up to too little where they meet.
+            vec3 light = vec3(faint) + warm_srgb * fw + cool_srgb * fc;
+            lit = clamp(paint * light, 0.0, 1.0);
         }
 
         color = vec4(clamp(lit, 0.0, 1.0), 1.0);

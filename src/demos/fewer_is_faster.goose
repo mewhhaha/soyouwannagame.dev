@@ -103,61 +103,46 @@ fn lowest() -> f64 {
     return low;
 }
 
-// ---- drawing ----
-
-let FONT_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 .:-/";
-let FONT = [11245, 27566, 14627, 27502, 31143, 31140, 14699, 23533, 29847, 4714, 23469, 18727, 24557, 27501, 11114, 27556, 11123, 27565, 14478, 29842, 23407, 23402, 23549, 23213, 23186, 29351, 31599, 11415, 25255, 25230, 23497, 31118, 14831, 29330, 31727, 31694, 0, 2, 1040, 448, 4772];
-
-fn glyph(code: u8, x: f64, y: f64, color: const u8[:]) {
-    for k in 0..FONT_CHARS.len {
-        if FONT_CHARS[k] == code {
-            for dot in 15 {
-                if (FONT[k] / (1 << (14 - dot))) % 2 == 1 {
-                    rect(x + dot % 3, y + dot / 3, 1, 1, color);
-                }
-            }
+// ---- the picture ----
+// x and y are the left and back edges of an invader's 8 by 6 space on the ground.
+fn invader(x: f64, y: f64, row: i64, legs: i64, hop: f64, color: const u8[:]) {
+    push3(x + 4, y + 3, hop, 0, 0, 0, 1);
+    shape3(ROUND, 0, 0, 4.4, 7.6, 4.6, 5, color);
+    for k in 2 {
+        let s = k * 2 - 1;
+        // Two walking poses: feet together, feet apart.
+        shape3(ROUND, s * (if legs == 0 { 1.7 } else { 3.2 }), 0.3, 1, 2, 2.6, 2.2, color);
+        shape3(BLOCK, s * 1.7, 2.35, 5, 1.7, 0.4, 2, "#ffffff", NEON);
+        shape3(BLOCK, s * 1.5, 2.6, 4.8, 0.8, 0.3, 1.1, "#141833");
+        // Each row wears something different on top.
+        if row >= 3 {
+            rod3(s * 1.8, 0, 6.4, s * 3, 0, 9, 0.36, color);
+            shape3(BALL, s * 3, 0, 9.3, 1.3, 1.3, 1.3, "#fff2b0", NEON);
+        } else if row < 2 {
+            shape3(ROUND, s * 4.2, 0, 4.6, 1.5, 2, 3, color);
         }
     }
+    if row == 2 { shape3(CONE, 0, 0, 8.4, 3.4, 3, 3, "#ffffff"); }
+    pop3();
 }
 
-fn write(text: const u8[:], x: f64, y: f64, color: const u8[:]) {
-    for n in 0..text.len { glyph(text[n], x + n * 4, y, color); }
-}
-
-// A whole number, then the same value as hundredths: 37 -> 0.37.
-fn hundredths(v: i64, x: f64, y: f64, color: const u8[:]) {
-    let digits = "0123456789";
-    glyph(digits[(v / 100) % 10], x, y, color);
-    glyph(46, x + 4, y, color);
-    glyph(digits[(v / 10) % 10], x + 8, y, color);
-    glyph(digits[v % 10], x + 12, y, color);
-}
-
-fn number(value: i64, x: f64, y: f64, color: const u8[:]) {
-    let digits = "0123456789";
-    var v = value;
-    var count = 1;
-    if v >= 10 { count = 2; }
-    for i in count {
-        glyph(digits[v % 10], x + (count - 1 - i) * 4, y, color);
-        v = v / 10;
+fn moon(time: f64) {
+    stars3(time);
+    shape3(BLOCK, 80, 46, -4, 400, 180, 6, "#7d5fae", GRAIN);
+    for i in 26 {
+        // Craters: a dark dish with a pale rim.
+        let x = -30 + 220 * scenic_seed(i);
+        let y = -14 + 122 * scenic_seed(i + 40);
+        let r = 3 + 6 * scenic_seed(i + 80);
+        shape3(DRUM, x, y, -0.98, r * 2.4, r * 2.4, 0.2, "#9c7dcb", GRAIN);
+        shape3(DRUM, x, y, -0.9, r * 2, r * 2, 0.2, "#5d4390", GRAIN);
     }
-}
-
-fn invader(x: f64, y: f64, row: i64, legs: i64, color: const u8[:]) {
-    rect(x + 1, y, 6, 1, color);
-    rect(x, y + 1, 8, 3, color);
-    rect(x + 2, y + 2, 1, 1, INK);
-    rect(x + 5, y + 2, 1, 1, INK);
-    // Plain blocks with two eyes and two feet; the rows differ by colour and a bump on top.
-    if row >= 3 { rect(x + 3, y - 1, 2, 1, color); }
-    if row == 2 { rect(x + 2, y - 1, 4, 1, color); }
-    if legs == 0 {
-        rect(x + 1, y + 4, 2, 2, color);
-        rect(x + 5, y + 4, 2, 2, color);
-    } else {
-        rect(x, y + 4, 2, 2, color);
-        rect(x + 6, y + 4, 2, 2, color);
+    shape3(BALL, 128, -120, 40, 50, 50, 50, "#3f8fe0", PLANET, time * 0.03);
+    // Shelters in front of the cannon.
+    for i in 4 {
+        let x = 25 + i * 36.7;
+        shape3(ROUND, x, 90, 2, 13, 3.4, 6, "#ff9a4d", GRAIN);
+        shape3(BLOCK, x, 91.8, 0.6, 4, 0.5, 3.4, "#40304a");
     }
 }
 
@@ -176,39 +161,53 @@ export "fewer-is-faster" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bo
         if lowest() + 8 >= FLOOR { reset_rack(left, constant); rack.frame = want; }
     }
 
-    draw_image("bg/cosmos.webp");
-    rect(0, 0, W, H, "rgba(6,9,26,0.54)");
-    rect(0, 88, 160, 1, "#2a3070");
-
+    scene3(time, 0.04 * sin(time * 0.3), 0.60, 1.0, "#0b1030", "#a24a9a", 80, 47, 3, 330);
+    moon(time);
+    // The line they must not reach.
+    rod3(3, FLOOR + 1, -0.6, 157, FLOOR + 1, -0.6, 0.35, "#ff4f6a", NEON);
     // A little cannon on a fixed sweep, for company.
     let cx = 80 + 50 * sin(time * 0.6);
-    rect(cx - 5, 84, 10, 3, MOSS);
-    rect(cx - 1, 82, 2, 2, MOSS);
+    shape3(ROUND, cx, 99, 1, 12, 6, 3.4, "#3ed598");
+    shape3(BALL, cx, 98.6, 3, 6, 5, 4.4, "#7bf0c0");
+    rod3(cx, 98, 3.4, cx, 92, 5.4, 0.8, "#eafff6", METAL);
 
     for i in 55 {
         if !alive(i, left) { continue; }
         let row = i / COLS;
-        if !constant && rack.frame - rack.moved[i] < 6 && rack.moved[i] >= 0 {
+        let since = rack.frame - rack.moved[i];
+        var hop = 0.0;
+        if !constant && since < 9 && rack.moved[i] >= 0 {
             // Recent turns glow and fade, so the sweep shows as a wave.
-            opacity(0.55 - (rack.frame - rack.moved[i]) * 0.09);
-            rect(rack.x[i] - 2, rack.y[i] - 3, 12, 11, MINT);
-            opacity(1);
+            let glow = 1 - since / 9.0;
+            shape3(BLOCK, rack.x[i] + 4, rack.y[i] + 3, -0.8, 10.4 * glow, 8 * glow, 0.4, "#35f0b8", NEON);
+            hop = 2.4 * sin(PI * since / 9.0);
         }
-        invader(rack.x[i], rack.y[i], row, rack.legs[i], ROW_COLOUR[row]);
+        invader(rack.x[i], rack.y[i], row, rack.legs[i], hop, ROW_COLOUR[row]);
     }
     if !constant {
         // The cursor: the one invader allowed to move this frame.
         let j = rack.last;
-        box(rack.x[j] - 3, rack.y[j] - 3, 14, 12, WHITE);
+        let x = rack.x[j] + 4;
+        let y = rack.y[j] + 3;
+        for k in 2 {
+            let s = k * 2 - 1;
+            rod3(x - 5.4, y + s * 4.2, 0, x + 5.4, y + s * 4.2, 0, 0.42, "#ffffff", NEON);
+            rod3(x + s * 5.4, y - 4.2, 0, x + s * 5.4, y + 4.2, 0, 0.42, "#ffffff", NEON);
+        }
+        shape3(CONE, x, y, 16, 4, 4, 5, "#ffffff", NEON, 0, PI);
     }
+    finish3();
 
-    write("LEFT", 4, 92, "#8d93b8");
-    number(left, 22, 92, WHITE);
+    opacity(0.86);
+    round_rect(3, 3, 154, 9, 2.4, "#0e1230");
+    opacity(1);
+    label("left", 7, 5.6, "#a6acd8", 3.8);
+    label_number(left, 0, 27, 5, WHITE, 5, 2.0);
     if constant {
-        write("EVERYONE MOVES EVERY FRAME", 44, 92, SUN);
+        label("everyone moves every frame", 153, 5.6, SUN, 3.8, 2.0);
     } else {
-        write("EACH MOVES EVERY", 44, 92, MINT);
-        hundredths(left * 100 / 60, 112, 92, WHITE);
-        write("S", 130, 92, MINT);
+        label("each moves every", 112, 5.6, MINT, 3.8, 2.0);
+        label_number(left / 60.0, 2, 134, 5, WHITE, 5, 2.0);
+        label("s", 137, 5.6, MINT, 3.8);
     }
 }

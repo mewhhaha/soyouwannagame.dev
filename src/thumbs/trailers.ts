@@ -2698,7 +2698,7 @@ export const TRAILERS: Record<string, Trailer> = {
     shots: [
       {
         d: 2.4,
-        at: 2.5,
+        at: 3.2,
         set: { seamless: true, reveal: true },
         tag: "Seamless",
         tone: "on",
@@ -2706,7 +2706,7 @@ export const TRAILERS: Record<string, Trailer> = {
       },
       {
         d: 2.4,
-        at: 2.5,
+        at: 3.2,
         set: { seamless: false, reveal: false },
         tag: "Teleport",
         tone: "off",

@@ -74,132 +74,156 @@ let TONE_FS = embed_shader("frag", """
         return encode_srgb(vec3(curve_scalar(c.r, kind), curve_scalar(c.g, kind), curve_scalar(c.b, kind)));
     }
 
-    // Procedural stone/brick studio wall & reflective slate floor in linear PBR reflectance.
-    void studio_surface(vec2 p, out vec3 albedo, out vec3 normal, out float rough) {
-        if (p.y >= 63.0) {
-            // Perspective-foreshortened slate floor tiles with subtle specular sheen.
-            float depth = max(p.y - 59.0, 0.8);
-            vec2 fp = vec2((p.x - 80.0) * (28.0 / depth), 240.0 / depth);
-            vec2 tile_id = floor(fp * 0.22);
-            vec2 tf = fract(fp * 0.22);
-            float seam_x = smoothstep(0.0, 0.045, tf.x) * smoothstep(0.0, 0.045, 1.0 - tf.x);
-            float seam_y = smoothstep(0.0, 0.045, tf.y) * smoothstep(0.0, 0.045, 1.0 - tf.y);
-            float seam = seam_x * seam_y;
-            float stone = hash21(tile_id);
-            float grain = fbm(fp * 0.65);
-            float base_v = (0.16 + 0.07 * stone + 0.05 * grain) * mix(0.45, 1.0, seam);
-            albedo = vec3(base_v * 0.94, base_v * 0.98, base_v * 1.08);
-            // Slight floor tilt normal with micro-bump.
-            float bx = (fbm(fp * 0.65 + vec2(0.15, 0.0)) - grain) * 0.45;
-            float by = (fbm(fp * 0.65 + vec2(0.0, 0.15)) - grain) * 0.45;
-            normal = normalize(vec3(bx, -0.35 + by, 0.92));
-            rough = mix(0.65, 0.24 + 0.12 * grain, seam);
-            return;
-        }
-
-        // Brick masonry wall above y = 63.
-        float bw = 10.5;
-        float bh = 5.0;
-        float row = floor(p.y / bh);
-        float shift = mod(row, 2.0) * (bw * 0.5);
-        float bx_coord = (p.x + shift) / bw;
-        float by_coord = p.y / bh;
-        vec2 bid = vec2(floor(bx_coord), row);
-        vec2 bf = vec2(fract(bx_coord), fract(by_coord));
-
-        // Recessed mortar joints + bevel edges.
-        float mx = smoothstep(0.03, 0.09, bf.x) * smoothstep(0.03, 0.09, 1.0 - bf.x);
-        float my = smoothstep(0.05, 0.15, bf.y) * smoothstep(0.05, 0.15, 1.0 - bf.y);
-        float brick_mask = mx * my;
-
-        float rnd = hash21(bid * vec2(5.3, 1.9));
-        float grain = fbm(p * 0.55 + bid * 3.1);
-        vec3 brick_col = vec3(0.44 + 0.16 * rnd, 0.34 + 0.10 * rnd, 0.29 + 0.07 * rnd) * (0.84 + 0.30 * grain);
-        vec3 mortar_col = vec3(0.20, 0.19, 0.21) * (0.85 + 0.25 * grain);
-        albedo = mix(mortar_col, brick_col, brick_mask);
-
-        // Dark skirting trim right where wall meets floor.
-        float trim = smoothstep(61.0, 61.6, p.y);
-        albedo = mix(albedo, vec3(0.14, 0.13, 0.16), trim);
-
-        // Analytic bevel + surface grain normal for real directional spotlight shading.
-        float nx = (smoothstep(0.03, 0.12, bf.x) - smoothstep(0.03, 0.12, 1.0 - bf.x)) * 0.55;
-        float ny = (smoothstep(0.05, 0.18, bf.y) - smoothstep(0.05, 0.18, 1.0 - bf.y)) * 0.55;
-        float gx = (fbm(p * 0.55 + vec2(0.3, 0.0)) - grain) * 0.6;
-        float gy = (fbm(p * 0.55 + vec2(0.0, 0.3)) - grain) * 0.6;
-        normal = normalize(vec3(nx + gx, ny + gy, 1.0));
-        rough = mix(0.90, 0.58 + 0.18 * grain, brick_mask);
+    // ---- the scene: four lamps over a wet floor ----
+    // The lamps hang in a row. Their light is far above 1.0: a screen cannot show it as it is.
+    vec3 lamp_at(int i) {
+        float f = float(i);
+        return vec3(-3.3 + 2.2 * f, 2.35 + 0.35 * float(i % 2) + 0.05 * sin(u_ctl.x * 1.3 + f), 0.4 + 0.16 * sin(u_ctl.x * 0.9 + f * 1.7));
+    }
+    vec3 lamp_light(int i) {
+        vec3 c = i == 0 ? vec3(28.0, 2.6, 0.4) : i == 1 ? vec3(0.8, 6.5, 24.0) : i == 2 ? vec3(24.0, 10.5, 0.9) : vec3(15.0, 1.4, 24.0);
+        return c * (1.0 + 0.06 * sin(u_ctl.x * (3.0 + float(i)) + float(i) * 2.0));
     }
 
-    // True unbounded linear HDR scene radiance (values easily reach 50+ inside the light cores).
-    vec3 scene_radiance(vec2 p, float now) {
-        vec3 albedo;
-        vec3 normal;
-        float rough;
-        studio_surface(p, albedo, normal, rough);
+    float round_box(vec3 p, vec3 b, float r) {
+        vec3 q = abs(p) - b;
+        return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0) - r;
+    }
 
-        // Cool dim studio ambient.
-        vec3 rad = albedo * vec3(0.09, 0.11, 0.17);
-
-        // Four intense colored HDR studio lights: Red, Cyan-Blue, Amber-Gold, Violet-Magenta.
-        vec2 lpos[4];
-        lpos[0] = vec2(26.0 + 2.8 * sin(now * 0.6), 38.0);
-        lpos[1] = vec2(66.0 + 2.8 * sin(now * 0.6 + 1.7), 29.0);
-        lpos[2] = vec2(104.0 + 2.8 * sin(now * 0.6 + 3.4), 42.0);
-        lpos[3] = vec2(140.0 + 2.8 * sin(now * 0.6 + 5.1), 31.0);
-
-        float lrad[4];
-        lrad[0] = 17.5;
-        lrad[1] = 15.5;
-        lrad[2] = 17.5;
-        lrad[3] = 15.5;
-
-        vec3 lcol[4];
-        lcol[0] = vec3(46.0, 6.2, 1.8);   // Hot crimson-red spotlight
-        lcol[1] = vec3(3.8, 18.0, 46.0);  // Electric cyan-blue spotlight
-        lcol[2] = vec3(46.0, 22.0, 2.0);  // Fiery amber-gold spotlight
-        lcol[3] = vec3(28.0, 4.8, 46.0);  // Vivid violet-magenta spotlight
-
+    // Distance to the nearest thing, and which thing it is: 1 floor, 2 wall, 3 white clay,
+    // 4 lamp frame, 5 gold, 10 and up the lamps themselves.
+    vec2 scene(vec3 p) {
+        vec2 hit = vec2(p.y, 1.0);
+        float wall = 2.6 - p.z;
+        if (wall < hit.x) hit = vec2(wall, 2.0);
+        // A clay shape stands under every lamp.
+        float a = length(p - vec3(-3.3, 0.62, 0.2)) - 0.62;
+        vec3 q = p - vec3(-1.1, 0.52, 0.5);
+        q.xz = mat2(0.80, -0.60, 0.60, 0.80) * q.xz;
+        a = min(a, round_box(q, vec3(0.42), 0.09));
+        q = p - vec3(1.1, 0.72, 0.2);
+        q.xz = mat2(0.88, 0.47, -0.47, 0.88) * q.xz;
+        a = min(a, length(vec2(length(q.xy) - 0.52, q.z)) - 0.20);
+        q = p - vec3(3.3, 0.0, 0.4);
+        a = min(a, max(dot(vec2(length(q.xz), q.y - 1.5), vec2(0.88, 0.47)), -q.y) - 0.03);
+        if (a < hit.x) hit = vec2(a, 3.0);
+        float g = length(p - vec3(2.2, 0.26, -0.75)) - 0.26;
+        g = min(g, length(p - vec3(-2.15, 0.20, -0.8)) - 0.20);
+        g = min(g, length(p - vec3(0.1, 0.16, -0.9)) - 0.16);
+        if (g < hit.x) hit = vec2(g, 5.0);
         for (int i = 0; i < 4; i++) {
-            float fi = float(i);
-            float flick = 1.0 + 0.10 * sin(now * (3.0 + fi) + fi * 2.0);
-            vec2 delta = lpos[i] - p;
-            vec2 dn = delta / lrad[i];
-            float d2 = dot(dn, dn);
-
-            // Soft spotlight pool + directional normal-mapped wall illumination.
-            vec3 ldir = normalize(vec3(delta.x, delta.y, 14.0));
-            float ndotl = max(dot(normal, ldir), 0.18);
-            float atten = flick * exp(-d2 * 1.38) * (0.65 + 0.65 * ndotl);
-            rad += albedo * lcol[i] * atten * 0.44;
-
-            // Glossy reflection on the paved slate floor beneath each lamp.
-            if (p.y >= 63.0) {
-                vec2 rdelta = vec2((p.x - lpos[i].x) / (lrad[i] * 1.15), (p.y - (126.0 - lpos[i].y)) / (lrad[i] * 0.95));
-                float rpool = exp(-dot(rdelta, rdelta) * 2.2) * (1.0 - rough) * 0.30 * flick;
-                rad += lcol[i] * rpool;
+            vec3 l = p - lamp_at(i);
+            if (abs(l.x) > 1.0) continue;
+            float ball = length(l) - 0.36;
+            if (ball < hit.x) hit = vec2(ball, 10.0 + float(i));
+            float frame = max(length(l.xz) - 0.20, abs(l.y - 0.38) - 0.08);
+            frame = min(frame, max(length(l.xz) - 0.018, 0.38 - l.y));
+            for (int k = 0; k < 2; k++) {
+                vec2 h = k == 0 ? vec2(length(l.xy), l.z) : vec2(length(l.zy), l.x);
+                frame = min(frame, length(vec2(h.x - 0.40, h.y)) - 0.018);
             }
-
-            // Direct glowing emitter bulb + filament core (far above 1.0!).
-            float dist_px = length(delta);
-            float housing = 1.0 - smoothstep(4.2, 4.8, dist_px);
-            float bulb = 1.0 - smoothstep(2.6, 3.6, dist_px);
-            float filament = exp(-(dist_px * dist_px) / 3.8);
-            float halo = exp(-(dist_px * dist_px) / 58.0);
-            rad = mix(rad, rad * 0.25 + vec3(0.06), housing * (1.0 - bulb));
-            rad += lcol[i] * (filament * 2.1 + bulb * 0.55 + halo * 0.24) * flick;
+            if (frame < hit.x) hit = vec2(frame, 4.0);
         }
-        return rad;
+        return hit;
+    }
+
+    vec3 facing(vec3 p) {
+        vec2 e = vec2(0.002, 0.0);
+        return normalize(vec3(scene(p + e.xyy).x - scene(p - e.xyy).x, scene(p + e.yxy).x - scene(p - e.yxy).x, scene(p + e.yyx).x - scene(p - e.yyx).x));
+    }
+
+    // March along a ray. Returns the distance and the thing.
+    vec2 march(vec3 o, vec3 d, int steps) {
+        float t = 0.01;
+        for (int i = 0; i < 80; i++) {
+            if (i >= steps || t > 16.0) break;
+            vec2 hit = scene(o + d * t);
+            if (hit.x < 0.002 * (1.0 + t * 0.3)) return vec2(t, hit.y);
+            t += hit.x * 0.92;
+        }
+        return vec2(t, 0.0);
+    }
+
+    // Light leaving a surface towards us, in real units: nothing is cut off here.
+    vec3 shade(vec3 p, vec3 d, float id) {
+        if (id > 9.5) {
+            int i = int(id - 9.5);
+            float f = max(dot(normalize(p - lamp_at(i)), -d), 0.0);
+            return lamp_light(i) * (0.16 + 1.5 * pow(f, 3.0)) + vec3(1.5) * pow(f, 9.0) * 2.0;
+        }
+        vec3 n = facing(p);
+        vec3 paint = vec3(0.80, 0.78, 0.74);
+        float gloss = 0.25;
+        if (id < 1.5) {
+            // Dark tiles.
+            vec2 f = abs(fract(p.xz * 0.9) - 0.5);
+            paint = vec3(0.13, 0.14, 0.17) * (0.8 + 0.4 * hash21(floor(p.xz * 0.9))) * smoothstep(0.5, 0.485, max(f.x, f.y));
+            gloss = 0.6;
+        } else if (id < 2.5) {
+            // Bricks.
+            vec2 b = vec2(p.x * 1.15, p.y * 2.9);
+            b.x += 0.5 * mod(floor(b.y), 2.0);
+            vec2 f = abs(fract(b) - 0.5);
+            float brick = smoothstep(0.49, 0.455, f.x) * smoothstep(0.48, 0.41, f.y);
+            float rough = fbm(p.xy * 6.0);
+            paint = mix(vec3(0.10), vec3(0.42, 0.34, 0.30) * (0.65 + 0.5 * hash21(floor(b)) + 0.4 * (rough - 0.5)), brick);
+            n = normalize(n + vec3((fbm(p.xy * 6.0 + vec2(0.1, 0.0)) - rough) * 1.6, (fbm(p.xy * 6.0 + vec2(0.0, 0.1)) - rough) * 1.6, 0.0));
+            gloss = 0.05;
+        } else if (id < 4.5 && id > 3.5) {
+            paint = vec3(0.05);
+        } else if (id > 4.5) {
+            paint = vec3(0.9, 0.55, 0.16);
+            gloss = 1.0;
+        }
+        vec3 light = paint * vec3(0.018, 0.024, 0.045);
+        for (int i = 0; i < 4; i++) {
+            vec3 to = lamp_at(i) - p;
+            float far = length(to);
+            to /= far;
+            vec3 power = lamp_light(i) * 0.30 / (0.25 + far * far);
+            light += paint * power * max(dot(n, to), 0.0);
+            light += power * gloss * 2.4 * pow(max(dot(n, normalize(to - d)), 0.0), 40.0);
+        }
+        // Corners get less light.
+        float near = clamp(scene(p + n * 0.22).x / 0.22, 0.0, 1.0);
+        return light * (0.35 + 0.65 * near);
+    }
+
+    vec3 scene_radiance(vec2 p) {
+        vec3 o = vec3(0.35 * sin(u_ctl.x * 0.25), 1.75, -7.6);
+        vec3 d = normalize(vec3((p.x - 80.0) / 72.0, (50.0 - p.y) / 72.0 - 0.02, 1.52));
+        vec2 hit = march(o, d, 80);
+        vec3 col = vec3(0.0);
+        if (hit.y > 0.5) {
+            vec3 at = o + d * hit.x;
+            col = shade(at, d, hit.y);
+            if (hit.y < 1.5 || (hit.y > 4.5 && hit.y < 5.5)) {
+                // The wet floor and the gold balls mirror the room.
+                vec3 n = facing(at);
+                if (hit.y < 1.5) n = normalize(n + vec3(vnoise(at.xz * 5.0) - 0.5, 0.0, vnoise(at.xz * 5.0 + 20.0) - 0.5) * 0.05);
+                vec3 r = reflect(d, n);
+                vec2 back = march(at + n * 0.02, r, 40);
+                float edge = pow(1.0 - max(dot(n, -d), 0.0), 4.0);
+                vec3 tint = hit.y < 1.5 ? vec3(0.10 + 0.6 * edge) : vec3(0.75, 0.45, 0.13);
+                if (back.y > 0.5) col += tint * shade(at + r * back.x, r, back.y);
+            }
+        }
+        // Haze round the lamps.
+        for (int i = 0; i < 4; i++) {
+            vec3 l = lamp_at(i) - o;
+            float off = length(l - d * dot(l, d));
+            col += lamp_light(i) * (0.010 * exp(-off * 1.7) + 0.05 * exp(-off * off * 9.0));
+        }
+        return col;
     }
 
     void main() {
-        float now = u_ctl.x;
         float exposure = u_ctl.y;
         int kind = int(floor(u_ctl.z + 0.5));
         float split = u_ctl.w;
         vec2 p = uv * vec2(160.0, 100.0);
 
-        vec3 hdr = scene_radiance(p, now) * exposure;
+        vec3 hdr = scene_radiance(p) * exposure;
         vec3 col = p.x < split ? apply_tonemap(hdr, 0) : apply_tonemap(hdr, kind);
 
         // Crisp anti-aliased split divider with dark contrast edge.

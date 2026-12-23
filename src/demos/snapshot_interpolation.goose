@@ -29,14 +29,53 @@ fn shown(t: f64, rate: f64, interp: bool) -> f64, f64 {
 // Where on the timeline server time `s` sits.
 fn along(t: f64, s: f64) -> f64 { return NOW - (t - s) * (NOW - LEFT) / SPAN; }
 
-fn blob(x: f64, y: f64, body: const u8[:]) {
-    radial_glow(x, y, 13, "#24ffcb77", "#24ffcb00");
-    ell(x, y + 5.6, 5, 1.3, "#07080f");
-    round_rect(x - 5, y - 5, 10, 10, 3, INK);
-    round_rect(x - 4.3, y - 4.4, 8.6, 8.2, 2.7, body);
-    round_rect(x - 3.4, y - 2.6, 6.8, 4.2, 1.7, "#182541");
-    rect(x - 2.1, y - 1.8, 1.2, 2.2, WHITE);
-    rect(x + 0.9, y - 1.8, 1.2, 2.2, WHITE);
+// ---- the picture ----
+fn kart(x: f64, y: f64, head: f64, color: const u8[:], ghost: bool) {
+    let m = if ghost { 8.0 } else { 0.0 };
+    push3(x, y, 0, head, 0, 0, 0.95);
+    for i in 4 {
+        let a = (i % 2) * 7.0 - 3.5;
+        let b = (i / 2) * 7.0 - 3.5;
+        shape3(DRUM, a, b, 1.7, 3.4, 3.4, 2, if ghost { "#cdd6f2" } else { "#20222f" }, m, 0, PI / 2);
+    }
+    shape3(ROUND, 0, 0, 2.3, 10.5, 5, 2.2, color, m);
+    shape3(ROUND, 4.4, 0, 2.6, 3.6, 7.4, 1.2, color, m);
+    shape3(BLOCK, -5.2, 0, 5.4, 1.8, 7.6, 0.7, color, m);
+    for k in 2 { rod3(-5, k * 5 - 2.5, 3, -5.2, k * 5 - 2.5, 5.2, 0.4, "#5b6078"); }
+    shape3(BALL, -0.8, 0, 6, 4.8, 4.8, 4.8, if ghost { "#ffffff" } else { "#fff1d6" }, m);
+    shape3(ROUND, 1, 0, 6.1, 1.8, 3.8, 1.8, "#16243f", METAL);
+    pop3();
+}
+
+fn meadow(time: f64) {
+    shape3(BLOCK, 80, 45, -4, 520, 340, 6, "#6dab4d", GRAIN);
+    // A dirt arena with a striped kerb.
+    shape3(BLOCK, 80, 38, -0.95, 142, 60, 0.3, "#d8a868", GRAIN);
+    for i in 30 {
+        let x = 80 - 69.6 + i * 4.8;
+        let c = if i % 2 == 0 { "#f04a42" } else { "#ffffff" };
+        for k in 2 { shape3(BLOCK, x, 8 + k * 60, -0.7, 4.8, 2, 0.9, c); }
+        if i < 12 { for k in 2 { shape3(BLOCK, 9 + k * 142, 11.4 + i * 4.84, -0.7, 2, 4.84, 0.9, c); } }
+    }
+    for i in 24 { shape3(DRUM, 16 + 128 * scenic_seed(i), 13 + 50 * scenic_seed(i + 31), -0.79, 9 + 12 * scenic_seed(i + 3), 4 + 4 * scenic_seed(i + 5), 0.04, if i % 2 == 0 { "#cc9a5a" } else { "#e2b576" }, GRAIN); }
+    for i in 30 {
+        let a = i * 0.2094;
+        pine3(80 + (92 + 14 * scenic_seed(i)) * cos(a), 36 + (50 + 10 * scenic_seed(i + 9)) * sin(a), -1, 0.7 + 0.5 * scenic_seed(i + 40));
+    }
+    lodge3(80, -12, -1, 0.9, "#d9513f");
+    // Tyre stacks at the corners.
+    for i in 6 {
+        let x = [14, 18, 146, 142, 14, 146][i];
+        let y = [13, 13, 13, 13, 63, 63][i];
+        for k in 3 { shape3(DRUM, x, y, 0.2 + k * 1.7, 4, 4, 1.6, if k % 2 == 0 { "#f2f2f2" } else { "#e0483e" }); }
+    }
+}
+
+// Which way the real player was heading at time t.
+fn heading(t: f64) -> f64 {
+    let ax, ay = truth(t - 0.01);
+    let bx, by = truth(t + 0.01);
+    return atan2(by - ay, bx - ax);
 }
 
 export "snapshot-interpolation" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
@@ -44,65 +83,68 @@ export "snapshot-interpolation" fn draw(time: f64, dt: f64, px: f64, py: f64, ho
     let interp = toggle("interp");
     let t = time + 1.0;
 
-    draw_image("bg/reactor.webp");
-    rect(0, 0, W, H, "rgba(6,9,26,0.36)");
-    rect(6, 8, 148, 62, "rgba(18,23,42,0.24)");
-    box(6, 8, 148, 62, "#4b6187");
+    let newest = floor((t - LATENCY) * rate);
+    // The server time the drawn player stands at.
+    let drawn = if interp { t - LATENCY - 1.0 / rate } else { newest / rate };
 
+    scene3(time, 0.03 * sin(time * 0.3), 0.92, 0.94, "#6cc3f2", "#fdf2c4", 80, 47, 0, 380);
+    meadow(time);
     // Short trail of where the client has drawn the player, one dot per frame at 60 fps.
     // Jumps show up as gaps, smooth movement as an even line.
     for k in 30 {
-        let age = (k + 1) / 60.0;
-        let x, y = shown(t - age, rate, interp);
-        opacity(0.9 * (1 - k / 30.0));
-        rect(x - 1, y - 1, 2, 2, WHITE);
+        let x, y = shown(t - (k + 1) / 60.0, rate, interp);
+        let r = 1.7 * (1 - k / 32.0);
+        shape3(BALL, x, y, 0.4, r, r, r, "#aefce6", NEON);
     }
-    opacity(1);
-
-    // The snapshots that have arrived lately, as small marks where the player was.
-    let newest = floor((t - LATENCY) * rate);
-    for k in 12 {
+    // The snapshots that have arrived lately: gold flags where the player was.
+    let flags = min(12, max(2, rate as i64)) as i64;
+    for k in flags {
         let i = newest - k;
         let x, y = truth(i / rate);
-        opacity(1 - k / 12.0);
-        rect(x - 1.5, y - 1.5, 3, 3, SUN);
+        let tall = 11 * (1 - k / (flags + 1.0));
+        shape3(DRUM, x, y, -0.6, 4, 4, 0.5, "#ffd02e", NEON);
+        rod3(x, y, -0.8, x, y, tall, 0.35, "#fff3c4");
+        shape3(BLOCK, x + 2.2, y + 0.3 * sin(time * 6 + k), tall - 1.3, 4.4, 0.3, 2.8, "#ffd02e");
     }
-    opacity(1);
-
-    // The real player, which the client never sees.
+    // The real player, which the client never sees, and the one the client draws.
     let rx, ry = truth(t);
-    ring(rx, ry, 8, "#c8d1ff", 2, 1.5);
-
-    // What the client draws.
     let sx, sy = shown(t, rate, interp);
-    blob(sx, sy, MINT);
+    kart(rx, ry, heading(t), "#eef2ff", true);
+    kart(sx, sy, heading(drawn), "#19c79a", false);
+    finish3();
+    let lx = screen3(0, rx, ry, 9);
+    let ly = screen3(1, rx, ry, 9);
+    label("real", lx + 0.3, ly - 5.7, "#24304c", 3.8, 1.0);
+    label("real", lx, ly - 6, WHITE, 3.8, 1.0);
 
-    // Timeline: snapshots leave the server, take a moment to arrive, and the client draws at the mint mark.
-    rect(0, 71, W, 29, "#071022ee");
-    label("SNAPSHOTS", 9, 73, SUN, 4.7);
-    label("DISPLAY", 80, 73, MINT, 4.7, 1);
-    label("NOW", NOW, 73, WHITE, 4.7, 1);
-    label(if interp { "INTERPOLATED" } else { "LATEST ONLY" }, 7, 1.5, MINT, 5);
-    label("SERVER", 153, 1.5, "#c8d1ff", 5, 2);
-    line(LEFT - 4, 86, NOW + 2, 86, "#4b6187");
+    // Timeline: snapshots leave the server, take a moment to arrive, and the client draws at the
+    // mint mark.
+    opacity(0.88);
+    round_rect(3, 72, 154, 25, 2.4, "#122039");
+    round_rect(3, 3, if interp { 50.0 } else { 44.0 }, 9, 2.4, "#122039");
+    opacity(1);
+    label(if interp { "INTERPOLATED" } else { "LATEST ONLY" }, 7, 5.4, if interp { MINT } else { SUN }, 4.4);
+    ell(9, 76.8, 1.4, 1.4, SUN);
+    label("snapshots", 12, 74.8, "#d9e0f5", 3.6);
+    ell(54, 76.8, 1.4, 1.4, MINT);
+    label("drawn", 57, 74.8, "#d9e0f5", 3.6);
+    label("now", NOW, 74.8, WHITE, 3.6, 1);
+    round_rect(LEFT - 4, 85.4, NOW - LEFT + 6, 1.2, 0.6, "#3c5078");
     let first = ceil((t - SPAN) * rate);
     let count = (floor(t * rate) - first) as i64 + 1;
     for k in count {
         let s = (first + k) / rate;
         let x = along(t, s);
         if x < LEFT - 3 { continue; }
-        if s <= t - LATENCY {
-            rect(x - 1, 82, 2, 8, SUN);
-        } else {
-            opacity(0.45);
-            rect(x - 1, 83, 2, 6, SUN);
-            opacity(1);
-        }
+        // Pale until it has arrived.
+        let here = s <= t - LATENCY;
+        opacity(if here { 1.0 } else { 0.4 });
+        round_rect(x - 1.1, if here { 82.0 } else { 83.0 }, 2.2, if here { 8.0 } else { 6.0 }, 1, SUN);
+        opacity(1);
     }
-    // The server time the drawn player stands at, and how far behind "now" that is.
-    let drawn = if interp { t - LATENCY - 1.0 / rate } else { floor((t - LATENCY) * rate) / rate };
+    // How far behind "now" the drawn moment is.
     let mx = max(along(t, drawn), LEFT - 4);
-    rect(mx - 1, 79, 2, 14, MINT);
-    line(mx, 96, NOW, 96, MINT);
-    rect(NOW - 1, 79, 2, 14, WHITE);
+    round_rect(mx - 1, 80.6, 2, 14, 1, MINT);
+    round_rect(mx, 92.6, NOW - mx, 1.4, 0.7, MINT);
+    round_rect(NOW - 1, 80.6, 2, 14, 1, WHITE);
 }

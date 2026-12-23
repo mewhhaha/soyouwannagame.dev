@@ -105,14 +105,52 @@ fn step(ctrl: Pad, ping: f64, predict: bool) {
     w.n = n + 1;
 }
 
-fn blob(x: f64, y: f64, body: const u8[:]) {
-    radial_glow(x, y, 13, "#24ffcb77", "#24ffcb00");
-    ell(x, y + 5.6, 5, 1.3, "#07080f");
-    round_rect(x - 5, y - 5, 10, 10, 3, INK);
-    round_rect(x - 4.3, y - 4.4, 8.6, 8.2, 2.7, body);
-    round_rect(x - 3.4, y - 2.6, 6.8, 4.2, 1.7, "#182541");
-    rect(x - 2.1, y - 1.8, 1.2, 2.2, WHITE);
-    rect(x + 0.9, y - 1.8, 1.2, 2.2, WHITE);
+// ---- the picture ----
+fn deck(time: f64) {
+    shape3(BLOCK, 80, 52, -5, 520, 380, 4, "#1c2547", GRAIN);
+    shape3(BLOCK, 80, 42, -1.6, 154, 78, 3, "#54628f", METAL);
+    for i in 60 {
+        let x = 6 + (i % 10) * 14.8 + 7.4;
+        let y = 6 + (i / 10) * 12.0 + 6;
+        shape3(BLOCK, x, y, 0, 14.4, 11.6, 0.4, if (i % 10 + i / 10) % 2 == 0 { "#4a6fc0" } else { "#4263b0" });
+    }
+    for k in 2 {
+        let s = k * 2 - 1;
+        shape3(BLOCK, 80, 42 + s * 38, 1.2, 154, 2.4, 3.4, "#3b4670", METAL);
+        shape3(BLOCK, 80 + s * 76, 42, 1.2, 2.4, 78, 3.4, "#3b4670", METAL);
+        rod3(4, 42 + s * 38, 3.2, 156, 42 + s * 38, 3.2, 0.34, "#5ad7ff", NEON);
+        rod3(80 + s * 76, 4, 3.2, 80 + s * 76, 80, 3.2, 0.34, "#5ad7ff", NEON);
+    }
+    // Your computer on the left, the server on the right, and the wire between them.
+    shape3(BLOCK, 13, 91, 0, 17, 11, 1, "#c9d3ee", METAL);
+    push3(13, 86.4, 5.6, 0, 0.25);
+    shape3(BLOCK, 0, 0, 0, 17, 0.9, 10.4, "#c9d3ee", METAL);
+    shape3(BLOCK, 0, 0.6, 0, 15, 0.3, 8.6, "#1c8f77", NEON);
+    pop3();
+    for i in 3 {
+        shape3(BLOCK, 141 + i * 7, 90, 6, 6, 9, 16, "#2f3a63", METAL);
+        for k in 4 {
+            let on = sin(time * (5 + k) + i * 2 + k) > 0;
+            shape3(BLOCK, 141 + i * 7, 94.6, 2 + k * 3.2, 4.4, 0.3, 1.4, if on { "#6fc4ff" } else { "#22406e" }, if on { NEON } else { 0.0 });
+        }
+    }
+    for k in 2 { rod3(22, 87.5 + k * 6, 0, 137, 87.5 + k * 6, 0, 0.7, "#0d142c", METAL); }
+}
+
+// The heavy ball: a spiked boulder that rolls the way it is going.
+fn boulder(x: f64, y: f64, step: f64) {
+    let ax, ay = ball(step + 1);
+    let head = atan2(ay - y, ax - x);
+    push3(x, y, 7, head, 0, step * STEP * 5);
+    shape3(BALL, 0, 0, 0, 13, 13, 13, "#e33350", METAL);
+    for i in 14 {
+        // Spikes spread evenly over the sphere.
+        let z = 1 - 2 * (i + 0.5) / 14.0;
+        let a = i * 2.39996;
+        let r = sqrt(1 - z * z);
+        rod3(5.6 * r * cos(a), 5.6 * r * sin(a), 5.6 * z, 8.2 * r * cos(a), 8.2 * r * sin(a), 8.2 * z, 0.75, "#ffd0b8", METAL);
+    }
+    pop3();
 }
 
 export "client-prediction" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
@@ -124,41 +162,54 @@ export "client-prediction" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: 
         step(tick(replay()), ping, predict);
     }
 
-    draw_image("bg/hull.webp");
-    rect(0, 0, W, H, "rgba(6,9,26,0.36)");
-    rect(6, 6, 148, 72, "rgba(18,23,42,0.24)");
-    box(6, 6, 148, 72, "#4b6187");
-
+    scene3(time, 0.03 * sin(time * 0.3), 0.98, 0.93, "#101a3c", "#46529a", 80, 52, 0, 380);
+    deck(time);
     // The ball, which only the server knows about.
     let bx, by = ball(w.n - 1);
-    ell(bx, by + 8, 8, 2, "#0a0b14");
-    radial_glow(bx, by, 16, "#ff4b7377", "#ff4b7300");
-    ell(bx, by, 8, 8, "#4a1620");
-    ell(bx, by, 6.6, 6.6, RED);
-    ell(bx - 2, by - 2.4, 2, 1.6, "#ffb3ba");
+    boulder(bx, by, w.n - 1.0);
 
     // The server's copy of you right now, then the newest copy the client has heard of.
-    ring(w.tx, w.ty, 7.5, WHITE, 2, 1.5);
-    ring(w.rx, w.ry, 5.8, SKY);
+    for k in 8 {
+        let a = k * PI / 4 + time;
+        rod3(w.tx + 6.6 * cos(a), w.ty + 6.6 * sin(a), 0.8, w.tx + 6.6 * cos(a + 0.45), w.ty + 6.6 * sin(a + 0.45), 0.8, 0.5, "#ffffff", NEON);
+    }
+    shape3(CONE, w.tx, w.ty, 19 + sin(time * 5), 3.4, 3.4, 4, "#ffffff", NEON, 0, PI);
+    hoop3(w.rx, w.ry, 0.6, 5, 0.5, "#4aa8ff", NEON);
     // How far the client's picture is from the server's.
-    line(w.x, w.y, w.tx, w.ty, "#8a90b8", 1, 1.5);
-    blob(w.x, w.y, MINT);
+    let off = hypot(w.tx - w.x, w.ty - w.y);
+    let beads = (off / 3) as i64;
+    for k in beads { shape3(BALL, w.x + (w.tx - w.x) * (k + 0.5) / beads, w.y + (w.ty - w.y) * (k + 0.5) / beads, 1.2, 1, 1, 1, "#ffd447", NEON); }
+
+    // What you see.
+    let ix, iy = input_at(w.n - 1);
+    let moving = hypot(ix, iy) > 0.1;
+    push3(w.x, w.y, 0.2, if moving { atan2(iy, ix) - PI / 2 } else { 0.0 }, 0, 0, 0.95);
+    bot3(if moving { time * 14 } else { 0.0 }, "#2fe0b0");
+    pop3();
 
     // The wire: your inputs go right, the server's states come back left.
-    rect(0, 79, W, 21, "#071022f0");
-    label("INPUT", 2, 84, MINT, 5);
-    label("STATE", 158, 89, SKY, 5, 2);
-    label("YOU", 8, 0.8, MINT, 4.5);
-    label("SERVER", 80, 0.8, WHITE, 4.5, 1);
-    label("REPLY", 152, 0.8, SKY, 4.5, 2);
-    line(22, 86, 138, 86, "#4b6187");
-    line(22, 92, 138, 92, "#4b6187");
     if w.d > 0 {
+        let gap = if w.d > 20 { 4 } else { 2 };
         for k in w.d {
-            if k % 3 != 0 { continue; }
+            if (w.n - k) % gap != 0 { continue; }
             let u = (k + 0.5) / w.d;
-            rect(22 + 116 * u - 1.5, 84.5, 3, 3, MINT);
-            rect(138 - 116 * u - 1.5, 90.5, 3, 3, SKY);
+            let jx, jy = input_at(w.n - 1 - k);
+            let busy = hypot(jx, jy) > 0.1;
+            shape3(ROUND, 22 + 114 * u, 87.5, 1.4, 2.6, 2.6, if busy { 3.0 } else { 1.4 }, "#35f0b8", NEON);
+            shape3(ROUND, 136 - 114 * u, 93.5, 1.4, 2.6, 2.6, 2.2, "#4aa8ff", NEON);
         }
     }
+    finish3();
+
+    label3("your inputs", 48, 83.6, 0.2, 3.4, "#8dffdf");
+    label3("server's answers", 110, 98.2, 0.2, 3.4, "#a5d4ff");
+    opacity(0.86);
+    round_rect(3, 3, 154, 8.4, 2.4, "#101836");
+    opacity(1);
+    ell(8.6, 7.2, 1.7, 1.7, "#35f0b8");
+    label("what you see", 12, 5.3, WHITE, 3.6);
+    ring_w(56, 7.2, 1.6, WHITE, 0.7);
+    label("server now", 59.6, 5.3, WHITE, 3.6);
+    ring_w(97, 7.2, 1.6, "#4aa8ff", 0.7);
+    label("newest answer", 100.6, 5.3, WHITE, 3.6);
 }

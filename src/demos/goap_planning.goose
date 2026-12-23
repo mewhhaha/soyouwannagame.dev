@@ -232,73 +232,86 @@ fn step(planned: bool) {
     }
 }
 
-// ---- F.E.A.R. industrial office & Replica soldier rendering ----
+// ---- the picture ----
+let LANE = 50.0;                        // everyone walks along this line
+// The things the pointer can take away: where each stands, and where that is on the screen.
+let PROP_X = [40.0, 76.0, 103.0, 14.0];
+let PROP_Z = [9.0, 6.0, 12.0, 12.0];
+var prop_sx: f64[4] = [-99.0; 4];
+var prop_sy: f64[4] = [-99.0; 4];
 
-fn draw_replica(x: f64, armor: const u8[:], armor_hi: const u8[:], visor: const u8[:],
-                crouch: bool, armed: bool, has_gren: bool, face: f64, stride: f64, moving: bool) {
-    let swing = if moving { sin(stride * 0.45) * 2.4 } else { 0.0 };
-    let bob = if moving { abs(sin(stride * 0.45)) * 0.7 } else { 0.0 };
-    let hip_y = if crouch { FLOOR - 4.4 } else { FLOOR - 7.8 - bob };
-    let torso_h = if crouch { 5.4 } else { 6.6 };
-    let sh_y = hip_y - torso_h;
-
-    // Grounded contact shadow on office floor.
-    ell(x, FLOOR + 0.6, if crouch { 5.8 } else { 5.0 }, 1.6, "rgba(0,0,0,0.52)");
-
-    // Articulated tactical legs & armored combat boots.
-    if crouch {
-        line_w(x - face * 1.4, hip_y, x - face * 3.4, FLOOR - 1.2, "#171d27", 2.0);
-        line_w(x + face * 1.2, hip_y, x + face * 2.8, FLOOR - 2.6, "#202836", 2.0);
-        line_w(x + face * 2.8, FLOOR - 2.6, x + face * 2.2, FLOOR - 0.8, "#141922", 1.9);
-    } else {
-        line_w(x - 1.1, hip_y, x - 1.2 - swing, FLOOR - 0.8, "#161c26", 2.0);
-        line_w(x + 1.1, hip_y, x + 1.2 + swing, FLOOR - 0.8, "#222b3a", 2.0);
-        rect(x - 2.1 - swing, FLOOR - 1.4, 2.3, 1.4, "#0d1118");
-        rect(x + 0.1 + swing, FLOOR - 1.4, 2.3, 1.4, "#0d1118");
+fn office(time: f64) {
+    shape3(BLOCK, 80, 40, -3, 420, 320, 6, "#3b4560", GRAIN);
+    for i in 66 {
+        let x = 4 + (i % 11) * 15.2;
+        let y = 20 + (i / 11) * 12.0;
+        shape3(BLOCK, x, y, 0, 15, 11.8, 0.3, if (i % 11 + i / 11) % 2 == 0 { "#7382a8" } else { "#66749a" }, GRAIN);
     }
-
-    // Heavy armored ballistic vest & shoulder pauldrons.
-    round_rect(x - 3.3, sh_y, 6.6, torso_h + 1.2, 1.4, armor);
-    round_rect(x - 2.5, sh_y + 0.8, 5.0, torso_h - 1.0, 1.0, armor_hi);
-    // Tactical chest pouches / webbing straps.
-    rect(x - 2.2, sh_y + 3.0, 4.4, 1.1, "#121720");
-    // Backpack / radio silhouette on back.
-    round_rect(x - face * 4.4, sh_y + 0.8, 2.0, 4.6, 0.7, "#1a2230");
-
-    // Armored Replica helmet + glowing tactical visor slit!
-    let head_y = sh_y - 2.6;
-    ell(x, head_y, 3.0, 2.9, "#151b24");
-    ell(x - face * 0.2, head_y - 0.3, 2.4, 2.2, armor_hi);
-    // Glowing tactical visor goggles.
-    additive(true);
-    radial_glow(x + face * 1.8, head_y - 0.2, 3.2, visor, "rgba(0,0,0,0.0)");
-    additive(false);
-    round_rect(x + (if face > 0 { 0.4 } else { -2.8 }), head_y - 0.9, 2.4, 1.35, 0.5, visor);
-
-    // Weapon / grenade held ready.
-    let gun_y = sh_y + 2.2;
-    if armed {
-        // Detailed F.E.A.R. G2A2 tactical assault rifle.
-        line_w(x - face * 0.5, gun_y, x + face * 8.6, gun_y - 0.3, "#141a22", 1.7);
-        line_w(x + face * 1.4, gun_y - 0.2, x + face * 6.8, gun_y - 0.4, "#5a6b82", 0.65);
-        // Curved magazine + top rail scope.
-        line_w(x + face * 3.8, gun_y + 0.3, x + face * 4.5, gun_y + 2.4, "#1e2633", 1.0);
-        rect(x + (if face > 0 { 1.6 } else { -4.4 }), gun_y - 1.8, 2.8, 0.9, "#2d394b");
-    } else if has_gren {
-        line_w(x + face * 1.5, gun_y, x + face * 4.6, gun_y - 1.0, armor_hi, 1.3);
-        ell(x + face * 5.2, gun_y - 1.2, 1.6, 1.6, "#8fa844");
-        ell(x + face * 5.2, gun_y - 2.6, 0.7, 0.7, "#ffe066");
-    } else {
-        line_w(x + face * 1.2, gun_y, x + face * 3.8, gun_y + 1.4, armor_hi, 1.3);
+    // Back wall with windows over a city at night.
+    shape3(BLOCK, 80, 12, 25, 260, 3, 52, "#5c6f8f", GRAIN);
+    shape3(BLOCK, 80, 14, 2, 260, 2, 5, "#2f3a52");
+    for i in 6 {
+        let x = 2 + i * 31.0;
+        shape3(BLOCK, x, 13.6, 29, 23, 1, 19, "#2b3650", METAL);
+        shape3(BLOCK, x, 14.2, 29, 20.6, 1, 16.6, "#16224a");
+        for k in 9 {
+            let h = 3 + 9 * scenic_seed(i * 9 + k);
+            shape3(BLOCK, x - 8.8 + k * 2.2, 14.6, 20.8 + h / 2, 1.9, 0.5, h, "#24356b");
+            for q in 3 {
+                if scenic_seed(i * 40 + k * 7 + q) > 0.45 && q * 2.6 + 1.5 < h { shape3(BLOCK, x - 8.8 + k * 2.2, 14.9, 22 + q * 2.6, 0.9, 0.4, 0.8, "#ffcf6b", NEON); }
+            }
+        }
+        shape3(BLOCK, x, 15, 29, 0.9, 0.8, 18, "#2b3650", METAL);
+    }
+    // Desks along the back, each with a screen.
+    for i in 3 {
+        let x = [24, 62, 140][i];
+        shape3(BLOCK, x, 24, 8, 22, 9, 1.2, "#c08a55", GRAIN);
+        for k in 2 { shape3(BLOCK, x + (k * 2 - 1) * 10, 24, 4, 1.2, 8, 7.4, "#7c5636", GRAIN); }
+        shape3(BLOCK, x - 3, 22, 13.4, 9, 0.9, 6, "#1b2133", METAL);
+        shape3(BLOCK, x - 3, 22.6, 13.4, 8, 0.4, 5, "#4ad6d0", NEON);
+        shape3(BLOCK, x + 6, 24, 9.4, 4, 3, 1.4, "#f2ead6");
+    }
+    pine3(118, 22, 0, 0.7);
+    // Lamps.
+    for i in 3 {
+        let x = 26 + i * 54.0;
+        rod3(x, 40, 44, x, 40, 60, 0.3, "#20283c");
+        shape3(CONE, x, 40, 43, 13, 13, 5, "#2c3850", METAL);
+        shape3(BALL, x, 40, 41, 4, 4, 2.6, "#fff1c4", NEON);
+        light3(x, LANE, 1, 34);
     }
 }
 
-fn draw_ghost_prop(x: f64, y: f64, rw: f64, rh: f64, is_hover: bool) {
-    round_rect(x, y, rw, rh, 1.2, if is_hover { "rgba(255,82,102,0.14)" } else { "rgba(180,210,255,0.07)" });
-    dash_box(x, y, rw, rh, if is_hover { "#ff687a" } else { "rgba(200,224,255,0.48)" }, 2.0);
+// A thing that is not there any more leaves a dashed outline on the floor.
+fn missing(x: f64, w: f64, d: f64) {
+    for k in 4 {
+        let u = -0.375 + k * 0.25;
+        for q in 2 {
+            let s = q - 0.5;
+            rod3(x + u * w - w * 0.07, LANE + s * d, 0.4, x + u * w + w * 0.07, LANE + s * d, 0.4, 0.3, "#ff5d73", NEON);
+            rod3(x + s * w, LANE + u * d - d * 0.07, 0.4, x + s * w, LANE + u * d + d * 0.07, 0.4, 0.3, "#ff5d73", NEON);
+        }
+    }
 }
 
-// High-contrast glowing GOAP action-plan card with progress fill & causal arrow.
+fn rifle(x: f64, y: f64, z: f64, yaw: f64) {
+    push3(x, y, z, yaw);
+    shape3(BLOCK, 0, 0, 0, 8.6, 1.1, 1.5, "#2a3350", METAL);
+    rod3(4, 0, 0.2, 9, 0, 0.2, 0.4, "#141a2a", METAL);
+    shape3(BLOCK, -5, 0, -0.4, 3, 1, 2, "#a66a3a");
+    shape3(BLOCK, 1, 0, -1.6, 1.3, 0.9, 2.4, "#141a2a");
+    rod3(-1.4, 0, 1.5, 2, 0, 1.5, 0.5, "#4ff0d0", NEON);
+    pop3();
+}
+
+fn grenade(x: f64, y: f64, z: f64) {
+    shape3(BALL, x, y, z, 3, 3, 3.6, "#6f9a3a", GRAIN);
+    shape3(DRUM, x, y, z + 2, 1.5, 1.5, 1.2, "#cfd6e6", METAL);
+    hoop3(x + 1.2, y, z + 2.6, 0.9, 0.3, "#ffd447", METAL);
+}
+
+// One action of the plan, as a card that fills while the soldier does it.
 fn chip(x: f64, text: const u8[:], state: i64, fill: f64, arrow: bool) {
     // state: 0 waiting, 1 current, 2 done, 3 stuck
     var bg = "rgba(18,26,42,0.92)";
@@ -351,172 +364,90 @@ export "goap-planning" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool
     // The pointer takes things away while it rests on them.
     hovering = -1;
     if hover {
-        if px > 31 && px < 49 && py > 60 && py < 80 { hovering = 0; }
-        if px > 69 && px < 83 && py > 64 && py < 80 { hovering = 1; }
-        if px > 96 && px < 106 && py > 46 && py < 80 { hovering = 2; }
-        if px > 8 && px < 22 && py > 56 && py < 70 { hovering = 3; }
+        for i in 4 {
+            if hypot(px - prop_sx[i], (py - prop_sy[i]) * 0.8) < 8 { hovering = i; }
+        }
     }
     for i in steps { step(planned); tick(Input {}); }
 
-    // Moody F.E.A.R. dim industrial office 3D Blender diorama.
-    draw_image("blender/fear-office.webp", 0, 0, W, H);
-    // Atmospheric industrial cool-slate mood grading + subtle fluorescent cone falloff.
-    grad_rect(0, 0, W, H, "rgba(8,14,24,0.44)", "rgba(6,10,18,0.52)", false);
-    additive(true);
-    radial_glow(80, 26, 46, "rgba(140,188,230,0.14)", "rgba(60,90,120,0.0)");
-    radial_glow(12, 26, 32, "rgba(130,175,215,0.10)", "rgba(60,90,120,0.0)");
-    radial_glow(148, 26, 32, "rgba(130,175,215,0.10)", "rgba(60,90,120,0.0)");
-    additive(false);
-
-    // Subtle grounded industrial floor plane rail at FLOOR = 80.
-    grad_rect(0, FLOOR, W, H - FLOOR, "rgba(12,18,28,0.62)", "rgba(6,9,16,0.84)", false);
-    line_w(0, FLOOR, W, FLOOR, "rgba(120,152,188,0.48)", 0.9);
-    // Tactical floor sector guide ticks.
-    opacity(0.28);
-    for fx in 1..16 { line_w(fx * 10.0, FLOOR + 0.5, fx * 10.0, FLOOR + 3.0, "#6889ad", 0.5); }
-    opacity(1);
-
-    // Partition bulkhead above the steel office doorway.
-    rect(106.5, 25, 2.5, 27, "rgba(0,0,0,0.38)");
-    grad_rect(99.5, 25, 7.0, 27.0, "#3b495c", "#26303e", true);
-    rect(99.5, 25, 0.9, 27, "#647a96");
-    rect(99.0, 50.6, 8.0, 1.6, "#1b232e");
-    // Electronic door status LED above frame.
-    let led_col = if !door_here() || w.opened { "#48f5a8" } else { "#ff485c" };
-    ell(103.0, 48.2, 1.1, 1.1, led_col);
-    additive(true);
-    radial_glow(103.0, 48.2, 4.0, if !door_here() || w.opened { "rgba(72,245,168,0.45)" } else { "rgba(255,72,92,0.45)" }, "rgba(0,0,0,0.0)");
-    additive(false);
-
-    // Wall Shelf & Frag Grenade (left).
-    rect(6, 70, 18, 1.8, "#4b5b70");
-    rect(6, 70, 18, 0.6, "#88a0bd");
-    line_w(9, 71.8, 7, 74.5, "#323d4d", 0.9);
-    line_w(21, 71.8, 23, 74.5, "#323d4d", 0.9);
-    if grenade_here() {
-        ell(15, 69.5, 3.0, 0.8, "rgba(0,0,0,0.45)");
-        ell(15, 67.2, 2.5, 2.7, "#5e7532");
-        ell(14.3, 66.5, 1.1, 1.2, "#92b050");
-        line_w(13.2, 67.2, 16.8, 67.2, "#35441b", 0.5);
-        rect(14.1, 63.6, 1.8, 1.6, "#9aa9be");
-        ring_w(16.6, 64.4, 1.0, "#ffd866", 0.5);
-    } else {
-        draw_ghost_prop(11, 63.5, 8, 6.2, hovering == 3);
-    }
-
-    // Weapons Table & G2A2 Tactical Assault Rifle.
-    ell(40, FLOOR + 0.5, 9.5, 1.4, "rgba(0,0,0,0.45)");
-    grad_rect(31.5, 69.8, 17.0, 2.3, "#6d7888", "#3e4856", false);
-    rect(33.5, 72.0, 1.8, 8.0, "#2f3846");
-    rect(44.7, 72.0, 1.8, 8.0, "#2f3846");
-    line_w(35.0, 76.5, 45.0, 76.5, "#232a36", 0.8);
-    if gun_here() {
-        // Crisp tactical rifle on table.
-        round_rect(34.2, 66.6, 11.4, 2.2, 0.6, "#18202c");
-        rect(36.0, 66.8, 6.2, 0.8, "#6f85a3");
-        rect(45.2, 67.2, 2.4, 0.9, "#2d394a");
-        rect(38.6, 68.4, 1.7, 2.3, "#263140");
-        rect(36.6, 65.4, 3.0, 1.1, "#334257");
-        ell(38.2, 65.8, 0.45, 0.45, "#ff4d5f");
-    } else {
-        draw_ghost_prop(33.5, 64.0, 13.0, 6.2, hovering == 0);
-    }
-
-    // Tactical Office Cover Barricade / Armored Desk Crate.
+    scene3(time, 0.03 * sin(time * 0.3), 0.33, 0.98, "#141b38", "#38457a", 80, 40, 23, 330);
+    office(time);
+    // The shelf with the grenade.
+    shape3(BLOCK, 14, LANE - 3, 8, 13, 7, 1.2, "#c08a55", GRAIN);
+    for k in 2 { rod3(9 + k * 10, LANE - 3, 0, 9 + k * 10, LANE - 3, 7.6, 0.8, "#4a5574", METAL); }
+    if grenade_here() { grenade(14, LANE - 2, 10.6); } else { missing(14, 9, 9); }
+    // The table with the gun.
+    shape3(BLOCK, 40, LANE - 5, 5.6, 18, 7, 1.1, "#c08a55", GRAIN);
+    for k in 4 { rod3(33 + (k % 2) * 14, LANE - 7.6 + (k / 2) * 5, 0, 33 + (k % 2) * 14, LANE - 7.6 + (k / 2) * 5, 5.2, 0.7, "#7c5636"); }
+    if gun_here() { rifle(39, LANE - 4, 7.4 + 0.3 * sin(time * 3), 0.1); } else { missing(40, 16, 9); }
+    // The crate.
     if cover_here() {
-        ell(76.5, FLOOR + 0.6, 8.5, 1.6, "rgba(0,0,0,0.52)");
-        round_rect(70, 65.8, 13, 14.2, 1.0, "#283240");
-        grad_rect(70.5, 66.2, 12.0, 13.4, "#5a697d", "#344052", false);
-        rect(70.4, 65.8, 12.2, 1.6, "#8fa4bf");
-        // Reinforced metallic desk drawers / armor ribs.
-        line_w(71.5, 71.0, 81.5, 71.0, "#222b38", 0.9);
-        line_w(71.5, 75.5, 81.5, 75.5, "#222b38", 0.9);
-        rect(74.8, 68.4, 3.4, 0.8, "#9fb4ce");
-        rect(74.8, 73.0, 3.4, 0.8, "#9fb4ce");
-    } else {
-        draw_ghost_prop(70, 65.8, 13, 14.2, hovering == 1);
-    }
-
-    // Heavy Industrial Security Door.
-    if door_here() {
-        if w.opened {
-            // Swung-open slim steel door edge with glowing green threshold cue.
-            rect(100.0, 52.0, 1.9, 28.0, "#4c6278");
-            rect(100.0, 52.0, 0.7, 28.0, "#8eb4d6");
-        } else {
-            rect(106.0, 52.5, 2.2, 27.5, "rgba(0,0,0,0.42)");
-            grad_rect(100.0, 52.0, 6.0, 28.0, "#5c6c80", "#344050", true);
-            box(100.0, 52.0, 6.0, 28.0, "#202834");
-            // Armored observation slit & brass lever handle.
-            rect(101.6, 56.0, 2.8, 6.5, "#192634");
-            rect(102.0, 56.4, 2.0, 5.7, "#3a5b75");
-            rect(101.8, 66.0, 2.6, 1.2, "#e0c278");
-            // Hazard stripe at bottom kickplate.
-            rect(100.4, 76.2, 5.2, 3.2, "#232c38");
+        shape3(BLOCK, 76.5, LANE, 5, 11, 13, 10, "#d9a04c", GRAIN);
+        for k in 2 {
+            shape3(BLOCK, 76.5, LANE, 0.9 + k * 8.2, 11.6, 13.6, 1.5, "#8f5e2b", GRAIN);
+            shape3(BLOCK, 71.8 + k * 9.4, LANE, 5, 1.4, 13.6, 10.2, "#8f5e2b", GRAIN);
         }
     } else {
-        draw_ghost_prop(100, 52, 6, 28, hovering == 2);
+        missing(76.5, 11, 13);
     }
-
-    // Armored Replica Soldier (GOAP AI) and Rival Squad Target.
-    let down = w.dead && sim_time() - w.dead_at > 0.1;
-    let crouch = w.in_cover && cover_here() && w.shot <= 0;
-    draw_replica(w.x, "#2a3c4d", "#486580", "#4ef7d4", crouch, w.armed, w.has_grenade, w.face, w.stride, w.moving);
-
-    if down {
-        ell(133, FLOOR + 0.5, 9.0, 1.6, "rgba(0,0,0,0.52)");
-        round_rect(124, FLOOR - 3.6, 13.5, 3.8, 1.2, "#3c232d");
-        ell(138.8, FLOOR - 2.3, 2.5, 2.3, "#2a1820");
-        ell(139.6, FLOOR - 2.6, 0.9, 0.7, "#702834");
+    // The wall across the room, with a doorway in it. The door swings away when it is open.
+    shape3(BLOCK, 103, 27, 16, 2.6, 28, 32, "#7688ad", GRAIN);
+    shape3(BLOCK, 103, 27, 32.6, 3.4, 29, 1.4, "#33405c", METAL);
+    for k in 2 { rod3(103, 41 + k * 17, 0, 103, 41 + k * 17, 27, 1.1, "#33405c", METAL); }
+    rod3(103, 41, 27, 103, 58, 27, 1.1, "#33405c", METAL);
+    let open = !door_here() || w.opened;
+    shape3(BALL, 103, 49.5, 29.6, 2.6, 2.6, 2.6, if open { "#48f59a" } else { "#ff485c" }, NEON);
+    if door_here() {
+        push3(103, 42, 0, if w.opened { 0.15 } else { PI / 2 });
+        shape3(BLOCK, 7.4, 0, 13, 14.6, 1.4, 25, "#c4503f", METAL);
+        shape3(BLOCK, 7.4, 0, 18, 7, 1.7, 7, "#8fd8ff", NEON);
+        shape3(BALL, 12.6, 0, 12, 1.6, 3.4, 1.6, "#ffd447", METAL);
+        pop3();
     } else {
-        draw_replica(132, "#3a232d", "#6e3848", "#ff5268", false, true, false, -1.0, 0.0, false);
+        missing(103, 4, 15);
     }
 
-    // Muzzle flash & blazing F.E.A.R. tactical tracer burst!
+    // The soldier who plans, and the target.
+    let crouch = w.in_cover && cover_here() && w.shot <= 0;
+    push3(w.x, LANE, 0, if w.face > 0 { 0.12 } else { PI - 0.12 }, 0, 0, if crouch { 0.84 } else { 1.12 });
+    scout3(if w.moving { w.stride * 0.42 } else { 0.0 }, "#1fa98c", "#e8f2ff", w.armed);
+    if w.armed { rifle(6.4, 2.6, 7, 0); }
+    if w.has_grenade { grenade(4, 3.4, 6.6); }
+    pop3();
+    let gone_for = if w.dead { sim_time() - w.dead_at } else { 0.0 };
+    let fall = clamp((gone_for - 0.08) / 0.35, 0.0, 1.0);
+    push3(134 + 7 * fall, LANE, 1.6 * fall, PI - 0.12, 0, -fall * PI / 2, 1.12);
+    scout3(0, "#c93a52", "#4b2636", !w.dead);
+    if !w.dead { rifle(6.4, -2.6, 7, 0); }
+    pop3();
+
     if w.shot > 0 {
         let u = w.shot / 0.22;
-        let gy = FLOOR - 12.6;
-        let mx = w.x + 8.8;
-        additive(true);
-        opacity(clamp(u * 1.4, 0.0, 1.0));
-        radial_glow(mx, gy, 7.5 * u + 2.0, "rgba(255,235,140,0.95)", "rgba(255,140,30,0.0)");
-        line_w(mx, gy, 129, FLOOR - 11.0, "rgba(255,168,46,0.65)", 2.8);
-        line_w(mx, gy, 129, FLOOR - 11.0, "#ffe478", 1.3);
-        line_w(mx, gy, 129, FLOOR - 11.0, "#ffffff", 0.55);
-        // Second burst streak slightly offset for full-auto F.E.A.R. gunfire energy!
-        line_w(mx + 6.0, gy + 0.4, 127, FLOOR - 9.0, "rgba(255,204,96,0.7)", 0.9);
-        // Hit impact spark spray on the rival soldier.
-        radial_glow(130, FLOOR - 11.0, 6.0 * u + 1.5, "rgba(255,210,110,0.9)", "rgba(255,90,30,0.0)");
-        for sp in 5 {
-            let sa = 2.4 + (sp - 2) * 0.45;
-            let sd = (1.0 - u) * 8.0 + 2.0;
-            line_w(130, FLOOR - 11.0, 130 + cos(sa) * sd, FLOOR - 11.0 + sin(sa) * sd, "#ffe596", 0.65);
+        for k in 3 {
+            let a = w.x + 14 + k * 5.0;
+            rod3(a + (1 - u) * 60, LANE - 2.6, 8.4 + k * 0.3, min(a + 24 + (1 - u) * 60, 130), LANE - 2.6, 8.4 + k * 0.3, 0.45, "#ffe26a", NEON);
         }
-        opacity(1);
-        additive(false);
+        shape3(GEM, w.x + 16, LANE + 2.6, 8.2, 6 * u, 6 * u, 6 * u, "#fff0a0", NEON, u * 9);
     }
-
-    // Fiery grenade blast shockwave!
     if w.blast > 0 {
         let u = 1.0 - w.blast / 0.55;
-        additive(true);
-        opacity(1.0 - u);
-        radial_glow(132, FLOOR - 6, 12 + u * 26, "rgba(255,172,56,0.92)", "rgba(255,64,20,0.0)");
-        radial_glow(132, FLOOR - 6, 8 + u * 10, "rgba(255,250,210,0.95)", "rgba(255,180,60,0.0)");
-        ring_w(132, FLOOR - 6, 4 + u * 36, "#ffd26a", 1.3);
-        for sp in 8 {
-            let sa = -PI * 0.1 - (sp as f64) * 0.36;
-            let sd = 6.0 + u * 24.0;
-            line_w(132 + cos(sa) * sd * 0.6, FLOOR - 6 + sin(sa) * sd * 0.6,
-                   132 + cos(sa) * sd, FLOOR - 6 + sin(sa) * sd, "#ffdf80", 0.8);
+        for k in 22 {
+            let a = k * 2.39996;
+            let up = 0.15 + 0.85 * k / 22.0;
+            let d = 4 + 30 * sqrt(u) * (0.6 + 0.4 * scenic_seed(k));
+            let r = 7 * (1 - u) * (0.6 + 0.8 * scenic_seed(k + 30));
+            shape3(ROCK, 134 + d * cos(a) * (1 - up * 0.5), LANE + d * sin(a) * 0.5, 3 + d * up, r, r, r, if k % 3 == 0 { "#fff0a0" } else if k % 3 == 1 { "#ffa02e" } else { "#ff4f2e" }, NEON, a);
         }
-        opacity(1);
-        additive(false);
+        hoop3(134, LANE, 1, 6 + 34 * u, 1.2 * (1 - u), "#ffd26a", NEON);
+    }
+    finish3();
+    for i in 4 {
+        prop_sx[i] = screen3(0, PROP_X[i], LANE, PROP_Z[i]);
+        prop_sy[i] = screen3(1, PROP_X[i], LANE, PROP_Z[i]);
     }
 
-    // Sleek high-contrast glowing GOAP Action-Plan HUD at top.
-    grad_rect(0, 0, W, 25.0, "rgba(5,9,17,0.94)", "rgba(8,14,26,0.88)", false);
-    rect(0, 24.7, W, 0.55, if planned { "rgba(78,247,200,0.5)" } else { "rgba(255,112,126,0.45)" });
+    // The plan: a card for each action still to do.
+    grad_rect(0, 0, W, 27.0, "rgba(9,13,32,0.92)", "rgba(9,13,32,0.0)", false);
 
     var stuck = false;
     if w.dead {

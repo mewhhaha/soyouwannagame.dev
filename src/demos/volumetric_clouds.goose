@@ -22,14 +22,17 @@ let CLOUDS = embed_shader("frag", """
     };
 
     // Where the horizon sits on screen and how far the camera zooms, in stage pixels.
-    const float HORIZON = 76.0;
-    const float FOCAL = 80.0;
-    // The cloud slab: clouds exist only between these two heights above the camera.
-    const float SLAB_LOW = 1.0;
-    const float SLAB_HIGH = 3.4;
+    const float HORIZON = 50.0;
+    const float FOCAL = 105.0;
+    // The cloud slab: clouds exist only between these two heights, measured from the camera. We fly
+    // inside it, above the low clouds and beside the tall ones.
+    const float SLAB_LOW = -2.3;
+    const float SLAB_HIGH = 1.9;
+    // How far a ray goes before the haze has swallowed everything.
+    const float FAR = 26.0;
     // How many steps the view ray takes through the slab, and the light ray towards the sun.
-    const int STEPS = 96;
-    const int LIGHT_STEPS = 6;
+    const int STEPS = 80;
+    const int LIGHT_STEPS = 5;
 
     // Colours of the sun, the haze at the horizon and the sky overhead. Set in main for this sun height.
     vec3 sun_col;
@@ -54,22 +57,22 @@ let CLOUDS = embed_shader("frag", """
     // The weather map: a slow 2D pattern that says where there is cloud at all.
     // Coverage pushes it up or down.
     float weather(vec2 p) {
-        float lift = knobs.x * 0.62 - 0.72;
-        float big = 0.7 * table_layer(p * 0.12, 0.0).g;
+        float lift = knobs.x * 0.80 - 0.56;
+        float big = 0.65 * table_layer(p * 0.21, 0.0).g;
         // If even the best case for the second layer of noise leaves the sky empty, stop here.
-        if (big + 0.3 + lift < 0.0) return 0.0;
-        return clamp((big + 0.3 * table_layer(p * 0.31 + vec2(9.0, 0.0), 0.0).g + lift) * 3.2, 0.0, 1.0);
+        if (big + 0.35 + lift < 0.0) return 0.0;
+        return clamp((big + 0.35 * table_layer(p * 0.53 + vec2(9.0, 0.0), 0.0).g + lift) * 1.9, 0.0, 1.0);
     }
 
     // Height gradient: flat round bottom, fat top. h is 0 at the bottom of the slab and 1 at the top,
     // cov sets how tall a cloud grows.
     float gradient(float h, float cov) {
-        return smoothstep(0.0, 0.1, h) * (1.0 - smoothstep(cov * 0.45, cov * 0.45 + 0.5, h));
+        return smoothstep(0.0, 0.1, h) * (1.0 - smoothstep(cov * 0.62, cov * 0.62 + 0.38, h));
     }
 
     // The big shape: round Worley puffs blended with smooth noise, shaped by height and cut by coverage.
     float shape(vec3 p, float h, float cov) {
-        float n = 0.8 * lookup(p * 1.6).r + 0.2 * lookup(p * 0.7 + vec3(5.0, 0.0, 3.0)).g;
+        float n = 0.8 * lookup(p * 2.3).r + 0.2 * lookup(p * 0.9 + vec3(5.0, 0.0, 3.0)).g;
         return n * gradient(h, cov) * 1.7 - 0.46 + cov * 0.1;
     }
 
@@ -95,76 +98,98 @@ let CLOUDS = embed_shader("frag", """
     }
 
     // March one ray through the slab. The light comes back already multiplied by opacity.
-    vec4 march(vec3 d, float jitter) {
+    vec4 march(vec3 d, float jitter, float stop, out float seen_ship) {
         float c = dot(d, sun.xyz);
         float wind = sun.w * 0.9;
-        float t0 = SLAB_LOW / d.y;
-        float t1 = min(SLAB_HIGH / d.y, t0 + 16.0);
-        float dt = (t1 - t0) / float(STEPS);
+        // Where the ray leaves the slab. The steps grow with distance: near clouds need the detail.
+        float t1 = min(FAR, (d.y > 0.0 ? SLAB_HIGH : SLAB_LOW) / d.y);
+        float grow = pow(1.0 + t1 / 2.2, 1.0 / float(STEPS));
+        float dt = 2.2 * (grow - 1.0);
         // A different start for every pixel turns the banding between steps into fine grain.
-        float t = t0 + dt * (jitter * 0.9 + 0.05);
+        float t = dt * (jitter * 0.9 + 0.05);
         float trans = 1.0;
         vec3 light = vec3(0.0);
         vec3 ambient = mix(hz_col, top_col, 0.5);
         // A sun near the horizon shines along the slab, so thin it out a little or everything goes black.
-        float beer_k = 0.3 + 0.35 * min(1.0, sun.y * 3.0);
+        float beer_k = 0.42 + 0.45 * min(1.0, sun.y * 3.0);
         float hg = 0.5 * phase(c, 0.6) + 0.5 * phase(c, -0.15);
+        seen_ship = 1.0;
         for (int s = 0; s < STEPS; s++) {
-            vec3 p = d * t + vec3(wind, 0.0, wind * 0.55);
+            // Remember how clear the way was up to the airship.
+            if (t < stop) seen_ship = trans;
+            vec3 p = d * t + vec3(wind * 0.35, 0.0, wind * 0.55);
             float h = (p.y - SLAB_LOW) / (SLAB_HIGH - SLAB_LOW);
             // Cheap test first: skip the detail where the weather map says there is nothing.
-            float cov = weather(p.xz);
+            // Close to us the clouds stay low, so there is always a clear view.
+            float cov = min(weather(p.xz), mix(0.16, 1.0, smoothstep(5.0, 13.0, t)));
             if (cov > 0.02) {
                 float dens = shape(p, h, cov);
                 if (dens > -0.1) {
                     // Erode the edges with two finer layers of noise.
-                    float fine = lookup(p * 4.2 + vec3(2.0, 0.0, 0.0)).r;
-                    float finer = lookup(p * 7.3 + vec3(0.0, 3.0, 5.0)).r;
-                    dens -= ((1.0 - fine) * 0.34 + (1.0 - finer) * 0.14) * (1.0 - dens);
-                    dens = clamp(dens * 6.0, 0.0, 1.0);
+                    float fine = lookup(p * 6.1 + vec3(2.0, 0.0, 0.0)).r;
+                    float finer = lookup(p * 12.7 + vec3(0.0, 3.0, 5.0)).r;
+                    dens -= ((1.0 - fine) * 0.42 + (1.0 - finer) * 0.20) * (1.0 - 0.8 * dens);
+                    dens = clamp(dens * 7.0, 0.0, 1.0);
+                    // Keep a bubble of clear air around the camera.
+                    dens *= smoothstep(0.8, 2.2, t);
                     // Beer's law: the more cloud in the step, the less of the ray is left.
-                    float a = 1.0 - exp(-dens * dt * 1.2);
-                    float lit = 0.36;
+                    float a = 1.0 - exp(-dens * dt * 3.2);
+                    float lit = 0.20;
                     float amb = 0.4;
                     if (knobs.z > 0.5) {
                         float beer = exp(-depth_to_sun(p, cov) * beer_k);
                         // Powder: thin edges facing the sun look darker.
                         float powder = 1.0 - 0.7 * exp(0.3 - dens * 6.0) * beer;
                         lit = beer * powder * (0.3 + hg * 1.3);
-                        amb = 0.1 + 0.55 * h;
+                        amb = 0.16 + 0.55 * h;
                     }
-                    light += trans * a * (lit * sun_col * 2.3 + amb * ambient);
+                    vec3 here = lit * sun_col * 2.9 + amb * ambient;
+                    // Distant clouds melt into the haze.
+                    float haze = 1.0 - exp(-t * t * 0.0042);
+                    light += trans * a * mix(here, hz_col, haze);
                     trans *= 1.0 - a;
                     if (trans < 0.03) break;
                 }
             } else {
                 // Empty sky: jump ahead an extra step.
                 t += dt;
+                dt *= grow;
                 s++;
             }
             t += dt;
+            dt *= grow;
         }
-        // Distant clouds melt into the haze.
-        float haze = 1.0 - exp(-t0 * 0.03);
-        float seen = 1.0 - trans;
-        return vec4(mix(light, hz_col * seen, haze), seen);
+        return vec4(light, 1.0 - trans);
+    }
+
+    // A small airship to give the clouds a size: distance to its hull, and which part is nearest.
+    vec2 airship(vec3 p) {
+        float hull = (length(p / vec3(1.0, 0.36, 0.36)) - 1.0) * 0.36;
+        vec2 hit = vec2(hull, 1.0);
+        vec3 c = abs(p - vec3(0.1, -0.44, 0.0)) - vec3(0.24, 0.06, 0.07);
+        float cabin = length(max(c, 0.0)) - 0.03;
+        if (cabin < hit.x) hit = vec2(cabin, 2.0);
+        // Four tail fins.
+        vec3 f = p - vec3(-0.86, 0.0, 0.0);
+        float fins = min(max(abs(f.z) - 0.015, max(abs(f.x + 0.3 * abs(f.y)) - 0.15, abs(f.y) - 0.38)),
+                         max(abs(f.y) - 0.015, max(abs(f.x + 0.3 * abs(f.z)) - 0.15, abs(f.z) - 0.38)));
+        if (fins < hit.x) hit = vec2(fins, 3.0);
+        return hit;
     }
 
     void main() {
         // A low sun makes everything warm: blend from the sunset colours to the daytime ones.
         float up = smoothstep(0.0, 0.6, knobs.y);
-        sun_col = mix(vec3(1.0, 0.42, 0.18), vec3(1.0, 0.97, 0.9), up);
-        hz_col = mix(vec3(1.0, 0.55, 0.38), vec3(0.72, 0.82, 0.95), up);
-        top_col = mix(vec3(0.1, 0.15, 0.38), vec3(0.16, 0.38, 0.85), up);
+        sun_col = mix(vec3(1.0, 0.36, 0.14), vec3(1.0, 0.93, 0.82), up);
+        hz_col = mix(vec3(0.98, 0.42, 0.34), vec3(0.62, 0.78, 0.96), up);
+        top_col = mix(vec3(0.10, 0.10, 0.36), vec3(0.08, 0.27, 0.74), up);
 
         vec2 p = uv * vec2(160.0, 100.0);
         // The ray through this pixel.
         vec3 d = normalize(vec3(p.x - 80.0, HORIZON - p.y, FOCAL));
         float c = dot(d, sun.xyz);
         // A random number for this pixel, to jitter the ray starts.
-        vec2 q = fract(gl_FragCoord.xy * vec2(0.1031, 0.1030));
-        q += dot(q, q.yx + 33.33);
-        float jitter = fract((q.x + q.y) * q.x);
+        float jitter = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
 
         // Sky: horizon haze up to deep blue, and a glow around the sun with its disc on top.
         vec3 col = mix(hz_col, top_col, sqrt(clamp(d.y * 2.2, 0.0, 1.0)));
@@ -172,18 +197,51 @@ let CLOUDS = embed_shader("frag", """
         float glow = pow(toward, 16.0) * 0.12 * (1.0 + 3.0 * (1.0 - knobs.y)) + pow(toward, 256.0) * 0.9;
         col += sun_col * (glow + smoothstep(0.99935, 0.99975, c) * 3.0);
 
-        if (d.y > 0.0) {
-            vec4 cloud = march(d, jitter);
-            col = col * (1.0 - cloud.a) + cloud.rgb;
-        } else {
-            // Flat ground below the horizon: hazy in the distance, dark close up.
-            col = mix(hz_col * vec3(0.6, 0.55, 0.55), vec3(0.03, 0.045, 0.06), smoothstep(0.0, 0.2, -d.y));
+        // Below the horizon is the sea, far down: haze, then deep blue, with a path of sunlight on it.
+        if (d.y < 0.0) {
+            vec3 sea = mix(hz_col, top_col * vec3(0.35, 0.55, 0.6), smoothstep(0.0, 0.22, -d.y));
+            vec3 up_d = vec3(d.x, -d.y, d.z);
+            sea += sun_col * 0.5 * pow(max(dot(up_d, sun.xyz), 0.0), 24.0);
+            col = sea;
         }
 
-        // The land: a thin dark strip of rolling hills at the bottom, tinted by the horizon colour.
-        float edge = p.y - (91.0 + sin(p.x * 0.05 + 1.0) * 2.5 + sin(p.x * 0.13 + 4.0) * 1.6 + sin(p.x * 0.31) * 0.7);
-        vec3 hill = mix(vec3(0.05, 0.05, 0.06) + hz_col * vec3(0.07, 0.07, 0.08), vec3(0.01, 0.015, 0.02), clamp(edge / 9.0, 0.0, 1.0));
-        col = mix(col, hill, smoothstep(-0.1, 0.1, edge));
+        // The airship crosses from left to right. March to its surface first.
+        float along = mod(sun.w * 0.22 + 2.6, 9.0) - 4.5;
+        vec3 ship = vec3(along, 0.10 + 0.08 * sin(sun.w * 0.6), 6.0 + 0.25 * along);
+        float ship_t = 1e5;
+        vec3 ship_col = vec3(0.0);
+        float turn = 0.25;
+        mat2 yaw = mat2(cos(turn), -sin(turn), sin(turn), cos(turn));
+        float near = dot(ship, d);
+        if (length(ship - d * near) < 1.2) {
+            float t = near - 1.4;
+            for (int i = 0; i < 48; i++) {
+                vec3 e = d * t - ship;
+                e.xz = yaw * e.xz;
+                vec2 hit = airship(e);
+                if (hit.x < 0.004) {
+                    vec2 o = vec2(0.004, 0.0);
+                    vec3 n = normalize(vec3(airship(e + o.xyy).x - airship(e - o.xyy).x,
+                                            airship(e + o.yxy).x - airship(e - o.yxy).x,
+                                            airship(e + o.yyx).x - airship(e - o.yyx).x));
+                    vec3 l = sun.xyz;
+                    l.xz = yaw * l.xz;
+                    vec3 paint = vec3(0.85, 0.16, 0.12);
+                    if (hit.y < 1.5 && (abs(e.x) < 0.10 || abs(e.x - 0.72) < 0.05 || abs(e.x + 0.62) < 0.04)) paint = vec3(1.0, 0.85, 0.55);
+                    if (hit.y > 1.5 && hit.y < 2.5) paint = fract(e.x * 9.0) > 0.45 && abs(e.y + 0.42) < 0.04 ? vec3(2.2, 1.5, 0.6) : vec3(0.28, 0.17, 0.12);
+                    ship_col = paint * (max(dot(n, l), 0.0) * sun_col * 1.7 + (0.75 + 0.35 * n.y) * mix(hz_col, vec3(1.0), 0.4));
+                    ship_t = t;
+                    break;
+                }
+                t += hit.x;
+            }
+        }
+
+        float clear;
+        vec4 cloud = march(d, jitter, ship_t, clear);
+        // The light of the clouds behind the ship is hidden by it. Clouds in front cover it.
+        vec3 sky_through = col * (1.0 - cloud.a) + cloud.rgb;
+        col = ship_t < 1e4 ? mix(cloud.rgb * (1.0 - clear), ship_col, clear) : sky_through;
 
         // Squash very bright light so the sun and sunlit tops do not clip, then a square root for gamma.
         col = sqrt(clamp(col / (1.0 + 0.3 * col) * 1.3, 0.0, 1.0));

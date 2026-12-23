@@ -34,6 +34,16 @@ let HOLE = embed_shader("frag", """
                    mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
     }
 
+    float cloud(vec2 p) {
+        float sum = 0.0, part = 0.5;
+        for (int k = 0; k < 5; k++) {
+            sum += part * noise(p);
+            p = mat2(1.6, 1.2, -1.2, 1.6) * p + 7.3;
+            part *= 0.5;
+        }
+        return sum;
+    }
+
     // ---- the sky behind the hole ----
     // Stars: one possible star per grid cell, at three sizes of grid.
     vec3 stars(vec2 q) {
@@ -70,9 +80,15 @@ let HOLE = embed_shader("frag", """
     // Everything the hole can show: nebula, stars, a sun, and two planets on slow loops behind it.
     vec3 sky(vec2 q) {
         float time = frame.x;
-        vec3 col = vec3(0.012, 0.014, 0.03);
-        col += vec3(0.05, 0.02, 0.09) * smoothstep(0.35, 0.8, noise(q * 2.2 + 3.0)) * noise(q * 5.0);
-        col += vec3(0.01, 0.04, 0.07) * smoothstep(0.4, 0.9, noise(q * 1.5 + 11.0));
+        vec3 col = vec3(0.012, 0.014, 0.035);
+        // Clouds of gas: noise that is itself pushed around by noise, so it curls.
+        vec2 curl = vec2(cloud(q * 2.1 + 3.0), cloud(q * 2.1 + 19.0));
+        float gas = cloud(q * 1.7 + 1.6 * curl);
+        float dust = cloud(q * 3.4 - 1.2 * curl + 40.0);
+        col += vec3(0.42, 0.10, 0.50) * pow(gas, 3.0) * 1.7;
+        col += vec3(0.05, 0.34, 0.62) * pow(cloud(q * 1.3 - curl + 9.0), 3.0) * 1.8;
+        col += vec3(1.0, 0.45, 0.25) * pow(gas * dust, 3.0) * 5.0;
+        col *= 0.45 + 0.9 * smoothstep(0.25, 0.65, dust);
         col += stars(q);
         // A far, bright sun, straight behind the hole's resting place. When the hole is in front
         // of it, the bent view smears it into a ring of light.
@@ -108,6 +124,40 @@ let HOLE = embed_shader("frag", """
         return col;
     }
 
+    // The disc is tilted: undo that, so a place in the picture becomes a place on the disc.
+    // y is then how far behind the hole it is.
+    vec2 untilt(vec2 e) {
+        e = mat2(0.985, -0.174, 0.174, 0.985) * e;
+        return vec2(e.x, e.y / 0.20);
+    }
+
+    // The disc of hot gas that circles the hole, tilted so we see it almost from the side.
+    // e is the place in the picture, measured from the hole. Returns light, and how solid it is.
+    vec4 disc(vec2 e) {
+        vec2 flat_e = untilt(e) / frame.w;
+        float r = length(flat_e);
+        float body = smoothstep(0.72, 0.90, r) * smoothstep(2.35, 1.2, r);
+        if (body <= 0.0) return vec4(0.0);
+        // Gas near the hole goes round faster, which winds the streaks up. Two copies, fading in
+        // turn, keep them from winding up for ever.
+        float a = atan(flat_e.y, flat_e.x);
+        float streak = 0.0;
+        for (int k = 0; k < 2; k++) {
+            float age = fract(frame.x * 0.08 + 0.5 * float(k));
+            float turn = a + age * 22.0 / pow(r + 0.2, 1.5);
+            vec2 around = vec2(cos(turn), sin(turn));
+            float n = noise(around * 2.2 + vec2(r * 9.0, float(k) * 7.0)) * 0.6 + noise(around * 5.0 + vec2(r * 26.0, 3.0)) * 0.4;
+            streak += n * (1.0 - abs(2.0 * age - 1.0));
+        }
+        float heat = smoothstep(2.2, 0.75, r);
+        vec3 tint = mix(vec3(1.0, 0.24, 0.05), vec3(1.0, 0.72, 0.36), heat);
+        tint = mix(tint, vec3(1.0, 0.95, 0.88), heat * heat * heat);
+        // The side that comes towards us looks brighter.
+        float beam = 1.0 - 0.45 * flat_e.x / r;
+        float shine = body * (0.14 + 1.9 * streak * streak * streak) * beam;
+        return vec4(tint * shine * (0.7 + 1.6 * heat), clamp(body * (0.35 + streak), 0.0, 1.0));
+    }
+
     void main() {
         vec2 p = vec2(uv.x - 0.5, 0.5 - uv.y) * vec2(1.6, 1.0);
         vec2 d = p - frame.yz;
@@ -124,13 +174,29 @@ let HOLE = embed_shader("frag", """
             q = frame.yz + d / r * (r - ring_r * ring_r / r);
         }
         vec3 col = sky(q);
+        // The disc passes behind the hole and in front of it. Only the part behind is bent, and more
+        // the further behind it is. Two parts of the disc can end up in one pixel: the one on this
+        // side of the hole, and one from the opposite side, seen the wrong way round.
+        vec2 side = normalize(untilt(d));
+        float pull = layer.x * ring_r * ring_r / (r * r);
+        float same = smoothstep(0.0, 0.9, side.y) * pull;
+        float across = smoothstep(0.0, 0.9, -side.y) * pull;
+        vec4 far_side = across > 1.0 ? disc(d * (1.0 - across)) : vec4(0.0);
+        vec4 near_side = same < 1.0 ? disc(d * (1.0 - same)) : vec4(0.0);
+        col = col * (1.0 - far_side.a) + far_side.rgb;
+        if (side.y > 0.0) col = col * (1.0 - near_side.a) + near_side.rgb;
         if (layer.x > 0.5) {
-            // Light is dimmer and redder as it climbs out, and a thin bright line marks the edge.
-            col *= mix(0.35, 1.0, smoothstep(shadow, ring_r * 1.4, r));
-            col += vec3(1.0, 0.7, 0.4) * 0.6 * exp(-pow((r - shadow * 1.03) / (ring_r * 0.03), 2.0));
+            // Light is dimmer as it climbs out, and a thin bright line marks the edge.
+            col *= mix(0.35, 1.0, smoothstep(shadow, ring_r * 1.2, r));
+            col += vec3(1.0, 0.75, 0.45) * 0.9 * exp(-pow((r - shadow * 1.04) / (ring_r * 0.022), 2.0));
         }
         // The hole: nothing comes back from inside it. The edge is smoothed over about a pixel.
         col *= smoothstep(shadow * 0.995, shadow * 1.01, r);
+        // The near half of the disc passes in front of the hole.
+        if (side.y <= 0.0) col = col * (1.0 - near_side.a) + near_side.rgb;
+        // A soft glow, then squash the brightest light so it does not clip.
+        col += vec3(1.0, 0.50, 0.22) * 0.10 * exp(-abs(r - ring_r * 0.9) / (ring_r * 0.45));
+        col = col * 1.25 / (1.0 + 0.32 * col);
         col += (hash(gl_FragCoord.xy) - 0.5) / 255.0;
         color = vec4(col, 1.0);
     }

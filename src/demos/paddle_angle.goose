@@ -28,6 +28,7 @@ struct World {
     bx: f64 = 80, by: f64 = 80, vx: f64 = 0, vy: f64 = 0,
     hold: f64 = 0.5,                   // seconds the ball waits on the paddle before it is served
     alive: bool[50] = [true; 50],
+    broke: f64[50] = [-9.0; 50],       // when each brick was last hit
     serves: i64 = 0,
     hit_u: f64 = 0, hit_angle: f64 = 0, hit_at: f64 = -9,
 }
@@ -109,6 +110,7 @@ fn hit_bricks() {
         let y = brick_y(i / COLS);
         if w.bx + R > x && w.bx - R < x + BRICK_W && w.by + R > y && w.by - R < y + BRICK_H {
             w.alive[i] = false;
+            w.broke[i] = sim_time();
             // Bounce off whichever side the ball is closest to sinking into.
             let over_x = min(w.bx + R - x, x + BRICK_W - (w.bx - R));
             let over_y = min(w.by + R - y, y + BRICK_H - (w.by - R));
@@ -155,49 +157,28 @@ fn step(ctrl: Pad, aim: bool, spread: f64) {
     if left == 0 { w.alive = [true; 50]; }
 }
 
-// ---- drawing ----
+// ---- the picture ----
+// A flat arrow on the table, starting at (x, y) and pointing `a` away from straight up.
+fn arrow(x: f64, y: f64, a: f64, long: f64, thick: f64, color: const u8[:]) {
+    let dx = sin(a);
+    let dy = -cos(a);
+    rod3(x, y, 2, x + dx * (long - thick * 3), y + dy * (long - thick * 3), 2, thick, color, NEON);
+    shape3(CONE, x + dx * (long - thick * 2), y + dy * (long - thick * 2), 2, thick * 4.4, thick * 4.4, thick * 5, color, NEON, 0, -dy * PI / 2, dx * PI / 2);
+}
 
-let FONT_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 .:-/";
-let FONT = [11245, 27566, 14627, 27502, 31143, 31140, 14699, 23533, 29847, 4714, 23469, 18727, 24557, 27501, 11114, 27556, 11123, 27565, 14478, 29842, 23407, 23402, 23549, 23213, 23186, 29351, 31599, 11415, 25255, 25230, 23497, 31118, 14831, 29330, 31727, 31694, 0, 2, 1040, 448, 4772];
-
-fn glyph(code: u8, x: f64, y: f64, color: const u8[:]) {
-    for k in 0..FONT_CHARS.len {
-        if FONT_CHARS[k] == code {
-            for dot in 15 {
-                if (FONT[k] / (1 << (14 - dot))) % 2 == 1 {
-                    rect(x + dot % 3, y + dot / 3, 1, 1, color);
-                }
-            }
-        }
+fn table(time: f64) {
+    shape3(BLOCK, 80, 50, -9, 520, 380, 6, "#2b2350", GRAIN);
+    shape3(BLOCK, 80, 49, -2, 168, 108, 3, "#4b3f86", METAL);
+    shape3(BLOCK, 80, 49, -0.4, 162, 102, 0.6, "#2c4aa0", GRAIN);
+    for i in 9 { shape3(BLOCK, 16 + i * 16, 49, -0.06, 0.3, 100, 0.12, "#4767c4"); }
+    for i in 6 { shape3(BLOCK, 80, 8 + i * 16, -0.06, 160, 0.3, 0.12, "#4767c4"); }
+    for k in 2 {
+        let s = k * 2 - 1;
+        shape3(BLOCK, 80 + s * 82.4, 48, 1.4, 4, 104, 5.4, "#ffb14a", METAL);
+        rod3(80 + s * 82.4, -3, 4.4, 80 + s * 82.4, 99, 4.4, 0.4, "#fff0b8", NEON);
     }
-}
-
-fn write(text: const u8[:], x: f64, y: f64, color: const u8[:]) {
-    for n in 0..text.len { glyph(text[n], x + n * 4, y, color); }
-}
-
-fn number(value: i64, x: f64, y: f64, color: const u8[:]) {
-    let digits = "0123456789";
-    var v = value;
-    var count = 1;
-    if v >= 10 { count = 2; }
-    if v >= 100 { count = 3; }
-    for i in count {
-        glyph(digits[v % 10], x + (count - 1 - i) * 4, y, color);
-        v = v / 10;
-    }
-}
-
-// A one-unit line is thick on this stage, so draw hairlines at half scale.
-fn hairline(x1: f64, y1: f64, x2: f64, y2: f64, color: const u8[:], dash: f64 = 0.0, gap: f64 = 0.0) {
-    save();
-    scale(0.5, 0.5);
-    line(x1 * 2, y1 * 2, x2 * 2, y2 * 2, color, dash, gap);
-    restore();
-}
-
-fn bar(x: f64, y: f64, width: f64, height: f64, color: const u8[:]) {
-    quad(x, y, x + width, y, x + width, y + height, x, y + height, color);
+    shape3(BLOCK, 80, -2.6, 1.4, 169, 4, 5.4, "#ffb14a", METAL);
+    rod3(-2, -2.6, 4.4, 162, -2.6, 4.4, 0.4, "#fff0b8", NEON);
 }
 
 export "paddle-angle" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
@@ -209,45 +190,75 @@ export "paddle-angle" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool)
         step(tick(Input {}), aim, spread);
     }
 
-    draw_image("bg/cosmos.webp");
-    rect(0, 0, W, H, "rgba(6,9,26,0.54)");
-    rect(0, 0, 160, 1, "#2a3070");
-    rect(0, 0, 1, 94, "#2a3070");
-    rect(159, 0, 1, 94, "#2a3070");
-
+    scene3(time, 0.03 * sin(time * 0.3), 0.98, 0.88, "#251a55", "#e0648a", 80, 50, 0, 380);
+    table(time);
     for i in ROWS * COLS {
+        let x = brick_x(i % COLS) + BRICK_W / 2;
+        let y = brick_y(i / COLS) + BRICK_H / 2;
+        let color = ROW_COLOUR[i / COLS];
         if w.alive[i] {
-            rect(brick_x(i % COLS), brick_y(i / COLS), BRICK_W, BRICK_H, ROW_COLOUR[i / COLS]);
+            shape3(ROUND, x, y, 2, BRICK_W, BRICK_H, 4, color);
+            for k in 3 { shape3(DRUM, x - 4 + k * 4, y, 4.3, 2.5, 2.5, 1, color); }
+        } else {
+            // A broken brick flies apart.
+            let age = sim_time() - w.broke[i];
+            if age >= 0 && age < 0.6 {
+                for k in 9 {
+                    let a = scenic_seed(i * 9 + k) * 2 * PI;
+                    let d = 26 * age * (0.4 + scenic_seed(i + k * 7));
+                    let r = 2.6 * (1 - age / 0.6);
+                    shape3(BLOCK, x + d * cos(a), y + d * sin(a), 3 + 34 * age - 60 * age * age, r, r, r, color, if age < 0.08 { NEON } else { 0.0 }, a + age * 9, age * 12);
+                }
+            }
         }
     }
 
     // The path: where the ball is going to land, and where it will leave from there.
     if w.vy > 0 && w.hold <= 0 {
         let land = landing_x();
-        hairline(w.bx, w.by, land, PY - R, "#8d93b8", 1.5, 1.5);
         let u = clamp((land - w.px) / (PW / 2), -1.0, 1.0);
         var a = u * spread;
         if !aim { a = atan2(w.vx, w.vy); }
-        let reach = 45.0;
-        hairline(land, PY - R, land + sin(a) * reach, PY - R - cos(a) * reach, MINT, 2, 2);
+        arrow(land, PY - R, a, 45, 0.55, "#35f0b8");
+        // The ball bounces off the walls on its way, so follow it instead of drawing one line.
+        var x = w.bx;
+        var y = w.by;
+        var vx = w.vx;
+        for k in 60 {
+            x += vx * 0.03;
+            y += w.vy * 0.03;
+            if x < R { x = 2 * R - x; vx = -vx; }
+            if x > 160 - R { x = 2 * (160 - R) - x; vx = -vx; }
+            if y > PY - R { break; }
+            shape3(BALL, x, y, 1.4, 0.8, 0.8, 0.8, "#ffffff", NEON);
+        }
     }
 
-    // The paddle, with a tick at several points showing which way the ball would leave there.
-    bar(w.px - PW / 2, PY, PW, PH, "#dfe3ff");
-    bar(w.px - 3, PY, 6, PH, WHITE);
+    // The paddle, with a fan of arrows showing which way the ball would leave from each point.
+    let dip = 1.4 * exp(-(sim_time() - w.hit_at) * 14);
+    shape3(ROUND, w.px, PY + PH / 2 + dip + 0.6, 1.9, PW, 4, 3.6, "#eef1ff", METAL);
+    for k in 2 { shape3(ROUND, w.px + (k * 2 - 1) * (PW / 2 - 1.6), PY + PH / 2 + dip + 0.6, 2, 3.4, 4.4, 4.2, "#ff5d8f"); }
+    shape3(ROUND, w.px, PY + PH / 2 + dip + 0.6, 2, 3, 4.4, 4.2, "#ffd447");
     for k in 7 {
         let u = (k - 3) / 3.0;
-        let a = if aim { u * spread } else { 0.0 };
-        let x = w.px + u * PW / 2;
-        hairline(x, PY - 0.6, x + sin(a) * 4, PY - 0.6 - cos(a) * 4, MINT);
+        arrow(w.px + u * PW / 2, PY - 0.8, if aim { u * spread } else { 0.0 }, 7, 0.3, if aim { "#35f0b8" } else { "#8f93b8" });
+    }
+    // Where on the paddle the last ball landed.
+    if sim_time() - w.hit_at < 0.5 && w.hit_at >= 0 {
+        hoop3(w.px + w.hit_u * PW / 2, PY, 4, 2 + 10 * (sim_time() - w.hit_at), 0.4, "#ffffff", NEON);
     }
 
-    ell(w.bx, w.by, R, R, WHITE);
+    shape3(BALL, w.bx, w.by, 2, R * 2.6, R * 2.6, R * 2.6, "#fff6d8", NEON);
+    light3(w.bx, w.by, 5, 13);
+    finish3();
 
-    // The last hit: where on the paddle, and the angle it sent the ball out at.
-    write(if aim { "ANGLE FROM HIT POINT" } else { "TRUE REFLECTION" }, 4, 94, if aim { MINT } else { SUN });
-    write("LAST HIT", 96, 94, "#8d93b8");
-    let deg = round(abs(w.hit_angle) * 180 / 3.14159265) as i64;
-    number(deg, 131, 94, WHITE);
-    write("DEG", 142, 94, "#8d93b8");
+    // The last hit: the angle it sent the ball out at.
+    opacity(0.86);
+    round_rect(3, 88.6, 68, 8.6, 2.4, "#17123a");
+    round_rect(112, 88.6, 45, 8.6, 2.4, "#17123a");
+    opacity(1);
+    label(if aim { "angle from hit point" } else { "true reflection" }, 7, 91, if aim { MINT } else { SUN }, 3.8);
+    label("last hit", 116, 91, "#b0abdc", 3.6);
+    label_number(abs(w.hit_angle) * 180 / PI, 0, 149, 90.2, WHITE, 5, 2.0);
+    ring_w(151.4, 91.4, 0.8, WHITE, 0.5);
 }
