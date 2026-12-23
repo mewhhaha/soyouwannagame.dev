@@ -120,150 +120,76 @@ fn replay() -> Input {
     return Input {};
 }
 
-// ---- KSP Map View drawing ----
+// ---- drawing ----
 
-// Deep-space KSP Map View background with galactic dust haze & twinkling starfield.
-fn draw_space(time: f64) {
-    grad_rect(0, 0, 160, 100, "#040714", "#090f26");
-    // Faint deep-space nebula band across the map view
-    additive(true);
-    radial_glow(28.0, 22.0, 44.0, "rgba(44,86,168,0.14)", "rgba(20,40,90,0.0)");
-    radial_glow(134.0, 78.0, 48.0, "rgba(72,46,142,0.13)", "rgba(30,20,70,0.0)");
-    additive(false);
+fn planet(t: f64) {
+    shape3(BALL, CX, CY, 0, 2 * PLANET, 2 * PLANET, 2 * PLANET, "#2f8df0", PLANET);
+    // Land rides on the turning surface, just proud of the sea.
+    for i in 13 {
+        let up = 1.9 * scenic_seed(i) - 0.95;
+        let a = i * 2.4 + t * 0.25;
+        let r = PLANET * 0.93;
+        let flat = cos(up);
+        shape3(ROCK, CX + r * flat * cos(a), CY + r * flat * sin(a), r * sin(up), 5 + 3 * scenic_seed(i + 3), 5, 5, if i % 4 == 0 { "#e2cf8c" } else { "#4fc46c" }, GRAIN, a);
+    }
+    for s in 2 { shape3(ROCK, CX, CY, s * 2 * PLANET * 0.93 - PLANET * 0.93, 7, 7, 3, "#ffffff"); }
+    for i in 9 {
+        // Clouds a little higher, drifting faster.
+        let up = 1.6 * scenic_seed(i + 20) - 0.6;
+        let a = i * 1.9 + t * 0.42;
+        let r = PLANET * 1.1;
+        shape3(ROCK, CX + r * cos(up) * cos(a), CY + r * cos(up) * sin(a), r * sin(up), 5, 3, 1.4, "#ffffff", 0, a + PI / 2);
+    }
+}
 
-    // Subtle KSP Map View concentric orbital range rings centered on Kerbin
-    ring_w(CX, CY, 25.0, "rgba(105,190,255,0.09)", 0.45, 2.0, 3.0);
-    ring_w(CX, CY, 42.0, "rgba(105,190,255,0.07)", 0.45, 2.0, 4.0);
+fn sky(t: f64) {
+    stars3(t);
+    // A far moon, a ringed giant and some rubble, all well below the plane of the orbit.
+    shape3(BALL, 150, 6, -70, 26, 26, 26, "#d59a6a", PLANET);
+    for i in 3 { hoop3(150, 6, -70, 19 + i * 2.6, 0.7, if i == 1 { "#8d6a55" } else { "#c7a27c" }); }
+    shape3(BALL, 6, 96, -50, 17, 17, 17, "#9aa0bb", GRAIN);
+    for i in 5 { shape3(DRUM, 3 + i * 3.0, 93 + (i % 2) * 5, -42.5, 3, 3, 1, "#7d829e"); }
+}
 
-    // Crisp multi-scale twinkling starfield
-    for i in 90 {
-        let hx = ((i * 7919 + 13) % 997) / 997.0;
-        let hy = ((i * 104729 + 7) % 991) / 991.0;
-        let twinkle = 0.55 + 0.45 * sin(time * (1.8 + (i % 5) * 0.65) + i * 1.7);
-        let rad = 0.24 + (i % 4) * 0.11;
-        let col = if i % 9 == 0 { "#ffe09c" } else if i % 7 == 0 { "#9cd6ff" } else { "#e6ecff" };
-        opacity(twinkle * 0.9);
-        ell(hx * 160.0, hy * 100.0, rad, rad, col);
-        if i % 17 == 0 && twinkle > 0.85 {
-            cross(hx * 160.0, hy * 100.0, col, 1.3);
+fn rocket(s: Ship, t: f64) {
+    push3(CX + s.x, CY + s.y, 0, atan2(s.vy, s.vx), 0, 0, 1.15);
+    rod3(-3.4, 0, 0, 3.2, 0, 0, 1.9, "#f4f7ff");
+    shape3(CONE, 5.2, 0, 0, 3.8, 3.8, 4.4, "#ff5468", 0, 0, 0, PI / 2);
+    rod3(-0.6, 0, 0, 0.8, 0, 0, 2.0, "#ffc23d");
+    shape3(BALL, 2, 0, 1.6, 1.6, 1.6, 1.2, "#7fe6ff", NEON);
+    rod3(-4.6, 0, 0, -3.4, 0, 0, 1.5, "#4d5677", METAL);
+    for k in 2 {
+        let y = k * 12 - 6.0;
+        rod3(-1, 0, 0, -1, y * 0.5, 0, 0.35, "#aeb8d6", METAL);
+        shape3(BLOCK, -1, y, 0, 3.6, 7, 0.5, "#2f6be0", METAL);
+        for n in 3 { shape3(BLOCK, -1, y - 2.2 + n * 2.2, 0.3, 3.6, 0.3, 0.3, "#a9d2ff"); }
+    }
+    if w.burn != 0 {
+        // Behind the ship to speed up, ahead of it to slow down.
+        let side = if w.burn > 0 { -1.0 } else { 1.0 };
+        let base = if w.burn > 0 { -5.0 } else { 7.6 };
+        for k in 6 {
+            let u = (t * 7 + k / 6.0) % 1.0;
+            let size = 4.4 * (1 - u);
+            shape3(ROCK, base + side * 13 * u, 0.9 * sin(k * 9.0 + t * 30) * u, 0, size, size * 0.8, size * 0.8, if u < 0.35 { "#fff3b0" } else { "#ff8a35" }, NEON, k);
         }
     }
-    opacity(1.0);
+    pop3();
 }
 
-// Luminous 3D-shaded Kerbin planet with continents, clouds, night terminator & bright cyan atmosphere!
-fn draw_kerbin(time: f64) {
-    // Bright cyan Rayleigh atmospheric glow halo
-    additive(true);
-    radial_glow(CX, CY, PLANET + 8.0, "rgba(70,214,255,0.34)", "rgba(40,140,255,0.0)");
-    radial_glow(CX - 2.0, CY - 2.0, PLANET + 3.2, "rgba(140,238,255,0.42)", "rgba(70,200,255,0.0)");
-    additive(false);
-
-    // Ocean base sphere with 3D sunlit hemisphere shading
-    ell(CX, CY, PLANET, PLANET, "#113d8c");
-    ell(CX - 1.2, CY - 1.3, PLANET - 1.0, PLANET - 1.0, "#1d62c9");
-    ell(CX - 2.3, CY - 2.3, PLANET - 2.9, PLANET - 2.9, "#3694f2");
-
-    // Lush emerald Kerbin continents & desert highland accents
-    ell(CX - 3.0, CY - 1.4, 3.3, 2.3, "#2ab873");
-    ell(CX - 3.6, CY - 1.9, 2.1, 1.3, "#49db8a");
-    ell(CX + 2.2, CY + 2.2, 3.2, 2.0, "#249964");
-    ell(CX + 1.5, CY + 1.6, 1.6, 1.0, "#c7ba78");
-    ell(CX + 2.8, CY - 4.3, 2.2, 1.2, "#35c47c");
-    // Polar ice cap
-    ell(CX - 0.8, CY - 7.3, 3.0, 1.1, "#e8f6ff");
-    ell(CX + 0.8, CY + 7.4, 2.4, 0.9, "#a5c8eb");
-
-    // Drifting translucent cloud wisps over Kerbin
-    let drift = sin(time * 0.25) * 1.1;
-    opacity(0.68);
-    ell(CX - 1.8 + drift, CY - 3.8, 3.0, 0.9, "#f5fbff");
-    ell(CX + 2.0 - drift * 0.7, CY + 0.5, 2.6, 0.85, "#e6f5ff");
-    ell(CX - 3.2 + drift * 0.5, CY + 3.4, 2.2, 0.8, "#d9eeff");
-    opacity(1.0);
-
-    // Subtle dark crescent shadow along the bottom-right night terminator
-    opacity(0.45);
-    arc_fill(CX, CY, PLANET, -0.35, 1.85, "#060e26");
-    opacity(1.0);
-
-    // Crisp luminous cyan atmospheric rim highlight on the sunlit limb
-    arc_stroke(CX, CY, PLANET + 0.15, 2.35, 5.25, "#9cf2ff", 0.95);
-    ring_w(CX, CY, PLANET + 0.25, "rgba(92,224,255,0.38)", 0.55);
+// A marker on the line, with its name on a plate.
+fn pin(x: f64, y: f64, c: const u8[:]) {
+    hoop3(x, y, 0, 2.6, 0.4, c, NEON);
+    shape3(GEM, x, y, 0, 3.2, 3.2, 3.2, c, NEON, sim_time());
 }
-
-// Detailed orbiting KSP spacecraft with solar wing arrays & glowing orange maneuver burn plume!
-fn draw_spacecraft(s: Ship, burn: f64, time: f64) {
-    let sx = CX + s.x;
-    let sy = CY + s.y;
-    save();
-    translate(sx, sy);
-    rotate(atan2(s.vy, s.vx));
-
-    // Glowing orange-gold maneuver burn plume!
-    if burn != 0.0 {
-        let dir = if burn > 0.0 { -1.0 } else { 1.0 };
-        let base_x = if burn > 0.0 { -3.4 } else { 3.8 };
-        let flick = sin(time * 85.0) * 1.3;
-        let tip = base_x + dir * (7.2 + flick);
-        let core = base_x + dir * (4.4 + flick * 0.5);
-        additive(true);
-        radial_glow(base_x + dir * 2.5, 0.0, 6.2, "rgba(255,168,54,0.78)", "rgba(255,80,20,0.0)");
-        tri(base_x, -1.6, base_x, 1.6, tip, 0.0, "#ff7e29");
-        tri(base_x, -1.0, base_x, 1.0, core, 0.0, "#ffe57a");
-        tri(base_x, -0.5, base_x, 0.5, base_x + dir * 2.6, 0.0, WHITE);
-        additive(false);
-    }
-
-    // Twin KSP deployable blue solar wing arrays!
-    line_w(-0.8, -6.4, -0.8, 6.4, "#9ea9c2", 0.7);
-    rect(-2.2, -6.5, 2.8, 4.2, "#0c1e42");
-    rect(-1.9, -6.2, 2.2, 3.6, "#1f66d1");
-    line_w(-1.9, -4.4, 0.3, -4.4, "#7dd4ff", 0.4);
-    line_w(-0.8, -6.2, -0.8, -2.6, "#7dd4ff", 0.4);
-
-    rect(-2.2, 2.3, 2.8, 4.2, "#0c1e42");
-    rect(-1.9, 2.6, 2.2, 3.6, "#1f66d1");
-    line_w(-1.9, 4.4, 0.3, 4.4, "#7dd4ff", 0.4);
-    line_w(-0.8, 2.6, -0.8, 6.2, "#7dd4ff", 0.4);
-
-    // Thruster nozzle bell
-    tri(-3.2, -1.3, -3.2, 1.3, -4.6, 0.0, "#5e677d");
-    rect(-3.6, -1.0, 1.0, 2.0, "#3b4254");
-
-    // Cylindrical white-silver service module with gold thermal foil band
-    round_rect(-3.1, -1.8, 4.8, 3.6, 0.6, "#161b2e");
-    round_rect(-2.8, -1.5, 4.2, 3.0, 0.5, "#e6ecf7");
-    rect(-2.5, -1.5, 3.8, 1.0, "#ffffff");
-    rect(-0.5, -1.5, 1.0, 3.0, "#f2b830");
-
-    // Tapered Mk1 command pod nose cone & warm porthole window
-    quad(1.4, -1.6, 3.9, -0.6, 3.9, 0.6, 1.4, 1.6, "#464f66");
-    quad(1.5, -1.2, 3.6, -0.45, 3.6, 0.45, 1.5, 1.2, "#ff5d6c");
-    ell(2.3, 0.0, 0.55, 0.55, "#b8f2ff");
-
-    restore();
-}
-
-// Iconic KSP diamond Ap / Pe node marker with pill-backed label offset cleanly outward.
-fn draw_apsis_marker(x: f64, y: f64, tag: const u8[:], col: const u8[:]) {
-    // Glowing diamond icon
-    additive(true);
-    radial_glow(x, y, 4.5, col, "rgba(0,0,0,0.0)");
-    additive(false);
-    quad(x, y - 2.6, x + 2.4, y, x, y + 2.6, x - 2.4, y, "#070b1a");
-    quad(x, y - 1.9, x + 1.7, y, x, y + 1.9, x - 1.7, y, col);
-    ell(x, y, 0.65, 0.65, WHITE);
-
-    // Place pill label radially outward from Kerbin, clamped cleanly inside the viewport
-    let dx = x - CX;
-    let dy = y - CY;
-    let d = max(hypot(dx, dy), 0.001);
-    let lx = clamp(x + dx / d * 9.5, 11.0, 149.0);
-    let ly = clamp(y + dy / d * 8.0, 7.0, 91.0);
-    round_rect(lx - 6.8, ly - 3.6, 13.6, 6.4, 1.6, "rgba(7,11,26,0.86)");
-    line_w(lx - 5.2, ly - 3.3, lx + 5.2, ly - 3.3, col, 0.55);
-    label(tag, lx, ly - 2.1, col, 3.9, 1.0);
+fn flag(x: f64, y: f64, name: const u8[:], c: const u8[:]) {
+    // Outside the line, so it never covers the planet.
+    let far = 1 + 13 / max(1.0, hypot(x - CX, y - CY));
+    let u = clamp(screen3(0, CX + (x - CX) * far, CY + (y - CY) * far, 0), 14.0, 146.0);
+    let v = clamp(screen3(1, CX + (x - CX) * far, CY + (y - CY) * far, 0), 8.0, 92.0);
+    let wide = name.len * 2.9 + 5;
+    round_rect(u - wide / 2, v - 3.3, wide, 6.6, 1.8, "rgba(12,14,44,0.92)");
+    label(name, u, v - 2.1, c, 4.4, 1);
 }
 
 export "orbit-prediction" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
@@ -278,125 +204,77 @@ export "orbit-prediction" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: b
             w.trail_y[i] = w.ship.y;
         }
     }
-    for i in steps {
-        step(tick(replay()));
-    }
+    for i in steps { step(tick(replay())); }
 
-    let sim_t = sim_time();
-    draw_space(time);
-    draw_kerbin(time);
-
+    let t = sim_time();
     let s = w.ship;
+    scene3(time, 0, 0.94, 0.98, "#0a0c2c", "#1d1650", 80, 50, 0, 420);
+    sky(time);
+    planet(time);
+    // Range rings under the orbit, to judge its shape against.
+    for k in 2 {
+        let r = 25 + k * 17.0;
+        for i in 40 { if i % 2 == 0 { rod3(CX + r * cos(i * PI / 20), CY + r * sin(i * PI / 20), -1, CX + r * cos((i + 1) * PI / 20), CY + r * sin((i + 1) * PI / 20), -1, 0.14, "#5a66b8"); } }
+    }
+    for i in 39 {
+        let fade = 1 - i / 40.0;
+        rod3(CX + w.trail_x[i], CY + w.trail_y[i], 0, CX + w.trail_x[i + 1], CY + w.trail_y[i + 1], 0, 0.75 * fade, "#ffffff", NEON);
+    }
     if show {
         predict(size);
-        // Smooth luminous cyan KSP patched-conic ellipse fading along orbit ahead
         let n = forecast.count;
-        let stride = max(1, n / 130);
+        let stride = max(1, n / 110);
         var k = 0;
         while k + stride < n {
             let u = k * 1.0 / n;
-            let x0 = CX + pred_x[k];
-            let y0 = CY + pred_y[k];
-            let x1 = CX + pred_x[k + stride];
-            let y1 = CY + pred_y[k + stride];
-            let near_crash = forecast.crashed && u > 0.72;
-            let core_col = if near_crash { "#ff707d" } else { "#7ee8ff" };
-            let glow_col = if near_crash { "rgba(255,90,104,0.34)" } else { "rgba(68,214,255,0.28)" };
-            opacity(0.95 - 0.52 * u);
-            additive(true);
-            line_w(x0, y0, x1, y1, glow_col, 1.9);
-            additive(false);
-            line_w(x0, y0, x1, y1, core_col, 0.78);
+            let doomed = forecast.crashed && u > 0.6;
+            rod3(CX + pred_x[k], CY + pred_y[k], 0, CX + pred_x[k + stride], CY + pred_y[k + stride], 0, 0.72 - 0.3 * u, if doomed { "#ff5468" } else { "#5fe2ff" }, NEON);
             k += stride;
         }
-        opacity(1.0);
-        // Join the last point back to the first, so a full orbit is a closed loop.
-        if !forecast.crashed {
-            opacity(0.45);
-            line_w(CX + pred_x[k], CY + pred_y[k], CX + pred_x[0], CY + pred_y[0], "#7ee8ff", 0.75);
-            opacity(1.0);
-        }
-
-        // Faint dashed line of apsides through Kerbin + crisp Ap & Pe diamond markers
-        let ax = CX + pred_x[forecast.ap];
-        let ay = CY + pred_y[forecast.ap];
-        let px2 = CX + pred_x[forecast.pe];
-        let py2 = CY + pred_y[forecast.pe];
-        opacity(0.28);
-        line_w(ax, ay, px2, py2, "#cceeff", 0.5, 1.8, 2.2);
-        opacity(1.0);
-
-        draw_apsis_marker(ax, ay, "Ap", "#5ee3ff");
-        if !forecast.crashed {
-            draw_apsis_marker(px2, py2, "Pe", "#ffb84d");
+        if forecast.crashed {
+            // Where it will come down.
+            let x = CX + pred_x[n - 1];
+            let y = CY + pred_y[n - 1];
+            for q in 2 { rod3(x - 4, y - 4 + q * 8, 5, x + 4, y + 4 - q * 8, 5, 0.8, "#ff5468", NEON); }
+            hoop3(x, y, 5, 6 + sin(time * 9), 0.4, "#ff5468", NEON);
         } else {
-            let cx = CX + pred_x[n - 1];
-            let cy = CY + pred_y[n - 1];
-            additive(true);
-            radial_glow(cx, cy, 8.0, "rgba(255,80,96,0.68)", "rgba(255,50,60,0.0)");
-            additive(false);
-            ring_w(cx, cy, 4.4, "#ff5d6c", 0.95);
-            cross(cx, cy, "#ff8c96", 3.0);
-            round_rect(clamp(cx - 14.0, 4.0, 128.0), clamp(cy - 12.5, 4.0, 88.0), 28.0, 6.2, 1.5, "rgba(32,6,12,0.88)");
-            label("IMPACT", clamp(cx, 18.0, 142.0), clamp(cy - 11.2, 5.3, 89.3), "#ff6b78", 3.6, 1.0);
+            pin(CX + pred_x[forecast.pe], CY + pred_y[forecast.pe], "#ffb84d");
+        }
+        pin(CX + pred_x[forecast.ap], CY + pred_y[forecast.ap], "#5fe2ff");
+    }
+    rocket(s, t);
+    let since = t - w.crash;
+    if since >= 0 && since < 0.8 {
+        let u = since / 0.8;
+        for k in 14 {
+            let a = k * 0.45;
+            let d = 6 * (1 - u);
+            shape3(ROCK, CX + cos(a) * (PLANET + 20 * u), CY + sin(a) * (PLANET + 20 * u), 6 + 14 * u, d, d, d, if k % 2 == 0 { "#ffd45c" } else { "#ff6a3c" }, NEON, a);
         }
     }
-
-    // Fading past-orbit ribbon behind spacecraft
-    for i in 39 {
-        let a = 0.42 * (1.0 - (i as f64) / 40.0);
-        opacity(a);
-        line_w(CX + w.trail_x[i], CY + w.trail_y[i], CX + w.trail_x[i + 1], CY + w.trail_y[i + 1], "#d9f4ff", 0.75);
-    }
-    opacity(1.0);
-    draw_spacecraft(s, w.burn, sim_t);
-
-    // Crash shockwave flash
-    let since = sim_t - w.crash;
-    if since >= 0 && since < 0.5 {
-        let u = since / 0.5;
-        additive(true);
-        opacity(1.0 - u);
-        radial_glow(CX, CY + PLANET, 6.0 + u * 16.0, "rgba(255,190,90,0.8)", "rgba(255,80,40,0.0)");
-        ring_w(CX, CY + PLANET, 3.0 + since * 30.0, "#ffb04a", 1.1);
-        additive(false);
-        opacity(1.0);
+    finish3();
+    if show {
+        flag(CX + pred_x[forecast.ap], CY + pred_y[forecast.ap], "HIGH", "#8eeaff");
+        if forecast.crashed { flag(CX + pred_x[forecast.count - 1], CY + pred_y[forecast.count - 1], "CRASH", "#ff8a96"); }
+        else { flag(CX + pred_x[forecast.pe], CY + pred_y[forecast.pe], "LOW", "#ffcf85"); }
     }
 
-    // ---- Sleek KSP telemetry HUD (bottom-left Ap/Pe bars + top burn/status pills) ----
+    // The same two distances from the closed form. The red mark is the ground.
     let e = closed_form(s);
-    let suborbital = e[0] < PLANET;
-
-    // Top-left burn indicator when firing thrusters
-    if w.burn != 0.0 {
-        let pro = w.burn > 0.0;
-        let bcol = if pro { "#70f0a0" } else { "#ff9a4d" };
-        round_rect(3.5, 3.2, 54.0, 7.6, 2.0, "rgba(8,12,26,0.86)");
-        line_w(5.5, 3.6, 55.5, 3.6, bcol, 0.6);
-        label(if pro { "PROGRADE BURN" } else { "RETROGRADE BURN" }, 30.5, 5.2, bcol, 3.6, 1.0);
+    round_rect(3, 83, 72, 14, 2.6, "rgba(12,14,44,0.92)");
+    let names = ["HIGH", "LOW"];
+    let inks = ["#5fe2ff", "#ffb84d"];
+    for i in 2 {
+        let y = 85.4 + i * 5.6;
+        label(names[i], 6.5, y, inks[i], 4);
+        round_rect(20, y + 0.2, 51, 3.6, 1.2, "#242a5e");
+        let full = clamp((if i == 0 { e[1] } else { e[0] }) / 50, 0.0, 1.0) * 51;
+        if full > 2 { round_rect(20, y + 0.2, full, 3.6, 1.2, inks[i]); }
     }
-
-    // Top-right orbit status badge
-    round_rect(112.0, 3.2, 44.5, 7.6, 2.0, "rgba(8,12,26,0.86)");
-    let scol = if suborbital { "#ff6b78" } else { "#5ee3ff" };
-    line_w(114.0, 3.6, 154.5, 3.6, scol, 0.6);
-    label(if suborbital { "SUBORBITAL" } else { "STABLE ORBIT" }, 134.2, 5.2, scol, 3.5, 1.0);
-
-    // Bottom-left Ap / Pe closed-form distance telemetry bars
-    round_rect(3.5, 81.5, 68.0, 15.6, 2.2, "rgba(7,11,26,0.86)");
-    line_w(5.5, 81.9, 69.5, 81.9, "rgba(94,227,255,0.45)", 0.55);
-
-    let bx = 16.5;
-    let bw = 51.5;
-    label("Ap", 6.2, 84.3, "#5ee3ff", 3.8);
-    round_rect(bx, 84.3, bw, 4.0, 1.0, "#141c38");
-    grad_rect(bx, 84.5, min(bw, e[1] * bw / 50.0), 3.6, "#7ef0ff", "#2e96e8", true);
-
-    label("Pe", 6.2, 90.4, "#ffb84d", 3.8);
-    round_rect(bx, 90.4, bw, 4.0, 1.0, "#141c38");
-    grad_rect(bx, 90.6, max(0.0, min(bw, e[0] * bw / 50.0)), 3.6, "#ffd466", "#f07c2e", true);
-
-    // Crisp crimson planet surface threshold marker across both bars
-    let surf_x = bx + PLANET * bw / 50.0;
-    line_w(surf_x, 83.2, surf_x, 95.6, "#ff5d6c", 0.95);
+    rect(20 + PLANET * 51 / 50, 84.6, 0.9, 11, "#ff5468");
+    if w.burn != 0 {
+        let c = if w.burn > 0 { "#8dffb4" } else { "#ffb070" };
+        round_rect(3, 3, 50, 9, 2.4, "rgba(12,14,44,0.92)");
+        label(if w.burn > 0 { "SPEEDING UP" } else { "SLOWING DOWN" }, 28, 5.3, c, 4.4, 1);
+    }
 }

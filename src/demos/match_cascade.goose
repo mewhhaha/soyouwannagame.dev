@@ -9,11 +9,11 @@ import math;
 
 let N = 8;
 let CELL = 10.0;
-let BX = 5.0;
+let BX = 7.0;
 let BY = 9.0;
 let LOOP = 150.0;
 
-let GEM = [PINK, SUN, MOSS, SKY, "#b36bff"];
+let INKS = ["#ff4f86", "#ffc02e", "#2fd98a", "#3aa0ff", "#a65cff"];
 
 // The steps of the loop. The timer inside a step is scaled by the speed control.
 let IDLE = 0;
@@ -289,28 +289,30 @@ fn remaining(p: f64) -> f64 {
     return 1.0 - p * p;
 }
 
-fn gem(kind: i64, cx: f64, cy: f64, s: f64, alpha: f64) {
-    if kind == 0 || s <= 0.01 { return; }
-    let col = GEM[kind - 1];
-    opacity(alpha);
+// The board stands upright, so the rows run up the wall. These give a cell's place in the scene.
+fn wall_x(c: f64) -> f64 { return BX + (c + 0.5) * CELL; }
+fn wall_z(r: f64) -> f64 { return (N - r - 0.5) * CELL; }
+
+fn gem(kind: i64, x: f64, z: f64, s: f64, turn: f64) {
+    if kind == 0 || s <= 0.02 { return; }
+    let c = INKS[kind - 1];
+    push3(x, 52, z, 0, 0, 0, s);
     if kind == 1 {
-        ell(cx, cy, 3.9 * s, 3.9 * s, col);
+        shape3(BALL, 0, 0, 0, 8.2, 6.4, 8.2, c);
+        shape3(BALL, -1.6, 2.7, 1.8, 2, 0.8, 1.6, "#fff0f6");
     } else if kind == 2 {
-        rect(cx - 3.4 * s, cy - 3.4 * s, 6.8 * s, 6.8 * s, col);
+        shape3(ROUND, 0, 0, 0, 7.4, 6, 7.4, c, 0, turn);
+        shape3(BLOCK, 0, 3, 0, 3.8, 0.8, 3.8, "#fff3bd", 0, turn);
     } else if kind == 3 {
-        quad(cx, cy - 4.7 * s, cx + 4.3 * s, cy, cx, cy + 4.7 * s, cx - 4.3 * s, cy, col);
+        shape3(GEM, 0, 0, 0, 8.4, 8.4, 9.6, c, METAL, turn + 0.5);
     } else if kind == 4 {
-        quad(cx, cy - 4.4 * s, cx + 4.6 * s, cy + 3.5 * s, cx - 4.6 * s, cy + 3.5 * s, cx - 4.6 * s, cy + 3.5 * s, col);
+        shape3(CONE, 0, 0, 0.2, 9.6, 8, 8.6, c, 0, turn);
+        shape3(ROCK, -0.9, 2.6, -0.6, 1.4, 0.8, 2.6, "#e2f4ff");
     } else {
-        rect(cx - 1.8 * s, cy - 4.2 * s, 3.6 * s, 8.4 * s, col);
-        rect(cx - 4.2 * s, cy - 1.8 * s, 8.4 * s, 3.6 * s, col);
+        for k in 2 { shape3(ROUND, 0, 0, 0, 3.6, 5.6, 9.2, c, 0, 0, 0, PI / 4 + k * PI / 2); }
+        shape3(BALL, 0, 2.6, 0, 2.6, 1.6, 2.6, "#efd9ff");
     }
-    opacity(0.36 * alpha);
-    tri(cx - 2.8 * s, cy + 1.7 * s, cx + 2.8 * s, cy + 1.7 * s, cx, cy + 3.6 * s, INK);
-    tri(cx, cy - 3.5 * s, cx + 2 * s, cy - 0.6 * s, cx - 2 * s, cy - 0.6 * s, WHITE);
-    opacity(0.8 * alpha);
-    ell(cx - 1.1 * s, cy - 1.3 * s, 1.0 * s, 1.0 * s, WHITE);
-    opacity(1.0);
+    pop3();
 }
 
 let STEP_NAMES = ["SWAP", "FIND RUNS", "CLEAR", "FALL", "REFILL", "CHECK AGAIN"];
@@ -328,37 +330,55 @@ fn list_row() -> i64 {
 
 fn draw_panel(cascade: bool) {
     let row = list_row();
+    round_rect(95, 4, 62, 92, 3, "rgba(22,12,52,0.88)");
     for i in 6 {
-        let y = 9.0 + i * 8.5;
+        let y = 8 + i * 8.6;
         let live = i == row;
         let off = i == 5 && !cascade;
-        rect(98, y, 54, 7, if live { "#2d3578" } else { BG2 });
-        if live { rect(98, y, 2, 7, SUN); }
-        label_number(i + 1, 0, 103, y + 1.2, if live { SUN } else { STONE2 }, 4.6);
-        label(STEP_NAMES[i], 109, y + 1.2, if off { "#4a4a58" } else if live { WHITE } else { STONE }, 4.6);
+        round_rect(98.5, y, 51, 7.4, 1.8, if live { "#ffd45c" } else { "#352462" });
+        label_number(i + 1, 0, 102, y + 1.4, if live { "#5a2f12" } else { "#a48fe0" }, 4.6);
+        label(STEP_NAMES[i], 108, y + 1.4, if live { "#3a1c0c" } else if off { "#5d4c8e" } else { "#e4dafc" }, 4.6);
     }
     // The loop: from "check again" back up to "find runs".
     if cascade {
-        let hot = row == 5 || row == 1;
-        let col = if hot { SUN } else { STONE2 };
-        line(155, 9.0 + 5 * 8.5 + 3.5, 158, 9.0 + 5 * 8.5 + 3.5, col);
-        line(158, 9.0 + 5 * 8.5 + 3.5, 158, 9.0 + 8.5 + 3.5, col);
-        line(158, 9.0 + 8.5 + 3.5, 155, 9.0 + 8.5 + 3.5, col);
-        line(155, 9.0 + 8.5 + 3.5, 157, 9.0 + 8.5 + 1.2, col);
-        line(155, 9.0 + 8.5 + 3.5, 157, 9.0 + 8.5 + 5.8, col);
+        let c = if row == 5 || row == 1 { "#ffd45c" } else { "#8a74cc" };
+        let low = 8 + 5 * 8.6 + 3.7;
+        let high = 8 + 8.6 + 3.7;
+        line_w(150, low, 153.6, low, c, 1);
+        line_w(153.6, low, 153.6, high, c, 1);
+        line_w(153.6, high, 151.4, high, c, 1);
+        tri(149.8, high, 152.4, high - 1.9, 152.4, high + 1.9, c);
     }
-    label("CHAIN", 98, 68, STONE, 4.4);
-    label_number(g.chain, 0, 118, 62, if g.chain > 1 { SUN } else { WHITE }, 16);
-    label("SCORE", 98, 88, STONE, 4.4);
-    label_number(g.score, 0, 154, 87.5, WHITE, 5.4, 2);
+    label("CHAIN", 99, 64, "#b7a5ea", 4.4);
+    label("x", 99, 75, "#ffd45c", 8);
+    label_number(g.chain, 0, 107, 70, if g.chain > 1 { "#ffd45c" } else { "#ffffff" }, 15);
+    label("SCORE", 153.5, 64, "#b7a5ea", 4.4, 2);
+    label_number(g.score, 0, 153.5, 71, "#ffffff", 7, 2);
     if g.runs > 0 && !cascade && g.step == IDLE {
-        label("RUNS LEFT BEHIND", 5, 92, RED, 5.0);
+        round_rect(97, 87, 58, 7.4, 2, "#ff4d6a");
+        label("RUNS LEFT BEHIND", 126, 88.8, "#ffffff", 4.4, 1);
+    }
+}
+
+// A stone frame in a crystal cave.
+fn cave(time: f64) {
+    for i in 38 {
+        let k = scenic_seed(i);
+        let x = -30 + 230 * scenic_seed(i + 40);
+        let z = -20 + 130 * scenic_seed(i + 80);
+        shape3(ROCK, x, 14 - 16 * k, z, 34, 20, 30, if i % 2 == 0 { "#3f2a72" } else { "#4c3384" }, GRAIN, k * 6);
+        if i % 2 == 0 { shape3(GEM, x + 6, 30, z, 4 + 5 * k, 4, 12 + 12 * k, if i % 4 == 0 { "#a866ff" } else { "#5a7dff" }, METAL, k, 0, (k - 0.5) * 1.6); }
+    }
+    let mid = BX + N * CELL / 2;
+    shape3(BLOCK, mid, 44, N * CELL / 2, N * CELL + 8, 6, N * CELL + 8, "#2a1a52", GRAIN);
+    for s in 2 {
+        shape3(ROUND, BX - 2.6 + s * (N * CELL + 5.2), 50, N * CELL / 2, 5, 14, N * CELL + 10, "#c9a26a", GRAIN);
+        shape3(ROUND, mid, 50, -2.6 + s * (N * CELL + 5.2), N * CELL + 10, 14, 5, "#d8b27a", GRAIN);
+        for t in 2 { shape3(GEM, BX - 2.6 + s * (N * CELL + 5.2), 58, -2.6 + t * (N * CELL + 5.2), 6, 5, 7, "#ff5d9e", METAL, time * 0.6); }
     }
 }
 
 export "match-cascade" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
-    draw_image("bg/amethyst.webp");
-    rect(0, 0, W, H, "rgba(6,9,26,0.61)");
     let cascade = toggle("cascade");
     let speed = number_control("speed", 1);
     let steps, reset = advance(time, dt, LOOP);
@@ -379,59 +399,48 @@ export "match-cascade" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool
         }
     }
 
-    // The board.
-    rect(BX - 1, BY - 1, N * CELL + 2, N * CELL + 2, BG2);
-    for i in 64 {
-        if (i % N + i / N) % 2 == 0 {
-            rect(BX + (i % N) * CELL, BY + (i / N) * CELL, CELL, CELL, "#1d1e2c");
-        }
-    }
+    scene3(time, -0.05, 0.10, 1.0, "#1c0f3c", "#3a2170", 80, 50, 40, 500);
+    cave(time);
     let p = clamp(g.t / LENGTH[g.step], 0.0, 1.0);
     let slide = remaining(p);
-    let flash = if g.step == FIND { 0.5 + 0.5 * sin(g.t * 26.0) } else { 0.0 };
     for i in 64 {
         let c = i % N;
         let r = i / N;
-        let cx = BX + (c + 0.5 + field.ox[i] * slide) * CELL;
-        let cy = BY + (r + 0.5 + field.oy[i] * slide) * CELL;
         let marked = field.mark[i] == 1;
+        // Sockets on the back plate, lit while their gem is part of a run.
+        let lit = marked && (g.step == FIND || g.step == CLEAR);
+        let left = marked && g.step == IDLE && !cascade;
+        shape3(BLOCK, wall_x(c), 47.2, wall_z(r), 9.2, 1, 9.2, if lit { "#ffb52e" } else if left { "#ff4d6a" } else if (c + r) % 2 == 0 { "#4a3486" } else { "#3e2b74" }, if (lit && g.step == FIND) || left { NEON } else { 0.0 });
+        let x = wall_x(c + field.ox[i] * slide);
+        let z = wall_z(r + field.oy[i] * slide);
         var size = 1.0;
         if marked && g.step == CLEAR { size = 1.0 - ease(p); }
-        if marked && g.step == FIND { size = 1.0 + 0.1 * flash; }
-        // A gem fades in as it comes down from above the board.
-        let alpha = clamp((cy - BY + 3.0) / 6.0, 0.0, 1.0);
-        gem(field.kind[i], cx, cy, size, alpha);
-        if marked && g.step == FIND {
-            opacity(0.55 * flash);
-            rect(BX + c * CELL + 0.5, BY + r * CELL + 0.5, CELL - 1, CELL - 1, WHITE);
-            opacity(1.0);
-        }
-        if marked && g.step == CLEAR && p < 0.5 {
-            opacity(0.5 * (1.0 - 2.0 * p));
-            ring(cx, cy, 4.0 + 8.0 * p, WHITE);
-            opacity(1.0);
-        }
-        // Runs the loop did not look for: shown with a dashed box.
-        if marked && g.step == IDLE && !cascade {
-            dash_box(BX + c * CELL + 0.5, BY + r * CELL + 0.5, CELL - 1, CELL - 1, RED, 2.0);
+        if marked && g.step == FIND { size = 1.06 + 0.10 * sin(g.t * 22); }
+        // New gems grow as they come in over the top edge.
+        size *= clamp((N * CELL + 2 - z) / 5, 0.0, 1.0);
+        gem(field.kind[i], x, z, size, if marked { g.t * 4 } else { 0.0 });
+        if marked && g.step == CLEAR {
+            // Splinters fly out toward you.
+            for k in 5 {
+                let a = k * 1.257 + i;
+                let s = 2.6 * (1 - p);
+                shape3(GEM, x + cos(a) * 12 * p, 54 + 22 * p, z + sin(a) * 12 * p - 8 * p * p, s, s, s * 1.4, INKS[field.kind[i] - 1], NEON, a);
+            }
         }
     }
-    // The check: a line sweeps over the board and looks at every cell.
-    if g.step == CHECK {
-        let y = BY + p * N * CELL;
-        opacity(0.6);
-        rect(BX, y - 0.5, N * CELL, 1.0, SKY);
-        opacity(1.0);
-    }
+    // The check looks at every row, top to bottom.
+    if g.step == CHECK { shape3(BLOCK, BX + N * CELL / 2, 58, N * CELL * (1 - p), N * CELL, 0.8, 1.2, "#7fe3ff", NEON); }
     // The chosen swap, shown before it happens, and the cursor when someone plays.
-    if g.step == IDLE && !playing() && g.picked && g.t > 0.2 {
-        for k in 2 {
-            let i = if k == 0 { g.from } else { g.to };
-            box(BX + (i % N) * CELL, BY + (i / N) * CELL, CELL, CELL, WHITE);
+    for k in 2 {
+        let live = playing();
+        let i = if live { g.cur } else if k == 0 { g.from } else { g.to };
+        if g.step != IDLE || (live && k == 1) || (!live && (!g.picked || g.t < 0.2)) { continue; }
+        let c = if live && g.grab { "#ffd45c" } else { "#ffffff" };
+        for s in 2 {
+            shape3(BLOCK, wall_x(i % N), 57, wall_z(i / N) - 5 + s * 10, 10.8, 1, 0.9, c, NEON);
+            shape3(BLOCK, wall_x(i % N) - 5 + s * 10, 57, wall_z(i / N), 0.9, 1, 10.8, c, NEON);
         }
     }
-    if playing() && g.step == IDLE {
-        box(BX + (g.cur % N) * CELL, BY + (g.cur / N) * CELL, CELL, CELL, if g.grab { SUN } else { WHITE });
-    }
+    finish3();
     draw_panel(cascade);
 }
