@@ -207,7 +207,7 @@ vec3 torchlight(vec3 N){
  for(int i=0;i<torchCount;i++){
   vec3 from=torches[i].xyz,d=at-from;
   float far=length(d.xy);
-  float power=1.-smoothstep(.88,1.,far/torches[i].w);
+  float power=1.-smoothstep(cones[i].z<-2.5?.1:.88,1.,far/torches[i].w);
   power*=smoothstep(cones[i].z-.012,cones[i].z+.012,dot(d.xy,cones[i].xy)/max(far,.01));
   if(power<=0.)continue;
   vec3 slope=1./(d+vec3(.00013,.00017,.00011));
@@ -583,7 +583,7 @@ function createRenderer() {
     ) {
       if (torchCount === 4) return;
       torches.set([x, y, z, reach], torchCount * 4);
-      cones.set([cos(angle), sin(angle), half >= PI ? -2 : cos(half), core], torchCount * 4);
+      cones.set([cos(angle), sin(angle), half > 6 ? -3 : half >= PI ? -2 : cos(half), core], torchCount * 4);
       tints.set(rgb(c), torchCount++ * 3);
     },
     wall(x: number, y: number, w: number, h: number, height: number) {

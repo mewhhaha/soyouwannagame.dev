@@ -1665,13 +1665,13 @@ export const TRAILERS: Record<string, Trailer> = {
     shots: [
       {
         d: 4,
-        at: 1.3,
+        at: 4.8,
         set: { assist: 8 },
         tag: "Magnetism 8°",
         tone: "on",
         say: "Gold shots would have missed.",
       },
-      { d: 4, at: 1.3, set: { assist: 0 }, tag: "No assist", tone: "off", say: "Same aim, no help." },
+      { d: 4, at: 4.8, set: { assist: 0 }, tag: "No assist", tone: "off", say: "Same aim, no help." },
     ],
   },
   "bullet-hell-hitbox": {
@@ -1768,7 +1768,7 @@ export const TRAILERS: Record<string, Trailer> = {
         set: { fixed: false },
         tag: "lerp 0.1",
         tone: "off",
-        say: "20 fps ring, 144 fps dot: same 0.1.",
+        say: "20 fps in pink, 144 fps in blue: same 0.1.",
       },
       {
         d: 3,

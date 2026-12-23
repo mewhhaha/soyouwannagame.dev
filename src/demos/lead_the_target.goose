@@ -7,14 +7,14 @@ import math;
 let LOOP = 30.0;
 let FIRE = 0.5;        // seconds between shots
 let SPEED = 34.0;      // how fast the target strafes
-let TX = 8.0;          // both turrets stand on the left edge
+let TX = 8.0;          // both cannons stand on the left edge
 let TOP_Y = 26.0;
 let BOTTOM_Y = 74.0;
 let HIT = 4.5;         // how close a bullet has to get to hit
 
 struct Bullet { x: f64 = 0, y: f64 = 0, vx: f64 = 0, vy: f64 = 0, alive: bool = false, owner: i64 = 0 }
 struct World {
-    x: f64 = 122, y: f64 = 14, vx: f64 = 0, vy: f64 = 0,
+    x: f64 = 122, y: f64 = 14, vx: f64 = 0, vy: f64 = 0, heading: f64 = 1.2,
     shoot: f64 = 0.25, shots: Bullet[40] = [Bullet {}; 40], next: i64 = 0,
     hits: i64[2] = [0; 2], flash: f64[2] = [-9.0; 2], spark: f64[2][2] = [[0.0; 2]; 2], bullet_speed: f64 = 80,
 }
@@ -81,6 +81,8 @@ fn step(ctrl: Pad, lead: bool) {
     w.vy = (ny - w.y) / STEP;
     w.x = nx;
     w.y = ny;
+    // The bow swings round to the way it is going. This is only for show.
+    if hypot(w.vx, w.vy) > 1 { w.heading += clamp(angle_delta(w.heading, atan2(w.vy, w.vx)), -7 * STEP, 7 * STEP); }
     w.shoot -= STEP;
     if w.shoot <= 0 {
         w.shoot += FIRE;
@@ -101,53 +103,82 @@ fn step(ctrl: Pad, lead: bool) {
     }
 }
 
-fn turret(y: f64, target: Aim, tint: const u8[:]) {
-    let a = atan2(target.y-y,target.x-TX);
-    let kick = clamp((w.shoot-0.35)/0.15,0,1);
-    shape3(DRUM,TX,y,-4,20,20,5,"#22233c",METAL);
-    shape3(DRUM,TX,y,-1,17,17,2,tint,NEON);
-    shape3(DRUM,TX,y,1,16,16,3,"#445574",METAL);
-    push3(TX,y,4,a);
-    for j in 2 {
-        let s = 2*j-1;
-        shape3(ROUND,0,s*4,1,11,3,4,"#9da5ba",METAL);
-        shape3(BLOCK,1,s*4,3.2,6,1,0.6,tint,NEON);
-        rod3(1,s*2,1,14-kick*3,s*2,1,1.3,"#222637");
-        rod3(10-kick*3,s*2,1,13-kick*3,s*2,1,1.65,tint,NEON);
+// Two cannons on a sea wall, and a speedboat that will not hold still.
+fn cannon(y: f64, target: Aim, c: const u8[:], coat: const u8[:]) {
+    let a = atan2(target.y - y, target.x - TX);
+    let kick = clamp((w.shoot - 0.35) / 0.15, 0.0, 1.0);
+    shape3(DRUM, TX, y, 7, 23, 23, 4, "#d8cdb4", GRAIN);
+    shape3(DRUM, TX, y, 9.4, 18, 18, 1.4, c);
+    push3(TX, y, 10, a);
+    shape3(ROUND, -1, 0, 3, 11, 10, 6, coat);
+    for s in 2 { shape3(DRUM, -1, s * 11 - 5.5, 2.6, 8, 8, 2, "#7a4f35", 0, 0, PI / 2); }
+    rod3(-4 - kick * 3, 0, 5.4, 14 - kick * 4, 0, 5.4, 2.7, "#39405e", METAL);
+    rod3(11 - kick * 4, 0, 5.4, 14.6 - kick * 4, 0, 5.4, 3.3, c, METAL);
+    if w.shoot > FIRE - 0.09 {
+        shape3(GEM, 18, 0, 5.4, 10, 7, 7, "#fff0b0", NEON, sim_time() * 30);
     }
-    shape3(ROUND,-2,0,3,8,7,5,"#273353");
-    shape3(BLOCK,-2,0,5.6,2,5,0.4,tint,NEON);
+    for k in 3 {
+        // Smoke drifts off after each shot.
+        let u = (FIRE - w.shoot) / FIRE + k * 0.12;
+        if u < 1 { shape3(ROCK, 17 + 10 * u + k * 2, 2 * sin(k * 2.0), 6 + 5 * u, 6 * (1 - u), 6 * (1 - u), 6 * (1 - u), "#ffffff"); }
+    }
     pop3();
 }
 
-fn orbit(naive: Aim, ahead: Aim) {
+fn boat() {
     let t = sim_time();
-    scene3(t,0,PI/2,1,"#070b24","#0d1533",80,50,0,100000);
-    stars3(t);
-    shape3(BALL,51,119,-180,115,115,115,"#3d88cb",PLANET,t*0.06,0.5);
-    for j in 18 {
-        let r = 2+scenic_seed(j)*6;
-        shape3(ROCK,22+scenic_seed(j+19)*130,((j*37+t*2)%120)-10,-69,r,r*0.84,r,"#62637b",GRAIN,t*0.21+j);
+    let speed = hypot(w.vx, w.vy);
+    // The wake: foam that widens where the boat has been, drawn along the way it came.
+    for i in 16 {
+        let u = (i as f64) / 16;
+        let back = 9 + u * 30;
+        let sway = 1.2 * sin(t * 6 - i);
+        for s in 2 {
+            let side = (s * 2 - 1) * (2 + u * 7) + sway * u;
+            let x = w.x - cos(w.heading) * back - sin(w.heading) * side;
+            let y = w.y - sin(w.heading) * back + cos(w.heading) * side;
+            shape3(ROCK, x, y, 0.2, 5.4 * (1 - u) + 0.8, 2.6 * (1 - u) + 0.6, 0.8, "#f2ffff", 0, w.heading);
+        }
     }
-    for i in 10 {
-        shape3(BLOCK,3,5+i*10,-10,17,9.8,8,"#485575",METAL);
-        shape3(BLOCK,11,5+i*10,-5,1.2,6,1,"#5dd4ff",NEON);
-    }
-    turret(TOP_Y,naive,RED);
-    turret(BOTTOM_Y,ahead,MINT);
-    push3(w.x,w.y,4,w.vy*0.012,0.013*w.vy);
-    for j in 2 {
-        let s = 2*j-1;
-        shape3(ROUND,-2,4*s,0,8,3,1.5,"#ff6231",METAL,-s*0.7);
-        shape3(BLOCK,-5,4*s,1,4,1.5,2,"#443e61");
-        shape3(BALL,-8,4*s,1,4+sin(t*42),1.2,1.2,"#79fdff",NEON);
-    }
-    shape3(BALL,0,0,0,14,6,5,"#ffbe29",METAL);
-    shape3(BALL,1,0,2,6,3.7,2.4,"#25547d",METAL);
+    let hit = max(0.0, 1 - (t - max(w.flash[0], w.flash[1])) / 0.3);
+    push3(w.x, w.y, 2.4 + 0.6 * sin(t * 5), w.heading, 0, -0.12 * speed / SPEED + 0.05 * sin(t * 6), 1.25);
+    let hull = if hit > 0.5 { "#ffffff" } else { "#ff7a2f" };
+    shape3(BLOCK, -1.5, 0, 0, 13, 7, 3.6, hull);
+    shape3(WEDGE, 6, 0, 0, 9, 8, 3.6, hull);
+    shape3(BLOCK, -1.5, 0, 1.9, 12, 5.6, 0.6, "#fff3de");
+    shape3(BLOCK, -1.5, 0, 0.4, 13.2, 7.3, 0.9, "#ffe3a8");
+    shape3(ROUND, 1.6, 0, 3.4, 3.4, 5.4, 2.8, "#4fc3e8", METAL);
+    shape3(ROUND, -2.2, 0, 4, 3.4, 3.8, 4, "#3c4b8f");
+    shape3(BALL, -2, 0, 7.4, 4, 4, 4, "#ffd4a6");
+    shape3(BALL, -2.3, 0, 8.2, 4.4, 4.4, 3.4, "#fbfbff");
+    shape3(ROUND, -8.4, 0, 2.4, 2.4, 3, 4, "#39405e", METAL);
     pop3();
-    finish3();
-    rect(17,1,78,8,"rgba(6,9,26,0.85)");
-    rect(17,91,78,8,"rgba(6,9,26,0.85)");
+}
+
+fn sea(time: f64) {
+    shape3(BLOCK, 80, 50, -4, 520, 420, 4, "#2c9fc4", WAVES);
+    // The wall the cannons stand on.
+    for i in 9 {
+        let y = -26 + i * 19.0;
+        shape3(BLOCK, -6, y, 0, 30, 18.6, 10, if i % 2 == 0 { "#e4d7bb" } else { "#dccdaf" }, GRAIN);
+        shape3(BLOCK, 8.4, y - 4.6, 6.4, 2.6, 7, 3, "#f1e8d3", GRAIN);
+        shape3(ROCK, 12, y + 4, -1.6, 8, 11, 5, "#8f8a86", GRAIN, i);
+    }
+    // Rocks, buoys and an island on the horizon.
+    for i in 9 {
+        let a = i * 2.4;
+        shape3(ROCK, 86 + 90 * cos(a), -34 + 14 * sin(a), 1, 24 + 16 * scenic_seed(i), 13, 9 + 12 * scenic_seed(i + 4), if i % 2 == 0 { "#7dbb69" } else { "#93a07c" }, GRAIN, a);
+    }
+    for i in 4 { pine3(60 + i * 22.0, -30, 7, 1); }
+    for s in 2 {
+        // The boat stays between these two rows of buoys.
+        for i in 5 {
+            let y = 6 + i * 22.0;
+            let bob = 0.7 * sin(time * 2 + i + s * 2);
+            shape3(BALL, 90 + s * 67.0, y, 0.4 + bob, 3.6, 3.6, 3.4, "#ff5f57");
+            shape3(BALL, 90 + s * 67.0, y, 1.8 + bob, 2.6, 2.6, 2.6, "#fff6e6");
+        }
+    }
 }
 
 export "lead-the-target" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
@@ -156,43 +187,56 @@ export "lead-the-target" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bo
     if speed != w.bullet_speed { clock.started = false; }
     let steps, reset = advance(time, dt, LOOP);
     if reset { w = World { bullet_speed: speed, .. }; }
-    for i in steps {
-        step(tick(replay(w)), lead);
-    }
+    for i in steps { step(tick(replay(w)), lead); }
 
-    // Where each turret is pointing. The leading one also shows where it expects to meet the target.
+    // Where each cannon is pointing. The leading one also shows where it expects to meet the boat.
     let naive = Aim { w.x, w.y, 0, false };
     let ahead = aim_for(1, lead);
-    orbit(naive,ahead);
-    line(TX, TOP_Y, naive.x, naive.y, "rgba(255,93,108,0.45)", 2, 2);
-    line(TX, BOTTOM_Y, ahead.x, ahead.y, "rgba(138,226,207,0.55)", 2, 2);
-    if lead && ahead.ok {
-        line(w.x, w.y, ahead.x, ahead.y, "rgba(255,212,71,0.6)");
-        ring(ahead.x, ahead.y, 4, MINT);
-        cross(ahead.x, ahead.y, MINT, 2);
+    let red = "#ff4b5c";
+    let mint = "#1fd6a5";
+    scene3(time, 0, 1.0, 0.93, "#8fdcf2", "#c9f1f2", 80, 48, 0, 420);
+    sea(time);
+    cannon(TOP_Y, naive, red, "#d9485a");
+    cannon(BOTTOM_Y, ahead, mint, "#23a98a");
+    boat();
+    for i in 1..14 {
+        // Dotted sight lines.
+        let u = i / 14.0;
+        shape3(GEM, TX + (naive.x - TX) * u, TOP_Y + (naive.y - TOP_Y) * u, 5 + 6 * (1 - u), 1.3, 1.3, 1.3, red, NEON);
+        shape3(GEM, TX + (ahead.x - TX) * u, BOTTOM_Y + (ahead.y - BOTTOM_Y) * u, 5 + 6 * (1 - u), 1.3, 1.3, 1.3, mint, NEON);
     }
-    // Bullets, with a short streak behind each.
+    if lead && ahead.ok {
+        hoop3(ahead.x, ahead.y, 1.6, 6.4, 0.6, "#d8fff2", NEON);
+        hoop3(ahead.x, ahead.y, 1.6, 2.4, 0.5, "#d8fff2", NEON);
+        rod3(w.x, w.y, 1.4, ahead.x, ahead.y, 1.4, 0.45, "#ffe27a", NEON);
+    }
     for b in w.shots {
         if !b.alive { continue; }
-        let col = if b.owner == 0 { RED } else { MINT };
-        line(b.x, b.y, b.x - b.vx * 0.09, b.y - b.vy * 0.09, col);
-        ell(b.x, b.y, 1.9, 1.9, col);
-        ell(b.x, b.y, 1.0, 1.0, WHITE);
+        let c = if b.owner == 0 { red } else { mint };
+        let z = 4 + 7 * clamp(1 - (b.x - TX) / 80, 0.0, 1.0);
+        let len = hypot(b.vx, b.vy);
+        rod3(b.x - b.vx / len * 9, b.y - b.vy / len * 9, z, b.x, b.y, z, 0.7, c, NEON);
+        shape3(BALL, b.x, b.y, z, 4.4, 4.4, 4.4, "#2b3150", METAL);
     }
-
     for i in 2 {
         let age = sim_time() - w.flash[i];
-        if age >= 0 && age < 0.3 {
-            draw_frame("motion/impact.webp",floor(age*8/0.3),0,8,1,w.spark[i][0]-10,w.spark[i][1]-10,20,20);
-            opacity(1 - age / 0.3);
-            ring(w.spark[i][0], w.spark[i][1], 2 + 14 * age, if i == 0 { RED } else { MINT });
-            opacity(1);
+        if age < 0 || age > 0.45 { continue; }
+        let u = age / 0.45;
+        for k in 9 {
+            let a = k * 0.7;
+            let size = 5 * (1 - u);
+            shape3(ROCK, w.spark[i][0] + cos(a) * 13 * u, w.spark[i][1] + sin(a) * 13 * u, 6 + 26 * u * (1 - u), size, size, size,
+                   if k % 3 == 0 { "#ffffff" } else { "#ffc24d" }, if k % 3 == 0 { 0.0 } else { NEON }, a);
         }
     }
+    finish3();
 
-    // Names and hit counts.
-    label("AIMS AT IT", 20, 3, RED, 4);
-    label_number(w.hits[0], 0, 92, 3, RED, 4, 2);
-    label(if lead { "AIMS AHEAD" } else { "AIMS AT IT TOO" }, 20, 93, MINT, 4);
-    label_number(w.hits[1], 0, 92, 93, MINT, 4, 2);
+    let names = ["AIMS AT IT", if lead { "AIMS AHEAD" } else { "AIMS AT IT TOO" }];
+    let inks = ["#ff8d98", "#7df2d0"];
+    for i in 2 {
+        let y = 2.5 + i * 86;
+        round_rect(26, y, 66, 9, 2.4, "rgba(14,26,52,0.88)");
+        label(names[i], 30, y + 2.4, inks[i], 4.4);
+        label_number(w.hits[i], 0, 88, y + 1.9, WHITE, 5.4, 2);
+    }
 }

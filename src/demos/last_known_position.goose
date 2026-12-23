@@ -425,7 +425,7 @@ export "last-known-position" fn draw(time: f64, dt: f64, px: f64, py: f64, hover
     museum(time);
     let sees = w.state == CHASE;
     torch3(w.gx, w.gy, 10, w.face, HALF_VIEW, RANGE, if sees { "#ff6a62" } else { "#ffe2a0" }, 1.1);
-    torch3(75, 42, 20, 0, PI, 17, "#ff7fb4", 0.5);
+    torch3(75, 42, 20, 0, 2 * PI, 26, "#ff7fb4", 0.9);
     guard_figure();
     thief();
     if w.state == SEARCH && !cheat && show {

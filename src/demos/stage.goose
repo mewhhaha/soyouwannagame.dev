@@ -533,7 +533,7 @@ extern fn pick3(axis: f64, px: f64, py: f64, plane: f64 = 0, wall: bool = false)
 extern fn light3(x: f64, y: f64, z: f64, radius: f64);
 extern fn drop3(x: f64, y: f64, z: f64, radius: f64);
 // Night scenes. night3 dims the sun, and torch3 lights a cone of the ground: half is half its
-// width in radians, and PI lights all round. Boxes named with wall3 stop every torch. Shapes made
+// width in radians, PI lights all round, and 2 * PI does too with an edge that fades. Boxes named with wall3 stop every torch. Shapes made
 // while unseen3 is on only show where a torch reaches them.
 extern fn night3(level: f64);
 extern fn torch3(x: f64, y: f64, z: f64, angle: f64, half: f64, reach: f64, colour: const u8[:], core: f64 = 1.0);

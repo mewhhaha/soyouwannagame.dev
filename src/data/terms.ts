@@ -387,7 +387,7 @@ export const TERMS: Term[] = [
       "Compare the two paths over the same time. Scaling the input vector back to length one removes the diagonal shortcut.",
     body: "Right gives the vector (1, 0) and down gives (0, 1). Add them and you get (1, 1), whose length is √2 ≈ 1.41. Every diagonal step therefore covers 41% more ground. Normalising the input vector, or clamping its length to 1, keeps the speed the same in every direction. Speedrunners still look for games that forgot.",
     prompt:
-      "Race the two couriers to the curved finish line with normalisation off. How far ahead is the diagonal one? Then hold right and down yourself.",
+      "Race the two runners to the curved finish line with normalisation off. How far ahead is the diagonal one, and where is the joystick? Then hold right and down yourself.",
     controls: [toggle("normalize", "Normalise input", false)],
     related: ["independent-upper-body", "delta-time"],
   },
@@ -1159,7 +1159,7 @@ export const TERMS: Term[] = [
     kw: "aim assist bullet magnetism auto aim controller stick shooter Halo cone snap",
     short:
       "Move the reticle past a target and compare the paths. A small correction near the target can change where the aim settles.",
-    body: "Aiming with a thumbstick is much less precise than aiming with a mouse, so console shooters help. When a shot leaves the barrel, the game looks for a target inside a narrow cone around the aim. If it finds one, it turns the shot toward that target. Halo combines this magnetism with reticle friction to keep thumbstick aiming forgiving. The pale cone shows the assist. Gold shots would have missed without the help. Set it to zero to see how many near misses you were being given.",
+    body: "Aiming with a thumbstick is much less precise than aiming with a mouse, so console shooters help. When a shot leaves the barrel, the game looks for a target inside a narrow cone around the aim. If it finds one, it turns the shot toward that target. Halo combines this magnetism with reticle friction to keep thumbstick aiming forgiving. The gold cone shows the assist. Gold shots would have missed without the help. Set it to zero to see how many near misses you were being given.",
     prompt:
       "Aim slightly beside a target with zero magnetism, then with eight degrees. How far off can you be and still hit?",
     hint: "Point to aim. Shots fire on their own.",
@@ -1355,8 +1355,8 @@ export const TERMS: Term[] = [
     aka: ["Lerp", "Exponential smoothing", "Damping"],
     kw: "lerp linear interpolation smoothing damp follow camera exponential decay frame rate independent dt",
     short:
-      "Follow the ring at 20 fps and the dot at 144 fps. A time-based fraction lets them close the same gap in the same amount of time.",
-    body: "Moving a tenth of the remaining distance each frame produces a smooth ease toward the target. Two followers chase the same target with the same 0.1. The ring updates 20 times a second and the dot 144 times, so the dot gets there long before the ring. Replace the 0.1 with `1 − exp(−speed × dt)` and they move together, because the fraction now depends on elapsed time rather than on the number of frames.",
+      "Follow the pink drone at 20 fps and the blue one at 144 fps. A time-based fraction lets them close the same gap in the same amount of time.",
+    body: "Moving a tenth of the remaining distance each frame produces a smooth ease toward the target. Two followers chase the same target with the same 0.1. The pink one updates 20 times a second and the blue one 144 times, so blue gets there long before pink. Each leaves one bead per update. Replace the 0.1 with `1 − exp(−speed × dt)` and they move together, because the fraction now depends on elapsed time rather than on the number of frames.",
     prompt:
       "Watch how far apart the two followers drift, then switch to the time-based form. Do they ever separate again?",
     hint: "Move your pointer to set the target.",
@@ -3764,9 +3764,9 @@ export const TERMS: Term[] = [
     kw: "turret aim miss moving target lead intercept predict prediction projectile speed quadratic deflection shooting enemy AI bullet travel time",
     short:
       "Compare the two paths. The game predicts where the target and the moving projectile will reach the same point at the same time.",
-    body: "A bullet takes time to arrive. A turret that aims at the target's position when it fires sends the bullet to a place the target has already left, so every shot behind a strafing target misses. To lead it, find the time t at which the bullet and the target are in the same place. The bullet has flown s times t, where s is its speed. The target has moved from P to P plus V times t, where V is its velocity. The two meet when the distance from the turret to that point equals s times t. That is a quadratic in t. If the target is slower than the bullet, it has one useful answer, and the smallest positive root is the one to use. Put t back into P plus V times t and you have the point to aim at. The red turret aims at the target. The mint turret aims at the ring, which is where it expects to meet the target. A slower bullet needs more lead, and a target that changes direction after the shot can still make the mint turret miss. If the target is faster than the bullet there may be no answer, and the turret falls back to aiming at the target.",
+    body: "A bullet takes time to arrive. A turret that aims at the target's position when it fires sends the bullet to a place the target has already left, so every shot behind a strafing target misses. To lead it, find the time t at which the bullet and the target are in the same place. The bullet has flown s times t, where s is its speed. The target has moved from P to P plus V times t, where V is its velocity. The two meet when the distance from the turret to that point equals s times t. That is a quadratic in t. If the target is slower than the bullet, it has one useful answer, and the smallest positive root is the one to use. Put t back into P plus V times t and you have the point to aim at. The red cannon aims at the boat. The mint cannon aims at the ring, which is where it expects to meet the boat. A slower shot needs more lead, and a boat that changes direction after the shot can still make the mint cannon miss. If the target is faster than the bullet there may be no answer, and the cannon falls back to aiming at the target.",
     prompt:
-      "Slow the bullets down and watch the ring move further ahead of the target. When does the mint turret start missing? Then turn leading off and compare the hit counts after a few seconds.",
+      "Slow the bullets down and watch the ring move further ahead of the target. When does the mint cannon start missing? Then turn leading off and compare the hit counts after a few seconds.",
     controls: [toggle("lead", "Lead the target"), range("speed", "Bullet speed", 40, 160, 5, 80)],
     related: ["aim-assist", "orbit-prediction", "lock-on-targeting"],
   },
