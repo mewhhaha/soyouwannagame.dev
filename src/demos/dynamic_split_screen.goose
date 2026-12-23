@@ -16,7 +16,7 @@ let CY = 50.0;
 let SPEED = 50.0;
 
 struct Guy { x: f64 = 0, y: f64 = 0, dir: f64 = 0 }
-struct World { a: Guy = Guy { x: 330, y: 130, dir: -1.5 }, b: Guy = Guy { x: 340, y: 138, dir: -1.5 } }
+struct World { a: Guy = Guy { x: 330, y: 130, dir: -1.5 }, b: Guy = Guy { x: 340, y: 139, dir: -1.5 } }
 var w = World {};
 
 struct Rock { x: f64, y: f64, r: f64, tree: bool }
@@ -46,7 +46,8 @@ fn target_a(t: f64) -> Guy {
 fn target_b(t: f64) -> Guy {
     let a = 2 * PI * t / LOOP;
     let b = a + PI * (1 - cos(a)) / 2;
-    return Guy { x: 200 + 130 * cos(b), y: 130 + 70 * sin(b) };
+    // A few steps to one side, so they never stand in the same spot.
+    return Guy { x: 210 + 130 * cos(b), y: 139 + 70 * sin(b) };
 }
 
 fn walk_guy(g: Guy&, inp: Input) {
@@ -76,180 +77,125 @@ fn step() {
     walk_guy(w.b, steer(w.b, tb.x, tb.y));
 }
 
-// ---- drawing the sunlit Tatooine desert cantina courtyard, once per view ----
+// ---- drawing the village, once per view ----
 
-fn draw_world(x0: f64, y0: f64) {
-    let i0 = floor((x0 - CX) / 16) as i64;
-    let j0 = floor((y0 - CY) / 16) as i64;
-    for j in 0..9 {
-        for i in 0..11 {
-            let tx = (i0 + i) * 16;
-            let ty = (j0 + j) * 16;
-            let inside = tx >= 0 && ty >= 0 && tx < 400 && ty < 260;
-            let light = (i0 + i + j0 + j) % 2 == 0;
-            let col = if !inside { "#99693b" } else if light { "#e3c38f" } else { "#d9b57c" };
-            rect(tx, ty, 16.1, 16.1, col);
-            if inside {
-                // Crisp sandstone flagstone seam lines
-                line_w(tx, ty, tx + 16, ty, "rgba(145,102,52,0.32)", 0.55);
-                line_w(tx, ty, tx, ty + 16, "rgba(145,102,52,0.32)", 0.55);
-                // Occasional LEGO stud pads or desert pebble details
-                let h = abs(((tx * 73 + ty * 151) / 16) % 7);
-                if h == 0 {
-                    ell(tx + 5, ty + 6, 1.4, 1.4, "#c99f65");
-                    ell(tx + 4.7, ty + 5.7, 1.0, 1.0, "#edd09f");
-                }
-                if h == 3 {
-                    round_rect(tx + 8, ty + 4, 4.5, 3.0, 0.8, "#cfa870");
-                }
-                if h == 5 {
-                    // Faint desert moisture vaporator shadow streak across flagstone
-                    quad(tx + 2, ty + 10, tx + 13, ty + 14, tx + 14, ty + 15.5, tx + 3, ty + 11.5, "rgba(122,82,38,0.16)");
-                }
-            } else {
-                // Adobe cantina outer rim walls
-                rect(tx + 2, ty + 2, 12, 12, "#8a5c32");
+let ZOOM = 0.92;
+let LEAN = 0.95;      // the camera's height above the ground, in radians
+
+// Is something near enough to this camera to be worth drawing?
+fn in_view(x: f64, y: f64, x0: f64, y0: f64, r: f64) -> bool {
+    return abs(x - x0) < 95 + r && abs(y - y0) < 76 + r;
+}
+
+fn draw_world(x0: f64, y0: f64, t: f64) {
+    shape3(BLOCK, 200, 130, -7, 900, 760, 6, "#3fa9d6", WAVES);
+    shape3(BLOCK, 200, 130, -3.4, 412, 272, 5, "#f3dca0", GRAIN);
+    for j in 13 {
+        for i in 20 {
+            let x = i * 20 + 10.0;
+            let y = j * 20 + 10.0;
+            if !in_view(x, y, x0, y0, 10) { continue; }
+            shape3(BLOCK, x, y, -1, 19.96, 19.96, 2, if (i + j) % 2 == 0 { "#8fd064" } else { "#84c65b" }, GRAIN);
+            // Flowers and tufts.
+            let k = scenic_seed(i * 13 + j * 7);
+            for n in 2 {
+                let fx = x - 7 + 14 * scenic_seed(i + j * 31 + n * 57);
+                let fy = y - 7 + 14 * scenic_seed(i * 3 + j * 17 + n * 91);
+                if k < 0.6 { shape3(ROCK, fx, fy, 0.6, 1.8, 1.8, 1.4, if n == 0 { "#fff3a8" } else { "#ff9ec1" }); }
+                else { shape3(CONE, fx, fy, 1, 1.4, 1.4, 3, "#5aa548"); }
             }
         }
     }
-
-    // Thick sunlit sandstone cantina courtyard border wall
-    box(0.5, 0.5, 399.0, 259.0, "#7d5128");
-    box(2.5, 2.5, 395.0, 255.0, "#f2d8a7");
-
-    // Crossed polished Tatooine bazaar walkways
-    rect(0, 124, 400, 12, "#c79e65");
-    rect(0, 125.5, 400, 9, "#f0d9ad");
-    rect(194, 0, 12, 260, "#c79e65");
-    rect(195.5, 0, 9, 260, "#f0d9ad");
-
-    // Sunken Mos Eisley speeder landing pad / blue-tiled courtyard fountain
-    ell(110, 170, 27, 15, "#a87e49");
-    ell(110, 170, 23.5, 12.5, "#2d6cb5");
-    ell(110, 170, 19.5, 9.8, "#4da6eb");
-    ell(106, 167, 9.0, 3.8, "rgba(255,255,255,0.28)");
-    ring_w(110, 170, 11.0, "rgba(255,240,200,0.45)", 0.7, 2.0, 2.0);
-
-    // LEGO Tatooine cantina domes (tree=true) & cargo crates / moisture vaporators (tree=false)!
-    for r in ROCKS {
-        // Long warm sunlit desert shadow cast diagonally
-        opacity(0.28);
-        ell(r.x + 3.4, r.y + 4.2, r.r * 1.05, r.r * 0.92, "#4d2f14");
-        opacity(1.0);
-        if r.tree {
-            // Sunlit adobe Tatooine cantina dome turret with LEGO cap stud
-            ell(r.x, r.y, r.r + 0.7, r.r + 0.7, "#6e4621");
-            ell(r.x, r.y, r.r, r.r, "#d9b078");
-            ell(r.x - r.r * 0.14, r.y - r.r * 0.18, r.r * 0.78, r.r * 0.78, "#efd3a3");
-            ell(r.x - r.r * 0.25, r.y - r.r * 0.28, r.r * 0.42, r.r * 0.42, "#faebd0");
-            // Top LEGO dome stud & sensor antenna
-            ell(r.x, r.y, r.r * 0.26, r.r * 0.26, "#b5864e");
-            ell(r.x - 0.3, r.y - 0.3, r.r * 0.18, r.r * 0.18, "#f2d8a7");
-            ring_w(r.x, r.y, r.r * 0.68, "rgba(122,82,38,0.35)", 0.65);
-        } else {
-            // LEGO Star Wars metallic cargo crate / moisture vaporator hub
-            let s = r.r * 0.88;
-            round_rect(r.x - s - 0.6, r.y - s - 0.6, s * 2 + 1.2, s * 2 + 1.2, 1.8, "#303647");
-            round_rect(r.x - s, r.y - s, s * 2, s * 2, 1.4, "#7e89a3");
-            round_rect(r.x - s + 1.2, r.y - s + 1.2, s * 2 - 2.4, s * 2 - 2.4, 0.9, "#a3aec7");
-            // 4 iconic LEGO studs on top of the crate!
-            let o = s * 0.42;
-            for sx in 2 {
-                for sy in 2 {
-                    let px = r.x + (if sx == 0 { -o } else { o });
-                    let py = r.y + (if sy == 0 { -o } else { o });
-                    ell(px + 0.3, py + 0.4, 1.35, 1.35, "#59637a");
-                    ell(px, py, 1.25, 1.25, "#c9d4eb");
-                }
-            }
-            // Glowing cyan energy core in center of the big courtyard vaporator
-            if r.r >= 8.0 {
-                ell(r.x, r.y, 2.2, 2.2, "#45e6ff");
-                ell(r.x, r.y, 1.1, 1.1, WHITE);
-            }
+    // Two paths that cross in the middle.
+    shape3(BLOCK, 200, 130, 0.1, 400, 13, 0.6, "#e8c98d", GRAIN);
+    shape3(BLOCK, 200, 130, 0.12, 13, 260, 0.6, "#e8c98d", GRAIN);
+    if in_view(110, 170, x0, y0, 30) {
+        shape3(DRUM, 110, 170, 0.2, 60, 38, 1, "#f3dca0", GRAIN);
+        shape3(DRUM, 110, 170, 0.5, 54, 33, 1, "#3fa9d6", WAVES);
+        for i in 3 {
+            let a = t * 0.5 + i * 2.1;
+            push3(110 + 16 * cos(a), 170 + 9 * sin(a), 1.4, atan2(9 * cos(a), -16 * sin(a)));
+            shape3(BALL, 0, 0, 0.6, 5, 3.4, 3, "#ffffff");
+            shape3(BALL, 2.2, 0, 2.6, 2.4, 2.2, 2.2, "#ffffff");
+            shape3(CONE, 3.8, 0, 2.5, 1.2, 1.2, 1.6, "#ff9d3c", 0, 0, 0, PI / 2);
+            pop3();
         }
+    }
+    let roofs = ["#d9574a", "#3f86c9", "#e39a35", "#8a63c4"];
+    for i in ROCKS.len {
+        let r = ROCKS[i];
+        if !in_view(r.x, r.y, x0, y0, r.r + 10) { continue; }
+        if r.tree {
+            lodge3(r.x, r.y, 0, r.r * 0.16, roofs[i % 4]);
+        } else if i == 0 {
+            // The fountain in the square.
+            shape3(DRUM, r.x, r.y, 1.6, 18, 18, 4, "#d8dcea", GRAIN);
+            shape3(DRUM, r.x, r.y, 3.4, 15, 15, 1, "#59c2ec", WAVES);
+            shape3(DRUM, r.x, r.y, 5, 4, 4, 9, "#d8dcea");
+            shape3(DRUM, r.x, r.y, 9.6, 9, 9, 1.4, "#d8dcea");
+            for k in 8 {
+                let u = (t * 1.2 + k * 0.125) % 1.0;
+                let a = k * PI / 4;
+                shape3(ROCK, r.x + cos(a) * 7 * u, r.y + sin(a) * 7 * u, 11 + 10 * u * (1 - u) - 6 * u * u, 1.6, 1.6, 1.8, "#d6f4ff");
+            }
+        } else {
+            for k in 3 { shape3(ROCK, r.x + (k - 1) * r.r * 0.5, r.y + (k % 2) * 2, 2.4, r.r * 1.3, r.r * 1.3, r.r + k, "#a3a7b8", GRAIN, k + i); }
+        }
+    }
+    for i in 90 {
+        // Trees, hay and sheep, clear of the ring that the players walk.
+        let x = 16 + 368 * scenic_seed(i + 11);
+        let y = 14 + 232 * scenic_seed(i + 333);
+        let ring = hypot((x - 200) / 130, (y - 130) / 70);
+        if !in_view(x, y, x0, y0, 8) || (ring > 0.74 && ring < 1.3) || abs(x - 200) < 14 || abs(y - 130) < 14 { continue; }
+        if hypot((x - 110) / 36, (y - 170) / 26) < 1 { continue; }
+        let k = scenic_seed(i + 71);
+        if k < 0.5 {
+            pine3(x, y, 0, 0.9 + k);
+        } else if k < 0.75 {
+            shape3(DRUM, x, y, 4, 8, 8, 9, "#eec35a", GRAIN, k * 9, PI / 2);
+            shape3(DRUM, x, y, 4, 4, 4, 9.3, "#d9a63f", 0, k * 9, PI / 2);
+        } else {
+            push3(x + 3 * sin(t * 0.4 + i), y, 0, k * 20 + 0.4 * sin(t * 0.7 + i));
+            shape3(ROCK, 0, 0, 4, 8, 5.6, 5.6, "#ffffff", GRAIN);
+            shape3(ROUND, 4.4, 0, 5, 3, 2.6, 3, "#4a4458");
+            for s in 4 { rod3(s / 2 * 4 - 2.0, s % 2 * 3 - 1.5, 2.4, s / 2 * 4 - 2.0, s % 2 * 3 - 1.5, 0, 0.5, "#4a4458"); }
+            pop3();
+        }
+    }
+    for i in 34 {
+        // Pines round the edge of the island.
+        let a = i * PI / 17;
+        let x = 200 + 192 * clamp(1.3 * cos(a), -1.0, 1.0);
+        let y = 130 + 122 * clamp(1.3 * sin(a), -1.0, 1.0);
+        if in_view(x, y, x0, y0, 8) { pine3(x, y, 0, 1.1 + 0.5 * scenic_seed(i)); }
     }
 }
 
-// Colorful stylized blocky LEGO mini-figure hero (Blue Jedi with cyan saber / Orange Rebel Pilot).
-fn draw_minifig(g: Guy, jedi: bool, name: const u8[:], time: f64) {
-    let bob = sin(time * 12.0 + (if jedi { 0.0 } else { 2.0 })) * 0.4;
-    // Desert ground shadow
-    opacity(0.32);
-    ell(g.x + 1.4, g.y + 3.2, 6.2, 4.0, "#4a2c12");
-    opacity(1.0);
-
-    save();
-    translate(g.x, g.y + bob);
-    rotate(g.dir);
-
-    if jedi {
-        // ---- Blue Jedi LEGO Minifigure with glowing cyan lightsaber! ----
-        // Blocky LEGO shoulders & cobalt-blue Jedi tunic
-        round_rect(-3.6, -5.6, 7.2, 11.2, 1.5, "#0f1c38");
-        round_rect(-2.8, -4.8, 5.6, 9.6, 1.1, "#2570e8");
-        // Light Jedi shoulder highlight & tan sash stripe
-        rect(-1.8, -4.4, 3.2, 8.8, "#4592ff");
-        rect(-2.6, -1.2, 5.2, 2.4, "#8c572b");
-
-        // Blocky LEGO yellow C-hands reaching forward
-        ell(3.8, -4.0, 1.6, 1.5, "#1a1410");
-        ell(3.8, -4.0, 1.1, 1.0, "#ffd83d");
-        ell(4.0, 4.0, 1.6, 1.5, "#1a1410");
-        ell(4.0, 4.0, 1.1, 1.0, "#ffd83d");
-
-        // Silver lightsaber hilt & glowing cyan plasma blade!
-        rect(3.2, 3.0, 3.2, 1.6, "#c2ccde");
-        additive(true);
-        line_w(6.2, 3.8, 17.5, 5.6, "rgba(72,224,255,0.48)", 4.2);
-        line_w(6.2, 3.8, 17.5, 5.6, "#57e6ff", 2.0);
-        additive(false);
-        line_w(6.2, 3.8, 17.2, 5.5, WHITE, 0.9);
-
-        // Classic cylindrical yellow LEGO head & swept dark Jedi hairpiece
-        ell(0.0, 0.0, 3.9, 3.9, "#1c1510");
-        ell(0.0, 0.0, 3.1, 3.1, "#ffd83d");
-        arc_fill(-0.2, 0.0, 3.2, 1.5, 4.8, "#52321b");
-        // Iconic LEGO head stud top glint
-        ell(-0.4, 0.0, 1.4, 1.4, "#6b4326");
-        ell(-0.7, -0.3, 0.65, 0.65, "#9c673e");
+fn draw_hero(g: Guy, first: bool) {
+    push3(g.x, g.y, 0, g.dir, 0, 0, 1.15);
+    let phase = (g.x + g.y) * 0.35;
+    if first {
+        scout3(phase, "#2f7de0", "#5fb2ff", false);
+        shape3(CONE, -0.4, 0, 16, 5, 5, 5, "#ffd45c");
     } else {
-        // ---- Orange Rebel Pilot LEGO Minifigure ----
-        // Blocky LEGO orange flight suit torso & white harness vest
-        round_rect(-3.6, -5.6, 7.2, 11.2, 1.5, "#2b1208");
-        round_rect(-2.8, -4.8, 5.6, 9.6, 1.1, "#f26b21");
-        rect(-2.0, -3.6, 4.0, 7.2, "#f0f3fa");
-        // Tiny chest life-support control panel
-        rect(-1.2, -1.6, 2.4, 3.2, "#394259");
-        rect(-0.5, -1.0, 1.0, 1.0, "#ff4757");
-
-        // Blocky black flight gloves & silver Rebel blaster
-        ell(3.8, -4.0, 1.5, 1.4, "#1e2230");
-        ell(3.8, 4.0, 1.5, 1.4, "#1e2230");
-        rect(4.2, -4.6, 4.2, 1.3, "#363c4d");
-        rect(6.5, -4.4, 1.6, 0.8, "#9aa5bd");
-
-        // Iconic white Rebel Pilot flight helmet with crimson crest & amber visor!
-        ell(0.0, 0.0, 4.2, 4.2, "#1c2030");
-        ell(0.0, 0.0, 3.4, 3.4, "#f5f7ff");
-        // Crimson squadron stripe along center of helmet
-        rect(-3.2, -0.75, 5.2, 1.5, "#e03144");
-        // Tinted orange-gold flight visor across front
-        arc_fill(0.4, 0.0, 3.0, -0.95, 0.95, "#ffb833");
-        ell(1.4, -0.6, 0.7, 0.7, "#fff4bd");
+        scout3(phase, "#ee6a2c", "#ff9c50", false);
+        for s in 2 { shape3(CONE, -0.6, s * 5 - 2.5, 15, 2.6, 2.6, 4, "#fff2dc"); }
     }
-    restore();
+    pop3();
+    hoop3(g.x, g.y, 0.8, 7, 0.45, if first { "#5fc4ff" } else { "#ffa14f" }, NEON);
+}
 
-    // Crisp pill-backed P1 / P2 badge floating cleanly above minifigure
-    let accent = if jedi { "#45d4ff" } else { "#ff9f43" };
-    round_rect(g.x - 6.8, g.y - 16.4, 13.6, 6.4, 1.8, "rgba(12,14,24,0.84)");
-    line_w(g.x - 5.2, g.y - 16.0, g.x + 5.2, g.y - 16.0, accent, 0.55);
-    label(name, g.x, g.y - 14.8, WHITE, 4.1, 1.0);
+fn tag(g: Guy, name: const u8[:], c: const u8[:]) {
+    let x = screen3(0, g.x, g.y, 24);
+    let y = screen3(1, g.x, g.y, 24);
+    round_rect(x - 6, y - 5, 12, 6.6, 2, "rgba(18,24,52,0.90)");
+    label(name, x, y - 3.8, c, 4.4, 1);
 }
 
 // Show the world with its centre on (x0, y0), keeping only the side of the screen where
-// side * (distance along the normal) is positive. The clip is done before moving anything.
-fn draw_view(x0: f64, y0: f64, nx: f64, ny: f64, side: f64, clipped: bool, time: f64) {
+// side * (distance along the normal) is positive. The clip is done before drawing anything.
+fn draw_view(x0: f64, y0: f64, nx: f64, ny: f64, side: f64, clipped: bool, t: f64) {
     save();
     if clipped {
         let px = -ny * 400;
@@ -258,42 +204,21 @@ fn draw_view(x0: f64, y0: f64, nx: f64, ny: f64, side: f64, clipped: bool, time:
         let oy = -side * ny * 400;
         clip_out_quad(CX + px, CY + py, CX - px, CY - py, CX - px + ox, CY - py + oy, CX + px + ox, CY + py + oy);
     }
-    save();
-    translate(CX - x0, CY - y0);
-    draw_world(x0, y0);
-    draw_minifig(w.a, true, "P1", time);
-    draw_minifig(w.b, false, "P2", time);
-    restore();
-    // Crisp colored viewport rim indicating each player's half when split
-    if clipped {
-        box(0.5, 0.5, 159, 99, if side < 0 { "#45d4ff" } else { "#ff9f43" });
-    }
+    scene3(t, 0, LEAN, ZOOM, "#8fd3ee", "#8fd3ee", x0, y0, 0, 1200);
+    draw_world(x0, y0, t);
+    draw_hero(w.a, true);
+    draw_hero(w.b, false);
+    finish3();
+    tag(w.a, "P1", "#7ccbff");
+    tag(w.b, "P2", "#ffb26e");
     restore();
 }
 
-// Glossy metallic LEGO Star Wars angled split-screen divider bar!
-fn draw_metallic_divider(nx: f64, ny: f64, thickness: f64) {
-    let px2 = -ny * 200.0;
-    let py2 = nx * 200.0;
-    // Outer dark bevel shadow
-    let s = (thickness + 2.2) * 0.5;
-    quad(CX + px2 - nx * s, CY + py2 - ny * s, CX - px2 - nx * s, CY - py2 - ny * s,
-         CX - px2 + nx * s, CY - py2 + ny * s, CX + px2 + nx * s, CY + py2 + ny * s, "#101422");
-    // Brushed steel gunmetal core
-    let m = (thickness + 0.8) * 0.5;
-    quad(CX + px2 - nx * m, CY + py2 - ny * m, CX - px2 - nx * m, CY - py2 - ny * m,
-         CX - px2 + nx * m, CY - py2 + ny * m, CX + px2 + nx * m, CY + py2 + ny * m, "#6c7894");
-    // Bright glossy chrome highlight streak
-    let h = max(0.35, thickness * 0.36);
-    quad(CX + px2 - nx * h, CY + py2 - ny * h, CX - px2 - nx * h, CY - py2 - ny * h,
-         CX - px2 + nx * h, CY - py2 + ny * h, CX + px2 + nx * h, CY + py2 + ny * h, "#f2f7ff");
-
-    // Gleaming metallic center hub rivet at (CX, CY)
-    if thickness > 0.6 {
-        ell(CX, CY, 3.0, 3.0, "#101422");
-        ell(CX, CY, 2.2, 2.2, "#9ca9c7");
-        ell(CX - 0.45, CY - 0.45, 0.9, 0.9, WHITE);
-    }
+fn divider(nx: f64, ny: f64, open: f64) {
+    let px = -ny * 200;
+    let py = nx * 200;
+    line_w(CX + px, CY + py, CX - px, CY - py, "#141a38", 3.4 * open);
+    line_w(CX + px, CY + py, CX - px, CY - py, "#ffffff", 1.7 * open);
 }
 
 fn keep_in_world(x: f64, y: f64) -> Guy {
@@ -305,52 +230,44 @@ export "dynamic-split-screen" fn draw(time: f64, dt: f64, px: f64, py: f64, hove
     let reach = number_control("reach", 60);
     let steps, reset = advance(time, dt, LOOP);
     if reset { w = World {}; }
-    for i in steps {
-        step();
-    }
+    for i in steps { step(); }
 
-    let dx = w.b.x - w.a.x;
-    let dy = w.b.y - w.a.y;
+    // The camera leans, so a step down the board covers less of the screen than a step across.
+    let across = ZOOM;
+    let down = ZOOM * sin(LEAN);
+    let dx = (w.b.x - w.a.x) * across;
+    let dy = (w.b.y - w.a.y) * down;
     let d = hypot(dx, dy);
     // The line between the players, and the line across the screen at right angles to it.
     let nx = if d > 0.001 { dx / d } else { 1.0 };
     let ny = if d > 0.001 { dy / d } else { 0.0 };
+    let t = sim_time();
+    let split = !dynamic || d > reach;
 
-    let sim_t = sim_time();
-    var is_split = false;
-
-    if dynamic {
-        if d <= reach {
-            // Close: one view, centred between them.
-            let m = keep_in_world((w.a.x + w.b.x) / 2, (w.a.y + w.b.y) / 2);
-            draw_view(m.x, m.y, nx, ny, 1, false, sim_t);
-        } else {
-            is_split = true;
-            // Apart: each half is centred so its player sits reach/2 from the middle of the
-            // screen, exactly where it was while the two shared one view. Nothing jumps.
-            let off = reach / 2;
-            let ca = keep_in_world(w.a.x + nx * off, w.a.y + ny * off);
-            let cb = keep_in_world(w.b.x - nx * off, w.b.y - ny * off);
-            draw_view(ca.x, ca.y, nx, ny, -1, true, sim_t);
-            draw_view(cb.x, cb.y, nx, ny, 1, true, sim_t);
-            // Glossy metallic dynamic divider fades in smoothly as the split opens.
-            let t = min(1.0, (d - reach) / 14.0) * 1.8;
-            draw_metallic_divider(nx, ny, t);
-        }
+    if !split {
+        // Close: one view, centred between them.
+        let m = keep_in_world((w.a.x + w.b.x) / 2, (w.a.y + w.b.y) / 2);
+        draw_view(m.x, m.y, nx, ny, 1, false, t);
+    } else if dynamic {
+        // Apart: each half is centred so its player sits reach/2 from the middle of the
+        // screen, exactly where it was while the two shared one view. Nothing jumps.
+        let ox = nx * reach / 2 / across;
+        let oy = ny * reach / 2 / down;
+        let ca = keep_in_world(w.a.x + ox, w.a.y + oy);
+        let cb = keep_in_world(w.b.x - ox, w.b.y - oy);
+        draw_view(ca.x, ca.y, nx, ny, -1, true, t);
+        draw_view(cb.x, cb.y, nx, ny, 1, true, t);
+        divider(nx, ny, min(1.0, (d - reach) / 14.0));
     } else {
-        is_split = true;
         // Fixed: always a vertical split, player one on the left.
-        let ca = keep_in_world(w.a.x + 40, w.a.y);
-        let cb = keep_in_world(w.b.x - 40, w.b.y);
-        draw_view(ca.x, ca.y, 1, 0, -1, true, sim_t);
-        draw_view(cb.x, cb.y, 1, 0, 1, true, sim_t);
-        draw_metallic_divider(1.0, 0.0, 1.8);
+        let ca = keep_in_world(w.a.x + 40 / across, w.a.y);
+        let cb = keep_in_world(w.b.x - 40 / across, w.b.y);
+        draw_view(ca.x, ca.y, 1, 0, -1, true, t);
+        draw_view(cb.x, cb.y, 1, 0, 1, true, t);
+        divider(1, 0, 1);
     }
 
-    // Crisp compact dark-pill camera state badge in top-left corner
-    round_rect(3.5, 3.0, 44.0, 7.2, 2.0, "rgba(10,12,22,0.82)");
-    let badge_col = if !dynamic { "#ffba6b" } else if is_split { "#5ee6ff" } else { MOSS };
-    line_w(5.5, 3.4, 45.5, 3.4, badge_col, 0.55);
-    label(if !dynamic { "FIXED SPLIT" } else if is_split { "DYNAMIC SPLIT" } else { "SHARED VIEW" },
-          25.5, 4.9, badge_col, 3.5, 1.0);
+    let c = if !dynamic { "#ffba6b" } else if split { "#7ce9ff" } else { "#8df5b0" };
+    round_rect(3, 3, 46, 8.6, 2.2, "rgba(18,24,52,0.90)");
+    label(if !dynamic { "FIXED SPLIT" } else if split { "SPLIT VIEW" } else { "ONE VIEW" }, 26, 5.2, c, 4.4, 1);
 }

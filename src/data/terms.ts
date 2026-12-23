@@ -1243,7 +1243,7 @@ export const TERMS: Term[] = [
     kw: "strategy RTS map explored visible unknown memory Warcraft",
     short:
       "Leave an explored area and compare it with untouched darkness. One mask stores what you know and another records what you can see now.",
-    body: "Strategy games keep two layers over the map. Tiles in sight are drawn normally. Tiles you have explored but cannot currently see stay dimly visible, so you remember the terrain but not who is standing on it. Unexplored tiles stay black. The route restarts with a fresh map each loop.",
+    body: "Strategy games keep two layers over the map. Tiles in sight are drawn in full light. Tiles you have explored but cannot currently see stay dimly visible, so you remember the terrain but not who is standing on it: the raiders on this map only show inside the ring. Unexplored tiles stay under cloud. The route restarts with a fresh map each loop.",
     prompt: "Wait for the second corner, then switch memory off. Which part of the map disappears?",
     controls: [toggle("memory", "Remember tiles")],
     related: ["vision-cone", "shadow-casting"],
@@ -2396,10 +2396,10 @@ export const TERMS: Term[] = [
     kw: "multiplayer online network netcode lag latency ping hit registration hitreg shot miss shooting hitscan rewind favor the shooter server hitbox Counter-Strike Half-Life Source",
     short:
       "Watch the target move between the click and the server reply. Rewinding its hitbox lets the server test the position the player saw.",
-    body: "You see another player as they were half a ping ago, and your shot needs another half to reach the server. So when the server checks your shot, the target is a whole ping further along. Aim exactly at the target on your screen, and at 200 ms you miss anything that is moving. Valve’s Half-Life and the games built on it, Counter-Strike among them, solve this on the server, and Valve has written down how. The server keeps a short history of every player’s position. When a shot arrives, the server works out when the shooter fired, which is the arrival time minus the shooter’s latency (and interpolation delay), moves every hitbox back to that moment, runs the hit test, and puts everything back. The hit is judged in the world as the shooter saw it. The cost goes to the target: with a high-ping shooter, a player who already ran behind a corner can still be shot there. In the demo, the pink character is the real target, the blue ring is what your screen shows, and the blue cross is where you aimed. The server tests the dashed box. Without compensation it is drawn where the target is when the shot arrives, in red. With it, the server moves the box back to the blue ring, in yellow. Lower the ping to zero and the two boxes are the same.",
+    body: "You see another player as they were half a ping ago, and your shot needs another half to reach the server. So when the server checks your shot, the target is a whole ping further along. Aim exactly at the target on your screen, and at 200 ms you miss anything that is moving. Valve’s Half-Life and the games built on it, Counter-Strike among them, solve this on the server, and Valve has written down how. The server keeps a short history of every player’s position. When a shot arrives, the server works out when the shooter fired, which is the arrival time minus the shooter’s latency (and interpolation delay), moves every hitbox back to that moment, runs the hit test, and puts everything back. The hit is judged in the world as the shooter saw it. The cost goes to the target: with a high-ping shooter, a player who already ran behind a corner can still be shot there. In the demo the shot is a snowball. The pink runner is the real target, the blue runner is what your screen shows, and the blue cross is where you aimed. The server tests the frame. Without compensation it stands where the target is when the shot arrives, in red. With it, the server moves the frame back to the blue cross, in yellow. Lower the ping to zero and the two boxes are the same.",
     prompt:
       "Turn lag compensation off at 200 ms and watch a few shots. Now lower the ping bit by bit. At what ping does the shot start to land again without compensation?",
-    hint: "Each shot flies for half a ping before the server tests it. Look for HIT or MISS at the bottom right.",
+    hint: "Each snowball flies for half a ping before the server tests it. Look for HIT or MISS at the bottom right.",
     controls: [range("ping", "Ping (ms)", 0, 400, 10, 200), toggle("comp", "Lag compensation")],
     related: ["hitbox", "client-prediction", "snapshot-interpolation", "bullet-hell-hitbox", "tunneling"],
   },
@@ -3559,9 +3559,9 @@ export const TERMS: Term[] = [
     kw: "recharging shield regenerating health regen recharge delay cover shooter halo call of duty energy shield health bar fight rhythm",
     short:
       "Watch the delay after the last hit. A fresh hit restarts the countdown while a quiet interval lets the shield refill.",
-    body: "Halo gives the player a shield over their health. Damage is taken by the shield first, and only what is left over reaches the health. This is how you build it. Keep two numbers, and a timer that stores the moment of the last hit. Every hit empties the shield, then the health, and sets the timer to now. Each step, if the time since the last hit is longer than the delay, add to the shield at the recharge rate, up to its maximum. Health gets no such rule. The delay is the whole design. While the shield is empty and the delay is running, the player is fragile, so they run for cover. Once the shield is back they can step out again. Fights become bursts with retreats between them, and a pause in the shooting is worth as much as a pickup. The strip at the bottom shows both bars over time: shield on top, health under it. Switch to the plain bar and the same hits wear down one bar for good, so the player is down by the second trip out. Raise the delay and the shield has not come back by the second trip. Raise the rate and the wait gets shorter. Halo also has health packs and different shield rules between games, so treat these numbers as one way to set it up.",
+    body: "Halo gives the player a shield over their health. Damage is taken by the shield first, and only what is left over reaches the health. This is how you build it. Keep two numbers, and a timer that stores the moment of the last hit. Every hit empties the shield, then the health, and sets the timer to now. Each step, if the time since the last hit is longer than the delay, add to the shield at the recharge rate, up to its maximum. Health gets no such rule. The delay is the whole design. While the shield is empty and the delay is running, the player is fragile, so they run for cover. Once the shield is back they can step out again. Fights become bursts with retreats between them, and a pause in the shooting is worth as much as a pickup. The chart at the bottom shows both bars over time: shield on top, health under it. Switch to the plain bar and the same hits wear down one bar for good, so the player is down by the second trip out. Raise the delay and the shield has not come back by the second trip. Raise the rate and the wait gets shorter. Halo also has health packs and different shield rules between games, so treat these numbers as one way to set it up.",
     prompt:
-      "Watch the shield bar and the strip below it through two trips out from behind the wall. Raise the delay to 6 and see what the second trip costs. Then switch to a plain health bar and run the same two trips.",
+      "Watch the shield bar and the chart beside it through two trips out from behind the wall. Raise the delay to 6 and see what the second trip costs. Then switch to a plain health bar and run the same two trips.",
     controls: [
       toggle("regen", "Recharging shield", true),
       range("delay", "Delay (s)", 0.5, 6, 0.5, 3),
@@ -5725,10 +5725,10 @@ export const TERMS: Term[] = [
     game: "The Swapper",
     short:
       "Two robots get exactly the same movement commands. A wall changes their spacing enough to press both switches together.",
-    body: "Send the same requested displacement to both robots, then test each against its own corridor. The upper one loses the part of its rightward move that would cross the wall. The lower one keeps going. When the input reverses, both travel left by the same amount, preserving the gap. A shared collision result makes both stop together, which prevents this puzzle from working.",
+    body: "Send the same requested step to both robots, then test each against its own corridor. The upper one loses the part of its rightward move that would cross the wall. The lower one keeps going. When the input reverses, both travel left by the same amount, preserving the gap. A shared collision result makes both stop together, which prevents this puzzle from working.",
     prompt:
       "Watch the return trip with the wall at 87. Move it ten units to the left. Can the two robots still light their plates at the same time?",
-    hint: "The doors turn mint when both plates are occupied.",
+    hint: "The doors turn green when both plates are held.",
     related: ["ghost-collisions", "loop-memory", "lockstep"],
     controls: [
       toggle("local", "Separate collisions", true),
