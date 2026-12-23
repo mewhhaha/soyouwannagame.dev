@@ -233,6 +233,19 @@ main {
   }
 }
 
+@media (max-width: 22rem) {
+  .masthead-start {
+    gap: 0;
+  }
+  .logo img {
+    inline-size: 1.75rem;
+    block-size: 1.75rem;
+  }
+  .logo-name {
+    font-size: 1rem;
+  }
+}
+
 .icon-button {
   display: inline-grid;
   place-items: center;
@@ -1674,6 +1687,241 @@ canvas.demo {
   border-width: 1px;
   border-radius: 1rem;
 }
+/* ---------- touch controls ---------- */
+.play-button {
+  background: var(--plate);
+  color: var(--plate-ink);
+}
+.play-button:hover {
+  background: var(--plate);
+}
+.play-button[aria-pressed="true"] {
+  background: #2b2f3c;
+  color: #fff;
+}
+@media not (pointer: coarse) {
+  .play-button {
+    display: none;
+  }
+}
+@media (pointer: coarse) and ((max-width: 40rem) or (max-height: 30rem)) {
+  .chrome-row:has(.play-button) .time {
+    display: none;
+  }
+}
+@media (pointer: coarse) and (max-width: 24rem) {
+  .chrome-row:has(.play-button) :is(a.chrome-button, .chrome-end .chrome-button) {
+    display: none;
+  }
+}
+/* While playing, dragging on the picture aims instead of scrolling the page. */
+.player.touching canvas.demo {
+  touch-action: none;
+}
+html:has(.touch:popover-open) {
+  overflow: hidden;
+}
+.touch {
+  position: fixed;
+  inset: auto 0 0;
+  inline-size: 100%;
+  max-inline-size: none;
+  /* Everything under the player, up to a comfortable reach. */
+  block-size: min(20rem, max(11rem, 100dvb - var(--masthead) - 62.5vw - 4.25rem));
+  margin: 0;
+  padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom));
+  border: 0;
+  background: #11131a;
+  color: #fff;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.touch:popover-open {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.touch-tip {
+  text-align: center;
+  text-wrap: balance;
+  color: #d7dded;
+}
+.touch-row {
+  flex: 1;
+  min-block-size: 0;
+  container-type: size;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.touch-row.solo {
+  justify-content: center;
+}
+.touch-stick {
+  position: relative;
+  flex: none;
+  inline-size: min(11rem, 100cqb, 46cqi);
+  block-size: min(11rem, 100cqb, 46cqi);
+  border-radius: 50%;
+  background: #2b2f3c;
+  touch-action: none;
+}
+.touch-stick.move-x {
+  block-size: min(6rem, 100cqb);
+  border-radius: 3rem;
+}
+.touch-stick.move-y {
+  inline-size: 6rem;
+  border-radius: 3rem;
+}
+.arrow {
+  inline-size: 2rem;
+  block-size: 2rem;
+  pointer-events: none;
+}
+.arrow.left {
+  rotate: -90deg;
+}
+.arrow.right {
+  rotate: 90deg;
+}
+.arrow.down {
+  rotate: 180deg;
+}
+.touch-stick .arrow {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+}
+.touch-stick .left {
+  inset-inline: 0.75rem auto;
+}
+.touch-stick .right {
+  inset-inline: auto 0.75rem;
+}
+.touch-stick .up {
+  inset-block: 0.625rem auto;
+}
+.touch-stick .down {
+  inset-block: auto 0.625rem;
+}
+[data-held~="left"] > .left,
+[data-held~="right"] > .right,
+[data-held~="up"] > .up,
+[data-held~="down"] > .down {
+  color: var(--plate);
+}
+.touch-buttons {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+}
+.touch-button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  inline-size: min(5.25rem, 100cqb, 23cqi);
+  block-size: min(5.25rem, 100cqb, 23cqi);
+  padding: 0.25rem;
+  border: 0;
+  border-radius: 50%;
+  background: #2b2f3c;
+  color: #fff;
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.15;
+  touch-action: none;
+}
+/* The main action sits outermost, where the thumb rests. */
+.touch-buttons .touch-button:last-child {
+  background: var(--plate);
+  color: var(--plate-ink);
+}
+.touch-button:only-child {
+  inline-size: min(7rem, 100cqb);
+  block-size: min(7rem, 100cqb);
+  font-size: 1.0625rem;
+}
+.touch-button[data-held] {
+  scale: 0.92;
+  box-shadow: 0 0 0 0.25rem #fff;
+}
+.touch-close {
+  display: none;
+  position: absolute;
+  inset: calc(0.5rem + env(safe-area-inset-top)) 0.5rem auto auto;
+  place-items: center;
+  inline-size: 2.75rem;
+  block-size: 2.75rem;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(17 19 26 / 0.8);
+  color: #fff;
+}
+.player.fullscreen .touch-close {
+  display: grid;
+}
+/* Beside a wide player only the strip along the bottom is free. */
+@media (min-width: 63.5rem) {
+  .touch {
+    block-size: 13rem;
+    padding-inline: 3rem;
+  }
+}
+/* Sideways, or full screen: the demo fills the screen and the controls float over its edges. */
+@media (max-height: 30rem) and (orientation: landscape) {
+  .player.touching {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    display: grid;
+    place-items: center;
+    inline-size: auto !important;
+    max-inline-size: none;
+    margin: 0 !important;
+    border-radius: 0;
+  }
+  .player.touching .screen {
+    inline-size: min(100vw, 160dvb);
+    block-size: auto;
+    aspect-ratio: 8 / 5;
+  }
+  .player.touching .chrome {
+    display: none;
+  }
+  .touch {
+    inset: 0;
+    block-size: 100%;
+    background: none;
+    pointer-events: none;
+  }
+  .touch-row {
+    align-items: end;
+  }
+  .touch :is(.touch-stick, .touch-button, .touch-close) {
+    pointer-events: auto;
+  }
+  .touch-stick {
+    inline-size: min(9.5rem, 50cqb);
+    block-size: min(9.5rem, 50cqb);
+  }
+  .touch :is(.touch-stick, .touch-button) {
+    opacity: 0.82;
+  }
+  .touch-tip {
+    align-self: center;
+    padding: 0.25rem 0.75rem;
+    border-radius: 1rem;
+    background: rgb(17 19 26 / 0.8);
+  }
+  .touch-close {
+    display: grid;
+  }
+}
 /* On phones the hint moves down beside the lesson's text. */
 @media (max-width: 40rem), (pointer: coarse) {
   .player-hint,
@@ -1708,7 +1956,7 @@ canvas.demo {
     border-radius: 0;
   }
 }
-/* Playing needs a keyboard. Touch screens just watch the replay. */
+/* Touch screens get on-screen controls that name themselves, so the key names go. */
 @media (pointer: coarse) and (not (any-pointer: fine)) {
   .lesson-hint.playable {
     display: none;

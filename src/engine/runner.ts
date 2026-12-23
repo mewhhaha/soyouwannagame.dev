@@ -29,7 +29,8 @@ export type Pad = { x: number; y: number; jump: boolean; action: boolean; live: 
 
 /** Seconds without a game key before a playable demo hands control back to its replay. */
 const LIVE_FOR = 6;
-export const PAD_KEYS: Record<string, "left" | "right" | "up" | "down" | "jump" | "action"> = {
+export type PadKey = "left" | "right" | "up" | "down" | "jump" | "action";
+export const PAD_KEYS: Record<string, PadKey> = {
   ArrowLeft: "left",
   KeyA: "left",
   ArrowRight: "right",
@@ -71,19 +72,30 @@ function keyboard(state: DemoState) {
     held.delete(k);
     lastKey = performance.now();
   };
+  let touching = false;
   const blur = () => held.clear();
   window.addEventListener("keydown", down);
   window.addEventListener("keyup", up);
   window.addEventListener("blur", blur);
   const on = (k: string) => held.has(k) || tapped.has(k);
   return {
+    /** On-screen controls keep the game live until they are put away. */
+    touch(on: boolean) {
+      touching = on;
+      held.clear();
+      if (!on) lastKey = -Infinity;
+    },
+    press(k: PadKey, on: boolean) {
+      if (on) (held.add(k), tapped.add(k));
+      else held.delete(k);
+    },
     sample() {
       state.pad = {
         x: +on("right") - +on("left"),
         y: +on("down") - +on("up"),
         jump: on("jump"),
         action: on("action"),
-        live: held.size > 0 || performance.now() - lastKey < LIVE_FOR * 1000,
+        live: touching || held.size > 0 || performance.now() - lastKey < LIVE_FOR * 1000,
       };
       tapped.clear();
     },
@@ -135,6 +147,10 @@ export type DemoHandle = {
   setSpeed(v: number): void;
   /** hold the pointer at a spot on the stage, as if someone were pointing there; no arguments lets go */
   point(x?: number, y?: number): void;
+  /** hand a playable demo to on-screen controls, or back to its replay */
+  touch(on: boolean): void;
+  /** hold or let go of a game control, as the keyboard would */
+  press(key: PadKey, down: boolean): void;
   /** forget what the demo remembered between frames and start again from a time, in seconds */
   restart(t?: number): void;
   readonly time: number;
@@ -314,6 +330,12 @@ export function mount(canvas: HTMLCanvasElement, demo: Demo, opts: MountOptions 
         state.px = clamp(x!, 0, W);
         state.py = clamp(y!, 0, H);
       }
+    },
+    touch(on) {
+      keys?.touch(on);
+    },
+    press(key, down) {
+      keys?.press(key, down);
     },
     restart(t = opts.start ?? 0) {
       state.m.release?.();
