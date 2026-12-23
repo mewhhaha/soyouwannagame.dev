@@ -211,56 +211,83 @@ fn flood() {
     }
 }
 
-// ---- drawing ----
+// ---- the picture ----
+// The cave is a slice of ground, seen from the front and a little above.
+let THICK = 7.0;
+let SOIL = "#a5663f";
+let GEMS = ["#000000", "#3cf08c", "#ff4f6a", "#59a8ff"];
+let PER = 45.0;      // the flood fill passes this many tiles a second
 
-let DIGITS = [0x7B6F, 0x2C97, 0x73E7, 0x73CF, 0x5BC9, 0x79CF, 0x79EF, 0x7249, 0x7BEF, 0x7BCF];
-
-fn glyph(mask: i64, x: f64, y: f64, color: const u8[:]) {
-    for r in 5 {
-        for c in 3 {
-            if ((mask >> (14 - (r * 3 + c))) & 1) == 1 { rect(x + c, y + r, 1, 1, color); }
-        }
-    }
-}
-
-fn number_text(n: i64, x: f64, y: f64, color: const u8[:]) {
-    if n >= 10 {
-        glyph(DIGITS[n / 10], x, y, color);
-        glyph(DIGITS[n % 10], x + 4, y, color);
-    } else {
-        glyph(DIGITS[n], x, y, color);
-    }
-}
-
-let SOIL = ["#8b5a3c", "#7f5237", "#93603f"];
-let GEM = ["#000000", "#46e08a", "#ff5d6c", "#6fa8ff"];
-
-fn draw_tile(x: i64, y: i64) {
-    let px = x * TS;
-    let py = OY + y * TS;
-    let i = y * GW + x;
-    if solid[i] == 1 {
-        rect(px, py, TS, TS, SOIL[(x * 3 + y * 5 + (x * y) % 3) % 3]);
-        // A lighter lip where the soil meets the air above, and a darker one underneath.
-        if y > 0 && solid[i - GW] == 0 { rect(px, py, TS, 1.0, "#c48a58"); }
-        if y < GH - 1 && solid[i + GW] == 0 { rect(px, py + TS - 0.8, TS, 0.8, "#5a3825"); }
-        if (x * 7 + y * 11) % 9 == 0 { rect(px + 1.2, py + 1.6, 1.2, 1.0, "#5a3825"); }
-    } else {
-        rect(px, py, TS, TS, "#241a2b");
-        if deco[i] == 4 {
-            for k in 3 {
-                quad(px + k * 1.33, py + TS, px + k * 1.33 + 1.33, py + TS, px + k * 1.33 + 0.67, py + TS - 2.2, px + k * 1.33 + 0.67, py + TS - 2.2, "#c9cbe0");
-            }
-        } else if deco[i] > 0 {
-            let cx = px + TS / 2;
-            let cy = py + TS - 1.6;
-            quad(cx - 1.3, cy, cx, cy - 1.3, cx + 1.3, cy, cx, cy + 1.3, GEM[deco[i]]);
-        }
-    }
-}
-
+fn mid_x(i: i64) -> f64 { (i % GW) * TS + TS / 2 }
+fn mid_y(i: i64) -> f64 { OY + (i / GW) * TS + TS / 2 }
 fn room_center_x(room: i64) -> f64 { (room % RC) * TW * TS + TW * TS / 2 }
 fn room_center_y(room: i64) -> f64 { OY + (room / RC) * TH * TS + TH * TS / 2 }
+
+// One room, rising out of the back wall as `grow` goes from 0 to 1.
+fn draw_room(room: i64, grow: f64, time: f64) {
+    let rx = (room % RC) * TW;
+    let ry = (room / RC) * TH;
+    let tall = THICK * grow;
+    // Join the soil into a few big blocks: a run of tiles grows down while the rows below match.
+    var done: bool[60] = [false; 60];
+    for y in TH {
+        for x in TW {
+            if done[y * TW + x] || solid[(ry + y) * GW + rx + x] == 0 { continue; }
+            var wide = 1;
+            while x + wide < TW && !done[y * TW + x + wide] && solid[(ry + y) * GW + rx + x + wide] == 1 { wide += 1; }
+            var high = 1;
+            while y + high < TH {
+                var same = true;
+                for k in wide {
+                    if done[(y + high) * TW + x + k] || solid[(ry + y + high) * GW + rx + x + k] == 0 { same = false; }
+                }
+                if !same { break; }
+                high += 1;
+            }
+            for a in high { for b in wide { done[(y + a) * TW + x + b] = true; } }
+            shape3(BLOCK, (rx + x + wide / 2.0) * TS, OY + (ry + y + high / 2.0) * TS, tall / 2, wide * TS, high * TS, tall, SOIL, GRAIN);
+        }
+    }
+    for y in ry..ry + TH {
+        for x in rx..rx + TW {
+            let i = y * GW + x;
+            let cx = mid_x(i);
+            let cy = mid_y(i);
+            if solid[i] == 1 {
+                // Grass wherever the soil has air above it, and a stone here and there.
+                if y > 0 && solid[i - GW] == 0 { shape3(BLOCK, cx, cy - TS / 2 + 0.4, tall / 2, TS, 1.1, tall + 0.7, "#6fbf4b", GRAIN); }
+                if (x * 7 + y * 11) % 9 == 0 { shape3(ROCK, cx, cy, tall, 2.4, 2, 1.2, "#7b4a30", GRAIN, i); }
+            } else if grow > 0.99 {
+                if deco[i] == 4 {
+                    for k in 3 { shape3(CONE, cx - 1.3 + k * 1.3, cy + 0.7, THICK / 2, 1.2, 3, 2.6, "#e6ebf8", METAL, 0, PI / 2); }
+                } else if deco[i] > 0 {
+                    shape3(GEM, cx, cy + 0.5 + 0.2 * sin(time * 3 + i), THICK / 2, 2.4, 2.4, 2.4, GEMS[deco[i]], NEON, time);
+                }
+            }
+        }
+    }
+}
+
+// The way from the start to the exit: walk back from the exit, always to a smaller number of steps.
+var route: i64[960] = [0; 960];
+fn find_route() -> i64 {
+    if dist[exit_tile] < 0 { return 0; }
+    var i = exit_tile;
+    let n = dist[exit_tile];
+    route[n] = i;
+    for k in n {
+        let want = n - k - 1;
+        for d in 4 {
+            let j = i + [1, -1, GW, -GW][d];
+            if j < 0 || j >= 960 || dist[j] != want { continue; }
+            if d < 2 && j / GW != i / GW { continue; }
+            i = j;
+            break;
+        }
+        route[want] = i;
+    }
+    return n;
+}
 
 export "guaranteed-path" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     let round = floor(time / ROUND) as i64;
@@ -271,11 +298,20 @@ export "guaranteed-path" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bo
         built_guarantee = guarantee;
         build(round, guarantee);
     }
-    draw_image("bg/burrow.webp");
-    rect(0, 0, W, H, "rgba(6,9,26,0.74)");
-
     // Rooms appear as they are filled in: the path first, one room at a time, then the rest.
     let path_end = 0.3 + 0.15 * path_len;
+    let fill_end = path_end + 0.1 + 0.05 * 16;
+    let flood_start = fill_end + 0.4;
+    let reach = (t - flood_start) * PER;
+    let show = toggle("path") && guarantee;
+
+    scene3(time, 0.05 * sin(time * 0.3), 1.22, 0.90, "#17132e", "#4b2c5e", 80, 50, 0, 380);
+    shape3(BLOCK, 80, OY + GH * TS / 2, -2, GW * TS + 8, GH * TS + 8, 3, "#5b3f63", GRAIN);
+    for k in 2 {
+        let s = k * 2 - 1;
+        shape3(BLOCK, 80 + s * (GW * TS / 2 + 2), OY + GH * TS / 2, 1, 4, GH * TS + 8, THICK + 4, "#6a4a66", GRAIN);
+        shape3(BLOCK, 80, OY + GH * TS / 2 + s * (GH * TS / 2 + 2), 1, GW * TS + 8, 4, THICK + 4, "#6a4a66", GRAIN);
+    }
     var other = 0;
     for room in 16 {
         var shown_at = 0.0;
@@ -285,85 +321,90 @@ export "guaranteed-path" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bo
             shown_at = path_end + 0.1 + 0.05 * other;
             other = other + 1;
         }
-        let rx = (room % RC) * TW;
-        let ry = (room / RC) * TH;
-        if t >= shown_at {
-            for y in 0..TH {
-                for x in 0..TW { draw_tile(rx + x, ry + y); }
-            }
-        } else {
-            box((room % RC) * TW * TS + 1, OY + (room / RC) * TH * TS + 1, TW * TS - 2, TH * TS - 2, "#2a2133");
+        if show && step_of[room] > 0 && t >= shown_at {
+            // The rooms on the path have a golden back wall.
+            shape3(BLOCK, room_center_x(room), room_center_y(room), -0.4, TW * TS - 0.4, TH * TS - 0.4, 0.5, "#a9782c");
         }
+        if t >= shown_at { draw_room(room, clamp((t - shown_at) / 0.25, 0.02, 1.0), time); }
     }
-    let fill_end = path_end + 0.1 + 0.05 * 16;
 
-    // The explorer's flood fill: open tiles light up in order of steps from the start.
-    let flood_start = fill_end + 0.4;
-    let reach = (t - flood_start) * 45.0;
-    if t >= flood_start {
-        for i in 960 {
-            if dist[i] >= 0 && dist[i] <= reach {
-                let age = reach - dist[i];
-                opacity(if age < 5.0 { 0.6 } else { 0.32 });
-                rect((i % GW) * TS, OY + (i / GW) * TS, TS, TS, "#7fe3ff");
-                opacity(1.0);
+    // The flood fill: open tiles light up in order of steps from the start.
+    if reach >= 0 {
+        for y in GH {
+            for x in GW {
+                let i = y * GW + x;
+                if dist[i] < 0 || dist[i] > reach { continue; }
+                let fresh = reach - dist[i] < 5;
+                shape3(BLOCK, mid_x(i), mid_y(i), 0.15, TS - 0.7, TS - 0.7, 0.4, if fresh { "#b9f6ff" } else { "#2a7f9e" }, if fresh { NEON } else { 0.0 });
             }
         }
     }
 
-    // The path: tint the rooms on it, number them, and draw arrows between them.
-    if toggle("path") && guarantee {
-        for room in 16 {
-            let s = step_of[room];
-            if s == 0 { continue; }
-            let shown_at = 0.3 + 0.15 * (s - 1);
-            if t < shown_at { continue; }
-            let x0 = (room % RC) * TW * TS;
-            let y0 = OY + (room / RC) * TH * TS;
-            opacity(0.12);
-            rect(x0, y0, TW * TS, TH * TS, "#ffd447");
-            opacity(1.0);
-            box(x0 + 0.5, y0 + 0.5, TW * TS - 1, TH * TS - 1, "#ffd447");
-            rect(x0 + 1.5, y0 + 1.5, 5 + (if s >= 10 { 4 } else { 0 }), 7, "#120d17");
-            number_text(s, x0 + 2.5, y0 + 2.5, "#ffd447");
-        }
+    // The path: an arrow from each room to the next.
+    if show {
         for k in 1..path_len {
             if t < 0.3 + 0.15 * k { continue; }
-            let a = path_room[k - 1];
-            let b = path_room[k];
-            let ax = room_center_x(a);
-            let ay = room_center_y(a);
-            let bx = room_center_x(b);
-            let by = room_center_y(b);
-            line(ax, ay, bx, by, "#ffd447");
-            line(ax + 0.5, ay + 0.5, bx + 0.5, by + 0.5, "#ffd447");
-            let dx = (bx - ax) / hypot(bx - ax, by - ay);
-            let dy = (by - ay) / hypot(bx - ax, by - ay);
-            let mx = (ax + bx) / 2;
-            let my = (ay + by) / 2;
-            quad(mx + dx * 3.2, my + dy * 3.2, mx - dx * 2 - dy * 2.6, my - dy * 2 + dx * 2.6,
-                 mx - dx * 0.8, my - dy * 0.8, mx - dx * 2 + dy * 2.6, my - dy * 2 - dx * 2.6, "#ffd447");
+            let ax = room_center_x(path_room[k - 1]);
+            let ay = room_center_y(path_room[k - 1]);
+            let bx = room_center_x(path_room[k]);
+            let by = room_center_y(path_room[k]);
+            let d = hypot(bx - ax, by - ay);
+            let dx = (bx - ax) / d;
+            let dy = (by - ay) / d;
+            rod3(ax + dx * 4, ay + dy * 4, THICK + 1.4, bx - dx * 7, by - dy * 7, THICK + 1.4, 0.6, "#ffd447", NEON);
+            shape3(CONE, bx - dx * 6, by - dy * 6, THICK + 1.4, 3, 3, 4, "#ffd447", NEON, 0, -dy * PI / 2, dx * PI / 2);
         }
     }
 
-    // Explorer and exit door.
+    // The door, and an explorer who sets out once the fill has reached it.
+    let steps = find_route();
+    let reached = steps > 0 && reach >= steps;
+    let stuck = dist[exit_tile] < 0 && reach >= max_dist + 9;
     if t >= path_end {
-        let sx = (start_tile % GW) * TS;
-        let sy = OY + (start_tile / GW) * TS;
-        ell(sx + TS / 2, sy + 2.6, 1.5, 1.5, "#ffe3c2");
-        rect(sx + 1.2, sy + 2.6, 1.6, 1.4, "#46c2a0");
-        rect(sx + 0.8, sy + 1.0, 2.4, 0.8, "#d9534f");
-
-        let ex = (exit_tile % GW) * TS;
-        let ey = OY + (exit_tile / GW) * TS;
-        let reached = dist[exit_tile] >= 0 && reach >= dist[exit_tile];
-        let stuck = dist[exit_tile] < 0 && t >= flood_start + max_dist / 45.0 + 0.2;
-        let door = if reached { "#46e08a" } else if stuck { "#ff3b4e" } else { "#e9e4ff" };
-        rect(ex + 0.4, ey - 0.4, 3.2, 4.4, door);
-        rect(ex + 1.0, ey + 0.4, 2.0, 3.6, "#120d17");
+        let ex = mid_x(exit_tile);
+        let ey = mid_y(exit_tile);
+        let door = if reached { "#3cf08c" } else if stuck { "#ff3b4e" } else { "#d9cfff" };
+        shape3(BLOCK, ex, ey - 0.8, 1.6, 4.4, 6, 2.6, "#6b4128", GRAIN);
+        shape3(BLOCK, ex, ey - 0.5, 2.9, 3, 4.8, 0.7, door, NEON);
+        light3(ex, ey, 7, 20);
         if stuck {
-            line(ex - 1.2, ey - 1.2, ex + 5.2, ey + 5.2, "#ff3b4e");
-            line(ex + 5.2, ey - 1.2, ex - 1.2, ey + 5.2, "#ff3b4e");
+            rod3(ex - 4, ey - 4, THICK + 3, ex + 4, ey + 4, THICK + 3, 0.8, "#ff3b4e", NEON);
+            rod3(ex + 4, ey - 4, THICK + 3, ex - 4, ey + 4, THICK + 3, 0.8, "#ff3b4e", NEON);
         }
+        var x = mid_x(start_tile);
+        var y = mid_y(start_tile);
+        var walked = 0.0;
+        if reached {
+            // Fast enough to arrive before the next level is built.
+            let left = ROUND - 0.7 - flood_start - steps / PER;
+            walked = clamp((t - flood_start - steps / PER) / left, 0.0, 1.0) * steps;
+            let k = min(floor(walked) as i64, steps - 1);
+            x = mix_value(mid_x(route[k]), mid_x(route[k + 1]), walked - k);
+            y = mix_value(mid_y(route[k]), mid_y(route[k + 1]), walked - k);
+        }
+        // Lie the robot down so it stands up in the slice: its feet point down the board.
+        push3(x, y + TS / 2 - 0.1, THICK / 2 + 1, 0, PI / 2, 0, 0.34);
+        bot3(walked * 2.2, "#ff4fa0");
+        pop3();
+        hoop3(x, y, THICK + 1, 4 + 0.4 * sin(time * 6), 0.4, "#ffffff", NEON);
+    }
+    finish3();
+
+    if show {
+        for room in 16 {
+            let s = step_of[room];
+            if s == 0 || t < 0.3 + 0.15 * (s - 1) { continue; }
+            let x = screen3(0, room_center_x(room) - 16.4, room_center_y(room) - 8.6, THICK);
+            let y = screen3(1, room_center_x(room) - 16.4, room_center_y(room) - 8.6, THICK);
+            ell(x, y, 3, 3, "#2b1a10");
+            ell(x, y, 2.6, 2.6, "#ffd447");
+            label_number(s, 0, x, y - 1.9, "#2b1a10", 3.8, 1.0);
+        }
+    }
+    if reached || stuck {
+        opacity(0.88);
+        round_rect(56, 1.6, 48, 8.4, 2.4, "#17132e");
+        opacity(1);
+        label(if reached { "way through" } else { "no way through" }, 80, 3.6, if reached { "#5cf59f" } else { "#ff6b78" }, 4.2, 1.0);
     }
 }

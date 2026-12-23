@@ -44,7 +44,7 @@ let DY = [-1, 0, 1, 0];
 let HOME_X = [1, 27, 1, 27];
 let HOME_Y = [1, 1, 9, 9];
 let COLOUR = ["#ff5d6c", "#e46bff", "#4fe3ff", "#ffb340"];
-let NAME = ["CHASE", "AHEAD", "MIRROR", "SHY"];
+let NAME = ["at player", "4 ahead", "mirrored", "shy"];
 
 // A walker sits on tile (x, y), heading (dx, dy), and has covered t of the way to the next tile.
 struct Walker { x: i64 = 0, y: i64 = 0, dx: i64 = 0, dy: i64 = 0, t: f64 = 0 }
@@ -56,6 +56,7 @@ struct World {
     want_x: i64 = 0, want_y: i64 = 0,     // the way the player wants to go next
     rng: i64 = 7,
     popped: f64[4] = [-9.0; 4],
+    taken: bool[493] = [false; 493],      // coins, one per tile
 }
 var w = World {};
 
@@ -190,6 +191,8 @@ fn step(ctrl: Pad, same: bool) {
         if h.dx != 0 || h.dy != 0 { w.face_x = h.dx; w.face_y = h.dy; }
     }
 
+    w.taken[h.y * COLS + h.x] = true;
+
     let hx = tile_x(h);
     let hy = tile_y(h);
     for i in 4 {
@@ -214,65 +217,87 @@ fn step(ctrl: Pad, same: bool) {
 
 // ---- drawing ----
 
-let FONT_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 .:-/";
-let FONT = [11245, 27566, 14627, 27502, 31143, 31140, 14699, 23533, 29847, 4714, 23469, 18727, 24557, 27501, 11114, 27556, 11123, 27565, 14478, 29842, 23407, 23402, 23549, 23213, 23186, 29351, 31599, 11415, 25255, 25230, 23497, 31118, 14831, 29330, 31727, 31694, 0, 2, 1040, 448, 4772];
+fn px_of(tx: f64) -> f64 { return OX + (tx + 0.5) * TILE; }
+fn py_of(ty: f64) -> f64 { return OY + (ty + 0.5) * TILE; }
 
-fn glyph(code: u8, x: f64, y: f64, color: const u8[:]) {
-    for k in 0..FONT_CHARS.len {
-        if FONT_CHARS[k] == code {
-            for dot in 15 {
-                if (FONT[k] / (1 << (14 - dot))) % 2 == 1 {
-                    rect(x + dot % 3, y + dot / 3, 1, 1, color);
+let WALL = 3.4;
+
+// Is this tile a wall that has a corridor on the side (dx, dy)?
+fn rim(x: i64, y: i64, dx: i64, dy: i64) -> bool {
+    return x >= 0 && y >= 0 && x < COLS && y < ROWS && !open(x, y) && open(x + dx, y + dy);
+}
+
+fn draw_maze() {
+    shape3(BLOCK, 80, 45, -3.2, 460, 340, 2, "#0b0d2a", GRAIN);
+    shape3(BLOCK, OX + COLS * TILE / 2, OY + ROWS * TILE / 2, -0.7, COLS * TILE + 4, ROWS * TILE + 4, 1.2, "#1b1f4d", METAL);
+    // Walls, joined into long blocks where they run on.
+    for y in ROWS {
+        var from = 0;
+        for x in COLS + 1 {
+            if x < COLS && !open(x, y) { continue; }
+            if x > from { shape3(BLOCK, OX + (from + x) * TILE / 2, py_of(y), WALL / 2 - 0.1, (x - from) * TILE, TILE, WALL, "#2f3cc0"); }
+            from = x + 1;
+        }
+    }
+    // A tube of light along every edge that faces a corridor.
+    for side in 2 {
+        let d = side * 2 - 1;
+        for y in ROWS {
+            var from = -1;
+            for x in COLS + 1 {
+                let on = rim(x, y, 0, d);
+                if on && from < 0 { from = x; }
+                if !on && from >= 0 {
+                    let at = py_of(y) + d * 2.3;
+                    rod3(OX + from * TILE + 0.2, at, WALL, OX + x * TILE - 0.2, at, WALL, 0.26, "#6f8bff", NEON);
+                    from = -1;
+                }
+            }
+        }
+        for x in COLS {
+            var from = -1;
+            for y in ROWS + 1 {
+                let on = rim(x, y, d, 0);
+                if on && from < 0 { from = y; }
+                if !on && from >= 0 {
+                    let at = px_of(x) + d * 2.3;
+                    rod3(at, OY + from * TILE + 0.2, WALL, at, OY + y * TILE - 0.2, WALL, 0.26, "#6f8bff", NEON);
+                    from = -1;
                 }
             }
         }
     }
 }
 
-fn write(text: const u8[:], x: f64, y: f64, color: const u8[:]) {
-    for n in 0..text.len { glyph(text[n], x + n * 4, y, color); }
-}
-
-// A one-unit line is thick on this stage, so draw hairlines at half scale.
-fn hairline(x1: f64, y1: f64, x2: f64, y2: f64, color: const u8[:], dash: f64 = 0.0, gap: f64 = 0.0) {
-    save();
-    scale(0.5, 0.5);
-    line(x1 * 2, y1 * 2, x2 * 2, y2 * 2, color, dash, gap);
-    restore();
-}
-
-fn px_of(tx: f64) -> f64 { return OX + (tx + 0.5) * TILE; }
-fn py_of(ty: f64) -> f64 { return OY + (ty + 0.5) * TILE; }
-
-fn square(x: f64, y: f64, r: f64, color: const u8[:]) {
-    quad(x - r, y - r, x + r, y - r, x + r, y + r, x - r, y + r, color);
-}
-
-fn draw_maze() {
-    rect(OX, OY, COLS * TILE, ROWS * TILE, "#0d0f26");
-    for ty in ROWS {
-        for tx in COLS {
-            if open(tx, ty) { continue; }
-            let x = OX + tx * TILE;
-            let y = OY + ty * TILE;
-            rect(x, y, TILE, TILE, "#1a2058");
-            // A bright edge wherever the wall meets a corridor.
-            if open(tx, ty - 1) { rect(x, y, TILE, 1, "#5967e8"); }
-            if open(tx, ty + 1) { rect(x, y + TILE - 1, TILE, 1, "#5967e8"); }
-            if open(tx - 1, ty) { rect(x, y, 1, TILE, "#5967e8"); }
-            if open(tx + 1, ty) { rect(x + TILE - 1, y, 1, TILE, "#5967e8"); }
-        }
-    }
-}
-
+// A chaser: a jelly with a wavy hem. Its eyes look the way it is heading.
 fn draw_chaser(i: i64, x: f64, y: f64, dx: f64, dy: f64, flash: bool) {
-    square(x, y, 2.2, if flash { WHITE } else { COLOUR[i] });
-    // Eyes look the way it is heading.
+    let c = if flash { "#ffffff" } else { COLOUR[i] };
+    let t = sim_time();
+    push3(x, y, 0.5 + 0.25 * sin(t * 6 + i), 0, 0, 0, 1.15);
+    shape3(DRUM, 0, 0, 2.2, 4, 4, 2.6, c);
+    shape3(BALL, 0, 0, 3.6, 4, 4, 4, c);
+    for k in 6 {
+        let a = k * PI / 3 + t * 2;
+        shape3(BALL, 1.5 * cos(a), 1.5 * sin(a), 0.9 + 0.2 * sin(t * 12 + k * 2), 1.4, 1.4, 1.6, c);
+    }
+    // The eyes sit on the front and turn with the heading.
+    push3(0, 0, 4, atan2(dy, dx));
     for e in 2 {
-        let ex = x - 1.0 + e * 2.0 + dx * 0.5;
-        let ey = y - 0.4 + dy * 0.5;
-        ell(ex, ey, 0.85, 0.95, WHITE);
-        ell(ex + dx * 0.3, ey + dy * 0.3, 0.45, 0.45, INK);
+        let s = e * 2 - 1;
+        shape3(BALL, 1.35, s * 0.85, 0.35, 1.3, 1.3, 1.7, "#ffffff");
+        shape3(BALL, 1.85, s * 0.85, 0.45, 0.7, 0.8, 1, "#141a4a");
+    }
+    pop3();
+    pop3();
+}
+
+// A row of beads, so a line reads as a line even when it crosses walls.
+fn beads(ax: f64, ay: f64, bx: f64, by: f64, z: f64, color: const u8[:]) {
+    let n = max(1.0, hypot(bx - ax, by - ay) / 3.2) as i64;
+    let shift = (sim_time() * 1.6) % 1.0;
+    for k in n {
+        let u = (k + shift) / n;
+        shape3(GEM, ax + (bx - ax) * u, ay + (by - ay) * u, z, 1.5, 1.5, 1.5, color, NEON);
     }
 }
 
@@ -285,8 +310,18 @@ export "ghost-targeting" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bo
         step(tick(Input {}), same);
     }
 
-    rect(0, 0, 160, 100, "#06071a");
+    // The view leans a little with the player.
+    let h = w.hero;
+    let hx = px_of(tile_x(h));
+    let hy = py_of(tile_y(h));
+    scene3(time, 0.05 * sin(time * 0.25), 1.08, 0.96, "#0b0f35", "#31206b", 80, 50, 0, 380);
     draw_maze();
+    // Coins the player has not picked up yet.
+    for y in ROWS {
+        for x in COLS {
+            if open(x, y) && !w.taken[y * COLS + x] { shape3(GEM, px_of(x), py_of(y), 1.4, 0.9, 0.9, 0.9, "#ffe9a8", NEON); }
+        }
+    }
 
     if lines {
         for i in 4 {
@@ -294,52 +329,54 @@ export "ghost-targeting" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bo
             let tx, ty = target(i, same);
             // Keep the marker on the stage, even when the target lies outside the maze.
             let mx = clamp(px_of(tx), 2.5, 157.5);
-            let my = clamp(py_of(ty), 2.5, 87.5);
+            let my = clamp(py_of(ty), 0.0, 90.0);
             if i == 2 && !same {
                 // Show the mirror: the first chaser, the tile ahead of the player, and the far side.
-                let hx, hy = hero_tile();
-                let ax = px_of(w.chasers[0].x as f64);
-                let ay = py_of(w.chasers[0].y as f64);
-                hairline(ax, ay, mx, my, COLOUR[2], 1.5, 1.5);
-                let ahead_x = px_of(hx + w.face_x * 2.0);
-                let ahead_y = py_of(hy + w.face_y * 2.0);
-                ell(ahead_x, ahead_y, 1.1, 1.1, COLOUR[2]);
+                let ax, ay = hero_tile();
+                beads(px_of(w.chasers[0].x as f64), py_of(w.chasers[0].y as f64), mx, my, 5, COLOUR[2]);
+                shape3(BALL, px_of(ax + w.face_x * 2.0), py_of(ay + w.face_y * 2.0), 5, 2.4, 2.4, 2.4, COLOUR[2], NEON);
             }
             if i == 3 && !same {
-                let hx, hy = hero_tile();
-                if hypot(hx - w.chasers[3].x as f64, hy - w.chasers[3].y as f64) <= 8 {
+                let ax, ay = hero_tile();
+                if hypot(ax - w.chasers[3].x as f64, ay - w.chasers[3].y as f64) <= 8 {
                     // Inside eight tiles it gives up and heads for its corner.
-                    ring(px_of(w.chasers[3].x as f64), py_of(w.chasers[3].y as f64), 8 * TILE, COLOUR[3], 1.5, 2.5);
+                    hoop3(px_of(w.chasers[3].x as f64), py_of(w.chasers[3].y as f64), 5, 8 * TILE, 0.3, COLOUR[3], NEON);
                 }
             }
-            hairline(px_of(tile_x(c)), py_of(tile_y(c)), mx, my, COLOUR[i], 1.5, 1.5);
-            opacity(0.4);
-            square(mx, my, 2.5, COLOUR[i]);
-            opacity(1);
-            save();
-            scale(0.5, 0.5);
-            box((mx - 2.5) * 2, (my - 2.5) * 2, 10, 10, COLOUR[i]);
-            restore();
+            beads(px_of(tile_x(c)), py_of(tile_y(c)), mx, my, 5.4 + i * 0.5, COLOUR[i]);
+            // The target tile itself, with a pin above it.
+            let size = if same { 4.8 + i * 0.7 } else { 4.8 };
+            for k in 2 {
+                let s = (k * 2 - 1) * size / 2;
+                rod3(mx - size / 2, my + s, WALL + 0.6, mx + size / 2, my + s, WALL + 0.6, 0.42, COLOUR[i], NEON);
+                rod3(mx + s, my - size / 2, WALL + 0.6, mx + s, my + size / 2, WALL + 0.6, 0.42, COLOUR[i], NEON);
+            }
+            if !same { shape3(CONE, mx, my, 9 + sin(time * 5 + i), 2.8, 2.8, 4, COLOUR[i], NEON, 0, PI); }
         }
     }
 
-    // The player: a gold disc with a tick showing which way it faces.
-    let h = w.hero;
-    let hx = px_of(tile_x(h));
-    let hy = py_of(tile_y(h));
-    ell(hx, hy, 2.4, 2.4, GOLD);
-    ell(hx + w.face_x * 1.2, hy + w.face_y * 1.2, 0.8, 0.8, "#7a4a1a");
+    // The player: a golden robot, with a cone showing which way it faces.
+    push3(hx, hy, 0, atan2(w.face_y as f64, w.face_x as f64) - PI / 2, 0, 0, 0.44);
+    bot3(sim_time() * 12, "#ffc12e");
+    pop3();
+    shape3(CONE, hx + w.face_x * 3.6, hy + w.face_y * 3.6, 2, 1.6, 1.6, 2.4, "#fff0a8", NEON, 0, -(w.face_y as f64) * PI / 2, (w.face_x as f64) * PI / 2);
+    hoop3(hx, hy, 0.3, 2.6, 0.22, "#ffd447", NEON);
 
     for i in 4 {
         let c = w.chasers[i];
-        draw_chaser(i, px_of(tile_x(c)), py_of(tile_y(c)), c.dx as f64, c.dy as f64,
-                    sim_time() - w.popped[i] < 0.15);
+        let age = sim_time() - w.popped[i];
+        draw_chaser(i, px_of(tile_x(c)), py_of(tile_y(c)), c.dx as f64, c.dy as f64, age < 0.15);
     }
+    finish3();
 
     // Legend.
+    opacity(0.85);
+    round_rect(3, 88.6, 154, 9, 2.4, "#0a0c26");
+    opacity(1);
     for i in 4 {
-        let x = 7.0 + i * 38.0;
-        square(x + 2, 93, 2.2, COLOUR[i]);
-        write(NAME[i], x + 7, 91, if same { "#707590" } else { WHITE });
+        let x = 9 + i * 38.0;
+        ell(x + 1.8, 93, 1.8, 1.8, COLOUR[i]);
+        rect(x, 93, 3.6, 2, COLOUR[i]);
+        label(if same { "at player" } else { NAME[i] }, x + 6, 91.3, if same { "#8f95c4" } else { WHITE }, 3.6);
     }
 }

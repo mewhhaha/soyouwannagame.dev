@@ -3,47 +3,8 @@ import stage;
 import std;
 import math;
 
-// A 3x5 pixel font, one bit per dot, so labels need no text support.
-let CHARS = "0123456789%ABCDEFGHIJKLMNOPQRSTUVWXYZ:.- ";
-let FONT = [31599, 11415, 29671, 29647, 23497, 31183, 31215, 29257, 31727, 31695, 21157, 11245, 27566, 31015, 27502, 31143, 31140, 31087, 23533, 29847, 4719, 23469, 18727, 24557, 31597, 31599, 31716, 31609, 27565, 31183, 29842, 23407, 23402, 23549, 23213, 23186, 29351, 1040, 2, 448, 0];
-
-
-fn write(text: const u8[:], x: f64, y: f64, colour: const u8[:]) {
-    for n in 0..text.len {
-        for k in 0..CHARS.len {
-            if CHARS[k] == text[n] {
-                let g = FONT[k];
-                for dot in 15 {
-                    if (g / (1 << (14 - dot))) % 2 == 1 {
-                        rect(x + n * 4 + dot % 3, y + dot / 3, 1, 1, colour);
-                    }
-                }
-            }
-        }
-    }
-}
-
-// Write a whole number; returns the x just after it.
-fn write_num(n: i64, x: f64, y: f64, colour: const u8[:]) -> f64 {
-    var digits = 1;
-    var rest = n / 10;
-    while rest > 0 { digits += 1; rest /= 10; }
-    var p = 1;
-    for i in digits - 1 { p *= 10; }
-    var at = x;
-    for i in digits {
-        let d = (n / p) % 10;
-        let g = FONT[d];
-        for dot in 15 {
-            if (g / (1 << (14 - dot))) % 2 == 1 { rect(at + dot % 3, y + dot / 3, 1, 1, colour); }
-        }
-        at += 4;
-        p /= 10;
-    }
-    return at;
-}
-
 let LOOP = 16.0;
+let RATE = 1.5;      // pieces dealt per second
 let COUNT = 1400;   // pieces dealt for the histogram
 let BUCKETS = 17;   // pieces between two of the chosen piece: 1 to 16, then 17 or more
 
@@ -112,15 +73,73 @@ fn gaps(pieces: u8[:], count: i64, which: i64, out: f64[:]) -> i64 {
     return longest;
 }
 
-fn piece(kind: i64, x: f64, y: f64, size: f64, alpha: f64) {
-    opacity(alpha);
-    let w = WIDTH[kind] * size;
+// ---- the picture ----
+// A piece built from four cubes, standing up, centred on x with its feet at z.
+fn piece(kind: i64, x: f64, y: f64, z: f64, size: f64, turn: f64, dim: bool) {
+    push3(x, y, z, turn, 0, 0, size);
     for c in 4 {
-        let cx = SHAPES[kind * 8 + c * 2];
-        let cy = SHAPES[kind * 8 + c * 2 + 1];
-        rect(x - w / 2 + cx * size, y + cy * size, size - 0.5, size - 0.5, PAINT[kind]);
+        let cx = SHAPES[kind * 8 + c * 2] + 0.5 - WIDTH[kind] / 2.0;
+        let cy = 1.5 - SHAPES[kind * 8 + c * 2 + 1];
+        shape3(ROUND, cx, 0, cy, 0.96, 0.96, 0.96, if dim { "#3b3f5e" } else { PAINT[kind] });
+        if !dim { shape3(BLOCK, cx - 0.12, 0.49, cy + 0.14, 0.42, 0.06, 0.42, "#ffffff"); }
     }
-    opacity(1);
+    pop3();
+}
+
+let BELT = 13.0;       // how high the belt is
+let GAP = 17.0;        // from one piece to the next
+
+fn workshop(t: f64, time: f64) {
+    shape3(BLOCK, 80, 30, -4, 520, 340, 6, "#6d5a86", GRAIN);
+    for i in 60 {
+        shape3(BLOCK, -10 + (i % 12) * 17, -22 + i / 12 * 17.0, -0.9, 16.6, 16.6, 0.5, if (i % 12 + i / 12) % 2 == 0 { "#8a74a8" } else { "#7d6799" });
+    }
+    // The back wall, with windows and shelves of toys.
+    shape3(BLOCK, 80, -30, 30, 260, 4, 66, "#ffb08a");
+    shape3(BLOCK, 80, -28, 3, 260, 3, 8, "#a44e4a");
+    for i in 5 {
+        let x = 2 + i * 39.0;
+        shape3(BLOCK, x, -28, 50, 25, 2, 20, "#fff0d8");
+        shape3(BLOCK, x, -27.4, 50, 22, 2, 17, "#5fb4e0", NEON);
+        shape3(BLOCK, x, -26, 50, 1.2, 1, 18, "#fff0d8");
+        shape3(BLOCK, x, -26, 50, 23, 1, 1.2, "#fff0d8");
+    }
+    // The belt on its legs, with rollers that turn.
+    shape3(BLOCK, 92, 14, BELT - 1.6, 164, 13, 1.6, "#2b2e44");
+    for k in 2 { shape3(BLOCK, 92, 7 + 14 * k, BELT - 1, 164, 1.2, 3, "#ffbf3c", METAL); }
+    let shift = (t * RATE * GAP) % 6.8;
+    for i in 25 {
+        let x = 8 + i * 6.8 + shift;
+        if x < 174 { shape3(BLOCK, x, 14, BELT - 0.7, 1, 12.4, 0.4, "#565b7d"); }
+    }
+    for i in 5 {
+        for k in 2 { rod3(14 + i * 38, 9 + 10 * k, 0, 14 + i * 38, 9 + 10 * k, BELT - 2, 0.9, "#4d5270", METAL); }
+    }
+}
+
+// The sack the pieces come out of.
+fn sack(t: f64, bag: bool, time: f64) {
+    let u = t * RATE - floor(t * RATE);
+    let squash = 0.10 * exp(-u * 6) * cos(u * 20);
+    push3(10, 14, 0, 0, 0, 0, 1);
+    shape3(BLOCK, 0, 0, 5, 20, 17, 10, "#9a5f3c", GRAIN);
+    shape3(BALL, 0, 0, 19, 22 * (1 + squash), 19, 22 * (1 - squash), "#c98b52", GRAIN);
+    shape3(DRUM, 0, 0, 29, 11, 11, 4, "#b57643", GRAIN);
+    hoop3(0, 0, 28.4, 5.8, 0.8, "#ffd447", METAL);
+    shape3(CONE, 0, 0, 33, 16, 16, 7, "#d99c60", GRAIN, 0, PI);
+    if !bag {
+        // Pure random: a die instead of a list of what is left.
+        push3(20, 0, 34, time * 0.9, 0.5, time * 0.6);
+        shape3(ROUND, 0, 0, 0, 9, 9, 9, "#fff5e6");
+        for f in 3 {
+            for q in 3 {
+                let a = (q - 1) * 2.4;
+                shape3(BALL, if f == 0 { 4.5 } else { a }, if f == 1 { 4.5 } else { a }, if f == 2 { 4.5 } else if f == 0 { -a } else { a }, 1.8, 1.8, 1.8, "#e0475c");
+            }
+        }
+        pop3();
+    }
+    pop3();
 }
 
 export "seven-bag" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
@@ -135,49 +154,76 @@ export "seven-bag" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     let worst_random = gaps(random_deal[..], count, which, hist_random[..]);
     let worst_bag = gaps(bag_deal[..], count, which, hist_bag[..]);
 
-    draw_image("bg/disco.webp");
-    rect(0, 0, W, H, "rgba(6,9,26,0.74)");
-    let start = (t * 3) as i64;
-
-    // The queue: the next pieces to come. Gold lines mark where one bag ends.
+    let next = floor(t * RATE) as i64;
+    scene3(time, 0.03 * sin(time * 0.3), 0.34, 1.14, "#ffc58f", "#ffe3bd", 76, 40, 13, 340);
+    workshop(t, time);
+    sack(t, bag, time);
+    if bag {
+        // The shelf shows what is left in this bag: the pieces still to come are lit. Every piece can come out once before the bag is filled again.
+        shape3(BLOCK, 90, -24, 30, 108, 9, 1.6, "#7a3b34", GRAIN);
+        for q in 7 {
+            let kind = bag_deal[next / 7 * 7 + q] as i64;
+            let gone = q < next % 7;
+            piece(kind, 45 + kind * 15.0, -23, 30.8, 3.6, 0, gone);
+        }
+    }
+    // Pieces ride along the belt in the order they were dealt.
     for i in 11 {
-        let k = start + i;
+        let k = next - i;
+        if k < 0 { continue; }
         let kind = (if bag { bag_deal[k] } else { random_deal[k] }) as i64;
-        let x = 12 + i * 13.6;
-        piece(kind, x, 6, 3.0, if kind == which { 1.0 } else { 0.6 });
-        if bag && k % 7 == 0 { line(x - 7.5, 2, x - 7.5, 16, SUN); }
+        let age = t * RATE - k;
+        let x = 18 + age * GAP;
+        let drop = 19 * max(0.0, 1 - age * 2.4) * (0.6 + 0.4 * cos(age * 5));
+        piece(kind, x, 14, BELT + drop, 4.2, 0.15 * sin(k * 2.0), false);
+        if kind == which {
+            hoop3(x, 14, BELT + 0.3, 7.4, 0.6, "#ffffff", NEON);
+            shape3(CONE, x, 14, BELT + 13 + sin(time * 6), 3.6, 3.6, 4, "#ffffff", NEON, 0, PI);
+        }
+        if bag && k % 7 == 0 && k > 0 {
+            // A golden gate rides between one bag and the next.
+            let gx = x + GAP / 2;
+            for s in 2 { rod3(gx, 7.5 + 13 * s, BELT, gx, 7.5 + 13 * s, BELT + 13, 0.7, "#ffd447", NEON); }
+            rod3(gx, 7.5, BELT + 13, gx, 20.5, BELT + 13, 0.7, "#ffd447", NEON);
+        }
     }
-    write(if bag { "SEVEN BAG" } else { "PURE RANDOM" }, 5, 20, if bag { SUN } else { SKY2 });
+    finish3();
 
-    // The strip: a long run of deals. Only the chosen piece is lit, so droughts show as dark gaps.
+    opacity(0.86);
+    round_rect(3, 59, 154, 38, 2.4, "#1f1836");
+    opacity(1);
+    label(if bag { "SEVEN BAG" } else { "PURE RANDOM" }, 7, 61, if bag { SUN } else { SKY2 }, 4.4);
+
+    // The strip: a hundred deals in a row. Only the chosen piece is lit, so droughts show as gaps.
     for i in 100 {
-        let k = start + i;
-        let kind = (if bag { bag_deal[k] } else { random_deal[k] }) as i64;
+        let kind = (if bag { bag_deal[i] } else { random_deal[i] }) as i64;
         let lit = kind == which;
-        rect(5 + i * 1.5, 28, 1.2, 9, if lit { PAINT[kind] } else { "#242842" });
-        if bag && k % 7 == 0 { rect(5 + i * 1.5, 38, 1.2, 2, SUN); }
+        round_rect(7 + i * 1.46, 67, 1.1, 4.6, 0.3, if lit { PAINT[kind] } else { "#3a3158" });
+        if bag && i % 7 == 0 { rect(6.75 + i * 1.46, 72.2, 1.5, 0.8, SUN); }
     }
+    label("one hundred deals", 153, 61.6, "#b9b0dd", 3.0, 2.0);
 
     // The histogram: how many pieces pass between two of the chosen piece.
-    let base = 82.0;
+    let base = 91.0;
     var top = 0.12;
     for b in BUCKETS { top = max(top, max(hist_random[b], hist_bag[b])); }
-    rect(5, 46, 150, base - 46, "#171a2e");
-    let bw = 150.0 / BUCKETS;
+    let bw = 98.0 / BUCKETS;
     for b in BUCKETS {
-        let x = round(5 + b * bw) + 1;
-        let hr = round(hist_random[b] / top * (base - 48));
-        let hb = round(hist_bag[b] / top * (base - 48));
-        rect(x, base - hr, 3, hr, SKY2);
-        rect(x + 3, base - hb, 3, hb, SUN);
+        let x = 7 + b * bw;
+        let hr = hist_random[b] / top * 13;
+        let hb = hist_bag[b] / top * 13;
+        rect(x + 0.6, base - hr, 2.2, hr, SKY2);
+        rect(x + 3.0, base - hb, 2.2, hb, SUN);
+        label_number(b + 1, 0, x + bw / 2, 92.2, "#a79dce", 2.5, 1.0);
     }
-    line(5, base, 155, base, "#5a6190");
-    write("PIECES BETWEEN TWO OF THEM", 5, 85, "#9aa0c8");
+    rect(7, base, 98, 0.4, "#7a6fa8");
+    label("pieces from one to the next", 7, 74.4, "#d6cff2", 3.0);
 
     // The longest drought of the whole run.
-    write("DROUGHT", 5, 93, WHITE);
-    write("RANDOM", 40, 93, SKY2);
-    write_num(worst_random, 66, 93, SKY2);
-    write("BAG", 90, 93, SUN);
-    write_num(worst_bag, 106, 93, SUN);
+    rect(109.5, 75, 0.4, 19, "#4a3f70");
+    label("longest drought", 113, 74.4, "#d6cff2", 3.0);
+    label("random", 113, 80.4, SKY2, 4.0);
+    label_number(worst_random, 0, 152, 79, SKY2, 6.6, 2.0);
+    label("bag", 113, 88.6, SUN, 4.0);
+    label_number(worst_bag, 0, 152, 87.4, SUN, 6.6, 2.0);
 }
