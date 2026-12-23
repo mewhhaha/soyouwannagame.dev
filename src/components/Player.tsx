@@ -16,6 +16,7 @@ import {
   PlayIcon,
   TheaterIcon,
 } from "./Icons";
+import { OptionDeck } from "./OptionDeck";
 
 const SPEEDS = [0.25, 0.5, 1, 1.5, 2];
 const clock = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
@@ -282,41 +283,17 @@ export function Player(props: { term: Term; next?: Term; playlist?: string }) {
           </div>
 
           <Show when={props.term.controls?.length}>
-            <div class="chrome-controls">
-              <For each={props.term.controls ?? []}>
-                {(c) => (
-                  <Show when={!c.view || c.view === (inspecting() ? "model" : "scene")}>
-                    {c.type === "toggle" ? (
-                      <button
-                        type="button"
-                        class="chrome-toggle"
-                        aria-pressed={value(c.key, c.def) ? "true" : "false"}
-                        onClick={() => toggle(c.key, !value(c.key, c.def))}
-                      >
-                        {c.label}
-                      </button>
-                    ) : (
-                      <label class="chrome-range">
-                        <span>{c.label}</span>
-                        <input
-                          type="range"
-                          aria-label={c.label}
-                          min={c.min}
-                          max={c.max}
-                          step={c.step}
-                          value={display(c.key, c.def)}
-                          onInput={(e) => {
-                            const change = { [c.key]: Number(e.currentTarget.value) };
-                            set(c.disables ? { [c.disables]: false, ...change } : change);
-                          }}
-                        />
-                        <output>{display(c.key, c.def)}</output>
-                      </label>
-                    )}
-                  </Show>
-                )}
-              </For>
-            </div>
+            <OptionDeck
+              controls={(props.term.controls ?? []).filter(
+                (c) => !c.view || c.view === (inspecting() ? "model" : "scene"),
+              )}
+              flag={(c) => !!value(c.key, c.def)}
+              amount={(c) => display(c.key, c.def)}
+              onToggle={(c, on) => toggle(c.key, on)}
+              onAmount={(c, amount) =>
+                set(c.disables ? { [c.disables]: false, [c.key]: amount } : { [c.key]: amount })
+              }
+            />
           </Show>
 
           <div class="chrome-end">
@@ -336,7 +313,7 @@ export function Player(props: { term: Term; next?: Term; playlist?: string }) {
                 <legend>Playback speed</legend>
                 <For each={SPEEDS}>
                   {(s) => (
-                    <label>
+                    <label class="menu-row">
                       <input
                         type="radio"
                         name="speed"

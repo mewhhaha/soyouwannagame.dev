@@ -1,5 +1,6 @@
 import { getRouteApi, Link } from "@tanstack/solid-router";
-import { For, Show } from "solid-js";
+import { createEffect, For, Show } from "solid-js";
+import { AreaAvatar } from "../components/AreaAvatar";
 import { FeedCard } from "../components/FeedCard";
 import { AREAS, areaById, byId, TERMS } from "../data/terms";
 import { usePrefs } from "../lib/prefs";
@@ -51,12 +52,20 @@ export function Feed() {
     };
   });
 
+  // Bring the picked area into view in the chip row.
+  let chips: HTMLElement | undefined;
+  createEffect(area, () => {
+    const picked = chips?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (chips && picked)
+      chips.scrollTo({ left: picked.offsetLeft - (chips.clientWidth - picked.offsetWidth) / 2 });
+  });
+
   return (
     <div class="feed">
       <h1 class="visually-hidden">
         {showSaved() ? "Saved lessons" : area() ? areaById[area()!]?.name : "All lessons"}
       </h1>
-      <nav class="chips" aria-label="Areas">
+      <nav class="chips" aria-label="Areas" ref={(el) => (chips = el)}>
         <Link
           to="/"
           search={{ area: undefined, list: undefined }}
@@ -70,7 +79,8 @@ export function Feed() {
         </Link>
         <For each={AREAS}>
           {(a) => (
-            <Link to="/" search={{ area: a.id, list: undefined }} class="chip">
+            <Link to="/" search={{ area: a.id, list: undefined }} class="chip" data-area={a.id}>
+              <AreaAvatar area={a.id} size={24} />
               {a.name}
             </Link>
           )}

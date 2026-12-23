@@ -1,3 +1,4 @@
+import "@fontsource/anton/latin-400.css";
 import "@fontsource-variable/roboto";
 import "@fontsource-variable/geist-mono";
 import "./styles.css";
