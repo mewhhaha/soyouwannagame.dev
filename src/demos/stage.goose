@@ -234,6 +234,42 @@ fn fill_screen_smooth<T>(effect: gfx::Pipeline, numbers: T) {
     gfx::draw(3);
     smooth_end();
 }
+// ---- keeping what stands still ----
+// Finding what each ray hits is slow, and a scene that stands still gives the same answer every
+// frame. A lesson can store it in two pictures and only add the moving light on top each time.
+// They are one line taller than the screen, so that the player keeps them at this exact size: the
+// numbers packed in them would break if the pictures were stretched.
+struct Kept { places: gfx::Texture, lights: gfx::Texture, exact: gfx::Sampler }
+var kept = Kept { gfx::Texture { 0 }, gfx::Texture { 0 }, gfx::Sampler { 0 } };
+
+// Run the shader into the first picture (0) or the second (1). It can read the other one.
+fn keep_pass<T>(effect: gfx::Pipeline, which: i64, numbers: T, slots: i64 = 2) {
+    if kept.exact.id == 0 {
+        kept.places = gfx::texture2d(960, 601, gfx::RGBA8, gfx::SAMPLED | gfx::COLOR_TARGET);
+        kept.lights = gfx::texture2d(960, 601, gfx::RGBA8, gfx::SAMPLED | gfx::COLOR_TARGET);
+        kept.exact = gfx::sampler(gfx::NEAREST, gfx::CLAMP);
+    }
+    let other = if which == 0 { kept.lights } else { kept.places };
+    var pass = gfx::PassDesc { .. };
+    pass.color[0] = if which == 0 { kept.places } else { kept.lights };
+    gfx::begin_pass(pass);
+    gfx::bind(effect);
+    // Every slot the shader has must hold something, even the ones this pass does not read.
+    for slot in slots { gfx::bind_texture(gfx::FRAGMENT, slot as i32, other, kept.exact); }
+    gfx::uniforms(gfx::FRAGMENT, 0, numbers);
+    gfx::draw(3);
+    gfx::end_pass();
+}
+// Draw the finished frame from both, with smooth edges.
+fn keep_finish<T>(effect: gfx::Pipeline, numbers: T) {
+    smooth_begin();
+    gfx::bind(effect);
+    gfx::bind_texture(gfx::FRAGMENT, 0, kept.places, kept.exact);
+    gfx::bind_texture(gfx::FRAGMENT, 1, kept.lights, kept.exact);
+    gfx::uniforms(gfx::FRAGMENT, 0, numbers);
+    gfx::draw(3);
+    smooth_end();
+}
 extern fn panel_slice(sx: f64, sy: f64, sw: f64, sh: f64, x: f64, y: f64, w: f64, h: f64);
 extern fn mix_square(x: f64, y: f64, size: f64, angle: f64, fraction: f64);
 struct CourierLeg { hip_y: f64, heel_x: f64, heel_y: f64, lift: f64, toe: f64 }
