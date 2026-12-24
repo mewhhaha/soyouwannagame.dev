@@ -93,58 +93,97 @@ fn step(ctrl: Pad, pull: bool, spread: bool, noise: f64) {
     w.t += STEP;
 }
 
-// The paper sits at the camera's focus distance. A world unit there equals
-// a screen unit, so impacts land at the exact offsets used by the lesson.
-fn range() {
-    scene3(w.t,0,0,1,"#132039","#324154",80,0,50,120);
-    for j in 17 {
-        shape3(BLOCK,8+j*9,-3,50,8.85,4,125,"#37465a",METAL);
-        shape3(BLOCK,8+j*9,54,1,8.8,124,3,"#304255",GRAIN);
-        shape3(BLOCK,8+j*9,54,104,8.8,124,3,"#1b243d");
+// A fairground stall. The board sits at the camera's focus distance, where a world unit equals
+// a screen unit, so the paint lands at the exact offsets used by the lesson. The stall lies on
+// its back and the camera looks straight down at it, which puts the board in full sun.
+fn stall() {
+    scene3(w.t, 0, PI / 2, 1, "#5a2a9c", "#ff9ac0", 80, 50, 0, 150);
+    push3(0, 100, 0, 0, PI / 2);
+    // Striped cloth behind everything.
+    for i in 22 { shape3(DRUM, -24 + i * 10.0, -24, 50, 10.4, 7, 150, if i % 2 == 0 { "#ff4f6e" } else { "#fff2dc" }); }
+    // The board: a wooden frame round cream paper.
+    shape3(ROUND, 80, -4.6, 52, 82, 5, 106, "#ffb03c");
+    shape3(ROUND, 80, -2.6, 52, 74, 4, 98, "#fff6e4");
+    let rings = ["#3cc0f0", "#ffffff", "#ffd23c", "#ff5470"];
+    for k in 4 {
+        let d = 60 - k * 15.0;
+        shape3(DRUM, CX, -0.4 + k * 0.25, 100 - CY, d, d, 0.5, rings[k], 0, 0, PI / 2);
     }
-    for i in 2 {
-        let s = 2*i-1;
-        for j in 7 {
-            let y = j*16;
-            shape3(BLOCK,80+s*51,y,50,5,15.8,108,"#293449",METAL);
-            shape3(BLOCK,80+s*48,y,54,1.4,12,2,"#5beeff",NEON);
-            shape3(BLOCK,80+s*48,y,86,1.4,12,2,"#ff8242",NEON);
-            shape3(BLOCK,80+s*48,y,22,1.4,12,7,"#ffb22e",0,0,-0.5);
+    // Prizes on shelves either side.
+    for s in 2 {
+        let x = 17 + s * 126.0;
+        for k in 3 {
+            let z = 12 + k * 27.0;
+            shape3(ROUND, x, -8, z - 1.6, 34, 14, 3, "#8a4ad0");
+            for n in 2 {
+                let px = x - 8 + n * 16;
+                let kind = (k * 2 + n + s) % 4;
+                let hop = 1.6 * abs(sin(w.t * 5 + k + n * 2)) * (if w.flash > 0 { 1.0 } else { 0.3 });
+                push3(px, -6, z + hop, 0.24 * (1 - 2.0 * s), 0, 0, 0.88);
+                if kind == 0 { bot3(0, "#4fe0d0"); }
+                else if kind == 1 { teddy("#c98a50", "#ffe0b0"); }
+                else if kind == 2 { duck(); }
+                else { teddy("#ff8fc0", "#fff0f6"); }
+                pop3();
+            }
         }
-        shape3(BLOCK,80+s*18,1,96,2,2,12,"#f99e35",METAL);
-        shape3(BLOCK,80+s*18,2,91,5,2,4,"#252630");
     }
-    shape3(BLOCK,80,-0.6,50,67,1,86,"#182031");
-    shape3(BLOCK,80,0,50,64,0.2,83,"#364454",GRAIN);
-    for j in 4 {
-        let d = 48-j*12;
-        shape3(DRUM,CX,0.3+j*0.2,100-CY,d,d,0.2,if j == 3 { "#b72e32" } else if j%2 == 0 { "#687480" } else { "#283445" },0,0,PI/2);
+    // The awning and its bulbs.
+    for i in 15 {
+        shape3(DRUM, -4 + i * 12.0, 1, 101, 12.4, 7, 12, if i % 2 == 0 { "#ff4f6e" } else { "#fff2dc" });
+        shape3(BALL, 2 + i * 12.0, 4.4, 94, 3, 3, 3, if (i + floor(w.t * 4) as i64) % 2 == 0 { "#fff0a0" } else { "#ffb02e" }, NEON);
     }
-    // A spring back to rest between rounds, driven by the actual fire timer.
-    let kick = clamp(w.cd/GAP,0,1);
-    let lift = kick*kick;
-    push3(92+w.ax*0.08,85+lift,37+lift-w.ay*0.04,-1.92,0,-0.18-lift*0.12);
-    shape3(ROUND,0,0,0,22,6,6,"#1b2032",METAL);
-    shape3(ROUND,5,0,1,11,6.3,4,"#d96724",METAL);
-    shape3(BLOCK,5,0,3.2,17,3,1,"#132136");
-    for i in 8 { shape3(BLOCK,i*1.6,0,3.9,1,3,0.6,"#607082",METAL); }
+}
+
+fn teddy(coat: const u8[:], cream: const u8[:]) {
+    shape3(BALL, 0, 0, 5, 9, 7, 9.6, coat);
+    shape3(BALL, 0, 1.4, 4.8, 6, 5.4, 6.4, cream);
+    shape3(BALL, 0, 0.4, 12.4, 9.4, 7.6, 8.4, coat);
+    shape3(BALL, 0, 3.4, 11.2, 4.4, 3, 3.4, cream);
+    shape3(BALL, 0, 4.9, 12, 1.5, 1, 1.1, "#3a2030");
     for i in 2 {
-        shape3(BLOCK,1,2*i-1,4.7,1,0.6,1.5,"#5cffff",NEON);
-        shape3(BLOCK,5,3.18*(2*i-1),1.1,7,0.18,1.5,"#1b2233");
+        let s = i * 2 - 1.0;
+        shape3(BALL, s * 3.8, 0, 16, 3.6, 2.4, 3.6, coat);
+        shape3(BALL, s * 2.2, 4, 13.4, 1.1, 0.8, 1.4, "#3a2030");
+        shape3(BALL, s * 4.8, 1.4, 6, 3, 3, 4.6, coat, 0, 0, 0, -s * 0.5);
+        shape3(BALL, s * 3, 2.4, 1.4, 3.8, 5, 3.4, coat);
     }
-    rod3(10,0,0,18,0,0,1.6,"#1b2336",METAL);
-    rod3(15,0,0,18,0,0,2,"#445067",METAL);
-    shape3(ROUND,9,-3,-2.5,6,5,5,"#1e2d38");
-    rod3(8,-4,-3,1,-10,-10,3.1,"#547074");
-    if w.flash > 0 { shape3(GEM,20,0,0,8,4,6,"#ffbf2f",NEON); }
+}
+fn duck() {
+    shape3(BALL, 0, 0, 4.6, 11, 9, 8.4, "#ffd62e");
+    shape3(BALL, 0, 1.6, 11.4, 8, 7.4, 7.6, "#ffd62e");
+    shape3(BALL, 0, 5.4, 10.4, 4.4, 3.4, 1.8, "#ff8a2e");
+    for i in 2 {
+        let s = i * 2 - 1.0;
+        shape3(BALL, s * 1.9, 4.6, 12.8, 1.2, 0.8, 1.6, "#2a1c3a");
+        shape3(BALL, s * 5, 0.4, 5, 2.6, 6, 5, "#ffb92e");
+    }
+}
+
+// Paint on the board. It lands wide and shrinks to its final size.
+fn splat(h: Hole, fresh: f64) {
+    let d = 3.1 + 3.6 * fresh;
+    shape3(DRUM, h.x, 0.9, 100 - h.y, d, d, 1.6, if h.spray % 2 == 1 { "#ff7a1f" } else { "#0fa9c4" }, 0, 0, PI / 2);
+}
+
+// The paint blaster, held in the lower right corner.
+fn blaster() {
+    let kick = clamp(w.cd / GAP, 0.0, 1.0);
+    let back = kick * kick;
+    push3(110 + w.ax * 0.12, 66 + back * 4, 22 - w.ay * 0.1 + back * 1.4, -PI / 2 - 0.5, 0, 0.0, 0.92);
+    push3(0, 0, 0, 0, 0, -0.32 - back * 0.1);
+    shape3(ROUND, 0, 0, 0, 20, 7, 8, "#ff4f6e", METAL);
+    shape3(ROUND, 1, 0, 3.4, 16, 4.4, 3, "#ffd23c", METAL);
+    rod3(9, 0, 0.4, 22, 0, 0.4, 2.4, "#ffffff", METAL);
+    shape3(DRUM, 21, 0, 0.4, 7.2, 7.2, 3.4, "#ffd23c", METAL, 0, 0, PI / 2);
+    // The paint tank on top wobbles with each shot.
+    shape3(BALL, -2, 0, 8.4 + back, 11, 9, 9, if w.sprays % 2 == 1 { "#ff8a2e" } else { "#2ed4e0" }, METAL);
+    shape3(DRUM, -2, 0, 4.4, 6, 6, 3, "#5a2a9c");
+    shape3(ROUND, -4, 0, -7, 5, 5, 9, "#5a2a9c", 0, 0, 0, 0.3);
+    shape3(BALL, -4, 0, -7.6, 7.4, 7.4, 6.6, "#4fe0d0");
+    if w.flash > 0 { shape3(BALL, 25, 0, 0.4, 8, 6, 6, "#fff6c8", NEON); }
     pop3();
-    finish3();
-    if w.count > 0 && w.cd > 0.01 {
-        let h = w.holes[w.count-1];
-        draw_frame("motion/impact.webp",floor((1-kick)*8),0,8,1,h.x-6,h.y-6,12,12);
-    }
-    round_rect(134,1,24,16,2,INK);
-    round_rect(2,89,70,9,2,INK);
+    pop3();
 }
 
 export "recoil-pattern" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
@@ -158,44 +197,45 @@ export "recoil-pattern" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: boo
         step(tick(pilot()), pull, spread, noise);
     }
 
-    range();
-    // Every bullet hole, and a line from each to the next in the same spray.
-    for i in 64 {
-        if i < w.count {
-            let h = w.holes[i];
-            let color = if h.spray % 2 == 1 { "#ffad59" } else { "#79ffff" };
-            if i > 0 && w.holes[i - 1].spray == h.spray {
-                opacity(0.45);
-                line(w.holes[i - 1].x, w.holes[i - 1].y, h.x, h.y, color);
-                opacity(1);
-            }
+    stall();
+    // Every shot, joined to the one before it in the same spray.
+    for i in w.count {
+        let h = w.holes[i];
+        splat(h, if i == w.count - 1 { clamp(w.cd / GAP, 0.0, 1.0) } else { 0.0 });
+        if i > 0 && w.holes[i - 1].spray == h.spray {
+            let g = w.holes[i - 1];
+            rod3(g.x, 0.9, 100 - g.y, h.x, 0.9, 100 - h.y, 0.42, if h.spray % 2 == 1 { "#ff7a1f" } else { "#0fa9c4" });
         }
     }
-    for i in 64 {
-        if i < w.count {
-            let h = w.holes[i];
-            let color = if h.spray % 2 == 1 { "#ffad59" } else { "#79ffff" };
-            ell(h.x, h.y, 1.5, 1.5, color);
-            ell(h.x, h.y, 0.75, 0.75, "#0a0a10");
-            // Number a few bullets of the spray being fired, so the order reads.
-            if !pull && h.spray == w.sprays && (h.shot == 0 || h.shot == 9 || h.shot == 19 || h.shot == 29) {
-                label_number(h.shot + 1, 0, h.x + 4, h.y - 6, WHITE, 4);
-            }
+    blaster();
+    pop3();
+    finish3();
+    for i in w.count {
+        let h = w.holes[i];
+        // Number a few bullets of the spray being fired, so the order reads.
+        if !pull && h.spray == w.sprays && (h.shot == 0 || h.shot == 9 || h.shot == 19 || h.shot == 29) {
+            round_rect(h.x + 3.6, h.y - 7.6, 8.4, 6.2, 2, "rgba(60,26,88,0.92)");
+            label_number(h.shot + 1, 0, h.x + 7.8, h.y - 6.4, WHITE, 4, 1);
         }
     }
 
     // The crosshair is where the player is aiming, not where the bullets go.
     let ax = CX + w.ax;
     let ay = CY+w.ay;
-    let glow = if w.flash > 0 { WHITE } else { MINT };
-    line(ax - 5, ay, ax - 2, ay, glow);
-    line(ax + 2, ay, ax + 5, ay, glow);
-    line(ax, ay - 5, ax, ay - 2, glow);
-    line(ax, ay + 2, ax, ay + 5, glow);
+    for i in 2 {
+        // A dark edge under a bright cross, so it reads on paper and on paint.
+        let c = if i == 0 { "#3c1a58" } else if w.flash > 0 { "#ffffff" } else { "#58ff9a" };
+        let wide = if i == 0 { 2.4 } else { 1.2 };
+        line_w(ax - 7, ay, ax - 2.6, ay, c, wide);
+        line_w(ax + 2.6, ay, ax + 7, ay, c, wide);
+        line_w(ax, ay - 7, ax, ay - 2.6, c, wide);
+        line_w(ax, ay + 2.6, ax, ay + 7, c, wide);
+    }
 
-    let mode = if spread { "random spread" } else if pull { "pulling against the kick" } else { "no pull" };
-    label(mode, 37, 91, if pull && !spread { MINT } else { "#d6e5ff" }, 4.4, 1);
-    label_number(w.shot, 0, 154, 3, WHITE, 6, 2);
-    label("shot", 154, 10, "#8d93b8", 4, 2);
+    round_rect(3, 87.6, 50, 9.4, 3, "rgba(60,26,88,0.94)");
+    label(if spread { "RANDOM SPREAD" } else if pull { "PULLING BACK" } else { "NO PULL" }, 28, 90.2, if pull && !spread { "#7dffb0" } else { "#ffe9c8" }, 4.4, 1);
+    round_rect(126, 3, 31, 9.4, 3, "rgba(60,26,88,0.94)");
+    label("SHOT", 129.6, 5.6, "#ffd9a0", 4.4);
+    label_number(w.shot, 0, 153.4, 5.4, WHITE, 4.8, 2);
     signal_jump(clock.prev.jump);
 }

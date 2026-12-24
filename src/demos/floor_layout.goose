@@ -1,5 +1,6 @@
 namespace floor_layout_lesson;
 import stage;
+import kit;
 import std;
 import math;
 
@@ -126,48 +127,134 @@ fn build(round: i64, target: i64, skip: bool) {
     }
 }
 
-let ROLE_COL = ["#6e78b0", "#46c2a0", "#d9534f", "#ffd447", "#4fb0ff"];
-let ROLE_NAME = ["", "start", "boss", "loot", "shop"];
+let ROLE_COL = ["#ffffff", "#7dffc8", "#ff9aa4", "#ffe27a", "#9cdcff"];
+let ROLE_NAME = ["", "START", "BOSS", "LOOT", "SHOP"];
 
-fn chamber(i: i64, job: i64, time: f64) {
-    shape3(ROCK,0,0,-4,14,13,9,"#474267",GRAIN,i);
-    shape3(BLOCK,0,0,-0.65,12.6,11.4,1.6,"#686081",GRAIN);
-    for j in 9 {
-        shape3(BLOCK,(j%3-1)*3.94,(j/3-1)*3.42,0.18,3.84,3.32,0.48,"#aaa1a0",GRAIN);
-    }
-    for j in 4 {
-        let x=(j%2*2-1)*5.35;
-        let y=(j/2*2-1)*4.65;
-        shape3(BLOCK,x,y,1.25,2,2,2.9,"#676480",GRAIN);
-        shape3(BLOCK,x,y,2.8,2.35,2.35,0.61,"#c0ab9a");
-        if j==0 || j==3 { shape3(GEM,x,y,3.6,1.1,1.1,2.6+0.48*sin(time*13+i),"#ff9c35",NEON); }
-    }
-    if job==0 {
-        for j in 3 {
-            shape3(BLOCK,-3+j*2.9,-3.95,1,2.8,1.6,1.7,"#777187");
+// The way from the start to the boss room, last room first.
+var path: i64[63] = [0; 63];
+var path_len = 0;
+fn find_path() {
+    path_len = 0;
+    for i in 63 {
+        if placed[i] == 1 && role[i] == 2 {
+            var at = i;
+            while at >= 0 {
+                path[path_len] = at;
+                path_len = path_len + 1;
+                at = from_room[at];
+            }
         }
-        if i%2==0 { shape3(HEX,-2,-1,1.4,2.4,2.4,2,"#85513a"); }
-        return;
     }
-    let c=ROLE_COL[job];
-    shape3(BLOCK,0,0,0.49,6.8,8.5,0.18,c);
-    if job==1 {
-        rod3(-1,0,0,-1,0,8,0.28,GOLD);
-        shape3(BLOCK,1,0,6.5,4,0.5,2.8,c,NEON,sin(time*4)*0.25);
-    } else if job==2 {
-        shape3(ROUND,0,0,3.2,6,4,5.4,"#fff1c8");
-        for j in 2 {
-            let s=j*2-1;
-            shape3(BALL,s*1.35,1.96,3.3,1.8,0.9,2,INK);
-            shape3(CONE,s*2.9,0,5.4,2.5,2,5,"#f52b47",0,0,0,s*0.52);
+}
+
+let RW = 13.0;       // the size of a room, a little smaller than its cell
+let WALL = 4.2;
+
+// One side of a room: a whole wall, or two stubs with a doorway between them.
+fn side(yaw: f64, open: bool, c: const u8[:], cap: const u8[:]) {
+    push3(0, 0, 0, yaw);
+    if open {
+        for k in 2 {
+            let s = k * 2 - 1.0;
+            shape3(ROUND, s * 4.5, -RW / 2 + 0.6, 1.8, 4, 1.4, WALL, c);
+            shape3(ROUND, s * 4.5, -RW / 2 + 0.6, WALL, 4.4, 1.9, 0.9, cap);
         }
-    } else if job==3 {
-        shape3(BLOCK,0,0,2.1,6,4.8,3.2,"#ae4721");
-        shape3(ROUND,0,0,4,6.2,5,1.7,c);
-        shape3(BLOCK,0,2.44,2.6,1.3,0.42,1.6,c,NEON);
     } else {
-        for j in 2 { shape3(BLOCK,j*6-3,0,2.5,0.5,1,5,"#562d25"); }
-        for j in 5 { shape3(BLOCK,(j-2)*1.6,0,5,1.65,5,0.85,if j%2==0 { c } else { WHITE },0,0,-0.25); }
+        shape3(ROUND, 0, -RW / 2 + 0.6, 1.8, RW, 1.4, WALL, c);
+        shape3(ROUND, 0, -RW / 2 + 0.6, WALL, RW + 0.4, 1.9, 0.9, cap);
+    }
+    pop3();
+}
+
+let TILES = ["#c9b8ff", "#8df0c8", "#ff9a94", "#ffe07a", "#9cdcff"];
+let TILES2 = ["#b7a2fa", "#66dcae", "#f57c7c", "#ffcc4a", "#74c4f8"];
+let WALLS = ["#8d6fe8", "#2fae86", "#d93a55", "#e8942a", "#3a86dc"];
+
+fn chamber(i: i64, job: i64, time: f64, newest: i64) {
+    let x = i % GW;
+    let y = i / GW;
+    // A rounded island under each room.
+    shape3(ROCK, 0, 0, -5, 15, 15, 9, "#ff9fc6", 0, i);
+    shape3(ROCK, 0, 0, -10, 9, 9, 9, "#e07ab0", 0, i * 2);
+    shape3(ROUND, 0, 0, -0.9, RW + 0.6, RW + 0.6, 2, WALLS[job]);
+    for k in 9 {
+        shape3(BLOCK, (k % 3 - 1) * 4.0, (k / 3 - 1) * 4.0, 0.1, 3.9, 3.9, 0.6, if k % 2 == 0 { TILES[job] } else { TILES2[job] });
+    }
+    let there = [is_room(x, y - 1), is_room(x + 1, y), is_room(x, y + 1), is_room(x - 1, y)];
+    let next = [i - GW, i + 1, i + GW, i - 1];
+    for k in 4 { side(k * PI / 2, there[k] && order[next[k]] <= newest, WALLS[job], "#fff6ea"); }
+    if job == 0 {
+        // Something small in most plain rooms, away from the middle where people walk.
+        let kind = (i * 5 + 3) % 4;
+        if kind == 0 { shape3(DRUM, -3.7, -3.4, 1.8, 2.8, 2.8, 3.2, "#ffb052"); shape3(DRUM, -3.7, -3.4, 2, 3.1, 3.1, 0.5, "#8a4a30"); }
+        if kind == 1 { shape3(ROUND, 3.6, -3.4, 1.7, 2.9, 2.9, 2.9, "#ffb052", 0, 0.3); }
+        if kind == 2 { rod3(3.8, -3.6, 0, 3.8, -3.6, 2.6, 0.5, "#fff4e4"); shape3(BALL, 3.8, -3.6, 3, 3.6, 3.6, 2.6, "#ff5f94"); }
+    } else if job == 1 {
+        rod3(-3.8, -3.6, 0, -3.8, -3.6, 10, 0.4, "#ffffff");
+        for k in 3 { shape3(BLOCK, -2.8 + k * 1.6, -3.6 + 0.4 * sin(time * 6 - k), 8.3, 1.7, 0.4, 3, "#ff5f7c"); }
+    } else if job == 2 {
+        // The boss: a jelly king that breathes.
+        let b = 1 + 0.09 * sin(time * 5);
+        push3(0, 0.6, 0, 0, 0.5);
+        shape3(BALL, 0, -1, 3.4 * b, 9 / b, 8.4 / b, 7.6 * b, "#7a2ae0");
+        for k in 2 {
+            let s = k * 2 - 1.0;
+            shape3(BALL, s * 1.8, 2.5, 4.2 * b, 2, 1.4, 2.6, "#ffffff");
+            shape3(BALL, s * 1.6, 3.2, 4.1 * b, 0.9, 0.7, 1.4, "#24104a");
+        }
+        shape3(DRUM, 0, -1, 7.4 * b, 5, 5, 1.6, "#ffd23c", METAL);
+        for k in 5 { shape3(CONE, 2.1 * cos(k * 1.257 + 0.3), -1 + 2.1 * sin(k * 1.257 + 0.3), 9 * b, 1.4, 1.4, 2.4, "#ffd23c", METAL); }
+        pop3();
+    } else if job == 3 {
+        shape3(ROUND, 0, -1, 2.2, 7.4, 5, 3.8, "#b8562c");
+        push3(0, -3.2, 4.2, 0, -0.75 - 0.08 * sin(time * 3));
+        shape3(ROUND, 0, 2.4, 0.8, 7.6, 5.2, 1.8, "#d0683a");
+        pop3();
+        for k in 7 { shape3(BALL, (k % 4 - 1.5) * 1.5, -1.6 + (k / 4) * 1.7, 4.4, 1.9, 1.9, 1.5, "#ffd62e", METAL); }
+        shape3(ROUND, 0, 1.6, 2.8, 1.6, 0.6, 1.8, "#ffd62e", METAL);
+        shape3(GEM, 0, -1, 9 + sin(time * 4), 2, 2, 3, "#5ff0ff", NEON, time * 2);
+    } else {
+        for k in 2 { rod3(k * 7 - 3.5, 0.4, 0, k * 7 - 3.5, 0.4, 6.4, 0.4, "#fff4e4"); }
+        shape3(ROUND, 0, 0.6, 1.8, 8.4, 2.4, 2.8, "#a8602c");
+        for k in 5 { shape3(ROUND, (k - 2) * 1.8, -0.6, 7, 1.8, 5.6, 1, if k % 2 == 0 { "#ff5f7c" } else { "#ffffff" }, 0, 0, -0.32); }
+        for k in 3 { shape3(BALL, k * 2.4 - 2.4, 1.2, 3.9, 1.6, 1.6, 2, ["#ff5f94", "#4fe07c", "#ffd23c"][k]); }
+    }
+}
+
+// The hero stands in the room whose neighbours are being tried. Once the special rooms are
+// in place, it walks from the start all the way to the boss.
+fn hero(here: i64, walk: f64, time: f64) {
+    var x = (here % GW) * CW;
+    var y = (here / GW) * CH + 2.4;
+    var yaw = 0.0;
+    var moving = false;
+    if walk > 0 && path_len > 1 {
+        let u = min(walk, 1.0) * (path_len - 1.55);
+        let k = min(floor(u) as i64, path_len - 2);
+        let a = path[path_len - 1 - k];
+        let b = path[path_len - 2 - k];
+        let f = u - k;
+        x = mix_value((a % GW) as f64, (b % GW) as f64, f) * CW;
+        y = mix_value((a / GW) as f64, (b / GW) as f64, f) * CH + 1;
+        moving = walk < 1;
+        yaw = atan2((b / GW - a / GW) as f64, (b % GW - a % GW) as f64) - PI / 2;
+        // Keep its face toward the camera, even when it walks away.
+        yaw = clamp(wrap_angle(yaw), -1.1, 1.1);
+    }
+    push3(x, y, 0.4 + (if moving { 0.0 } else { 1.4 * abs(sin(time * 7)) }), 0, 0.6, 0, 0.7);
+    push3(0, 0, 0, yaw);
+    bot3(if moving { time * 16 } else { 0.0 }, "#ffffff");
+    pop3();
+    pop3();
+}
+
+fn dead_ring(i: i64, time: f64) {
+    let x = (i % GW) * CW;
+    let y = (i / GW) * CH;
+    let r = 4 + 0.5 * sin(time * 8);
+    for k in 18 {
+        let a = k * PI / 9;
+        rod3(x + r * cos(a), y + r * sin(a), 5.4, x + r * cos(a + PI / 9), y + r * sin(a + PI / 9), 5.4, 0.65, "#ff8a1e", NEON);
     }
 }
 
@@ -181,6 +268,7 @@ export "floor-layout" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool)
         built_rooms = target;
         built_skip = skip;
         build(round, target, skip);
+        find_path();
     }
     let t = time - round * ROUND;
     // Fit the completed floor so the view stays still as new rooms arrive.
@@ -189,64 +277,81 @@ export "floor-layout" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool)
     var lo_y = GH;
     var hi_y = 0;
     for i in 63 {
-        if placed[i]==0 { continue; }
-        lo_x=min(lo_x,i%GW); hi_x=max(hi_x,i%GW);
-        lo_y=min(lo_y,i/GW); hi_y=max(hi_y,i/GW);
+        if placed[i] == 0 { continue; }
+        lo_x = min(lo_x, i % GW);
+        hi_x = max(hi_x, i % GW);
+        lo_y = min(lo_y, i / GW);
+        hi_y = max(hi_y, i / GW);
     }
-    let zoom=min(1.72,min(150.0/((hi_x-lo_x+1)*CW),89.0/((hi_y-lo_y+1)*CH)));
-    scene3(time,0,1.08,zoom,"#191331","#54354b",(lo_x+hi_x)*CW/2,(lo_y+hi_y)*CH/2,1,650);
-    shape3(BLOCK,80,40,-11,350,240,4,"#262037",GRAIN);
-    for j in 94 {
-        let x=scenic_seed(j)*170-20;
-        let y=scenic_seed(j+144)*135-30;
-        shape3(ROCK,x,y,-9,12,10,9,"#39294b",GRAIN,j);
-        shape3(GEM,x,y,-3+2*sin(t+j),0.38,0.38,0.8,"#ff9b51",NEON);
+    let zoom = min(1.7, min(150.0 / ((hi_x - lo_x + 1) * CW), 92.0 / ((hi_y - lo_y + 1) * CH * 0.9 + 6)));
+    scene3(time, 0, 1.02, zoom, "#5fc4ff", "#ffd3ee", (lo_x + hi_x) * CW / 2, (lo_y + hi_y) * CH / 2 - 2, 1, 650);
+    // Clouds far below.
+    for i in 34 {
+        let x = 64 + (scenic_seed(i) - 0.5) * 260 + 5 * sin(time * 0.2 + i);
+        let y = 40 + (scenic_seed(i + 50) - 0.5) * 210;
+        for k in 3 { shape3(BALL, x + k * 11 - 11, y + (k % 2) * 4, -46, 21 - 6 * abs(k - 1.0), 16 - 4 * abs(k - 1.0), 9, if i % 3 == 0 { "#ffeaf6" } else { "#ffffff" }); }
     }
     let step = 3.4 / target;
     let growth_end = 0.4 + step * count;
-    let newest = clamp(floor((t-0.4)/step) as i64,-1,count-1);
-    var jobs: i64[63] = [0;63];
+    let newest = clamp(floor((t - 0.4) / step) as i64, -1, count - 1);
+    let start = (GH / 2) * GW + GW / 2;
+    var jobs: i64[63] = [0; 63];
     var parent = -1;
     for i in 63 {
-        if placed[i]==0 || order[i]>newest { continue; }
-        let x=(i%GW)*CW;
-        let y=(i/GW)*CH;
-        let a=from_room[i];
-        if a>=0 {
-            let dx=(a%GW)*CW-x;
-            let dy=(a/GW)*CH-y;
-            push3(x+dx/2,y+dy/2,0,atan2(dy,dx));
-            for j in 6 { shape3(BLOCK,j-2.5,0,0.15,0.92,3.8,0.6,"#d69254",GRAIN); }
-            for j in 2 { shape3(BLOCK,0,j*4-2,0.45,6,0.42,0.74,"#864134"); }
+        if placed[i] == 0 || order[i] > newest { continue; }
+        let x = (i % GW) * CW;
+        let y = (i / GW) * CH;
+        let a = from_room[i];
+        if a >= 0 {
+            // A little plank bridge through the doorway to the room that added this one.
+            let dx = (a % GW) * CW - x;
+            let dy = (a / GW) * CH - y;
+            push3(x + dx / 2, y + dy / 2, 0, atan2(dy, dx));
+            for k in 4 { shape3(ROUND, k * 1.4 - 2.1, 0, 0.1, 1.25, 4.4, 0.8, if k % 2 == 0 { "#ffb870" } else { "#f09a50" }); }
             pop3();
-            if order[i]==newest && t<growth_end { parent=a; }
+            if order[i] == newest && t < growth_end { parent = a; }
         }
-        let job:i64=role[i];
-        if job==1 || (special && t>growth_end+0.4+0.35*(job-1)) { jobs[i]=job; }
-        let scale_in = clamp((t-0.4-step*order[i])/0.18,0.01,1);
-        push3(x,y,-4*(1-scale_in),0,0,0,scale_in);
-        chamber(i,jobs[i],time);
+        let job: i64 = role[i];
+        if job == 1 || (special && t > growth_end + 0.4 + 0.35 * (job - 1)) { jobs[i] = job; }
+        // Each room pops in a little too big and settles.
+        let u = clamp((t - 0.4 - step * order[i]) / 0.26, 0.01, 1.0);
+        let pop = u * (1 + 0.5 * (1 - u) * sin(u * PI));
+        push3(x, y, -5 * (1 - u), 0, 0, 0, pop);
+        chamber(i, jobs[i], time, newest);
         pop3();
     }
-    finish3();
+    let walk_at = growth_end + 1.7;
+    if newest >= 0 { hero(if parent >= 0 { parent } else { start }, if special { (t - walk_at) / (ROUND - 0.5 - walk_at) } else { 0.0 }, time); }
+    // Orange rings hover over the dead ends that have no special room yet.
     for i in 63 {
-        if placed[i]==0 || order[i]>newest { continue; }
-        let x=screen3(0,(i%GW)*CW,(i/GW)*CH,1);
-        let y=screen3(1,(i%GW)*CW,(i/GW)*CH,1);
-        let job=jobs[i];
-        if i==parent { box(x-6.7*zoom,y-5.8*zoom,13.4*zoom,11*zoom,WHITE); }
-        if job>0 {
-            let yy=y+2.6*zoom;
-            round_rect(x-7,yy,14,4.7,1,"#110f20");
-            label(ROLE_NAME[job],x,yy+0.5,ROLE_COL[job],3.2,1);
-        } else if special && t>growth_end+0.1 && doors(i%GW,i/GW)==1 {
-            ring_w(x,y,2.4*zoom,"#ffae43",0.9);
+        if special && t > growth_end + 0.1 && placed[i] == 1 && jobs[i] == 0 && doors(i % GW, i / GW) == 1 { dead_ring(i, time); }
+    }
+    finish3();
+    if parent >= 0 {
+        // The white box: the room being asked about its neighbours.
+        let x = (parent % GW) * CW;
+        let y = (parent / GW) * CH;
+        let h = 7.6;
+        for k in 4 {
+            let ax = if k == 0 || k == 3 { -h } else { h };
+            let ay = if k < 2 { -h } else { h };
+            let bx = if k < 2 { h } else { -h };
+            let by = if k == 0 || k == 3 { -h } else { h };
+            line_w(screen3(0, x + ax, y + ay, 3), screen3(1, x + ax, y + ay, 3), screen3(0, x + bx, y + by, 3), screen3(1, x + bx, y + by, 3), WHITE, 1.3);
         }
     }
-    round_rect(3,3,33,8,2,"#120e24");
-    round_rect(114,3,43,8,2,"#120e24");
-    label("rooms",6,5,"#ddd9fc",4);
-    label_number(newest+1,0,32,5,WHITE,4,2);
-    label("dead ends",117,5,"#ddd9fc",4);
-    label_number(if t>growth_end+0.1 { dead_ends } else { 0 },0,154,5,SUN,4,2);
+    for i in 63 {
+        if placed[i] == 0 || order[i] > newest || jobs[i] == 0 { continue; }
+        let x = screen3(0, (i % GW) * CW, (i / GW) * CH + 7.6, 0);
+        let y = screen3(1, (i % GW) * CW, (i / GW) * CH + 7.6, 0);
+        let wide = ROLE_NAME[jobs[i]].len * 2.5 + 4.4;
+        round_rect(x - wide / 2, y - 2.6, wide, 5.6, 2, "rgba(44,26,110,0.92)");
+        label(ROLE_NAME[jobs[i]], x, y - 1.7, ROLE_COL[jobs[i]], 3.8, 1);
+    }
+    round_rect(3, 3, 38, 9.4, 3, "rgba(44,26,110,0.92)");
+    label("ROOMS", 7, 5.6, "#d9ccff", 4.4);
+    label_number(newest + 1, 0, 37, 5.4, WHITE, 4.8, 2);
+    round_rect(106, 3, 51, 9.4, 3, "rgba(44,26,110,0.92)");
+    label("DEAD ENDS", 110, 5.6, "#d9ccff", 4.4);
+    label_number(if t > growth_end + 0.1 { dead_ends } else { 0 }, 0, 153, 5.4, "#ffb04a", 4.8, 2);
 }

@@ -229,236 +229,167 @@ fn replay() -> Input {
     return Input { x: 0.0, y: y, jump: launch, action: hold };
 }
 
-// ---- Half-Life 2 drawing ----
+// ---- The cargo deck. The stage's y points down, and the miniature's z points up from the floor. ----
 
-fn draw_sawblade(t: Thing) {
-    let r = t.r;
-    save();
-    translate(t.x, t.y);
-    rotate(t.ang);
-    // Razor steel teeth around the circular blade
-    for k in 12 {
-        let a = (k as f64) * 2.0 * PI / 12.0;
-        let a1 = a + 0.24;
-        let a2 = a + 0.42;
-        tri(
-            cos(a) * (r * 0.78), sin(a) * (r * 0.78),
-            cos(a1) * (r * 1.12), sin(a1) * (r * 1.12),
-            cos(a2) * (r * 0.78), sin(a2) * (r * 0.78),
-            "#c8d0dc"
-        );
+fn high(y: f64) -> f64 { return FLOOR - y; }
+
+// The whole room leans back by this angle and the camera leans with it. Nothing moves on
+// screen, but the sun now reaches the fronts of things.
+let LEAN = 0.95;
+fn lean_y(y: f64, z: f64) -> f64 { return y * cos(LEAN) - z * sin(LEAN); }
+fn lean_z(y: f64, z: f64) -> f64 { return y * sin(LEAN) + z * cos(LEAN); }
+fn lamp(x: f64, y: f64, z: f64, reach: f64) { light3(x, lean_y(y, z), lean_z(y, z), reach); }
+fn on_screen(axis: f64, x: f64, y: f64, z: f64) -> f64 { return screen3(axis, x, lean_y(y, z), lean_z(y, z)); }
+
+fn cargo_deck(time: f64) {
+    scene3(time, 0, 0.2 + LEAN, 0.98, "#241d5c", "#6a4fc0", 80, lean_y(0, 35), lean_z(0, 35), 420);
+    push3(0, 0, 0, 0, LEAN);
+    // Floor plates.
+    for i in 10 {
+        for j in 6 {
+            shape3(ROUND, i * 20 - 10.0, 46 - j * 16.0, -2, 19.4, 15.4, 4, if (i + j) % 2 == 0 { "#ffb25e" } else { "#ff9a5a" });
+        }
     }
-    // Machined metallic steel disc with slight Ravenholm rust patina
-    ell(0, 0, r * 0.86, r * 0.86, "#464d59");
-    ell(0, 0, r * 0.78, r * 0.78, "#9aa4b5");
-    ring_w(0, 0, r * 0.56, "#666e7d", 0.45);
-    // Metallic highlight sheen & weathered rust fleck
-    arc_stroke(0, 0, r * 0.62, -2.4, -0.8, "#e6eef8", 0.6);
-    arc_stroke(0, 0, r * 0.76, 0.3, 1.4, "#8a4225", 0.55);
-    // Center steel arbor hub & bore hole
-    ell(0, 0, r * 0.28, r * 0.28, "#333842");
-    ell(0, 0, r * 0.14, r * 0.14, "#15181e");
-    restore();
+    // The back wall, with three round windows onto space.
+    shape3(BLOCK, 80, -52, 45, 260, 4, 110, "#8f74f0");
+    for i in 9 { shape3(ROUND, i * 24 - 16.0, -49, 45, 3, 3, 110, "#ac96ff"); }
+    for z in 2 { shape3(ROUND, 80, -48.4, 8 + z * 66.0, 260, 3, 4, "#4c34a4"); }
+    for i in 3 {
+        let x = 32 + i * 48.0;
+        shape3(DRUM, x, -49.6, 45, 41, 41, 4, "#ffd56a", METAL, 0, PI / 2);
+        shape3(DRUM, x, -48.2, 45, 34, 34, 4, "#15103c", 0, 0, PI / 2);
+        for k in 7 {
+            let a = k * 2.4 + i;
+            let r = 4 + 10 * scenic_seed(i * 9 + k);
+            shape3(GEM, x + r * cos(a), -45.6, 45 + r * sin(a), 1, 0.5, 1 + 0.4 * sin(time * 3 + k), "#fff6c8", NEON);
+        }
+    }
+    // A ringed planet drifts past the middle window.
+    let drift = 5 * sin(time * 0.5);
+    push3(80 + drift, -46, 45, 0, 0, -0.35);
+    shape3(BALL, 0, 0, 0, 17, 3, 17, "#ff7fb4", PLANET);
+    shape3(BALL, 0, 1.4, 0, 27, 1.6, 3, "#ffe39a", NEON);
+    pop3();
+    // Shelves of spare cargo.
+    for i in 2 {
+        let x = 8 + i * 112.0;
+        shape3(ROUND, x, -38, 16, 26, 12, 2, "#4c34a4");
+        for k in 3 { shape3(ROUND, x - 8 + k * 8, -38, 20.4, 6.6, 7, 6.6, ["#4fe0d0", "#ffd23c", "#ff6f9c"][(k + i) % 3], 0, k * 0.3); }
+    }
+}
+
+// The wall in the middle of the room.
+fn barricade() {
+    for k in 4 { shape3(ROUND, 38.5, -2, 3.4 + k * 7, 5, 24, 6.8, if k % 2 == 0 { "#ffd23c" } else { "#4a3a8c" }); }
+    shape3(ROUND, 38.5, -2, 28.2, 6.4, 25.4, 2, "#fff1c8", METAL);
+}
+
+fn target_disc() {
+    let since = sim_time() - w.hit;
+    let glow = if since >= 0 && since < 0.7 { 1.0 - since / 0.7 } else { 0.0 };
+    let z = high(TARGET_Y);
+    rod3(160, -6, z, TARGET_X, -4, z, 1.6, "#c9d0ec", METAL);
+    push3(TARGET_X, 0, z, 0, 0, glow * 0.3 * sin(since * 40), 1 + 0.16 * glow);
+    let rings = ["#e8304a", "#fff4e0", "#e8304a", "#ffd23c"];
+    for k in 4 { shape3(DRUM, 0, k * 0.9, 0, 18.6 - k * 4.8, 18.6 - k * 4.8, 3, rings[k], if glow > 0 && k % 2 == 1 { NEON } else { 0.0 }, 0, PI / 2); }
+    pop3();
+    if glow > 0 {
+        // Confetti.
+        for k in 22 {
+            let a = k * 2.4;
+            let v = 20 + 32 * scenic_seed(k);
+            shape3(BLOCK, TARGET_X - 6 + v * cos(a) * since, 6, z + v * sin(a) * since - 60 * since * since, 1.7, 0.6, 1.7,
+                   ["#4fe0d0", "#ffd23c", "#ff6f9c", "#ffffff"][k % 4], NEON, k + since * 9, since * 12);
+        }
+    }
 }
 
 fn draw_thing(t: Thing, lit: bool) {
-    // Grounded contact shadow on the sunlit concrete warehouse floor
-    let h = max(0.0, FLOOR - t.y - t.r);
-    let sh = clamp(1.0 - h / 55.0, 0.2, 1.0);
-    ell(t.x + 1.0, FLOOR + 0.4, t.r * 1.05 * sh, 1.3 * sh, "rgba(10,10,14,0.48)");
-
-    if lit {
-        additive(true);
-        radial_glow(t.x, t.y, t.r * 2.4, "rgba(255,155,40,0.52)", "rgba(255,120,20,0.0)");
-        additive(false);
-    }
-
+    let r = t.r;
+    push3(t.x, 0, high(t.y), 0, 0, t.ang);
     if t.kind == 0 {
-        draw_sawblade(t);
+        // A beach ball.
+        shape3(BALL, 0, 0, 0, r * 2, r * 2, r * 2, "#ffffff");
+        for k in 3 { shape3(BALL, 0, 0, 0, r * 0.8, r * 2.08, r * 2.04, ["#ff4f74", "#3cc8ff", "#ffd23c"][k], 0, 0, 0, k * PI / 3); }
+        shape3(BALL, 0, r * 0.6, 0, r * 0.8, r * 0.92, r * 0.8, "#ffffff");
     } else {
-        // Iconic weathered Half-Life 2 Supply Crate sprite
-        let side = t.r * 2.02;
-        draw_frame("sprites/hl2-crate.webp", 0, 0, 1, 1, t.x - side * 0.5, t.y - side * 0.5, side, side, false, t.ang);
-        if t.kind == 2 {
-            // Heavy reinforced steel corner brackets on the bulky 5.5-mass supply crate
-            save();
-            translate(t.x, t.y);
-            rotate(t.ang);
-            let e = t.r * 0.92;
-            let b = 2.6;
-            rect(-e, -e, b, 1.1, "#2f343d");
-            rect(-e, -e, 1.1, b, "#2f343d");
-            rect(e - b, -e, b, 1.1, "#2f343d");
-            rect(e - 1.1, -e, 1.1, b, "#2f343d");
-            rect(-e, e - 1.1, b, 1.1, "#2f343d");
-            rect(-e, e - b, 1.1, b, "#2f343d");
-            rect(e - b, e - 1.1, b, 1.1, "#2f343d");
-            rect(e - 1.1, e - b, 1.1, b, "#2f343d");
-            restore();
+        // A crate. The heavy one is iron with a weight stamped on the front.
+        let heavy = t.kind == 2;
+        let side = r * 1.86;
+        shape3(ROUND, 0, 0, 0, side, side, side, if heavy { "#5b78c8" } else { "#e8a050" }, if heavy { METAL } else { 0.0 });
+        let trim = if heavy { "#ffd23c" } else { "#a8602c" };
+        for k in 2 {
+            let s = k * 2 - 1.0;
+            shape3(BLOCK, 0, side * 0.48, s * side * 0.4, side * 1.03, side * 0.12, side * 0.2, trim);
+            shape3(BLOCK, s * side * 0.4, side * 0.48, 0, side * 0.2, side * 0.12, side * 1.03, trim);
+            shape3(BLOCK, s * side * 0.4, 0, side * 0.46, side * 0.2, side * 1.03, side * 0.12, trim);
+        }
+        if heavy {
+            shape3(ROUND, 0, side * 0.52, -0.8, 4.6, 1.2, 3.8, "#fff4e0");
+            shape3(BALL, 0, side * 0.52, 1.6, 2.6, 1.2, 2.6, "#fff4e0");
+        } else {
+            shape3(BLOCK, 0, side * 0.46, 0, side * 0.18, side * 0.1, side * 1.05, trim, 0, 0, 0, PI / 4);
         }
     }
-
+    pop3();
     if lit {
-        // Zero-point amber energy field hugging the held prop
-        additive(true);
-        let spin = sim_time() * 5.0;
-        arc_stroke(t.x, t.y, t.r + 1.5, spin, spin + 1.7, "#ffbd4a", 1.0);
-        arc_stroke(t.x, t.y, t.r + 1.5, spin + PI, spin + PI + 1.7, "#ff8c24", 1.0);
-        ring_w(t.x, t.y, t.r + 1.1, "rgba(255,220,130,0.65)", 0.6);
-        additive(false);
-    }
-}
-
-fn draw_tractor_beam(t: Thing) {
-    let dx = dir_x();
-    let dy = dir_y();
-    let sx = muzzle_x() + dx * 6.0;
-    let sy = muzzle_y() + dy * 6.0;
-    let bx = t.x - sx;
-    let by = t.y - sy;
-    let dist = max(hypot(bx, by), 0.1);
-    let nx = -by / dist;
-    let ny = bx / dist;
-
-    // Soft glowing golden-orange energy beam envelope
-    additive(true);
-    opacity(0.32);
-    line_w(sx, sy, t.x, t.y, "#ff8a1f", 4.6);
-    opacity(0.55);
-    line_w(sx, sy, t.x, t.y, "#ffc85c", 1.8);
-    opacity(1.0);
-
-    // Two crackling zero-point energy tractor-beam arcs
-    let now = sim_time();
-    for arc in 2 {
-        let sign = if arc == 0 { 1.0 } else { -1.0 };
-        var px0 = sx;
-        var py0 = sy;
-        for seg in 1..7 {
-            let u = (seg as f64) / 6.0;
-            let env = sin(u * PI);
-            let jitter = sin(now * 38.0 + u * 16.0 + (arc as f64) * 3.1) * 2.2
-                       + cos(now * 61.0 - u * 23.0 + (arc as f64) * 1.7) * 1.1;
-            let off = sign * env * (1.8 + jitter);
-            let px1 = sx + bx * u + nx * off;
-            let py1 = sy + by * u + ny * off;
-            line_w(px0, py0, px1, py1, if arc == 0 { "#ffaa33" } else { "#fff0b3" }, if arc == 0 { 1.1 } else { 0.7 });
-            px0 = px1;
-            py0 = py1;
+        // Sparks circle whatever the beam is holding.
+        for k in 10 {
+            let a = k * PI / 5 + sim_time() * 5;
+            shape3(GEM, t.x + (r + 2.6) * cos(a), 3 * sin(a * 2), high(t.y) + (r + 2.6) * sin(a), 1.5, 1.5, 1.5, if k % 2 == 0 { "#ffe27a" } else { "#ff9c2e" }, NEON);
         }
     }
-    additive(false);
 }
 
-fn draw_player() {
+// Two crackling strands from the gun to the object, plus a soft core.
+fn beam(t: Thing) {
+    let sx = muzzle_x() + dir_x() * 9;
+    let sz = high(muzzle_y() + dir_y() * 9);
+    let bx = t.x - sx;
+    let bz = high(t.y) - sz;
+    let d = max(hypot(bx, bz), 0.1);
+    let now = sim_time();
+    for strand in 3 {
+        var x0 = sx;
+        var z0 = sz;
+        for seg in 1..9 {
+            let u = seg / 8.0;
+            let bend = if strand == 2 { 0.0 } else {
+                sin(u * PI) * (strand * 2 - 1.0) * (2.4 + 1.6 * sin(now * 38 + u * 16 + strand * 3) + 1.1 * cos(now * 61 - u * 23))
+            };
+            let x1 = sx + bx * u - bz / d * bend;
+            let z1 = sz + bz * u + bx / d * bend;
+            rod3(x0, 3, z0, x1, 3, z1, if strand == 2 { 0.9 } else { 0.42 }, if strand == 2 { "#ffb52e" } else { "#fff0b0" }, NEON);
+            x0 = x1;
+            z0 = z1;
+        }
+    }
+    lamp(t.x, 16, high(t.y) + 4, 24);
+}
+
+fn player() {
     let m = w.me;
-    let f = w.face;
-    // Grounded contact shadow on the concrete warehouse floor
-    ell(m.x + 0.5, FLOOR + 0.4, 5.8, 1.4, "rgba(10,10,14,0.52)");
-
-    let stride = if abs(m.vx) > 4 { sin(sim_time() * 14.0) * 1.8 } else { 0.0 };
-
-    // Armored HEV charcoal & burnt-orange legs and boots
-    line_w(m.x - 1.3 + stride * 0.5, m.y - 4.8, m.x - 1.6 + stride, m.y - 0.8, "#232833", 2.2);
-    line_w(m.x + 1.3 - stride * 0.5, m.y - 4.8, m.x + 1.6 - stride, m.y - 0.8, "#2f3644", 2.2);
-    // HEV orange kneepads & armored boots
-    round_rect(m.x - 2.6 + stride, m.y - 1.7, 2.4, 1.7, 0.5, "#191c24");
-    round_rect(m.x + 0.3 - stride, m.y - 1.7, 2.4, 1.7, 0.5, "#191c24");
-    rect(m.x - 2.1 + stride * 0.7, m.y - 3.6, 1.4, 1.1, "#e8701a");
-    rect(m.x + 0.8 - stride * 0.7, m.y - 3.6, 1.4, 1.1, "#ff8b2b");
-
-    // HEV Mark V armored chest & torso
-    round_rect(m.x - 3.6, m.y - 10.6, 7.2, 6.4, 1.8, "#1f242e");
-    round_rect(m.x - 3.1, m.y - 10.2, 6.2, 5.0, 1.4, "#e66b14");
-    // Highlight armor plate & chest emblem
-    round_rect(m.x - 2.3 + f * 0.5, m.y - 9.7, 4.2, 2.8, 0.9, "#ff972e");
-    rect(m.x + f * 1.0 - 0.5, m.y - 8.7, 1.2, 1.2, "#ffe28a");
-    // Dark charcoal protective collar
-    round_rect(m.x - 2.4, m.y - 11.1, 4.8, 1.6, 0.6, "#2c323f");
-
-    // Scientist hero head (distinctive brown hair, goatee, and glinting glasses)
-    ell(m.x + f * 0.3, m.y - 13.0, 2.6, 2.5, "#f0c59e");
-    // Hair cap
-    arc_fill(m.x + f * 0.1, m.y - 13.2, 2.65, PI + 0.2, 2.0 * PI - 0.1, "#4a2e1f");
-    ell(m.x - f * 1.0, m.y - 13.5, 1.6, 1.8, "#4a2e1f");
-    // Rimmed glasses glinting in the warehouse sunlight
-    rect(m.x + f * 1.4 - 1.0, m.y - 13.6, 2.1, 1.15, "#1b1d24");
-    rect(m.x + f * 1.5 - 0.6, m.y - 13.4, 1.3, 0.75, "#9ee6ff");
-    // Signature goatee
-    ell(m.x + f * 1.6, m.y - 11.4, 0.95, 0.7, "#4a2e1f");
-
-    // Iconic Half-Life 2 Gravity Gun (Zero-Point Energy Field Manipulator)
-    let mx = muzzle_x();
-    let my = muzzle_y();
-    let dx = dir_x();
-    let dy = dir_y();
-    let nx = -dy;
-    let ny = dx;
-    let ex = mx + dx * 6.2;
-    let ey = my + dy * 6.2;
-
-    // HEV gloved arm holding the gun
-    line_w(m.x + f * 0.8, m.y - 8.2, mx + dx * 1.2, my + dy * 1.2, "#e66b14", 2.0);
-    // Heavy gunmetal chassis & orange industrial casing
-    quad(
-        mx - dx * 2.0 - nx * 1.9, my - dy * 2.0 - ny * 1.9,
-        ex - dx * 1.2 - nx * 1.5, ey - dy * 1.2 - ny * 1.5,
-        ex - dx * 1.2 + nx * 1.5, ey - dy * 1.2 + ny * 1.5,
-        mx - dx * 2.0 + nx * 1.9, my - dy * 2.0 + ny * 1.9,
-        "#252a35"
-    );
-    line_w(mx - dx * 0.8, my - dy * 0.8, ex - dx * 2.0, ey - dy * 2.0, "#f27d16", 1.5);
-    // Emitter claws flanking the glowing orange zero-point core
-    let claw_spread = if w.held >= 0 { 2.4 } else { 1.7 };
-    line_w(ex - dx * 1.5 + nx * 1.3, ey - dy * 1.5 + ny * 1.3, ex + dx * 1.4 + nx * claw_spread, ey + dy * 1.4 + ny * claw_spread, "#6a7488", 0.95);
-    line_w(ex - dx * 1.5 - nx * 1.3, ey - dy * 1.5 - ny * 1.3, ex + dx * 1.4 - nx * claw_spread, ey + dy * 1.4 - ny * claw_spread, "#6a7488", 0.95);
-    // Radiant glowing orange Zero-Point Energy core
-    additive(true);
-    let core_r = if w.held >= 0 { 6.5 + 1.2 * sin(sim_time() * 24.0) } else { 4.2 };
-    radial_glow(ex, ey, core_r, "rgba(255,175,45,0.9)", "rgba(255,110,15,0.0)");
-    additive(false);
-    ell(ex, ey, 1.5, 1.5, if w.held >= 0 { "#ffaa2b" } else { "#ffd070" });
-    ell(ex, ey, 0.75, 0.75, "#fff8d6");
-}
-
-fn draw_barricade() {
-    // Rugged City 17 concrete & rusted-steel mid-room wall (Solid { 36, 56, 5, 28 })
-    ell(39.0, FLOOR + 0.5, 5.2, 1.4, "rgba(8,8,12,0.55)");
-    rect(36, 56, 5, 28, "#3e424a");
-    rect(36, 56, 1.6, 28, "#595f6b");
-    rect(39.8, 56, 1.2, 28, "#25282e");
-    // Weathered concrete seam lines
-    for k in 4 {
-        rect(36, 61 + (k as f64) * 6.0, 5, 0.55, "#2b2e36");
+    push3(m.x, 0, high(m.y), if w.face > 0 { -1.0 } else { 1.0 }, 0, 0, 0.94);
+    bot3(m.x * 0.55, "#3fe0c4");
+    pop3();
+    // The gun, turned to the aim.
+    let kick = clamp(1 - (sim_time() - w.shot) / 0.25, 0.0, 1.0) * (if w.shot > -50 { 1.0 } else { 0.0 });
+    let a = atan2(dir_y(), dir_x());
+    push3(muzzle_x() - dir_x() * kick * 3, 4.6, high(muzzle_y()), 0, 0, a);
+    let hot = w.held >= 0;
+    shape3(ROUND, 0, 0, 0, 9, 4.4, 4.6, "#ff8a2e", METAL);
+    shape3(ROUND, -3.6, 0, 0, 3, 5, 5.4, "#3a2f7c", METAL);
+    shape3(BALL, 1, 1.8, 0.4, 3, 2, 3, "#fff0b0", NEON);
+    for k in 3 {
+        // Three claws open while it is pulling.
+        push3(4, 0, 0, 0, k * 2.094);
+        rod3(0, 0, 1.4, 3, 0, if hot { 3.8 } else { 2.6 }, 0.7, "#dfe4ff", METAL);
+        rod3(3, 0, if hot { 3.8 } else { 2.6 }, 6, 0, if hot { 2.8 } else { 1.6 }, 0.6, "#dfe4ff", METAL);
+        pop3();
     }
-    // Steel hazard-striped top cap
-    round_rect(35.0, 54.8, 7.0, 2.4, 0.6, "#21242b");
-    rect(35.5, 55.2, 2.0, 1.5, "#e8a31a");
-    rect(39.5, 55.2, 2.0, 1.5, "#e8a31a");
-}
-
-fn draw_target() {
-    let since = sim_time() - w.hit;
-    let glow = if since >= 0 && since < 0.55 { 1.0 - since / 0.55 } else { 0.0 };
-    // Steel wall mounting struts
-    rect(TARGET_X - 1.5, TARGET_Y - TARGET_R - 4.0, 3.0, 5.0, "#2c313b");
-    rect(TARGET_X + TARGET_R - 2.0, TARGET_Y - 1.5, 6.0, 3.0, "#2c313b");
-    // Drop shadow onto brick wall
-    ell(TARGET_X + 1.0, TARGET_Y + 1.2, TARGET_R + 1.1, TARGET_R + 1.1, "rgba(0,0,0,0.45)");
-    // Heavy steel sensor rim + crisp bullseye
-    ell(TARGET_X, TARGET_Y, TARGET_R + 0.9, TARGET_R + 0.9, "#2a2f3a");
-    ell(TARGET_X, TARGET_Y, TARGET_R, TARGET_R, "#eef1f7");
-    ell(TARGET_X, TARGET_Y, TARGET_R * 0.72, TARGET_R * 0.72, if glow > 0 { "#ffaa24" } else { "#d93b3b" });
-    ell(TARGET_X, TARGET_Y, TARGET_R * 0.44, TARGET_R * 0.44, "#eef1f7");
-    ell(TARGET_X, TARGET_Y, TARGET_R * 0.20, TARGET_R * 0.20, if glow > 0 { "#fff1a8" } else { "#d93b3b" });
-    if glow > 0 {
-        additive(true);
-        radial_glow(TARGET_X, TARGET_Y, TARGET_R * 2.2, "rgba(255,195,60,0.75)", "rgba(255,130,20,0.0)");
-        opacity(glow);
-        ring_w(TARGET_X, TARGET_Y, TARGET_R + (1.0 - glow) * 14.0, "#ffd447", 1.5);
-        additive(false);
-        opacity(1.0);
-    }
+    let core = if hot { 3.6 + 0.8 * sin(sim_time() * 24) } else { 2.4 };
+    shape3(BALL, 5.2, 0, 0, core, core, core, "#ffd86a", NEON);
+    pop3();
 }
 
 export "gravity-gun" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
@@ -470,67 +401,45 @@ export "gravity-gun" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) 
         step(tick(replay()), spring, stiff);
     }
 
-    // City 17 brick warehouse backdrop with sunlit concrete floor
-    rect(0, 0, 160, 100, "#1c1916");
-    draw_image("bg/hl2-warehouse.webp", 0, 0, 160, 100);
-    // Subtle drifting dust motes caught in the warehouse window sunbeams
-    additive(true);
-    for k in 10 {
-        let kf = k as f64;
-        let mx = 42.0 + ((kf * 13.7 + time * 2.4) % 72.0);
-        let my = 20.0 + ((kf * 9.3 + sin(time * 0.8 + kf) * 4.0) % 58.0);
-        opacity(0.22 + 0.14 * sin(time * 2.1 + kf * 1.9));
-        ell(mx, my, 0.7, 0.7, "#ffe4a8");
-    }
-    additive(false);
-    opacity(1.0);
+    cargo_deck(time);
+    barricade();
+    target_disc();
+    for i in 4 { draw_thing(w.things[i], i == w.held); }
+    if w.held >= 0 { beam(w.things[w.held]); }
+    player();
 
-    // Subtle concrete floor horizon highlight & mid-room barricade
-    opacity(0.22);
-    line_w(0, FLOOR + 0.5, 160, FLOOR + 0.5, "#ffe4b5", 0.7);
-    opacity(1.0);
-    draw_barricade();
-    draw_target();
-
-    for i in 4 {
-        if i != w.held {
-            draw_thing(w.things[i], false);
-        }
-    }
-
-    // The hold point, crackling tractor beam, and visible damped-spring tether
+    // The hold point, a ring in the air where the object should end up.
     let hx = hold_x();
-    let hy = hold_y();
-    if w.held >= 0 {
-        let t = w.things[w.held];
-        draw_tractor_beam(t);
-        line_w(hx, hy, t.x, t.y, "#ffffff", 0.9, 1.8, 1.5);
-        draw_thing(t, true);
+    let hz = high(hold_y());
+    push3(hx, 6, hz, 0, PI / 2);
+    for k in 12 {
+        let a = k * PI / 6 + time;
+        shape3(GEM, 3.6 * cos(a), 3.6 * sin(a), 0, 1.1, 1.1, 1.1, if w.held >= 0 { "#ffffff" } else { "#8ff4ff" }, NEON);
     }
-    // Glowing golden hold-point reticle
-    opacity(0.92);
-    ring_w(hx, hy, 2.5, if w.held >= 0 { "#ffd447" } else { "rgba(255,235,190,0.6)" }, 0.75);
-    quad(hx, hy - 1.6, hx + 1.6, hy, hx, hy + 1.6, hx - 1.6, hy, if w.held >= 0 { "#fff2a8" } else { "rgba(255,255,255,0.65)" });
-    opacity(1.0);
+    pop3();
 
-    draw_player();
-
-    // Explosive orange Zero-Point launch impulse shockwave
+    // The launch: an expanding ring of sparks at the muzzle.
     let age = sim_time() - w.shot;
     if age >= 0 && age < 0.32 {
         let f = 1.0 - age / 0.32;
-        additive(true);
-        radial_glow(w.shot_x + dir_x() * 6.0, w.shot_y + dir_y() * 6.0, 14.0 * f, "rgba(255,205,90,0.85)", "rgba(255,110,20,0.0)");
-        opacity(f);
-        ring_w(w.shot_x, w.shot_y, 2.5 + age * 46.0, "#ffad33", 1.8 * f);
-        ring_w(w.shot_x, w.shot_y, 1.5 + age * 30.0, "#fff4c2", 1.0 * f);
-        additive(false);
-        opacity(1.0);
+        let x = w.shot_x + dir_x() * 10;
+        let z = high(w.shot_y + dir_y() * 10);
+        lamp(x, 12, z, 50 * f);
+        shape3(BALL, x, 5, z, 15 * f, 10 * f, 15 * f, "#fff0b0", NEON);
+        for k in 14 {
+            let a = k * PI / 7;
+            shape3(GEM, x + (5 + age * 80) * cos(a), 5, z + (5 + age * 80) * sin(a), 2, 2, 5 * f, "#ffa32e", NEON, 0, 0, PI / 2 - a);
+        }
     }
+    pop3();
+    finish3();
 
-    // Sleek Half-Life 2 HEV-amber HUD pill
-    round_rect(3.5, 3.0, 74.0, 9.5, 2.5, "rgba(12,13,18,0.82)");
-    label(if spring { "SPRING CARRY" } else { "DIRECT SNAP" }, 6.5, 5.5, if spring { "#ffae2b" } else { "#ff6b7a" }, 3.8, 0.0);
-    label("K=", 60.0, 5.5, "#9ea6ba", 3.8, 2.0);
-    label_number(stiff, 0, 74.5, 5.5, "#ffe099", 3.8, 2.0);
+    if w.held >= 0 {
+        // The spring itself, from the hold point to the object.
+        let t = w.things[w.held];
+        line_w(on_screen(0, hx, 6, hz), on_screen(1, hx, 6, hz), on_screen(0, t.x, 6, high(t.y)), on_screen(1, t.x, 6, high(t.y)), "#ffffff", 0.9, 1.8, 1.4);
+    }
+    round_rect(3, 3, 66, 9.4, 3, "rgba(44,26,110,0.92)");
+    label(if spring { "SPRING CARRY" } else { "SNAPPED IN PLACE" }, 7, 5.6, if spring { "#ffe27a" } else { "#ff8fa8" }, 4.4);
+    if spring { label_number(stiff, 0, 65, 5.6, WHITE, 4.4, 2); }
 }
