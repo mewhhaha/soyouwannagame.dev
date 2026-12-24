@@ -1936,6 +1936,29 @@ export const TERMS: Term[] = [
     related: ["subsurface-scattering", "fresnel-reflection", "ambient-occlusion", "flat-to-finished"],
   },
   {
+    id: "physical-yarn",
+    name: "Physical yarn",
+    problem: "Make yarn that piles up, tangles and looks soft",
+    area: "effects",
+    aka: ["Yarn simulation", "Rope physics", "Position based dynamics", "Verlet rope", "Yarn shader"],
+    kw: "yarn wool thread string rope cord knit knitting crochet knitted stitch ball of yarn unravel craft cosy physics simulation verlet position based dynamics PBD self collision bending stiffness friction strands ply twist fibres fuzz fur hair fluffy haptic tactile material Yoshi Woolly World Kirby Epic Yarn Unravel Yarny",
+    short:
+      "Watch the yarn pour out, coil and drape over the ball. Underneath is a row of points. Twist and fuzz turn it into wool.",
+    body: "Yarn is two problems: how it moves and how it looks. For the movement, keep a row of points. Every step each point carries on with its last move and falls a little. Then correct the points several times. Neighbours go back to a fixed distance, so the yarn can’t stretch. Every second point is pushed towards two gaps away, which only a straight yarn allows, so it resists bending and falls in round coils. Points of different strands that come closer than one yarn thickness are pushed apart, and that is what lets the yarn pile up on itself. Friction then holds the pile together. Checking every pair of points would be slow, but there is a shortcut: if a point is far away, the next few along the yarn must be far too, because the yarn between them is only so long. For the look, draw a smooth curve through the points and wind three strands around it like a spiral staircase. Darken the grooves between the strands and tilt the surface along fine fibres. Then grow short curved hairs that catch the light past the outline. The ball and the knitted mat use the same shader on curves that never move. Knitting is only a wavy line whose loops hook into the row before.",
+    prompt:
+      "Set the stiffness to 0, then to 1. How do the coils change? Then turn off Twisted strands and set Fuzz to 0. The movement is the same, so why does it look like a rubber hose?",
+    hint: "Press on the coral yarn and drag to lift it.",
+    controls: [
+      range("stiff", "Stiffness", 0, 1, 0.05, 0.5),
+      range("twist", "Twist", 0, 2, 0.05, 1),
+      range("fuzz", "Fuzz", 0, 2, 0.05, 1),
+      toggle("strands", "Twisted strands"),
+      toggle("solid", "Yarn pushes on yarn"),
+      toggle("points", "Show the points", false),
+    ],
+    related: ["tactile-materials", "cloth-cape", "ninja-rope", "trailing-hair", "soft-body"],
+  },
+  {
     id: "subsurface-scattering",
     name: "Subsurface scattering",
     problem: "Make jelly, wax and skin glow from inside",

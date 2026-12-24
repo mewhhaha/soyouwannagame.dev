@@ -31,7 +31,7 @@ export function Player(props: { term: Term; next?: Term; playlist?: string }) {
   const loop = props.term.timeline?.seconds ?? 30;
   const start = props.term.timeline ? 0 : 1.3;
   const frame = 1 / (props.term.timeline?.fps ?? 30);
-  const orders = props.term.id === "regiment-formation";
+  const drags = ["regiment-formation", "physical-yarn"].includes(props.term.id);
   const navigate = useNavigate();
   const router = useRouter();
   const { theater, setTheater } = usePrefs();
@@ -193,7 +193,7 @@ export function Player(props: { term: Term; next?: Term; playlist?: string }) {
       <div
         class="screen"
         style={{ "view-transition-name": `demo-${props.term.id}` }}
-        onDblClick={orders ? undefined : toggleFullscreen}
+        onDblClick={drags ? undefined : toggleFullscreen}
       >
         <img
           class="demo-poster"
@@ -210,7 +210,7 @@ export function Player(props: { term: Term; next?: Term; playlist?: string }) {
           values={initial()}
           label={`Animated demo of ${props.term.name}. ${props.term.short}`}
           keyboard={!!props.term.play}
-          capturePointer={orders}
+          capturePointer={drags}
           onFrame={onFrame}
           onHandle={(h) => {
             handle = h;

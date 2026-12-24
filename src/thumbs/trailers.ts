@@ -1455,6 +1455,27 @@ export const TRAILERS: Record<string, Trailer> = {
       },
     ],
   },
+  "physical-yarn": {
+    cursor: false,
+    shots: [
+      {
+        d: 3,
+        at: 5.2,
+        set: { strands: false, fuzz: 0, points: true },
+        tag: "The points",
+        tone: "off",
+        say: "Underneath, yarn is a row of points that push apart.",
+      },
+      {
+        d: 4.2,
+        at: 5.2,
+        set: { strands: true, fuzz: 1, points: false },
+        tag: "Twist and fuzz",
+        tone: "on",
+        say: "Three twisted strands and loose hairs make it wool.",
+      },
+    ],
+  },
   "subsurface-scattering": {
     cursor: false,
     shots: [
