@@ -47,148 +47,114 @@ fn rank_at(t: f64) -> f64 {
 }
 
 fn graph_x(t: f64) -> f64 { 10.0 + 142.0 * t / LOOP }
-fn graph_y(rank: f64) -> f64 { 95.5 - (rank - 1.0) / 9.0 * 32.0 }
+fn graph_y(rank: f64) -> f64 { 94.5 - (rank - 1.0) / 9.0 * 22.0 }
 
-fn draw_pill(x: f64, y: f64, w: f64, h: f64, border: const u8[:]) {
-    round_rect(x, y, w, h, 2.2, "rgba(8,10,18,0.84)");
-    line_w(x + 2.0, y + 0.4, x + w - 2.0, y + 0.4, border, 0.55);
+// ---- drawing ----
+
+// A village at dusk, lit by lanterns. The lanes run left to right.
+fn lane_y(lane: i64) -> f64 { (lane - 1.0) * 14 }
+
+fn pumpkin(x: f64, y: f64, d: f64, lit: bool) {
+    for k in 3 { shape3(BALL, x + (k - 1.0) * d * 0.24, y, d * 0.42, d * 0.66, d * 0.86, d * 0.84, if k == 1 { "#ff9a3c" } else { "#f5842a" }); }
+    rod3(x, y, d * 0.8, x + 0.4, y, d * 1.05, 0.5, "#5b8f3c");
+    if lit {
+        for s in 2 { shape3(GEM, x + (s - 0.5) * d * 0.36, y + d * 0.42, d * 0.5, d * 0.2, 0.6, d * 0.22, "#fff08a", NEON); }
+        shape3(ROUND, x, y + d * 0.43, d * 0.24, d * 0.44, 0.6, d * 0.13, "#fff08a", NEON);
+    }
 }
 
-// Stalking RE4 Ganado villager silhouette shambling out of the autumn mist.
-fn draw_ganado(x: f64, y: f64, stride: f64, flash: f64, rank: f64, variant: i64) {
-    let sway = sin(stride) * 0.9;
-    let bob = abs(cos(stride)) * 0.65;
-    let lean = 1.4 + (rank - 1.0) * 0.12;
-    let ink = if flash > 0.0 { "#fff4e2" } else { "#110f14" };
-    let coat = if flash > 0.0 { "#ffd6a0" } else { "#241d22" };
-    let rim = if flash > 0.0 { "#ffffff" } else { "#5e463a" };
+fn lantern(x: f64, y: f64) {
+    rod3(x, y, 0, x, y, 20, 0.8, "#6a4a4a");
+    rod3(x, y, 19.4, x + 5, y, 19.4, 0.6, "#6a4a4a");
+    shape3(ROUND, x + 5, y, 15.4, 3.6, 3.6, 5, "#ffd66b", NEON);
+    shape3(CONE, x + 5, y, 19, 5, 5, 2.4, "#4a3546");
+    light3(x + 5, y + 2, 13, 44);
+}
 
-    // Wet cobblestone shadow
-    opacity(0.45);
-    ell(x + 0.5, y + 4.4, 4.6, 1.5, "#05060a");
-    opacity(1.0);
+fn village() {
+    shape3(BLOCK, 80, 0, -3, 380, 240, 6, "#a8885c", GRAIN);
+    // Cobbles down the street, and grass either side.
+    for i in 60 {
+        let x = 3 + (i % 15) * 11.6 + (i / 15 % 2) * 5;
+        shape3(ROUND, x, -21 + (i / 15) * 14.0, -0.3, 9 + 2 * scenic_seed(i), 8, 1.6, if i % 3 == 0 { "#c9b8c4" } else { "#b5a4b4" }, GRAIN);
+    }
+    shape3(BLOCK, 80, -60, -2.6, 380, 58, 6, "#8f9a4a", GRAIN);
+    lodge3(18, -52, 0.4, 2.3, "#c24f3c");
+    lodge3(66, -58, 0.4, 2, "#7a5ab8");
+    lodge3(142, -54, 0.4, 2.4, "#c2703c");
+    for i in 12 {
+        // A crooked fence.
+        let x = -6 + i * 15.6;
+        if i == 3 || i == 7 { continue; }
+        for k in 2 { rod3(x, -33, 3 + k * 3.4, x + 12, -33, 3.4 + k * 3.2, 0.7, "#8a6248"); }
+        for k in 2 { shape3(BLOCK, x + 2 + k * 8, -32.6, 4, 2, 1.4, 9 + 2 * scenic_seed(i + k), "#9a7052", 0, 0, 0, 0.12 * (scenic_seed(i * 3 + k) - 0.5)); }
+    }
+    for i in 5 {
+        // Bare trees with crooked arms.
+        let x = [42.0, 94.0, 112.0, 172.0, -14.0][i];
+        rod3(x, -66, 0, x + 2, -66, 30, 1.8, "#5b3f52");
+        for k in 4 { rod3(x + 1 + k * 0.2, -66, 13 + k * 4.6, x + (if k % 2 == 0 { -10.0 } else { 12.0 }), -65, 22 + k * 5, 0.8, "#5b3f52"); }
+        for k in 5 { shape3(ROCK, x + 12 * cos(k * 1.9), -64, 27 + 9 * sin(k * 1.9), 6, 5, 4, if k % 2 == 0 { "#ff8f3c" } else { "#ffbe4a" }); }
+    }
+    lantern(6, -27);
+    lantern(56, -30);
+    lantern(112, -30);
+    pumpkin(26, -26, 8, true);
+    pumpkin(35, -28, 6, false);
+    pumpkin(99, -28, 8, true);
+    pumpkin(150, -27, 7, true);
+}
 
-    // Shambling legs
-    let lfoot = sin(stride) * 1.8;
-    line_w(x - 0.8, y + 1.0 - bob, x - 1.4 - lfoot, y + 4.4, ink, 1.5);
-    line_w(x + 1.1, y + 1.0 - bob, x + 1.6 + lfoot, y + 4.4, ink, 1.5);
-
-    // Hunched villager torso & tattered farm coat
-    quad(x - 2.6 - lean * 0.3, y - 4.2 - bob, x + 2.5, y - 4.0 - bob,
-         x + 3.0, y + 1.8 - bob, x - 2.4, y + 1.8 - bob, ink);
-    quad(x - 1.9 - lean * 0.3, y - 3.6 - bob, x + 1.7, y - 3.4 - bob,
-         x + 2.1, y + 1.2 - bob, x - 1.8, y + 1.2 - bob, coat);
-    // Warm lantern rim on the front-facing left edge
-    line_w(x - 2.2 - lean * 0.3, y - 3.8 - bob, x - 2.1, y + 1.0 - bob, rim, 0.7);
-
-    // Reaching arm & rustic weapon (pitchfork / sickle / axe)
-    let arm_x = x - 5.2 - lean * 0.4;
-    let arm_y = y - 2.4 - bob + sway * 0.5;
-    line_w(x - 1.2, y - 3.2 - bob, arm_x, arm_y, ink, 1.4);
-    if variant % 2 == 0 {
-        // Sickle / hand axe
-        line_w(arm_x, arm_y + 1.2, arm_x - 1.6, arm_y - 3.6, "#4a3728", 0.75);
-        arc_stroke(arm_x - 2.2, arm_y - 3.0, 2.0, -2.5, -0.3, if flash > 0.0 { WHITE } else { "#9fa6b5" }, 0.85);
+// An angry villager with a straw hat. High ranks make them redder in the eye and quicker on their feet.
+fn villager(x: f64, y: f64, phase: f64, flash: bool, rank: f64, n: i64) {
+    push3(x, y, 0, PI - 0.6, 0.10 + rank * 0.02, 0.05 * sin(phase), 1.1);
+    let coat = if flash { "#ffffff" } else { ["#6f8f4c", "#8a6bb0", "#b0744c"][n % 3] };
+    let skin = if flash { "#ffffff" } else { "#a9d18a" };
+    let stride = sin(phase);
+    for s in 2 {
+        let side = s * 2 - 1.0;
+        rod3(0, side * 1.6, 5, side * stride * 2.6, side * 1.8, 0.8, 1.2, "#4d3a56");
+        shape3(ROUND, side * stride * 2.6 + 0.6, side * 1.8, 0.8, 3.8, 2.6, 1.8, "#35263c");
+        rod3(0.6, side * 3.2, 8.6, 5.6, side * 2.8, 8.4 + stride * side, 1.05, coat);
+        shape3(BALL, 6, side * 2.8, 8.4 + stride * side, 2.3, 2.3, 2.3, skin);
+    }
+    shape3(ROUND, 0, 0, 7, 5.4, 6.8, 7.4, coat);
+    shape3(BALL, 1.2, 0, 13, 6.8, 6.6, 6.8, skin);
+    for s in 2 { shape3(BALL, 4.2, s * 2.8 - 1.4, 13.4, 1, 1.6, 1.7, if rank >= 7 { "#ff3a2f" } else { "#ffd23c" }, NEON); }
+    shape3(ROUND, 4.2, 0, 11, 1, 3, 0.9, "#4a2440");
+    shape3(DRUM, 0.8, 0, 16.2, 9, 9, 0.8, "#ffd98a");
+    shape3(DRUM, 0.8, 0, 17.4, 5.6, 5.6, 2.8, "#f2c266");
+    if n % 2 == 0 {
+        // A pitchfork.
+        rod3(6, -2.8, 4, 7, -2.8, 18, 0.5, "#b07a4c");
+        for k in 3 { rod3(7, -4.2 + k * 1.4, 18, 7.4, -4.2 + k * 1.4, 21.5, 0.35, "#dfe6f5", METAL); }
+        rod3(7, -4.2, 18, 7, -1.4, 18, 0.4, "#dfe6f5", METAL);
     } else {
-        // Raised pitchfork
-        line_w(arm_x + 1.5, arm_y + 2.2, arm_x - 3.2, arm_y - 2.8, "#523b2a", 0.7);
-        line_w(arm_x - 2.8, arm_y - 2.4, arm_x - 4.8, arm_y - 3.2, "#9ca4b3", 0.65);
-        line_w(arm_x - 3.4, arm_y - 3.0, arm_x - 4.4, arm_y - 4.6, "#9ca4b3", 0.65);
+        // A torch.
+        rod3(6, -2.8, 6, 7.4, -2.8, 13, 0.6, "#8a5a3c");
+        shape3(ROCK, 7.8, -2.8, 15 + sin(phase * 3) * 0.4, 3.4, 3.4, 4.4, "#ff9a2f", NEON, phase);
     }
-
-    // Hunched head & eerie glowing Plaga eyes
-    let hx = x - 1.0 - lean * 0.45;
-    let hy = y - 6.0 - bob;
-    ell(hx, hy, 2.3, 2.4, ink);
-    ell(hx - 0.5, hy - 0.3, 1.5, 1.6, coat);
-    // Menacing amber-red eye gleam (brighter at high rank!)
-    let eye_col = if flash > 0.0 { WHITE } else if rank >= 7.0 { "#ff4d3d" } else { "#ffb84d" };
-    ell(hx - 1.1, hy - 0.2, 0.75, 0.55, eye_col);
+    pop3();
 }
 
-// Lantern-lit RE4 survivor standing watch in the misty village lane.
-fn draw_survivor(x: f64, y: f64, dead: bool, hurt_flash: f64, firing: bool, aim_x: f64, aim_y: f64, time: f64) {
-    // Warm amber lantern glow radiating from the survivor's hip into the village mist
-    if !dead {
-        let flicker = 1.0 + 0.06 * sin(time * 19.0) + 0.04 * cos(time * 31.0);
-        additive(true);
-        radial_glow(x + 2.0, y - 1.5, 22.0 * flicker, "rgba(255,180,82,0.34)", "rgba(255,120,36,0.0)");
-        radial_glow(x + 1.0, y - 1.0, 9.5 * flicker, "rgba(255,226,150,0.28)", "rgba(255,160,64,0.0)");
-        additive(false);
-    }
-
-    opacity(0.5);
-    ell(x, y + 5.2, 6.2, 1.8, "#04050a");
-    opacity(1.0);
-
+fn survivor(dead: bool, hurt: bool, firing: bool, ax: f64, ay: f64, t: f64) {
+    let aim = atan2(ay, ax - 36);
     if dead {
-        // Fallen silhouette on the wet cobblestones
-        ell(x - 1.0, y + 3.2, 6.4, 2.2, "rgba(155,22,34,0.52)");
-        quad(x - 6.0, y + 1.8, x + 3.5, y + 2.2, x + 4.0, y + 4.4, x - 5.5, y + 4.2, "#191c2b");
-        ell(x + 4.2, y + 2.8, 2.1, 1.9, "#24283b");
-        line_w(x - 3.2, y - 2.6, x + 3.2, y + 3.8, RED, 1.4);
-        line_w(x - 3.2, y + 3.8, x + 3.2, y - 2.6, RED, 1.4);
+        push3(34, 0, 3, 0.4, 0, -PI / 2, 1.2);
+        scout3(0, "#ff5f6c", "#ffd9b0", true);
+        pop3();
         return;
     }
-
-    let jacket = if hurt_flash > 0.0 { "#d9414e" } else { "#2c221d" };
-    let fur = if hurt_flash > 0.0 { "#ffccd2" } else { "#d4c3a3" };
-    let pants = if hurt_flash > 0.0 { "#8c2a35" } else { "#1a1f2e" };
-    let outline = "#0b0c12";
-
-    // Grounded tactical stance legs
-    line_w(x - 1.4, y + 0.5, x - 2.8, y + 5.0, outline, 2.4);
-    line_w(x - 1.4, y + 0.5, x - 2.8, y + 5.0, pants, 1.4);
-    line_w(x + 1.2, y + 0.5, x + 2.4, y + 5.0, outline, 2.4);
-    line_w(x + 1.2, y + 0.5, x + 2.4, y + 5.0, pants, 1.4);
-
-    // Shearling bomber jacket torso
-    quad(x - 3.4, y - 5.2, x + 3.0, y - 5.2, x + 2.5, y + 1.2, x - 2.6, y + 1.2, outline);
-    quad(x - 2.7, y - 4.7, x + 2.4, y - 4.7, x + 1.9, y + 0.6, x - 2.0, y + 0.6, jacket);
-    // Warm lantern rim on jacket front & iconic pale shearling collar
-    line_w(x + 2.1, y - 4.5, x + 1.8, y + 0.4, "#f0b467", 0.75);
-    ell(x + 0.1, y - 4.8, 2.9, 1.3, fur);
-
-    // Hip lantern glowing warm amber
-    ell(x - 2.3, y - 0.6, 1.3, 1.6, "#ffba4d");
-    ell(x - 2.3, y - 0.6, 0.7, 0.9, "#fff4cc");
-
-    // Head & swept hair silhouette
-    ell(x + 0.2, y - 7.5, 2.4, 2.5, outline);
-    ell(x + 0.5, y - 7.4, 1.9, 2.0, if hurt_flash > 0.0 { "#ff9ea8" } else { "#d9b391" });
-    // Swept dark-brown hair bang
-    tri(x - 2.3, y - 8.2, x + 2.8, y - 9.4, x + 0.4, y - 10.3, "#3a291f");
-    quad(x - 2.2, y - 8.6, x + 2.2, y - 9.2, x + 1.0, y - 7.2, x - 2.0, y - 6.8, "#4d3729");
-
-    // Aiming arm & pistol
-    let gun_x = x + 6.4;
-    let gun_y = y - 3.6;
-    line_w(x + 1.2, y - 3.8, gun_x - 1.2, gun_y, outline, 2.0);
-    line_w(x + 1.2, y - 3.8, gun_x - 1.2, gun_y, jacket, 1.2);
-    rect(gun_x - 1.4, gun_y - 0.8, 3.0, 1.2, "#8e96a8");
-    rect(gun_x - 1.2, gun_y + 0.2, 1.1, 1.1, "#454a57");
-
-    // Iconic RE4 red laser sight beam!
-    let lx = if aim_x > gun_x + 2.0 { aim_x } else { 150.0 };
-    let ly = if aim_x > gun_x + 2.0 { aim_y } else { gun_y };
-    opacity(if firing { 0.85 } else { 0.42 });
-    line_w(gun_x + 1.6, gun_y - 0.2, lx, ly, "#ff3344", 0.45);
-    opacity(1.0);
-
-    // Muzzle flash & crisp tracer when shooting
-    if firing {
-        additive(true);
-        radial_glow(gun_x + 2.4, gun_y - 0.2, 6.5, "rgba(255,244,180,0.95)", "rgba(255,140,40,0.0)");
-        line_w(gun_x + 1.8, gun_y - 0.2, lx, ly, "#fff6cc", 0.9);
-        additive(false);
-        cross(gun_x + 2.4, gun_y - 0.2, "#fff9d6", 2.6);
-    }
-
-    if hurt_flash > 0.0 {
-        additive(true);
-        radial_glow(x, y - 2.0, 11.0, "rgba(255,60,76,0.55)", "rgba(255,60,76,0.0)");
-        additive(false);
-    }
+    push3(36, 0, 0, aim, 0, if hurt { -0.35 } else { 0.0 }, 1.2);
+    scout3(0, if hurt { "#ff4a5c" } else { "#3f7fe0" }, if hurt { "#ffb0b8" } else { "#ffd9b0" }, true);
+    // Swept hair and a pistol.
+    shape3(ROUND, -0.8, 0, 14.6, 8, 8.6, 3, "#8a5a3c");
+    shape3(ROUND, 5.6, 0, 6.8, 5, 1.4, 1.6, "#dfe6f5", METAL);
+    pop3();
+    let gx = 36 + 10 * cos(aim);
+    let gy = 10 * sin(aim);
+    rod3(gx, gy, 8.2, ax, ay, 9, if firing { 0.6 } else { 0.22 }, if firing { "#fff3b0" } else { "#ff3a50" }, NEON);
+    if firing { for k in 6 { shape3(GEM, gx + 2.4 * cos(aim), gy, 8.2, 2.4, 2.4, 9, "#ffe27a", NEON, 0, 0, k * 0.524); } }
 }
 
 export "hidden-difficulty" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
@@ -201,103 +167,66 @@ export "hidden-difficulty" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: 
     let rank = ranks[i];
     let result = results[i];
 
-    // ---- RE4 misty autumn village arena ----
-    draw_image("bg/re4-village.webp", 0, -6, 160, 68);
-    // Smooth dark atmospheric grade for strong figure-ground contrast
-    grad_rect(0, 0, 160, 52, "rgba(6,8,14,0.46)", "rgba(7,9,16,0.74)");
-
-    // Subtle warm village lantern glows from left and right cottages
-    let lamp_pulse = 0.88 + 0.12 * sin(time * 7.5);
-    additive(true);
-    radial_glow(14.0, 21.0, 15.0 * lamp_pulse, "rgba(255,168,68,0.28)", "rgba(255,120,30,0.0)");
-    radial_glow(149.0, 16.0, 16.0 * lamp_pulse, "rgba(255,168,68,0.28)", "rgba(255,120,30,0.0)");
-    // Drifting ground mist across the cobblestone lanes
-    opacity(0.14);
-    ell(88.0 + sin(time * 0.6) * 14.0, 44.0, 46.0, 8.0, "#b8c7d9");
-    ell(42.0 - sin(time * 0.45) * 10.0, 48.0, 38.0, 6.5, "#9fb4cc");
-    additive(false);
-    opacity(1.0);
-
-    // Subtle cobblestone lane guides
-    for k in 3 {
-        line_w(24.0, 25.0 + 9.5 * k, 158.0, 25.0 + 9.5 * k, "rgba(255,228,185,0.08)", 0.5, 2.5, 3.5);
-    }
+    scene3(time, 0, 0.5, 1.06, "#2c2a72", "#ff9a6a", 80, 24, 6, 420);
+    village();
 
     // Higher rank: enemies close in faster and hit harder.
     let arrive = 1.5 - 0.07 * rank;
-    let px0 = 36.0;
-    let py0 = 33.5;
-    let hurt_flash = if result > 0 && u > arrive && u < arrive + 0.3 { 1.0 } else { 0.0 };
+    let hurt = result > 0 && u > arrive && u < arrive + 0.3;
+    let dead = result == 2 && u > arrive;
 
-    // Track if the survivor is firing this frame and at which Ganado
     var firing = false;
-    var aim_x = 148.0;
-    var aim_y = 30.0;
-    var nearest_x = 999.0;
+    var ax = 150.0;
+    var ay = 0.0;
+    var nearest = 999.0;
     for n in 6 {
-        let y = 24.0 + 9.5 * (n % 3);
+        let y = lane_y(n % 3);
         let row = n / 3;
         let start = 175.0 + 24.0 * row;
         let stop = 52.0 + 12.0 * row;
+        // A clean fight drops them one by one before they arrive.
         let kill = arrive * (0.6 + 0.07 * n);
         let x = start - (start - stop) * min(u / arrive, 1.0);
         let gone = (result == 0 && u > kill) || (result == 1 && u > arrive + 0.35) || u > FIGHT - 0.15;
-        if result == 0 && u > kill - 0.12 && u < kill {
+        let flash = result == 0 && u > kill - 0.12 && u < kill;
+        if flash {
             firing = true;
-            aim_x = x - 1.0;
-            aim_y = y - 4.0;
-        } else if !gone && !firing && x < nearest_x {
-            nearest_x = x;
-            aim_x = x - 1.0;
-            aim_y = y - 4.0;
+            ax = x - 2;
+            ay = y;
+        } else if !gone && !firing && x < nearest {
+            nearest = x;
+            ax = x - 2;
+            ay = y;
+        }
+        if !gone { villager(x, y, time * (5.5 + rank * 0.7) + n * 1.7, flash, rank, n); }
+        let blast = if result == 0 { kill } else { arrive + 0.35 };
+        if result < 2 && u > blast && u < blast + 0.35 {
+            // Beaten villagers leave a puff and their hat.
+            let b = (u - blast) / 0.35;
+            for k in 8 {
+                let d = 5 * (1 - b);
+                shape3(ROCK, x + 10 * b * cos(k * 0.785), y + 8 * b * sin(k * 0.785), 8 + 7 * b, d, d, d, if k % 2 == 0 { "#fff0d8" } else { "#c9a8e8" });
+            }
+            shape3(DRUM, x + 4 * b, y, 15 + 20 * b, 11 * (1 - b), 11 * (1 - b), 1, "#ffd98a", 0, 0, b * 5);
         }
     }
+    survivor(dead, hurt, firing, ax, ay, time);
+    finish3();
 
-    let dead = result == 2 && u > arrive;
-    draw_survivor(px0, py0, dead, hurt_flash, firing, aim_x, aim_y, time);
-
-    // Draw the 6 stalking Ganados ordered back-to-front by lane
-    for lane in 3 {
-        for row in 2 {
-            let n = row * 3 + lane;
-            let y = 24.0 + 9.5 * lane;
-            let start = 175.0 + 24.0 * row;
-            let stop = 52.0 + 12.0 * row;
-            let kill = arrive * (0.6 + 0.07 * n);
-            let x = start - (start - stop) * min(u / arrive, 1.0);
-            let gone = (result == 0 && u > kill) || (result == 1 && u > arrive + 0.35) || u > FIGHT - 0.15;
-            if !gone {
-                let speed_mul = 5.5 + rank * 0.7;
-                draw_ganado(x, y, time * speed_mul + n * 1.7, if result == 0 && u > kill - 0.1 { 1.0 } else { 0.0 }, rank, n);
-            }
-            let blast = if result == 0 { kill } else { arrive + 0.35 };
-            if result < 2 && u > blast && u < blast + 0.3 {
-                let bu = (u - blast) / 0.3;
-                additive(true);
-                opacity(0.85 * (1.0 - bu));
-                radial_glow(x - 1.0, y - 3.5, 4.0 + 5.5 * bu, "#ffe3a3", "#ff4a3d00");
-                ring_w(x - 1.0, y - 3.5, 2.0 + 7.5 * bu, "#fff0c4", 0.9);
-                additive(false);
-                opacity(1.0);
-            }
-        }
-    }
-
-    // Floating damage readout on hurt/death
     if result > 0 && u > arrive && u < arrive + 0.8 {
         let a = (u - arrive) / 0.8;
-        opacity(1.0 - a);
-        label_number(-round(8 + 4 * rank), 0, px0 + 0.5, 39.5 + 4.5 * a, "#07080f", 5.2, 1);
-        label_number(-round(8 + 4 * rank), 0, px0, 39.0 + 4.5 * a, "#ff7885", 5.2, 1);
+        opacity(min(1.0, 2.4 - 2.4 * a));
+        round_rect(24, 14 - 5 * a, 24, 8, 3, "rgba(178,24,52,0.95)");
+        label_number(-round(8 + 4 * rank), 0, 36, 15.6 - 5 * a, WHITE, 5.4, 1);
         opacity(1.0);
     }
 
-    // Top HUD readouts in crisp dark RE4-style glass pills
-    draw_pill(3.0, 2.8, 58.0, 14.4, "rgba(255,204,112,0.55)");
-    label("SPEED x", 6.2, 4.8, "#c2c7de", 3.7);
-    label_number(0.7 + 0.1 * rank, 1, 58.0, 4.4, GOLD, 4.4, 2);
-    label("DAMAGE x", 6.2, 10.6, "#c2c7de", 3.7);
-    label_number(0.6 + 0.16 * rank, 1, 58.0, 10.2, GOLD, 4.4, 2);
+    // What the rank does to the enemies.
+    round_rect(56, 3, 100, 9, 3, "rgba(30,20,66,0.90)");
+    label("ENEMY SPEED x", 59.5, 5.6, "#d6c6ff", 3.6);
+    label_number(0.7 + 0.1 * rank, 1, 103, 5.2, "#ffe27a", 4.6, 2);
+    label("DAMAGE x", 110, 5.6, "#d6c6ff", 3.6);
+    label_number(0.6 + 0.16 * rank, 1, 152, 5.2, "#ffe27a", 4.6, 2);
 
     // Deaths and clean wins so far.
     var deaths = 0;
@@ -308,84 +237,50 @@ export "hidden-difficulty" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: 
         if results[k] == 2 { deaths += 1; }
         if results[k] == 0 { clean += 1; }
     }
-    draw_pill(105.0, 2.8, 52.0, 14.4, if deaths > 0 { "rgba(255,93,108,0.6)" } else { "rgba(62,213,152,0.55)" });
-    label("DEATHS", 108.2, 4.8, "#c2c7de", 3.7);
-    label_number(deaths, 0, 154.0, 4.4, if deaths > 0 { RED } else { MOSS }, 4.4, 2);
-    label("CLEAN", 108.2, 10.6, "#c2c7de", 3.7);
-    label_number(clean, 0, 154.0, 10.2, MOSS, 4.4, 2);
 
-    // ---- sleek RE4 adaptive tension rank graph ----
-    grad_rect(0, 52, 160, 48, "#0a0c16", "#0e1120");
-    line_w(0, 52.2, 160, 52.2, "rgba(255,202,115,0.45)", 0.8);
-    // Subtle dark frame behind the plot area
-    round_rect(9.0, 62.0, 144.0, 35.0, 2.0, "rgba(18,22,38,0.55)");
+    // The part the player never sees.
+    round_rect(3, 61, 154, 37, 4, "rgba(26,18,62,0.95)");
+    ell(8.6, 66, 1.6, 1.6, "#ffd23c");
+    label("HIDDEN RANK", 12, 64.3, "#ffe27a", 3.7);
+    label_number(rank_at(t), 1, 53, 63.7, WHITE, 5, 2);
+    line_w(58, 66, 64, 66, "#8fb4ff", 1.2, 1.4, 1.2);
+    label("FORM", 66, 64.3, "#a9c5ff", 3.7);
+    label("CLEAN", 86, 64.3, "#7dffc0", 3.7);
+    label_number(clean, 0, 111, 63.7, WHITE, 5, 2);
+    label("DEATHS", 119, 64.3, "#ff9aa8", 3.7);
+    label_number(deaths, 0, 149, 63.7, WHITE, 5, 2);
 
-    for g in [1.0, 5.0, 10.0] {
-        let gy = graph_y(g);
-        line_w(10.0, gy, 152.0, gy, "rgba(130,145,190,0.22)", 0.55, 1.4, 2.2);
-        label_number(g, 0, 7.6, gy - 1.9, "#8a91b8", 3.4, 2);
+    // A bar under each fight: how high the rank stood.
+    for k in FIGHTS {
+        let x = graph_x(k * FIGHT);
+        let y = graph_y(ranks[k]);
+        let on = k == i;
+        round_rect(x + 0.4, y, 6.3, 96 - y, 1, if on { "rgba(255,210,60,0.42)" } else if k < i { "rgba(255,210,60,0.18)" } else { "rgba(160,140,240,0.12)" });
     }
-
-    // The player's form: dotted blue curve (hidden from the game, explains results).
-    for k in 95 {
-        let ta = (k + 0.5) / 95.0 * LOOP;
-        let tb = (k + 1.5) / 95.0 * LOOP;
-        if tb >= LOOP { continue; }
-        let sa = SKILL[min(floor(ta / FIGHT), FIGHTS - 1.0) as i64];
-        let sb = SKILL[min(floor(tb / FIGHT), FIGHTS - 1.0) as i64];
-        line_w(graph_x(ta), graph_y(1.0 + (sa - 0.25) / 0.7 * 9.0),
-               graph_x(tb), graph_y(1.0 + (sb - 0.25) / 0.7 * 9.0),
-               "rgba(125,172,255,0.58)", 0.85, 1.0, 1.2);
+    // The player's form, which the game never reads.
+    for k in FIGHTS {
+        let ya = graph_y(1.0 + (SKILL[k] - 0.25) / 0.7 * 9.0);
+        line_w(graph_x(k * FIGHT), ya, graph_x((k + 1) * FIGHT), ya, "#8fb4ff", 0.9, 1.4, 1.2);
     }
-
-    // The hidden rank curve: dim preview ahead, luminous gold with soft underglow up to now.
-    let steps = 220;
+    // The rank: bright up to now, dim ahead.
+    let steps = 160;
     for k in steps {
         let ta = k * LOOP / steps;
         let tb = (k + 1) * LOOP / steps;
-        let xa = graph_x(ta);
-        let xb = graph_x(tb);
-        let ya = graph_y(rank_at(ta));
-        let yb = graph_y(rank_at(min(tb, LOOP - 0.001)));
-        let bright = tb <= t;
-        if bright {
-            // Subtle warm gold area tint beneath the live rank line
-            quad(xa, ya, xb, yb, xb, 96.2, xa, 96.2, "rgba(255,212,102,0.08)");
-            line_w(xa, ya, xb, yb, GOLD, 1.35);
-        } else {
-            line_w(xa, ya, xb, yb, "rgba(255,218,131,0.24)", 0.8);
-        }
+        let past = tb <= t;
+        line_w(graph_x(ta), graph_y(rank_at(ta)), graph_x(tb), graph_y(rank_at(min(tb, LOOP - 0.001))), if past { "#ffd23c" } else { "rgba(255,226,140,0.30)" }, if past { 1.5 } else { 0.8 });
     }
-
-    // One crisp bordered dot per result, on the rank line at each verdict.
+    // One dot per result: green clean, orange hurt, red dead.
     for k in FIGHTS {
         let tk = k * FIGHT + VERDICT;
         if tk > t { continue; }
         let dx = graph_x(tk);
         let dy = graph_y(rank_at(tk));
-        let col = if results[k] == 0 { MOSS } else if results[k] == 1 { SUN } else { RED };
-        ell(dx, dy, 2.35, 2.35, "#090b14");
-        ell(dx, dy, 1.75, 1.75, col);
-        ell(dx - 0.45, dy - 0.45, 0.55, 0.55, WHITE);
+        ell(dx, dy, 2.3, 2.3, "#1a123e");
+        ell(dx, dy, 1.7, 1.7, if results[k] == 0 { "#5dffb0" } else if results[k] == 1 { "#ffa03c" } else { "#ff4a60" });
     }
-
-    // Playhead scanner line & glowing live rank marker
-    let cur_x = graph_x(t);
-    let cur_y = graph_y(rank_at(t));
-    line_w(cur_x, 61.5, cur_x, 97.5, "rgba(243,244,255,0.38)", 0.65);
-    additive(true);
-    radial_glow(cur_x, cur_y, 5.2, "rgba(255,222,120,0.85)", "rgba(255,210,90,0.0)");
-    additive(false);
-    ell(cur_x, cur_y, 1.8, 1.8, WHITE);
-    ell(cur_x, cur_y, 1.1, 1.1, GOLD);
-
-    // Graph header pills for crisp legibility
-    draw_pill(3.5, 53.6, 74.5, 7.2, "rgba(255,218,131,0.5)");
-    ell(7.2, 57.2, 1.3, 1.3, GOLD);
-    label("HIDDEN RANK", 10.5, 55.2, GOLD, 3.8);
-    label_number(rank_at(t), 1, 75.5, 54.6, WHITE, 4.7, 2);
-
-    draw_pill(104.0, 53.6, 52.5, 7.2, "rgba(125,172,255,0.45)");
-    line_w(107.2, 57.2, 113.5, 57.2, "#8aa6ff", 1.0, 1.2, 1.0);
-    label("PLAYER FORM", 154.0, 55.2, "#9bb8ff", 3.7, 2);
+    let cx = graph_x(t);
+    let cy = graph_y(rank_at(t));
+    ell(cx, cy, 2.2, 2.2, WHITE);
+    ell(cx, cy, 1.3, 1.3, "#ffb01f");
 }

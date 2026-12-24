@@ -243,302 +243,162 @@ fn step_ball() {
     w.ball = b;
 }
 
-// ---- Gang Beasts clay rendering ----
+// ---- drawing ----
 
-fn clay_capsule(ax: f64, ay: f64, bx: f64, by: f64, wid: f64, rim: const u8[:], shade: const u8[:], base: const u8[:], hi: const u8[:]) {
-    line_w(ax, ay, bx, by, rim, wid * 2.0 + 1.5);
-    line_w(ax, ay, bx, by, shade, wid * 2.0);
-    line_w(ax - 0.35, ay - 0.45, bx - 0.35, by - 0.45, base, wid * 1.68);
-    opacity(0.65);
-    line_w(ax - wid * 0.32, ay - wid * 0.36, bx - wid * 0.32, by - wid * 0.36, hi, wid * 0.58);
-    opacity(1.0);
-}
+// The physics is flat: x across and y down. The picture stands it up in a ring and gives it thickness.
+fn high(y: f64) -> f64 { 100 - y }
 
-fn draw_spectator(x: f64, y: f64, t: f64, phase: f64, shock: f64, rim: const u8[:], shade: const u8[:], body: const u8[:], hi: const u8[:], look_x: f64) {
-    let bob = sin(t * 4.2 + phase) * 1.2 + shock * 2.8 * abs(sin(t * 22.0));
-    let cy = y - bob;
-    let dir = if look_x >= x { 1.0 } else { -1.0 };
-    // Stubby cheering clay arms behind the ropes
-    let wave = sin(t * 7.5 + phase) * 2.5 + shock * 5.0;
-    clay_capsule(x - 4.2, cy + 1.5, x - 7.5, cy - 2.0 - wave, 1.8, rim, shade, body, hi);
-    clay_capsule(x + 4.2, cy + 1.5, x + 7.5, cy - 2.0 - wave, 1.8, rim, shade, body, hi);
-    // Plump gumdrop shoulders/torso
-    ell(x, cy + 4.0, 5.8, 5.2, rim);
-    ell(x, cy + 4.0, 5.1, 4.6, shade);
-    ell(x - 0.4, cy + 3.4, 4.3, 3.8, body);
-    // Round clay head
-    ell(x, cy - 3.6, 5.1, 4.9, rim);
-    ell(x, cy - 3.6, 4.4, 4.2, shade);
-    ell(x - 0.4, cy - 4.1, 3.8, 3.6, body);
-    opacity(0.75);
-    ell(x - 1.5, cy - 5.6, 1.4, 0.9, hi);
-    opacity(1.0);
-    // Cute Gang Beasts eyes
-    ell(x + dir * 1.8, cy - 4.0, 0.95, 1.15, "#191522");
-    ell(x - dir * 0.5, cy - 4.0, 0.95, 1.15, "#191522");
-    ell(x + dir * 1.5, cy - 4.4, 0.35, 0.35, WHITE);
-    ell(x - dir * 0.8, cy - 4.4, 0.35, 0.35, WHITE);
-    if shock > 0.25 {
-        ell(x + dir * 0.7, cy - 1.8, 1.1, 1.2, "#24101c");
+let CROWD = ["#ffd23c", "#4fd68a", "#5aa8ff", "#ff8fc0", "#b58cff", "#ff9a4a"];
+
+fn fan(x: f64, y: f64, z: f64, i: i64, t: f64, shock: f64) {
+    let c = CROWD[(i * 5 + i / 7) % 6];
+    let up = z + abs(sin(t * 3.4 + i * 1.7)) * (1.4 + 6 * shock);
+    shape3(BALL, x, y, up, 11, 9, 15, c);
+    let look = clamp((w.x[HIP] - x) / 60, -1.0, 1.0);
+    for s in 2 {
+        let side = s * 2 - 1.0;
+        shape3(ROCK, x + side * 1.7 + look, y + 4.2, up + 3, 2, 1.2, 2.6, "#221836");
+        if (i + s) % 3 != 0 { rod3(x + side * 5, y, up, x + side * 7.5, y + 1, up + 6 + 2 * sin(t * 7 + i), 1.4, c); }
     }
 }
 
-fn draw_arena(time: f64, shock: f64) {
-    // Fallback tone before webp decode
-    grad_rect(0, 0, 160, 100, "#4c5870", "#7f9bb8");
-    // Blender 3D miniature Gang Beasts boxing ring backdrop (shifted +3y so feet sit solidly on the blue mat)
-    draw_image("blender/gang-beasts-ring.webp", 0, 3, 160, 97);
-
-    // Subtle overhead arena softbox light beams onto the mat
-    additive(true);
-    opacity(0.09);
-    tri(36, 18, 68, 18, 84, 88, "#d9ecff");
-    tri(90, 18, 122, 18, 134, 88, "#d9ecff");
-    additive(false);
-    opacity(1.0);
-
-    // Cheering gelatinous Gang Beasts spectators peeking over the rear ring ropes
-    draw_spectator(24.0, 49.0, time, 0.0, shock, "#523a08", "#d69412", "#ffd230", "#fff4ad", w.x[HIP]);
-    draw_spectator(136.0, 49.5, time, 2.4, shock, "#0e472c", "#1ea35b", "#3ee082", "#baffd6", w.x[HIP]);
-
-    // Redraw crisp subtle specular gleam on the back ring ropes so spectators sit neatly behind them
-    opacity(0.85);
-    line_w(10.5, 42.8, 149.5, 42.8, "#f0f4ff", 1.1);
-    line_w(10.5, 51.0, 149.5, 51.0, "#f0f4ff", 1.1);
-    opacity(1.0);
-
-    // Vibrant Gang Beasts corner turnbuckle cushions on the golden ring posts
-    round_rect(4.2, 32.5, 6.2, 19.5, 2.2, "#1c1f30");
-    round_rect(4.8, 33.1, 5.0, 18.3, 1.8, "#e63946");
-    opacity(0.45);
-    round_rect(5.4, 34.0, 1.6, 15.0, 0.8, "#ffa8b0");
-    opacity(1.0);
-
-    round_rect(149.6, 32.5, 6.2, 19.5, 2.2, "#1c1f30");
-    round_rect(150.2, 33.1, 5.0, 18.3, 1.8, "#2b82f6");
-    opacity(0.45);
-    round_rect(150.8, 34.0, 1.6, 15.0, 0.8, "#9ecaff");
-    opacity(1.0);
-
-    // Vibrant wrestling props resting near the mat corners: miniature kettlebell & rubber training dumbbell
-    ell(17.5, 86.2, 4.5, 1.5, "rgba(18,24,42,0.28)");
-    ring_w(17.5, 81.2, 2.0, "#232a3d", 1.1);
-    ell(17.5, 84.4, 3.2, 2.8, "#1f2436");
-    ell(17.5, 84.4, 2.6, 2.2, "#35415e");
-    ell(16.6, 83.4, 0.9, 0.7, "#8295bd");
-
-    // Cute miniature wrestling traffic cone on right mat corner
-    ell(143.5, 86.0, 4.4, 1.4, "rgba(18,24,42,0.28)");
-    round_rect(139.8, 84.4, 7.4, 1.9, 0.7, "#d95b16");
-    tri(140.8, 84.6, 146.2, 84.6, 143.5, 78.0, "#ff7b24");
-    quad(141.7, 82.6, 145.3, 82.6, 144.8, 81.2, 142.2, 81.2, "#fff7e6");
+fn arena(t: f64, shock: f64) {
+    scene3(t, 0, 0.14, 1, "#2b2a7a", "#ff86b4", 80, 0, 50, 420);
+    for r in 3 {
+        shape3(BLOCK, 80, -66 - r * 17, 6 + r * 11, 330, 17, 12 + r * 22, if r % 2 == 0 { "#5b459e" } else { "#6a50b0" });
+        for i in 13 { fan(-4 + i * 14.0 + (r % 2) * 7, -64 - r * 17, 24 + r * 22, i + r * 13, t, shock); }
+    }
+    // Lamps on a truss.
+    rod3(-40, -40, 92, 200, -40, 92, 1.2, "#8d9ad0", METAL);
+    for i in 5 {
+        shape3(DRUM, 16 + i * 32, -39, 88, 9, 9, 7, "#3a3f70", METAL, 0, 0.5);
+        shape3(DRUM, 16 + i * 32, -37, 84.6, 7, 7, 1, "#fff6c8", NEON, 0, 0.5);
+    }
+    // The ring: a mat on a skirted platform, with posts and ropes behind.
+    shape3(BLOCK, 80, 0, 5.4, 190, 60, 10.8, "#4a7cff");
+    for i in 19 { if i % 2 == 0 { shape3(BLOCK, -10 + i * 10, 30.3, 5, 10, 0.8, 10, "#ffffff"); } }
+    shape3(BLOCK, 80, 0, 11, 192, 62, 2, "#e8f4ff", GRAIN);
+    shape3(DRUM, 80, 0, 11.6, 50, 50, 1, "#ffd76a");
+    shape3(DRUM, 80, 0, 11.7, 43, 43, 1, "#bfe2ff");
+    let ropes = ["#ff4a5f", "#ffffff", "#3f8cff"];
+    for k in 3 {
+        let z = 30 + k * 12.0;
+        for j in 8 {
+            // The ropes shake when a ball lands.
+            let a = 1.4 * shock * sin(t * 40 + k + j) * sin(j * PI / 8);
+            let b = 1.4 * shock * sin(t * 40 + k + j + 1) * sin((j + 1) * PI / 8);
+            rod3(2 + j * 19.5, -27, z + a, 2 + (j + 1) * 19.5, -27, z + b, 0.8, ropes[k]);
+        }
+    }
+    for s in 2 {
+        let x = 1 + s * 158.0;
+        shape3(DRUM, x, -28, 36, 4, 4, 52, "#ffcf5c", METAL);
+        for k in 3 { shape3(ROUND, x, -26, 30 + k * 12, 9, 6, 9, if s == 0 { "#ff4a5f" } else { "#3f8cff" }); }
+        shape3(BALL, x, -28, 63, 6, 6, 6, "#ffcf5c", METAL);
+    }
 }
 
-fn draw_pose_ghost() {
-    // Where the muscles are asking the body to be, standing over the hips.
+// The dashed figure from the lesson: where the muscles ask the body to be.
+fn pose_rod(ax: f64, ay: f64, bx: f64, by: f64, y: f64, c: const u8[:]) {
+    for k in 3 {
+        let u = k / 3.0 + 0.04;
+        let v = u + 0.22;
+        rod3(mix_value(ax, bx, u), y, high(mix_value(ay, by, u)), mix_value(ax, bx, v), y, high(mix_value(ay, by, v)), 0.7, c, NEON);
+    }
+}
+fn pose_ghost() {
     let f = w.face;
     let hx = w.x[HIP];
     let hy = FLOOR - 21.0;
     let ny = hy - 15;
-    opacity(0.88);
-    line_w(hx, hy, hx, ny, "#ffffff", 1.3, 2.0, 1.5);
-    ring_w(hx, ny - 6, 5.2, "#ffffff", 1.2, 2.2, 1.4);
+    pose_rod(hx, hy, hx, ny, 12, "#ffffff");
+    for k in 12 { shape3(ROCK, hx + 6 * cos(k * PI / 6), 12, high(ny - 7) + 6 * sin(k * PI / 6), 1.5, 1.5, 1.5, "#ffffff", NEON); }
     for s in 2 {
-        let side = if s == 0 { 1.0 } else { -1.0 };
+        let side = 1.0 - 2 * s;
         let dx, dy = turn(0.0, 9.5, -pose_hip(side) * f);
         let sx, sy = turn(dx, dy, pose_knee(side) * f);
-        let ax, ay = turn(0.0, 7.0, -pose_arm(side) * f);
-        line_w(hx, hy, hx + dx, hy + dy, "#80f0ff", 1.2, 1.8, 1.4);
-        line_w(hx + dx, hy + dy, hx + dx + sx, hy + dy + sy, "#80f0ff", 1.2, 1.8, 1.4);
-        line_w(hx, ny, hx + ax, ny + ay, "#80f0ff", 1.1, 1.8, 1.4);
-        ell(hx + dx + sx, hy + dy + sy, 1.4, 1.4, WHITE);
+        let ax, ay = turn(0.0, 13.0, -pose_arm(side) * f);
+        pose_rod(hx, hy, hx + dx, hy + dy, 12, "#ffffff");
+        pose_rod(hx + dx, hy + dy, hx + dx + sx, hy + dy + sy, 12, "#ffffff");
+        pose_rod(hx, ny, hx + ax, ny + ay, 12, "#ffffff");
     }
-    opacity(1.0);
 }
 
-fn draw_ragdoll(shock: f64) {
-    let rim = "#3b0d19";
-    // Far limbs (deeper berry-crimson clay)
-    let f_shade = "#991b2e";
-    let f_base = "#cc2940";
-    let f_hi = "#ff7888";
-    // Near limbs & torso (vibrant glossy Gang Beasts cherry-red clay)
-    let n_shade = "#bd2035";
-    let n_base = "#f23d52";
-    let n_hi = "#ff9ea8";
-
-    // Grounded contact shadows on the wrestling mat beneath feet & torso
-    let hip_h = max(0.0, (FLOOR - 2.0) - w.y[HIP]);
-    let body_sh_scale = clamp(1.15 - hip_h / 55.0, 0.35, 1.15);
-    ell(w.x[HIP], FLOOR - 1.2, 11.5 * body_sh_scale, 2.8 * body_sh_scale, "rgba(18,28,50,0.22)");
-    for fi in 2 {
-        let idx = if fi == 0 { FOOT_L } else { FOOT_R };
-        let fh = max(0.0, (FLOOR - 2.0) - w.y[idx]);
-        let fs = clamp(1.0 - fh / 28.0, 0.2, 1.0);
-        ell(w.x[idx], FLOOR - 1.3, 4.4 * fs, 1.4 * fs, "rgba(16,24,46,0.34)");
-    }
-
-    // Far leg & arm
-    clay_capsule(w.x[HIP], w.y[HIP], w.x[KNEE_R], w.y[KNEE_R], 3.1, rim, f_shade, f_base, f_hi);
-    clay_capsule(w.x[KNEE_R], w.y[KNEE_R], w.x[FOOT_R], w.y[FOOT_R], 2.8, rim, f_shade, f_base, f_hi);
-    // Stubby wrestling boot on far foot
-    ell(w.x[FOOT_R] + w.face * 1.1, w.y[FOOT_R] + 0.3, 3.6, 2.3, rim);
-    ell(w.x[FOOT_R] + w.face * 1.1, w.y[FOOT_R] + 0.2, 2.9, 1.8, "#1c54b8");
-    ell(w.x[FOOT_R] + w.face * 0.6, w.y[FOOT_R] - 0.3, 1.4, 0.7, "#7bb4ff");
-
-    clay_capsule(w.x[NECK], w.y[NECK] + 1.2, w.x[ELBOW_R], w.y[ELBOW_R], 2.4, rim, f_shade, f_base, f_hi);
-    clay_capsule(w.x[ELBOW_R], w.y[ELBOW_R], w.x[HAND_R], w.y[HAND_R], 2.2, rim, f_shade, f_base, f_hi);
-    // Chunky clay mitten
-    ell(w.x[HAND_R], w.y[HAND_R], 2.9, 2.8, rim);
-    ell(w.x[HAND_R], w.y[HAND_R], 2.3, 2.2, f_base);
-
-    // Plump gelatinous clay torso (wider squishy belly at hips, tapered rounded chest)
-    let tx = w.x[NECK] - w.x[HIP];
-    let ty = w.y[NECK] - w.y[HIP];
-    let t_ang = atan2(tx, -ty);
-    let mid_x = (w.x[NECK] + w.x[HIP]) * 0.5;
-    let mid_y = (w.y[NECK] + w.y[HIP]) * 0.5;
-
-    clay_capsule(w.x[NECK], w.y[NECK] + 1.0, w.x[HIP], w.y[HIP], 5.3, rim, n_shade, n_base, n_hi);
-    // Extra squishy belly bulge & wrestling trunks + championship gold belt
-    save();
-    translate(mid_x, mid_y);
-    rotate(t_ang);
-    ell(0.0, 3.8, 6.9, 5.8, rim);
-    ell(0.0, 3.8, 6.1, 5.1, n_shade);
-    ell(-0.5, 3.1, 5.4, 4.4, n_base);
-    // Glossy clay sheen across upper chest
-    opacity(0.6);
-    ell(-2.0, -2.5, 1.9, 3.6, n_hi);
-    opacity(1.0);
-    // Royal-blue Gang Beasts wrestling trunks & gold belt
-    round_rect(-6.1, 4.0, 12.2, 5.2, 2.4, "#153d8a");
-    round_rect(-5.6, 4.2, 11.2, 4.4, 2.0, "#2979f2");
-    round_rect(-6.2, 2.8, 12.4, 2.4, 1.0, "#b87a0c");
-    round_rect(-5.8, 3.0, 11.6, 1.8, 0.8, "#ffd447");
-    ell(w.face * 1.4, 3.9, 2.1, 1.5, "#ffe98a");
-    ell(w.face * 1.4, 3.9, 1.1, 0.8, "#e89c14");
-    restore();
-
-    // Near leg & boot
-    clay_capsule(w.x[HIP], w.y[HIP], w.x[KNEE_L], w.y[KNEE_L], 3.2, rim, n_shade, n_base, n_hi);
-    clay_capsule(w.x[KNEE_L], w.y[KNEE_L], w.x[FOOT_L], w.y[FOOT_L], 2.9, rim, n_shade, n_base, n_hi);
-    ell(w.x[FOOT_L] + w.face * 1.2, w.y[FOOT_L] + 0.3, 3.8, 2.4, rim);
-    ell(w.x[FOOT_L] + w.face * 1.2, w.y[FOOT_L] + 0.2, 3.1, 1.9, "#2979f2");
-    ell(w.x[FOOT_L] + w.face * 0.6, w.y[FOOT_L] - 0.3, 1.5, 0.7, "#a6d0ff");
-
-    // Near arm & glossy clay mitten
-    clay_capsule(w.x[NECK], w.y[NECK] + 1.2, w.x[ELBOW_L], w.y[ELBOW_L], 2.5, rim, n_shade, n_base, n_hi);
-    clay_capsule(w.x[ELBOW_L], w.y[ELBOW_L], w.x[HAND_L], w.y[HAND_L], 2.3, rim, n_shade, n_base, n_hi);
-    ell(w.x[HAND_L], w.y[HAND_L], 3.1, 3.0, rim);
-    ell(w.x[HAND_L], w.y[HAND_L], 2.5, 2.4, n_base);
-    opacity(0.75);
-    ell(w.x[HAND_L] - 0.8, w.y[HAND_L] - 0.8, 1.0, 0.8, n_hi);
-    opacity(1.0);
-
-    // Oversized chunky glossy clay gumdrop head
-    let hx = w.x[HEAD];
-    let hy = w.y[HEAD];
-    let dx = hx - w.x[NECK];
-    let dy = hy - w.y[NECK];
-    let lean = atan2(dx, -dy);
-    let head_speed = hypot(w.x[HEAD] - w.px[HEAD], w.y[HEAD] - w.py[HEAD]);
-    let panicked = shock > 0.1 || head_speed > 0.65 || abs(lean) > 0.6;
-
-    save();
-    translate(hx, hy - 1.2);
-    rotate(lean);
-    // Gumdrop clay sphere with soft glossy highlight
-    ell(0, 0, 7.2, 6.9, rim);
-    ell(0, 0, 6.4, 6.1, n_shade);
-    ell(-0.4, -0.5, 5.8, 5.4, n_base);
-    // Top-left gelatinous sheen
-    opacity(0.72);
-    ell(-2.2, -3.1, 2.3, 1.3, "#ffb5be");
-    ell(-2.8, -3.5, 1.0, 0.6, "#fff0f2");
-    opacity(1.0);
-
-    // Bright yellow wrestling headband + cute fluttering knot tails
-    round_rect(-6.1, -3.7, 12.2, 2.1, 0.9, "#c4840a");
-    round_rect(-5.9, -3.5, 11.8, 1.6, 0.7, "#ffd447");
-    line_w(-w.face * 5.6, -2.6, -w.face * 8.6, -1.2 + sin(sim_time() * 14.0) * 1.1, "#ffd447", 1.4);
-
-    // Expressive Gang Beasts face
-    let eye_rx = if panicked { 1.65 } else { 1.45 };
-    let eye_ry = if panicked { 2.05 } else { 1.75 };
-    ell(w.face * 2.8, -0.3, eye_rx, eye_ry, WHITE);
-    ell(-w.face * 0.6, -0.3, eye_rx, eye_ry, WHITE);
-    // Pupils look slightly toward incoming ball if live
-    let pup_off = if panicked { 0.1 } else { w.face * 0.45 };
-    let pup_r = if panicked { 0.65 } else { 0.85 };
-    ell(w.face * 2.8 + pup_off, -0.3, pup_r, pup_r * 1.2, "#191522");
-    ell(-w.face * 0.6 + pup_off, -0.3, pup_r, pup_r * 1.2, "#191522");
-    ell(w.face * 2.5, -0.9, 0.35, 0.35, WHITE);
-    ell(-w.face * 0.9, -0.9, 0.35, 0.35, WHITE);
-
-    // Rosy clay cheek blush
-    opacity(0.42);
-    ell(w.face * 4.2, 1.6, 1.2, 0.7, "#ff8ca0");
-    ell(-w.face * 2.0, 1.6, 1.2, 0.7, "#ff8ca0");
-    opacity(1.0);
-
-    // Mouth: hilarious panicked 'O' when bonked or stumbling, cheeky smile when steady
-    if panicked {
-        ell(w.face * 1.1, 2.5, 1.45, 1.7, "#2e0b16");
-        ell(w.face * 1.1, 3.2, 0.8, 0.55, "#ff6b81");
-    } else {
-        arc_stroke(w.face * 1.1, 1.6, 1.6, 0.25, PI - 0.25, "#3b0d19", 0.85);
-    }
-    restore();
+// A limb is two rods with a ball at each joint, so it bends without a gap.
+fn limb(a: i64, b: i64, c: i64, ya: f64, y: f64, r: f64, colour: const u8[:]) {
+    rod3(w.x[a], ya, high(w.y[a]), w.x[b], y, high(w.y[b]), r, colour);
+    rod3(w.x[b], y, high(w.y[b]), w.x[c], y, high(w.y[c]), r, colour);
+    shape3(BALL, w.x[a], ya, high(w.y[a]), r * 2.2, r * 2.2, r * 2.2, colour);
+    shape3(BALL, w.x[b], y, high(w.y[b]), r * 2.1, r * 2.1, r * 2.1, colour);
 }
 
-fn draw_ball_and_impact(shock: f64) {
+fn fighter(shock: f64) {
+    let red = "#ff4560";
+    let f = w.face;
+    for s in 2 {
+        let side = 1.0 - 2 * s;
+        limb(HIP, KNEE_L + s * 2, FOOT_L + s * 2, side * 2.6, side * 3.4, 2.9, red);
+        limb(NECK, ELBOW_L + s * 2, HAND_L + s * 2, side * 4.6, side * 7.2, 2.3, red);
+        shape3(BALL, w.x[HAND_L + s * 2], side * 7.4, high(w.y[HAND_L + s * 2]), 6.6, 6, 6.6, "#ffd23c");
+        // Boots point along the shin.
+        let knee = KNEE_L + s * 2;
+        let foot = FOOT_L + s * 2;
+        push3(w.x[foot], side * 3.4, high(w.y[foot]), 0, 0, -atan2(w.x[foot] - w.x[knee], w.y[foot] - w.y[knee]));
+        shape3(ROUND, f * 1.4, 0, 0.6, 8.6, 5.6, 4.6, "#3f7ff0");
+        shape3(ROUND, f * 1.4, 0, -1.4, 9, 6, 1.4, "#ffffff");
+        pop3();
+    }
+    // Torso, trunks and a champion's belt, lined up with the spine.
+    let dx = w.x[NECK] - w.x[HIP];
+    let dz = w.y[HIP] - w.y[NECK];
+    push3((w.x[NECK] + w.x[HIP]) / 2, 0, high((w.y[NECK] + w.y[HIP]) / 2), 0, 0, atan2(dx, dz));
+    shape3(BALL, 0, 0, 1.4, 12.6, 13, 19, red);
+    shape3(BALL, 0, 0, -4.4, 13.6, 13.6, 12.4, "#3f7ff0");
+    shape3(DRUM, 0, 0, -2.4, 14, 14, 2.6, "#ffffff");
+    shape3(DRUM, f * 5, 5, -2.4, 5.4, 5.4, 2, "#ffcf3c", METAL, -f * 0.8, PI / 2);
+    pop3();
+
+    // The head: eyes go wide when it is hit or losing its balance.
+    let lean = atan2(w.x[HEAD] - w.x[NECK], w.y[NECK] - w.y[HEAD]);
+    let speed = hypot(w.x[HEAD] - w.px[HEAD], w.y[HEAD] - w.py[HEAD]);
+    let panicked = shock > 0.1 || speed > 0.65 || abs(lean) > 0.6;
+    push3(w.x[HEAD], 0, high(w.y[HEAD]) + 1.6, 0, 0, lean);
+    push3(0, 0, 0, -f * 0.5);
+    shape3(BALL, 0, 0, 0, 15.6, 14.4, 14.6, red);
+    shape3(DRUM, 0, 0, 3.4, 14.8, 13.8, 2.2, "#ffd23c");
+    for s in 2 {
+        let side = s * 2 - 1.0;
+        let big = if panicked { 1.35 } else { 1.0 };
+        shape3(BALL, side * 2.7, 6, -0.2, 3.8 * big, 2.6, 4.4 * big, "#ffffff");
+        shape3(BALL, side * 2.7 + (if panicked { 0.0 } else { 0.4 }), 7.1, -0.2, 1.6, 1.2, 2.1, "#1c1430");
+        rod3(side * 1.6, -6.6, 3.4, side * 3, -11, 1.6 + 1.6 * sin(sim_time() * 12 + s), 0.8, "#ffd23c");
+    }
+    if panicked { shape3(BALL, 0, 6.4, -4, 3, 1.8, 3.4, "#4a0f24"); }
+    else { shape3(ROUND, 0, 6.4, -3.8, 4.4, 1.4, 1.1, "#4a0f24"); }
+    pop3();
+    pop3();
+}
+
+fn heavy_ball(shock: f64) {
     if w.ball.live {
         let b = w.ball;
-        // Grounded floor shadow directly under ball
-        let bh = max(0.0, (FLOOR - 2.0) - b.y);
-        let bs = clamp(1.0 - bh / 60.0, 0.25, 1.0);
-        ell(b.x, FLOOR - 1.3, 5.2 * bs, 1.5 * bs, "rgba(18,26,48,0.32)");
-
-        // Subtle motion smear behind flying dodgeball
-        let spd = hypot(b.vx, b.vy);
-        if spd > 40.0 {
-            opacity(0.32);
-            line_w(b.x, b.y, b.x - b.vx * 0.045, b.y - b.vy * 0.045, "#ffd447", 5.5);
-            opacity(1.0);
+        push3(b.x, 0, high(b.y), 0, 0, w.ball_spin);
+        shape3(BALL, 0, 0, 0, 10, 10, 10, "#ff9a2f");
+        for k in 3 { shape3(DRUM, 0, 0, 0, 10.3, 10.3, 0.7, "#5a2a1c", 0, k * PI / 3, PI / 2, 0); }
+        pop3();
+        // Streaks behind it.
+        for k in 5 {
+            let u = (k + 1) * 0.022;
+            shape3(ROCK, b.x - b.vx * u, (k % 3 - 1) * 3, high(b.y - b.vy * u) + (k % 2) * 3 - 1.5, 2.2 - k * 0.35, 1, 1.6 - k * 0.25, "#ffe27a", NEON);
         }
-
-        // Glossy textured Gang Beasts heavy rubber dodgeball
-        save();
-        translate(b.x, b.y);
-        rotate(w.ball_spin);
-        ell(0, 0, 4.9, 4.9, "#361808");
-        ell(0, 0, 4.2, 4.2, "#ff7b1c");
-        ell(-0.3, -0.4, 3.6, 3.5, "#ffaa24");
-        // Spinning wrestling dodgeball stripe
-        line_w(-3.7, 0.0, 3.7, 0.0, "#e64129", 1.3);
-        ell(0, 0, 1.1, 1.1, "#ffe896");
-        restore();
-        // Fixed top-left studio specular highlight
-        opacity(0.8);
-        ell(b.x - 1.4, b.y - 1.5, 1.4, 0.9, "#fff6d6");
-        opacity(1.0);
     }
-
-    // Comic impact starburst when the ball slams into the brawler
-    if shock > 0.0 {
-        let expand = (1.0 - shock) * 9.0;
-        additive(true);
-        opacity(shock * 0.85);
-        radial_glow(w.hit_x, w.hit_y, 7.0 + expand, "rgba(255,235,120,0.85)", "rgba(255,120,40,0.0)");
-        for k in 8 {
-            let a = (k as f64) * PI / 4.0 + 0.2;
-            let r0 = 2.5 + expand * 0.5;
-            let r1 = 6.5 + expand * 1.1;
-            line_w(w.hit_x + cos(a) * r0, w.hit_y + sin(a) * r0, w.hit_x + cos(a) * r1, w.hit_y + sin(a) * r1, "#fff3a8", 1.2);
+    if shock > 0 {
+        for k in 14 {
+            let a = k * 0.449;
+            let r = 3 + 17 * (1 - shock);
+            let d = 3 * shock;
+            shape3(GEM, w.hit_x + r * cos(a), 9, high(w.hit_y) + r * sin(a), d, d, d * 1.5, if k % 2 == 0 { "#fff1a0" } else { "#ff9a2f" }, NEON, 0, 0, PI / 2 - a);
         }
-        additive(false);
-        opacity(1.0);
     }
 }
 
@@ -554,15 +414,15 @@ export "active-ragdoll" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: boo
     let since_hit = sim_time() - w.hit_t;
     let shock = if since_hit >= 0.0 && since_hit < 0.45 { 1.0 - since_hit / 0.45 } else { 0.0 };
 
-    draw_arena(time, shock);
-    draw_ragdoll(shock);
-    if show { draw_pose_ghost(); }
-    draw_ball_and_impact(shock);
+    arena(sim_time(), shock);
+    fighter(shock);
+    if show { pose_ghost(); }
+    heavy_ball(shock);
+    finish3();
 
-    // Clean readable HUD pill showing muscle tension
-    round_rect(3.5, 3.0, 56.0, 9.5, 3.0, "rgba(14,18,34,0.78)");
-    label("MUSCLE", 6.5, 5.5, "#b6c8eb", 4.0, 0.0);
+    round_rect(4, 4, 62, 10, 3, "rgba(30,22,84,0.90)");
+    label("MUSCLE", 8, 6.8, "#c9d4ff", 4.4);
     let mood = if strength < 0.15 { "LIMP" } else if strength < 0.55 { "WOBBLY" } else if strength < 0.88 { "BOUNCY" } else { "STIFF" };
-    let mcol = if strength < 0.15 { "#ff6b7a" } else if strength < 0.55 { "#ffd447" } else if strength < 0.88 { "#4ef0a8" } else { "#6ec3ff" };
-    label(mood, 56.5, 5.5, mcol, 4.0, 2.0);
+    let mcol = if strength < 0.15 { "#ff8b9c" } else if strength < 0.55 { "#ffd447" } else if strength < 0.88 { "#5dffb0" } else { "#8fd0ff" };
+    label(mood, 62, 6.8, mcol, 4.4, 2.0);
 }
