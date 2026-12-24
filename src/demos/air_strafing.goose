@@ -14,8 +14,7 @@ let LOOP = 12.0;
 let RUN = 320.0;        // top speed on the ground
 let WISH_CAP = 30.0;    // the air rule treats your push as if it were no faster than this
 let SCALE = 0.1;        // stage units per simulation unit
-let CX = 41.0;
-let CY = 29.0;
+let REACH = 0.085;      // arrow length for one unit of speed
 
 struct Dot { x: f64 = 0, y: f64 = 0 }
 struct World {
@@ -79,71 +78,87 @@ fn step(ctrl: Pad, accel: f64, cap: bool) {
     }
 }
 
-fn arrow(x: f64, y: f64, dx: f64, dy: f64, color: const u8[:]) {
+fn gy(speed: f64) -> f64 { return 95 - (clamp(speed, 250.0, 700.0) - 250) / 450 * 15; }
+
+// ---- drawing ----
+
+fn arrow(dx: f64, dy: f64, z: f64, c: const u8[:]) {
     let len = hypot(dx, dy);
     if len < 1 { return; }
-    let ux = dx / len;
-    let uy = dy / len;
-    let tx = x + dx;
-    let ty = y + dy;
-    line(x, y, tx, ty, color);
-    line(tx, ty, tx - ux * 3 + uy * 1.8, ty - uy * 3 - ux * 1.8, color);
-    line(tx, ty, tx - ux * 3 - uy * 1.8, ty - uy * 3 + ux * 1.8, color);
+    let x = w.x * SCALE;
+    let y = w.y * SCALE;
+    let a = atan2(dy, dx);
+    rod3(x + 6 * cos(a), y + 6 * sin(a), z, x + dx * (1 - 5 / len), y + dy * (1 - 5 / len), z, 1.1, c, NEON);
+    shape3(CONE, x + dx * (1 - 3 / len), y + dy * (1 - 3 / len), z, 6, 6, 7, c, NEON, a, 0, PI / 2);
 }
 
-fn gy(speed: f64) -> f64 { return 96 - (clamp(speed, 250.0, 700.0) - 250) / 450 * 21; }
+fn snowman(x: f64, y: f64, i: i64) {
+    push3(x, y, 0, scenic_seed(i) * 2 - 1);
+    shape3(BALL, 0, 0, 3, 9, 9, 8, "#ffffff");
+    shape3(BALL, 0, 0, 9, 6.6, 6.6, 6.2, "#ffffff");
+    shape3(BALL, 0, 0, 13.6, 5, 5, 4.8, "#ffffff");
+    shape3(CONE, 0, 3.4, 13.6, 1.2, 1.2, 3, "#ff8a2f", 0, 0, -PI / 2);
+    for s in 2 { shape3(ROCK, s * 2 - 1.0, 2.3, 14.6, 0.8, 0.6, 0.8, "#2a2440"); }
+    shape3(DRUM, 0, 0, 11.4, 6, 6, 1.4, ["#ff4f7c", "#ffb52e", "#7c5cff"][i % 3]);
+    pop3();
+}
 
-// The camera rides the simulated position and looks along the push direction.
-// Painted seams are fixed in the world so sideways velocity is visible.
-fn arena() {
-    let a = w.view;
-    let x = w.x*SCALE;
-    let y = w.y*SCALE;
-    let pitch = 0.29;
-    let reach = 40*cos(pitch);
-    scene3(w.t,-PI/2-a,pitch,2,"#411463","#ff803b",
-           x+reach*cos(a),y+reach*sin(a),8-40*sin(pitch),40);
-    for i in 60 {
-        let b = i*PI/30;
-        let h = 16+scenic_seed(i)*57;
-        push3(x+211*cos(b),y+211*sin(b),0,b);
-        shape3(BLOCK,0,0,h/2,24,20,h,"#372459");
-        shape3(BLOCK,-12,6,h/2,1,1.8,h,"#ff5070",NEON);
-        for j in 4 {
-            shape3(BLOCK,-12,0,h-4-j*4,1,17,1.3,"#a067ff",NEON);
+// A frozen lake without an edge. Every square of it is worked out from its place in the world.
+fn lake(t: f64) {
+    let x = w.x * SCALE;
+    let y = w.y * SCALE;
+    let lead_x = w.vx * REACH * 0.25;
+    let lead_y = w.vy * REACH * 0.25;
+    scene3(t, 0, 0.86, 0.94, "#8fd8ff", "#dff6ff", x + lead_x, y + lead_y + 11, 0, 420);
+    let c0 = floor((x + lead_x) / 26) as i64;
+    let r0 = floor((y + lead_y) / 26) as i64;
+    for r in 9 {
+        for c in 11 {
+            let gx = c0 + c - 5;
+            let gy2 = r0 + r - 5;
+            let bx = (gx + 0.5) * 26;
+            let by = (gy2 + 0.5) * 26;
+            let seed = abs(sin(gx * 12.9898 + gy2 * 78.233) * 43758.5) % 1.0;
+            shape3(BLOCK, bx, by, -2, 26, 26, 4, if ((gx + gy2) % 2 + 2) % 2 == 0 { "#8fdcff" } else { "#a9e8ff" }, METAL);
+            // Skate marks in the ice.
+            rod3(bx - 9 + 8 * seed, by - 6, 0, bx + 8 * seed, by + 8 - 12 * seed, 0, 0.18, "#ffffff");
+            let k = floor(seed * 1000) as i64;
+            let near = hypot(bx - x, by - y) < 15;
+            if near || k % 5 > 1 { continue; }
+            if k % 5 == 0 {
+                shape3(BALL, bx, by, -0.6, 19, 17, 4, "#ffffff");
+                if k % 3 == 0 { snowman(bx, by, k); } else { pine3(bx, by, 0, 0.7 + 0.35 * seed); shape3(CONE, bx, by, 13, 5, 5, 4, "#ffffff"); }
+            } else if k % 3 == 0 {
+                rod3(bx, by, 0, bx, by, 15, 0.6, "#ffffff");
+                shape3(WEDGE, bx + 3.6, by, 12.4, 7, 0.8, 5, ["#ff4f7c", "#ffb52e", "#7c5cff", "#2fc48a"][k % 4], 0, 0.1 * sin(t * 5 + k));
+            }
         }
-        pop3();
     }
-    shape3(BLOCK,x,y,-1.7,480,480,3,"#2b2d57",METAL);
-    for i in 289 {
-        let u = (floor(x/20)+i%17-8)*20;
-        let v = (floor(y/20)+i/17-8)*20;
-        if (u-x)*cos(a)+(v-y)*sin(a) < -16 { continue; }
-        shape3(BLOCK,u,v,-0.5,19.86,19.86,1,"#313d63",METAL);
-        shape3(BLOCK,u,v+9.5,0.02,16,0.38,0.06,"#36e8ff",NEON);
-        shape3(BLOCK,u+9.5,v,0.02,0.38,16,0.06,"#ab6af6",NEON);
-        shape3(BLOCK,u+7,v+7,0.03,1.7,1.7,0.08,"#ffcb36",NEON);
-    }
-    // Wrist guards framing the view.
-    push3(x,y,8,a);
-    for j in 2 {
-        let s = 2*j-1;
-        push3(9+0.25*sin(w.t*6)*s,s*6.6,-4.54+0.15*s*cos(w.t*6),-0.45*s,0,-0.38);
-        shape3(ROUND,0,0,0,5,2.4,2.1,"#20213b");
-        shape3(ROUND,0,0,0.2,3.2,2.6,2.4,"#ec501b",METAL);
-        shape3(ROUND,1,0,0.3,0.5,2.75,2.5,"#ffd854",NEON);
-        for k in 4 {
-            shape3(ROUND,2.6,k*0.52-0.78,0.24,2.1,0.48,1.25,"#252338");
+    // Where you have been.
+    for k in 39 {
+        let a = w.trail[(w.head + k) % 40];
+        let b = w.trail[(w.head + k + 1) % 40];
+        if w.t > 0.05 * (40 - k) {
+            rod3(a.x * SCALE, a.y * SCALE, 0.4, b.x * SCALE, b.y * SCALE, 0.4, 0.3 + 1.1 * k / 40.0, if k > 26 { "#ff4fa8" } else { "#ff9ccc" });
         }
-        pop3();
+    }
+    // The ring is the running speed. A velocity arrow that pokes out of it beats any runner.
+    for k in 36 {
+        let a = k * PI / 18;
+        if k % 2 == 0 { rod3(x + RUN * REACH * cos(a), y + RUN * REACH * sin(a), 0.6, x + RUN * REACH * cos(a + 0.17), y + RUN * REACH * sin(a + 0.17), 0.6, 0.5, "#5a4ad8"); }
+    }
+    arrow(w.vx * REACH, w.vy * REACH, 3.4, "#12d6a0");
+    if w.wish { arrow(cos(w.view) * 25, sin(w.view) * 25, 7, "#ffb01f"); }
+    // The skater, leaning into the turn, always just off the ice.
+    push3(x, y, 4 + 1.2 * sin(t * 3), w.view - PI / 2, 0.16, 0, 1.0);
+    bot3(0.5, "#ff5f7c");
+    shape3(ROUND, 0, -1.4, 8, 7, 5, 2, "#ffe27a");
+    for s in 2 {
+        rod3(s * 2.6 - 1.3, -3, 8, s * 5 - 2.5, -9, 8 + 1.6 * sin(t * 15 + s), 0.9, "#ffe27a");
+        shape3(BLOCK, s * 3.2 - 1.6, 0.6, -0.8, 0.7, 6.4, 1.8, "#e8f2ff", METAL);
     }
     pop3();
     finish3();
-    ring_w(80,34,2,WHITE,0.5);
-    ell(80,34,0.48,0.48,WHITE);
-    ell(CX,CY,26,26,"rgba(10,11,30,0.82)");
-    ring_w(CX,CY,26,SKY,0.45);
-    round_rect(131,2,26,10,2,"rgba(10,11,30,0.84)");
 }
 
 export "air-strafing" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
@@ -155,45 +170,29 @@ export "air-strafing" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool)
         if playing() && w.t >= LOOP { w = World {}; }
         step(tick(pilot(accel)), accel, cap);
     }
+    lake(w.t);
 
-    arena();
-    // Where you have been.
-    for k in 40 {
-        let d = w.trail[(w.head + k) % 40];
-        if w.t > 0.05 * (40 - k) {
-            let a = 0.1 + 0.5 * k / 40.0;
-            opacity(a);
-            let sx = CX + (d.x - w.x) * SCALE;
-            let sy = CY + (d.y - w.y) * SCALE;
-            if hypot(sx-CX,sy-CY) < 25 { ell(sx, sy, 0.9, 0.9, WHITE); }
-        }
-    }
-    opacity(1);
-
-    // The ring is the ground speed. A velocity arrow that pokes out of it is going faster than you can run.
-    ring(CX, CY, RUN * SCALE * 0.39, "#9299c0", 2, 2);
     let v = speed_of();
-    arrow(CX, CY, w.vx * SCALE * 0.39, w.vy * SCALE * 0.39, MINT);
-    if w.wish { arrow(CX, CY, cos(w.view) * 14, sin(w.view) * 14, GOLD); }
-    ell(CX, CY, 3.2, 3.2, SKY);
-    ell(CX + cos(w.view) * 1.6, CY + sin(w.view) * 1.6, 1.2, 1.2, WHITE);
+    round_rect(4, 4, 74, 9.6, 3, "rgba(34,28,96,0.90)");
+    ell(9, 8.8, 1.8, 1.8, "#3dffc0");
+    label("VELOCITY", 13, 6.6, WHITE, 4.2);
+    ell(47, 8.8, 1.8, 1.8, "#ffb01f");
+    label("PUSH", 51, 6.6, WHITE, 4.2);
+    round_rect(118, 4, 38, 13, 4, if v > RUN + 5 { "rgba(224,40,120,0.95)" } else { "rgba(34,28,96,0.90)" });
+    label("SPEED", 122, 8.8, "#ffe0f0", 3.6);
+    label_number(floor(v), 0, 152, 6.6, WHITE, 8, 2);
 
-    // The speed over time, against the ground speed.
-    rect(0, 70, 160, 30, BG2);
-    line(6, gy(RUN), 154, gy(RUN), "#555c80", 2, 2);
-    label("run speed", 154, gy(RUN) - 5.5, "#8d93b8", 3.6, 2);
+    // The speed over time, against the running speed.
+    round_rect(4, 76, 152, 21.5, 4, "rgba(34,28,96,0.92)");
+    line_w(6, gy(RUN), 154, gy(RUN), "#a79cff", 0.7, 2, 2);
+    label("RUNNING SPEED", 8, gy(RUN) - 7, "#c9c0ff", 3.4);
     var prev = gy(w.graph[0]);
     for i in 148 {
         if i > 0 && i <= w.upto {
             let cur = gy(w.graph[i]);
-            line(6 + i - 1, prev, 6 + i, cur, MINT);
+            line_w(6 + i - 1, prev, 6 + i, cur, "#3dffc0", 1.4);
             prev = cur;
         }
     }
-    label("speed", 6, 71.5, MINT, 4);
-    label_number(floor(v), 0, 154, 3, WHITE, 6, 2);
-    rect(14,58,51,9,"#14162e");
-    label("velocity", 17, 60, MINT, 4);
-    label("push", 49, 60, GOLD, 4);
-    signal_jump(clock.prev.jump);
+    if w.upto > 0 { ell(6 + w.upto, prev, 1.7, 1.7, WHITE); }
 }

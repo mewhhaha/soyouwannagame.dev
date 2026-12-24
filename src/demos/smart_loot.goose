@@ -90,111 +90,115 @@ fn level(which: i64, t: f64) -> f64 {
     return rest;
 }
 
+// ---- drawing ----
+
+// What a crate can hold: a heart, a battery pack for the blaster, or a rusty cog.
 fn reward(k: i64) {
     if k == 1 {
-        shape3(DRUM,0,0,0,10,10,15,"#10d9ed",NEON);
-        for j in 2 {
-            shape3(DRUM,0,0,j*15-7.5,11,11,2.4,"#ec4949",METAL);
-        }
-        shape3(BLOCK,0,5,0,2.7,1,8,"#ffffff",NEON);
-        shape3(BLOCK,0,5,0,8,1,2.7,"#ffffff",NEON);
+        for s in 2 { shape3(BALL, s * 5 - 2.5, 0, 2, 6.6, 5, 6.6, "#ff4f74"); }
+        shape3(GEM, 0, 0, -0.6, 11.4, 5, 11, "#ff4f74");
+        shape3(BLOCK, 0, 2.6, 1, 1.8, 1, 6, "#ffffff");
+        shape3(BLOCK, 0, 2.6, 1, 6, 1, 1.8, "#ffffff");
     } else if k == 2 {
         for j in 3 {
-            let x = 5*j-5;
-            shape3(DRUM,x,0,-1.5,4.7,4.7,11,"#ffaa23",METAL);
-            shape3(CONE,x,0,6,4.2,4.2,6,"#ff6c30",METAL);
-            shape3(DRUM,x,0,-6,5,5,1.3,"#ffdb4d",METAL);
+            shape3(DRUM, j * 4.4 - 4.4, 0, -0.6, 4, 4, 9, "#ffb52e");
+            shape3(DRUM, j * 4.4 - 4.4, 0, 4.4, 2, 2, 1.4, "#fff2c0", METAL);
+            shape3(DRUM, j * 4.4 - 4.4, 0, -3.4, 4.2, 4.2, 2, "#3a3466");
         }
     } else {
-        for j in 8 {
-            let a = j*PI/4;
-            shape3(BLOCK,5.6*cos(a),0,5.6*sin(a),5,4,4.5,"#9ba6bc",METAL,0,0,-a);
-        }
+        for j in 8 { shape3(BLOCK, 4.4 * cos(j * PI / 4), 0, 4.4 * sin(j * PI / 4), 3, 3, 3, "#b0a4c4", METAL, 0, 0, -j * PI / 4); }
+        shape3(DRUM, 0, 0, 0, 8.4, 8.4, 2.6, "#c4b8d8", METAL, 0, PI / 2);
+        shape3(DRUM, 0, 1.2, 0, 3, 3, 2, "#6a5a80", 0, 0, PI / 2);
     }
 }
 
-fn chest(t: f64, age: f64, k: i64) {
-    let settle = ease_in_out(clamp((1.4-age)/0.28,0,1));
-    let open = ease_in_out(clamp(age/0.32,0,1))*settle;
-    let shine = ["#a6b0d1","#0eeeff","#ffba21"];
-    scene3(t,0,0.44,1,"#122137","#473544",80,50,5,360);
-    for i in 12 {
-        shape3(BLOCK,i*16,50,-2,15.8,310,4,"#394460",METAL);
-        shape3(BLOCK,i*16,-12,29,15.7,10,60,"#283146",GRAIN);
-        shape3(BLOCK,i*16,-6,12,11,1,1,"#65ccff",NEON);
-    }
-    for i in 9 {
-        shape3(BLOCK,10+i*20,72,0.1,10,3,0.1,"#f49b26",0,0.48);
-    }
-    shape3(DRUM,33,50,1,60,60,2,"#212638",METAL);
-    hoop3(33,50,2.2,27,0.7,"#ff9637",NEON);
-    let shake = if age > -0.34 && age < 0 { 0.6*sin(t*74) } else { 0.0 };
-    push3(33+shake,50,2,-0.27);
-    shape3(ROUND,0,0,8,37,22,16,"#c74c1d");
-    shape3(BLOCK,0,0,16,34,19,1,if open == 0 { "#202734" } else { shine[k] },NEON);
-    for j in 2 {
-        let x = 27*j-13.5;
-        shape3(BLOCK,x,0,8,5,23,17,"#29334b",METAL);
-        shape3(BLOCK,x,11.7,9,2,0.7,8,"#ffc652",NEON);
-    }
-    shape3(ROUND,0,11,12,8,3,7,"#242b3f",METAL);
-    shape3(BLOCK,0,12.6,12,4,0.4,1.6,"#fffacf",NEON);
-    push3(0,-11,16.5,0,open*1.93);
-    shape3(ROUND,0,11,3,38,23,6,"#ff8222");
-    shape3(BLOCK,0,11,0,34,20,1,"#3e4255");
-    for j in 2 { shape3(BLOCK,27*j-13.5,11,3,5,23.5,6.6,"#29334b",METAL); }
-    pop3();
-    pop3();
-    if age > 0.1 && settle > 0 {
-        let lift = ease_in_out(clamp((age-0.1)/0.38,0,1))*settle;
-        light3(33,50,24,36*settle);
-        push3(33,54,18+18*lift+sin(t*6),0.42*sin(age*6),0,0,lift);
-        reward(k);
-        pop3();
-        for j in 22 {
-            let a = j*2.4;
-            let f = (age*1.46+scenic_seed(j))%1.0;
-            let r = 1.7*(1-f)*settle;
-            shape3(GEM,33+21*cos(a),50+11*sin(a),19+f*30,r,r,2*r,shine[k],NEON);
-        }
-    }
-    finish3();
-}
-
-fn bar(y: f64, name: const u8[:], value: f64, target: f64, colour: const u8[:], is_health: bool) {
-    let x0 = 75.0;
-    let w = 76.0;
+// A glass tube that shows how much is left. The gold ring is the target.
+fn tube(x: f64, value: f64, target: f64, c: const u8[:], t: f64) {
+    let tall = 46.0;
+    let z = 8.0;
     let low = value < target;
-    let accent = if is_health && value < 28.0 { "#ff5454" } else { colour };
-
-    // Half-Life 2 HEV orange label & crisp value
-    label(name, x0, y - 6.6, "#ffae2b", 3.9);
-    label_number(value, 0, x0 + w, y - 7.1, accent, 4.6, 2);
-
-    // Segmented HEV gauge trough
-    round_rect(x0 - 1.2, y - 1.2, w + 2.4, 10.4, 2.0, "rgba(6,8,12,0.88)");
-    round_rect(x0, y, w, 8.0, 1.3, "#1b1d24");
-
-    // Segmented glowing HEV cells (16 discrete blocks, classic Source engine HUD vibe)
-    let fill_w = w * clamp(value / 100.0, 0.0, 1.0);
-    if fill_w > 0.5 {
-        round_rect(x0, y, fill_w, 8.0, 1.2, accent);
-        opacity(0.32);
-        rect(x0, y, fill_w, 2.6, "#ffffff");
-        opacity(1.0);
+    shape3(DRUM, x, 8, 4, 24, 24, 8, "#5b48b8");
+    shape3(DRUM, x, 8, z + tall + 2, 22, 22, 4, "#5b48b8");
+    shape3(BALL, x, 8, z + tall + 5, 9, 9, 6, "#ffcf3c", METAL);
+    let full = max(1.0, value / 100 * tall);
+    shape3(DRUM, x, 8, z + full / 2, 16, 16, full, c, NEON);
+    shape3(DRUM, x, 8, z + full, 15.6, 15.6, 0.8, "#ffffff", NEON);
+    for k in 4 {
+        let u = (t * 0.5 + k * 0.25) % 1.0;
+        shape3(BALL, x + 4 * sin(k * 2.6), 16.4, z + full * u, 1.8, 1, 1.8, "#ffffff");
     }
-    // Segment dividers
-    for s in 1..16 {
-        rect(x0 + (s as f64) * (w / 16.0) - 0.35, y, 0.7, 8.0, "rgba(12,14,20,0.75)");
+    for k in 4 { rod3(x + 9.6 * cos(k * PI / 2 + 0.78), 8 + 9.6 * sin(k * PI / 2 + 0.78), z, x + 9.6 * cos(k * PI / 2 + 0.78), 8 + 9.6 * sin(k * PI / 2 + 0.78), z + tall, 0.8, "#cfc4ff", METAL); }
+    let ring = z + target / 100 * tall;
+    hoop3(x, 8, ring, if low { 11.4 + 0.8 * sin(t * 8) } else { 11.0 }, 0.9, "#ffe03c", NEON);
+}
+
+fn store(t: f64, age: f64, k: i64, useful: bool) {
+    scene3(t, 0, 0.36, 1, "#6a4fd0", "#ffb3cf", 80, 14, 26, 420);
+    // A supply room: checkered floor, shelves full of boxes.
+    for i in 84 { shape3(BLOCK, -20 + (i % 14) * 16.0, -20 + (i / 14) * 18.0, -2, 16, 18, 4, if (i % 14 + i / 14) % 2 == 0 { "#ffd9a8" } else { "#f7c48e" }); }
+    shape3(BLOCK, 80, -32, 40, 260, 6, 90, "#8f78ec");
+    for i in 9 { shape3(BLOCK, i * 20.0, -28.6, 40, 1.6, 1, 90, "#a08af5"); }
+    for r in 2 {
+        shape3(BLOCK, 48, -24, 32 + r * 21, 108, 12, 2, "#ffcf9a", GRAIN);
+        for i in 8 {
+            let seed = scenic_seed(i + r * 9);
+            shape3(ROUND, 2 + i * 13.2, -24, 38 + r * 21 + seed * 2, 10, 9, 10 + seed * 4, ["#ff7f9c", "#ffc24a", "#5fd6b0", "#6fa8ff"][(i * 3 + r) % 4]);
+            shape3(BLOCK, 2 + i * 13.2, -19.2, 38 + r * 21, 2.4, 0.8, 9, "#ffffff");
+        }
     }
 
-    // Glowing Target threshold line
-    let tx = x0 + w * target / 100.0;
-    line_w(tx, y - 2.6, tx, y + 10.6, "#ffffff", 1.05);
-    if low {
-        additive(true);
-        radial_glow(tx, y + 4.0, 4.0, "rgba(255,190,60,0.45)", "rgba(255,190,60,0.0)");
-        additive(false);
+    // The crate on its pad: it rattles, springs open and shuts again.
+    let settle = ease_in_out(clamp((1.7 - age) / 0.28, 0, 1));
+    let open = ease_in_out(clamp(age / 0.24, 0, 1)) * settle;
+    let shake = if age > -0.4 && age < 0 { 1.0 * sin(t * 74) } else { 0.0 };
+    let glow = ["#d8ccf0", "#ff6f94", "#ffc83c"][k];
+    shape3(DRUM, 54, 14, 1, 48, 48, 2.4, "#5b48b8");
+    hoop3(54, 14, 2.6, 21, 0.9, glow, NEON);
+    push3(54 + shake, 14, 2 + abs(shake), -0.16);
+    shape3(ROUND, 0, 0, 8, 30, 20, 15, "#ff9340");
+    for j in 2 { shape3(BLOCK, j * 20 - 10.0, 0, 8, 4, 20.8, 15.6, "#ffe07a", METAL); }
+    if open > 0 { shape3(BLOCK, 0, 0, 15.6, 26, 16, 1, glow, NEON); }
+    push3(0, -10, 15.6, 0, open * 1.9);
+    shape3(ROUND, 0, 10, 2.6, 31, 21, 6, "#ffa956");
+    for j in 2 { shape3(BLOCK, j * 20 - 10.0, 10, 2.6, 4, 21.6, 6.6, "#ffe07a", METAL); }
+    shape3(ROUND, 0, 20.6, 0.6, 6, 2, 6, "#5b48b8");
+    pop3();
+    pop3();
+
+    if age > 0.08 && age < 1.7 {
+        // The gift hops up, then flies to the tube it fills.
+        let up = ease_in_out(clamp((age - 0.08) / 0.3, 0, 1));
+        let go = if k == 0 { 0.0 } else { ease_in_out(clamp((age - 0.5) / 0.4, 0, 1)) };
+        let gx = mix_value(54, if k == 1 { 112.0 } else { 141.0 }, go);
+        let gz = 16 + 20 * up + 34 * go * (1 - go) + 24 * go;
+        let size = 1.25 * up * (if k == 0 { settle } else { 1 - 0.9 * clamp((go - 0.8) * 5, 0, 1) });
+        if size > 0.15 {
+            push3(gx, 18, gz, 0.4 * sin(t * 4), 0, 0, size);
+            reward(k);
+            pop3();
+        }
+        for j in 16 {
+            let a = j * 2.4;
+            let f = (age * 1.3 + scenic_seed(j)) % 1.0;
+            let d = 2.6 * (1 - f) * settle;
+            shape3(GEM, 54 + 17 * cos(a), 14 + 11 * sin(a), 16 + f * 26, d, d, 1.8 * d, glow, NEON);
+        }
+        light3(54, 26, 26, 34 * settle);
+    }
+}
+
+// The player: knocked about in the second before each crate, then cheering or shrugging.
+fn customer(t: f64, age: f64, good: bool, health: f64) {
+    let hurt = age > -1.4 && age < -0.2;
+    let hop = if good && age > 0.5 && age < 1.5 { 7 * abs(sin((age - 0.5) * PI * 2)) } else { 0.0 };
+    push3(18 + (if hurt { 1.6 * sin(t * 47) } else { 0.0 }), 18, hop, 0.5, 0, if hurt { 0.2 * sin(t * 21) } else { 0.0 }, 1.55);
+    bot3(if hurt { t * 12 } else { 0.0 }, if hurt { "#ff6f7c" } else if health < 28 { "#ffb0a0" } else { "#ffffff" });
+    pop3();
+    if hurt {
+        for j in 6 {
+            let f = (t * 2.6 + j * 0.167) % 1.0;
+            shape3(GEM, 18 + 15 * f * cos(j * 1.047), 26, 14 + 15 * f * sin(j * 1.047), 3 * (1 - f), 3 * (1 - f), 4 * (1 - f), "#ffe03c", NEON);
+        }
     }
 }
 
@@ -203,76 +207,62 @@ export "smart-loot" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     let target = number_control("target", 60);
     play_out(smart, target);
     let t = time % LOOP;
-    let i = clamp(floor((t - FIRST + 1.2) / GAP), 0.0, CRATES - 1.0) as i64;
-    let ti = crate_time(i);
+    let i = clamp(floor((t - FIRST + 1.5) / GAP), 0.0, CRATES - 1.0) as i64;
+    let age = t - crate_time(i);
     let health = level(0, t);
     let ammo = level(1, t);
 
-    let age = t-ti;
-    chest(t,age,kind[i]);
-    round_rect(69.5, 16.0, 87.0, 50.0, 3.5, "rgba(11,13,19,0.82)");
-    box(70.0, 16.5, 86.0, 49.0, "rgba(255,174,43,0.32)");
-    // Subtle HEV amber accent bar on top of HUD card
-    rect(73.0, 16.0, 22.0, 1.1, "#ffae2b");
-
-    // Bottom history dock backdrop
-    rect(0, 70.5, 160, 29.5, "rgba(10,12,18,0.86)");
-    line_w(0, 70.5, 160, 70.5, "rgba(255,174,43,0.4)", 0.8);
-
-    if age > 0 && age < 1.15 {
-        let word = if kind[i] == 1 { "MEDKIT VIAL" } else if kind[i] == 2 { "AMMO PACK" } else { "SCRAP" };
-        let col = if verdict[i] == 2 { "#ff5d6c" } else if kind[i] == 1 { "#38f2ff" } else if kind[i] == 2 { "#ffbe3b" } else { "#9ea6ba" };
-        round_rect(8.0, 58.5, 48.0, 8.5, 2.5, "rgba(10,12,18,0.84)");
-        label(word, 32.0, 60.8, col, 4.0, 1);
-    }
-
-    // Sleek Half-Life 2 orange HEV Health & Ammo gauges
-    bar(27.0, "SUIT HEALTH", health, target, "#38e8ff", true);
-    bar(48.0, "AMMO RESERVE", ammo, target, "#ffae2b", false);
-    let tx = 75.0 + 76.0 * target / 100.0;
-    round_rect(tx - 13.0, 58.2, 26.0, 6.2, 1.8, "rgba(255,174,43,0.18)");
-    label("TARGET", tx, 59.6, "#ffe4a8", 3.4, 1);
-
-    // Count totals up to current playback time
+    // Count totals up to the current playback time.
     var useful = 0;
     var wasted = 0;
     var done = 0;
     for k in CRATES {
-        if t < crate_time(k) + 0.3 { continue; }
+        if t < crate_time(k) + 0.9 { continue; }
         done += 1;
         if verdict[k] == 1 { useful += 1; }
         if verdict[k] == 2 { wasted += 1; }
     }
 
-    // The last six crates and how each one landed
+    store(t, age, kind[i], verdict[i] == 1);
+    customer(t, age, verdict[i] == 1, health);
+    tube(112, health, target, "#ff4f74", t);
+    tube(141, ammo, target, "#ffb01f", t);
+    // The last six crates stand along the front: green if the gift was needed, red if it was wasted.
     for j in 6 {
         let k = done - 6 + j;
-        let x = 6.0 + 25.0 * (j as f64);
-        if k < 0 {
-            round_rect(x, 74.5, 22.0, 15.0, 2.2, "rgba(24,28,42,0.5)");
-            continue;
+        let x = 16 + j * 25.6;
+        let c = if k < 0 { "#a08af5" } else if verdict[k] == 1 { "#2fe08a" } else if verdict[k] == 2 { "#ff4058" } else { "#b9aee0" };
+        shape3(ROUND, x, 50, 0.8, 21, 13, 4, c);
+        if k < 0 { continue; }
+        push3(x - (if verdict[k] > 0 { 4.0 } else { 0.0 }), 50, 7.4, 0, 0, 0, 0.82);
+        reward(kind[k]);
+        pop3();
+        if verdict[k] == 1 {
+            rod3(x + 3, 52, 6.4, x + 5, 52, 4.4, 0.9, "#ffffff");
+            rod3(x + 5, 52, 4.4, x + 9, 52, 9.6, 0.9, "#ffffff");
+        } else if verdict[k] == 2 {
+            rod3(x + 3.4, 52, 4.6, x + 8.6, 52, 9.6, 0.9, "#ffffff");
+            rod3(x + 3.4, 52, 9.6, x + 8.6, 52, 4.6, 0.9, "#ffffff");
         }
-        let v = verdict[k];
-        let edge = if v == 1 { "#3ed598" } else if v == 2 { "#ff5d6c" } else { "#555c78" };
-        round_rect(x, 74.5, 22.0, 15.0, 2.2, "rgba(20,24,36,0.92)");
-        box(x, 74.5, 22.0, 15.0, edge);
-        draw_frame("sprites/supplies.svg",kind[k],0,3,1,x+5.5,76.5,11,11);
-        if v == 2 {
-            line_w(x + 2.5, 76.5, x + 19.5, 87.5, "#ff4d5e", 1.3);
-            line_w(x + 2.5, 87.5, x + 19.5, 76.5, "#ff4d5e", 1.3);
-        }
-        label(if v == 1 { "needed" } else if v == 2 { "wasted" } else { "scrap" }, x + 11.0, 91.5, edge, 3.6, 1);
     }
+    finish3();
 
-    // Top telemetry pills: NEEDED | MODE | WASTED
-    round_rect(3.5, 2.5, 42.0, 9.5, 2.5, "rgba(10,12,18,0.84)");
-    label("NEEDED", 6.5, 5.2, "#3ed598", 3.9);
-    label_number(useful, 0, 42.5, 4.6, "#3ed598", 4.8, 2);
+    round_rect(4, 4, 56, 9.6, 3, "rgba(44,26,110,0.92)");
+    label(if smart { "SMART CRATE" } else { "PLAIN TABLE" }, 32, 6.7, if smart { "#ffe03c" } else { WHITE }, 4.6, 1);
+    round_rect(63, 4, 44, 9.6, 3, "rgba(14,122,76,0.95)");
+    label("NEEDED", 67, 6.8, WHITE, 4.2);
+    label_number(useful, 0, 103, 6.4, WHITE, 5.4, 2);
+    round_rect(110, 4, 46, 9.6, 3, "rgba(178,28,60,0.95)");
+    label("WASTED", 114, 6.8, WHITE, 4.2);
+    label_number(wasted, 0, 152, 6.4, WHITE, 5.4, 2);
 
-    round_rect(54.0, 2.5, 52.0, 9.5, 2.5, "rgba(10,12,18,0.84)");
-    label(if smart { "SMART RESUPPLY" } else { "PLAIN TABLE" }, 80.0, 5.2, if smart { "#ffae2b" } else { "#c4cad9" }, 3.8, 1);
-
-    round_rect(114.5, 2.5, 42.0, 9.5, 2.5, "rgba(10,12,18,0.84)");
-    label("WASTED", 141.0, 5.2, "#ff5d6c", 3.9, 2);
-    label_number(wasted, 0, 153.5, 4.6, "#ff5d6c", 4.8, 2);
+    let hx = screen3(0, 112, 20, 4);
+    let ax = screen3(0, 141, 20, 4);
+    let ly = screen3(1, 112, 20, 5);
+    round_rect(hx - 12.5, ly - 3.5, 25, 7, 2.4, "rgba(44,26,110,0.95)");
+    label("HEALTH", hx - 10.5, ly - 1.6, "#ffb0c4", 3.2);
+    label_number(health, 0, hx + 10.8, ly - 2, WHITE, 4.2, 2);
+    round_rect(ax - 12.5, ly - 3.5, 25, 7, 2.4, "rgba(44,26,110,0.95)");
+    label("AMMO", ax - 10.5, ly - 1.6, "#ffe0a0", 3.2);
+    label_number(ammo, 0, ax + 10.8, ly - 2, WHITE, 4.2, 2);
 }

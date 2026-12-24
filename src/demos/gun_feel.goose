@@ -246,275 +246,135 @@ fn step(ctrl: Pad) {
     w.lead += (target - w.lead) * 0.02;
 }
 
-// ---- Sunlit Dusty Nuclear Throne Wasteland Arena ----
+// ---- drawing ----
 
-fn draw_barrel(bx: f64, by: f64, rusty: bool) {
-    // Ground contact shadow.
-    opacity(0.42);
-    ell(bx + 1.5, by + 1.0, 6.2, 2.0, "#241109");
-    opacity(1.0);
-    let ink = "#1c100c";
-    let main_c = if rusty { "#b84528" } else { "#7d5438" };
-    let hi_c = if rusty { "#e66f45" } else { "#a8744e" };
-    let band_c = if rusty { "#e8b838" } else { "#4e5663" };
+// Positions in the simulation are flat: x across, y down the screen. Everyone stands on the
+// line y = FY, so anything in the air above it is that far off the ground.
+fn high(y: f64) -> f64 { max(0.4, FY - y) }
 
-    round_rect(bx - 5.2, by - 12.2, 10.4, 13.0, 1.8, ink);
-    grad_rect(bx - 4.3, by - 11.4, 8.6, 11.4, hi_c, main_c, true);
-    // Hazard / steel barrel ribs.
-    rect(bx - 4.3, by - 8.2, 8.6, 2.2, band_c);
-    line_w(bx - 4.3, by - 8.2, bx + 4.3, by - 8.2, ink, 0.55);
-    line_w(bx - 4.3, by - 6.0, bx + 4.3, by - 6.0, ink, 0.55);
-    // Top rim ellipse with weathered specular rim.
-    ell(bx, by - 11.2, 4.5, 1.5, ink);
-    ell(bx, by - 11.3, 3.8, 1.05, "#42332c");
-    // Bullet dent on barrel.
-    ell(bx - 1.2, by - 4.2, 0.9, 0.7, "#24140e");
+fn cactus(x: f64, y: f64, size: f64) {
+    push3(x, y, 0, 0, 0, 0, size);
+    rod3(0, 0, 0, 0, 0, 17, 2.6, "#58b368");
+    shape3(BALL, 0, 0, 17, 5.2, 5.2, 5.2, "#58b368");
+    for s in 2 {
+        let side = s * 2 - 1.0;
+        rod3(0, 0, 7 + s * 3, side * 6, 0, 7 + s * 3, 1.7, "#58b368");
+        rod3(side * 6, 0, 7 + s * 3, side * 6, 0, 13 + s * 3, 1.7, "#58b368");
+        shape3(BALL, side * 6, 0, 13 + s * 3, 3.4, 3.4, 3.4, "#58b368");
+    }
+    shape3(ROCK, 0.6, 1.4, 20, 3, 3, 2.4, "#ff7fb0");
+    pop3();
 }
 
-fn draw_wasteland_arena() {
-    // Warm sunlit canyon sky & mesas behind the arena (oversized for camera lead & shake!).
-    grad_rect(-34.0, -10.0, 234.0, 72.0, "#f2a452", "#ffd98a");
-    draw_image("bg/pandora-desert.webp", -26.0, -8.0, 216.0, 72.0);
-    // Subtle sun-baked golden haze along the mesa horizon.
-    grad_rect(-34.0, 34.0, 234.0, 20.0, "rgba(255,204,120,0.0)", "rgba(218,136,72,0.45)");
-
-    // Sunlit dusty Wasteland arena floor (warm terracotta & ochre desert earth).
-    grad_rect(-34.0, FLOOR, 234.0, 60.0, "#cc864e", "#94522e");
-    // Sun-bleached sandy arena fighting lane down the middle.
-    grad_rect(-34.0, FLOOR + 12.0, 234.0, 24.0, "rgba(245,192,126,0.38)", "rgba(180,104,54,0.0)");
-
-    // Rocky wasteland rim separating canyon wall from arena dirt.
-    rect(-34.0, FLOOR - 2.0, 234.0, 3.4, "#6e3820");
-    line_w(-34.0, FLOOR - 1.8, 200.0, FLOOR - 1.8, "#f0b475", 0.9);
-    line_w(-34.0, FLOOR + 1.5, 200.0, FLOOR + 1.5, "#3a1b10", 0.8);
-
-    // Cracked desert earth fissures & scattered sunlit pebbles.
-    let cracks_x = [-8.0, 22.0, 56.0, 88.0, 124.0, 156.0];
-    for i in 6 {
-        let cx = cracks_x[i];
-        let cy = FLOOR + 8.0 + ((i % 3) as f64) * 11.0;
-        line_w(cx, cy, cx + 6.5, cy + 2.2, "rgba(74,35,18,0.48)", 0.65);
-        line_w(cx + 6.5, cy + 2.2, cx + 11.0, cy - 0.6, "rgba(74,35,18,0.42)", 0.55);
-        line_w(cx + 4.2, cy + 1.4, cx + 2.5, cy + 5.2, "rgba(74,35,18,0.36)", 0.5);
-        // Scattered warm pebbles.
-        ell(cx - 4.0, cy + 4.5, 1.5, 0.75, "#753c20");
-        ell(cx - 4.3, cy + 4.2, 0.9, 0.45, "#e6a76c");
-    }
-
-    // Rusty wasteland barrels & scrap cover along the upper rim of the arena.
-    draw_barrel(8.0, FLOOR + 3.0, true);
-    draw_barrel(19.5, FLOOR + 4.2, false);
-    draw_barrel(140.0, FLOOR + 3.4, true);
-    draw_barrel(151.0, FLOOR + 5.0, false);
-
-    // Persistent scorched bullet holes / craters in the dusty earth.
-    for i in 28 {
-        let h = w.holes[i];
-        if h.on {
-            ell(h.x, h.y, h.r * 1.4, h.r * 0.72, "rgba(58,28,14,0.65)");
-            ell(h.x, h.y, h.r * 0.75, h.r * 0.38, "#1f0e08");
-            arc_stroke(h.x, h.y, h.r * 1.1, 0.3, 2.7, "rgba(242,186,120,0.4)", 0.4);
-        }
-    }
+fn barrel(x: f64, y: f64, c: const u8[:]) {
+    shape3(DRUM, x, y, 7, 11, 11, 14, c);
+    for k in 3 { shape3(DRUM, x, y, 1.4 + k * 5.6, 11.8, 11.8, 1.4, "#fff0d0"); }
 }
 
-// ---- Expressive Armored Desert Bandit Enemy & Fallen Corpse ----
-
-fn enemy_sprite(e: Enemy) {
-    let flashing = level >= 4 && e.flash > 0.0;
-    let ink = "#1a0e0e";
-    let armor = if flashing { WHITE } else { "#6b656e" };
-    let armor_hi = if flashing { WHITE } else { "#a39da8" };
-    let scarf = if flashing { WHITE } else { if e.variant == 0 { "#d93b44" } else { "#c9532b" } };
-    let tunic = if flashing { WHITE } else { "#3b2c35" };
-    let stride = sin(e.x * 0.5) * 2.6;
-    let recoil_tilt = if flashing { 0.16 } else { 0.0 };
-
-    // Ground contact shadow on the dusty arena floor.
-    opacity(0.45);
-    ell(e.x + 0.5, FY + 1.2, 8.2, 2.2, "#29120a");
-    opacity(1.0);
-
-    save();
-    translate(e.x, FY);
-    rotate(recoil_tilt);
-
-    // Animated bandit combat boots.
-    line_w(-2.2, -5.0, -3.5 - stride, -0.5, ink, 3.2);
-    line_w(-2.2, -5.0, -3.5 - stride, -0.5, "#4a332a", 1.7);
-    line_w(2.2, -5.0, 3.4 + stride, -0.5, ink, 3.2);
-    line_w(2.2, -5.0, 3.4 + stride, -0.5, "#4a332a", 1.7);
-
-    // Trailing tattered desert scarf behind shoulders.
-    tri(3.0, -13.5, 9.2, -11.5 + stride * 0.5, 4.5, -8.5, ink);
-    tri(3.0, -13.0, 8.2, -11.5 + stride * 0.5, 4.2, -9.2, scarf);
-
-    // Stocky Nuclear Throne armored bandit body & scrap chestplate.
-    round_rect(-6.4, -14.8, 12.8, 10.6, 3.2, ink);
-    round_rect(-5.3, -13.8, 10.6, 8.8, 2.5, tunic);
-    // Steel scrap chestplate & bright rim highlight.
-    round_rect(-4.6, -12.8, 7.6, 5.4, 1.5, armor);
-    rect(-4.2, -12.4, 6.8, 1.3, armor_hi);
-    // Red desert bandana wrap around collar.
-    round_rect(-5.6, -14.8, 11.2, 3.0, 1.2, scarf);
-
-    // Scrap-metal desert helmet dome with rivets & glowing amber cyclops visor!
-    ell(0.0, -17.5, 5.8, 5.0, ink);
-    ell(0.0, -17.7, 4.8, 4.0, armor);
-    arc_stroke(0.0, -17.8, 3.6, -2.5, -0.6, armor_hi, 1.0);
-    // Helmet crest spike.
-    tri(-1.4, -21.5, 1.4, -21.5, 0.2, -25.0, ink);
-    tri(-0.8, -21.5, 0.9, -21.5, 0.2, -23.8, armor_hi);
-
-    if !flashing {
-        // Dark goggle recess & fierce glowing golden-amber bandit eye facing left.
-        round_rect(-4.8, -18.8, 5.4, 2.8, 1.0, ink);
-        ell(-2.8, -17.4, 1.5, 1.0, "#ffbe3b");
-        ell(-3.2, -17.6, 0.65, 0.5, "#fff8d6");
-        // Rusty scrap blaster held forward toward the mutant hero.
-        round_rect(-10.5, -10.8, 6.8, 2.8, 0.8, ink);
-        rect(-9.8, -10.1, 5.6, 1.4, "#857a72");
+fn desert(cx: f64, cy: f64) {
+    scene3(sim_time(), 0, 0.5, 1.05, "#37b3f0", "#ffd9a0", 80 - cx, -10 + cy, 16, 420);
+    shape3(BLOCK, 80, 20, -3, 420, 180, 6, "#ffbf78", GRAIN);
+    for i in 9 { shape3(BALL, 0 + i * 26 + 9 * scenic_seed(i), -8 + 44 * scenic_seed(i + 5), -0.9, 30, 13, 2.4, "#ffcf90"); }
+    // Mesas behind, in stripes.
+    for i in 7 {
+        let x = -46 + i * 42.0;
+        let r = 15 + 6 * scenic_seed(i);
+        for k in 3 + i % 2 { shape3(DRUM, x, -74 - (i % 2) * 14, 5 + k * 9, r * 2.4 - k * 5, r * 2 - k * 4, 9.4, ["#ff9a5c", "#ffc07a", "#f5835a", "#ffb06c"][(k + i) % 4]); }
     }
-
-    restore();
-
-    // Crisp white hitstop impact ring right when struck!
-    if flashing && e.flash > 0.055 {
-        let u = (0.095 - e.flash) / 0.04;
-        additive(true);
-        opacity(1.0 - u * 0.7);
-        ring_w(e.x - 4.0, FY - 12.0, 4.0 + u * 8.5, WHITE, 1.3);
-        additive(false);
-        opacity(1.0);
-    }
+    cactus(12, -34, 1.5);
+    cactus(66, -40, 1.2);
+    cactus(122, -36, 1.6);
+    cactus(168, -30, 1.3);
+    barrel(28, -32, "#ff5f5c");
+    barrel(37, -36, "#4fa8e0");
+    barrel(146, -34, "#ff5f5c");
+    for i in 8 { shape3(ROCK, 2 + i * 23.0, -44 + 5 * scenic_seed(i), 3, 13 + 8 * scenic_seed(i + 3), 9, 9 + 5 * scenic_seed(i + 8), "#e08a60", GRAIN, i); }
+    // Bullet marks in the sand.
+    for h in w.holes { if h.on { shape3(DRUM, h.x, h.y - FY, 0.1, h.r * 3, h.r * 2.4, 0.6, "#8a5038"); } }
 }
 
-fn corpse_sprite(c: Corpse) {
-    save();
-    translate(c.x, FY + 0.5);
-    // Dark crimson-dust stain pooling in the cracked dirt.
-    opacity(0.68);
-    ell(0.0, 0.4, 11.5, 2.8, "#5c1a24");
-    ell(1.5, 0.2, 6.8, 1.6, "#8a2433");
-    opacity(1.0);
-    // Fallen armored bandit slumped sideways with rolled-off scrap helmet.
-    round_rect(-7.5, -4.6, 13.0, 4.6, 2.0, "#1a0e0e");
-    round_rect(-6.6, -3.9, 11.2, 3.2, 1.4, "#4f4952");
-    rect(-5.0, -3.5, 5.5, 2.4, if c.variant == 0 { "#a82d35" } else { "#9c3e20" });
-    // Knocked-off dented helmet resting beside the corpse.
-    let hx = -6.5 + c.lean * 6.0;
-    ell(hx, -2.5, 3.8, 2.8, "#1a0e0e");
-    ell(hx, -2.6, 2.9, 2.0, "#756e78");
-    restore();
-}
-
-// ---- Expressive Nuclear Throne Wasteland Mutant Hero ----
-
-fn player_sprite() {
-    let back = if level >= 3 { w.kick * 3.0 } else { 0.0 };
-    let tilt = if level >= 3 { -w.kick * 0.14 } else { 0.0 };
-    let stride = sin(w.px * 0.55) * 2.2;
-    let scarf_wave = sin(sim_time() * 11.0) * 1.4 + back * 1.6;
-    let ink = "#161012";
-
-    // Contact shadow on desert arena floor.
-    opacity(0.48);
-    ell(w.px - back * 0.5, FY + 1.2, 9.5, 2.4, "#29120a");
-    opacity(1.0);
-
-    save();
-    translate(w.px - back, FY);
-    rotate(tilt * 0.45);
-
-    // Fluttering orange desert wasteland poncho scarf!
-    tri(-3.0, -13.5, -10.5 - scarf_wave * 0.6, -11.0 + scarf_wave * 0.4, -3.5, -7.5, ink);
-    tri(-2.8, -12.8, -9.2 - scarf_wave * 0.6, -11.0 + scarf_wave * 0.4, -3.4, -8.4, "#f07c29");
-
-    // Sturdy wasteland boots planted wide in shooting stance.
-    line_w(-2.2, -5.0, -3.6 - stride, -0.5, ink, 3.4);
-    line_w(-2.2, -5.0, -3.6 - stride, -0.5, "#42332c", 1.8);
-    line_w(2.2, -5.0, 3.8 + stride, -0.5, ink, 3.4);
-    line_w(2.2, -5.0, 3.8 + stride, -0.5, "#42332c", 1.8);
-
-    // Mutant gunslinger armored vest & leather belt.
-    round_rect(-5.6, -14.4, 11.2, 10.0, 3.0, ink);
-    round_rect(-4.6, -13.5, 9.2, 8.2, 2.2, "#2f6b66");
-    round_rect(-4.6, -13.5, 9.2, 3.6, 1.4, "#e87828");
-    // Belt & brass buckle.
-    rect(-4.6, -7.4, 9.2, 1.8, "#38241c");
-    rect(0.2, -7.4, 2.4, 1.8, "#f5c542");
-
-    // Expressive Nuclear Throne mutant head (vibrant teal-emerald amphibious crest + determined eyes!).
-    // Head fin crest behind skull.
-    tri(-4.6, -21.2, -1.2, -23.0, -7.4, -24.5, ink);
-    tri(-4.2, -21.2, -1.4, -22.5, -6.2, -23.6, "#36d99a");
-    ell(0.4, -18.5, 6.2, 5.4, ink);
-    ell(0.4, -18.6, 5.2, 4.4, "#2cc98d");
-    ell(1.4, -19.8, 3.6, 2.4, "#5ff0b4");
-    // Expressive wide comic eyes & furrowed focus brow.
-    ell(2.6, -18.6, 2.0, 2.1, ink);
-    ell(2.6, -18.6, 1.35, 1.5, WHITE);
-    ell(3.1, -18.6, 0.65, 0.85, ink);
-    ell(-0.8, -18.7, 1.8, 1.9, ink);
-    ell(-0.8, -18.7, 1.2, 1.35, WHITE);
-    ell(-0.3, -18.7, 0.58, 0.75, ink);
-    line_w(-2.4, -20.8, 4.4, -20.3, ink, 1.1);
-
-    // Heavy wasteland automatic shotgun / rifle kicking back further than the body!
-    let gun = 0.8 - back * 1.35;
-    save();
-    translate(gun, -11.5);
-    rotate(tilt * 1.15);
-    // Wooden stock & pistol grip.
-    round_rect(-3.5, -0.5, 5.0, 3.4, 1.0, ink);
-    rect(-2.8, 0.2, 3.8, 2.0, "#8f4e2b");
-    round_rect(2.2, 1.6, 2.8, 3.6, 0.8, ink);
-    rect(2.8, 2.0, 1.6, 2.6, "#573220");
-    // Chunky gunmetal receiver & ventilated heavy barrel!
-    round_rect(0.5, -2.5, 14.8, 5.2, 1.3, ink);
-    grad_rect(1.4, -1.7, 13.0, 3.6, "#b5c0d1", "#5a6375");
-    rect(1.6, -1.6, 12.6, 1.0, "#eef3ff");
-    // Barrel vents & muzzle brake.
-    rect(9.0, -0.8, 1.6, 1.4, "#252b36");
-    rect(11.4, -0.8, 1.6, 1.4, "#252b36");
-    round_rect(14.0, -2.8, 3.4, 5.8, 0.9, ink);
-    rect(14.6, -2.1, 2.2, 4.4, "#8b96ab");
-    restore();
-
-    restore();
-}
-
-// ---- Sleek Wasteland Feel HUD (CLEAR OF signal_jump at x=5..18!) ----
-
-fn draw_hud() {
-    // Starts cleanly at x = 22.0 so top-left signal_jump never overlaps!
-    round_rect(22.0, 4.2, 134.0, 12.2, 2.4, "rgba(22,13,10,0.86)");
-    box(22.0, 4.2, 134.0, 12.2, "#78492e");
-    line_w(23.5, 4.6, 154.5, 4.6, "rgba(255,200,120,0.28)", 0.55);
-
-    // Six gleaming Feel meter pips.
-    for i in 6 {
-        let on = i < level;
-        let px = 25.2 + (i as f64) * 5.2;
-        if on {
-            grad_rect(px, 7.0, 4.0, 6.4, "#fff29c", "#eb931c");
-            rect(px, 7.0, 4.0, 1.4, "#ffffff");
-        } else {
-            round_rect(px, 7.0, 4.0, 6.4, 0.6, "#2c1d18");
-            box(px, 7.0, 4.0, 6.4, "#543628");
-        }
+// A bandit: a walking dustbin with one eye.
+fn bandit(x: f64, phase: f64, flash: bool, variant: i64, kb: f64) {
+    push3(x, 0, 0, PI - 0.6, 0, -kb * 0.012, 1.25);
+    let body = if flash { "#ffffff" } else if variant == 0 { "#8f6be0" } else { "#e0507c" };
+    let glow = if flash { NEON } else { 0.0 };
+    for s in 2 {
+        let side = s * 2 - 1.0;
+        let step = sin(phase) * side;
+        rod3(0, side * 2.2, 4, step * 2.4, side * 2.4, 0.8, 1.2, "#3a2a4a");
+        shape3(ROUND, step * 2.4 + 0.8, side * 2.4, 0.9, 4.6, 3.2, 2, "#3a2a4a");
+        rod3(0, side * 4.6, 8, 4.6, side * 4.4, 7, 1.2, body, glow);
     }
+    shape3(DRUM, 0, 0, 7.4, 10, 10, 8.6, body, glow);
+    shape3(BALL, 0, 0, 11.6, 10.4, 10.4, 8.4, if flash { "#ffffff" } else { "#c9d0ec" }, if flash { NEON } else { METAL });
+    shape3(DRUM, 0, 0, 11.4, 11, 11, 1.2, if flash { "#ffffff" } else { "#5a4a78" });
+    for s in 2 { shape3(CONE, 0, s * 8 - 4.0, 15.6, 2.4, 2.4, 4.6, if flash { "#ffffff" } else { "#ffe9c0" }, 0, 0, 0.5 - s); }
+    if !flash {
+        shape3(BALL, 4.4, 0, 11.8, 3, 5.4, 4.4, "#fff7d6");
+        shape3(BALL, 5.8, 0, 11.6, 1, 2.2, 2.6, "#e01f3c");
+        rod3(5, -4.4, 7, 11, -3.4, 7, 1.1, "#4a4468", METAL);
+    }
+    pop3();
+}
 
+fn fallen(c: Corpse) {
+    push3(c.x, 1 + c.lean * 8, 2.6, PI - 0.6 + c.lean, 0, -PI / 2 + 0.2, 1.15);
+    let body = if c.variant == 0 { "#7355bc" } else { "#b84468" };
+    shape3(DRUM, 0, 0, 1, 10, 10, 8, body);
+    shape3(BALL, 0, 0, 5.4, 10, 10, 8, "#a4aac4", METAL);
+    for s in 2 { rod3(0, s * 4 - 2.0, -2, 2, s * 6 - 3.0, -7, 1.2, "#3a2a4a"); }
+    pop3();
+    shape3(DRUM, c.x, 1 + c.lean * 8, 0.05, 22, 15, 0.5, "#c9785c");
+}
+
+// The hero: a green frog with a gun as long as itself.
+fn frog() {
+    let kick = if level >= 3 { w.kick } else { 0.0 };
+    let phase = w.px * 0.55;
+    push3(w.px - kick * 3, 0, 0, 0.28, 0, -kick * 0.13, 1.3);
+    let green = "#4fe07c";
+    for s in 2 {
+        let side = s * 2 - 1.0;
+        let step = sin(phase) * side;
+        rod3(0, side * 2.2, 4.4, step * 2.4, side * 2.8, 0.8, 1.3, green);
+        shape3(ROUND, step * 2.4 + 1, side * 2.8, 0.8, 5.4, 3.6, 1.8, "#ff8a3c");
+    }
+    shape3(BALL, 0, 0, 7, 9, 9, 9, "#ff8a3c");
+    shape3(BALL, 0.6, 0, 13, 10.6, 11.6, 8.6, green);
+    shape3(BALL, 2.4, 0, 11.6, 8, 9.6, 4.6, "#d4ffc0");
+    for s in 2 {
+        let side = s * 2 - 1.0;
+        shape3(BALL, 1.6, side * 3.2, 17, 4.6, 4.4, 4.8, green);
+        shape3(BALL, 3, side * 3.2, 17.2, 3, 3.4, 3.6, "#ffffff");
+        shape3(BALL, 4.3, side * 3.2, 17.1, 1, 1.7, 2, "#241a3c");
+    }
+    // A scarf that whips with each shot.
+    shape3(DRUM, 0, 0, 9.6, 9.4, 9.4, 1.8, "#ff4f74");
+    for s in 2 { rod3(-4, 0, 9.6, -10 - kick * 2, s * 3 - 1.5, 9 + 2 * sin(sim_time() * 11 + s), 0.9, "#ff4f74"); }
+    // The gun slides back further than the body.
+    push3(-kick * 3, 4.6, 8, 0, 0, -kick * 0.1);
+    shape3(ROUND, 5, 0, 0, 14, 3.4, 4, "#5b6fe0", METAL);
+    rod3(10, 0, 0.6, 17, 0, 0.6, 1.5, "#e8ecff", METAL);
+    shape3(DRUM, 16.4, 0, 0.6, 4.8, 4.8, 3, "#ffcf3c", METAL, 0, 0, PI / 2);
+    shape3(DRUM, 5, 0, -3.4, 5, 5, 2.6, "#ffcf3c", METAL, 0, PI / 2);
+    shape3(BALL, 1.4, 0, -1.8, 3.4, 3.4, 3.4, green);
+    shape3(BALL, 9.4, 0, -1.8, 3.4, 3.4, 3.4, green);
+    pop3();
+    pop3();
+}
+
+fn meter() {
+    round_rect(4, 4, 152, 11, 4, "rgba(60,26,88,0.92)");
+    label("FEEL", 8.4, 7.4, "#ffd9a0", 4.6);
+    for i in 6 { round_rect(25 + i * 7.4, 6.6, 6, 5.8, 1.6, if i < level { "#ffc02e" } else { "#7a5a9c" }); }
     var name: const u8[:] = "TINY SLOW BULLETS";
     if level == 1 { name = "BIG FAST BULLETS"; }
-    if level == 2 { name = "FLASH + PUFFS"; }
-    if level == 3 { name = "RECOIL + SPREAD"; }
-    if level == 4 { name = "KNOCKBACK + CORPSES"; }
-    if level == 5 { name = "SHELLS STAY"; }
-    if level == 6 { name = "CAMERA KICK + SHAKE"; }
-    label(name, 59.5, 8.2, "#fff3d6", 3.9);
-    label_number(level as f64, 0, 146.5, 8.2, SUN, 4.0, 2.0);
-    label("/6", 147.0, 8.2, "#9e816b", 3.6);
+    if level == 2 { name = "+ FLASH AND PUFFS"; }
+    if level == 3 { name = "+ RECOIL AND SPREAD"; }
+    if level == 4 { name = "+ KNOCKBACK, CORPSES"; }
+    if level == 5 { name = "+ SHELLS THAT STAY"; }
+    if level == 6 { name = "+ CAMERA KICK, SHAKE"; }
+    label(name, 152, 7.4, WHITE, 4.6, 2);
 }
 
 export "gun-feel" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
@@ -525,125 +385,62 @@ export "gun-feel" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
         step(tick(replay(w)));
     }
 
-    // The camera: leads toward where we aim, is kicked back by each shot, and shakes.
+    // The camera leads toward where we aim, is kicked back by each shot, and shakes.
     let cx = -w.lead + (if level >= 6 { w.kick * 1.8 + w.shx } else { 0.0 });
     let cy = if level >= 6 { w.shy } else { 0.0 };
-    rect(0.0, 0.0, 160.0, 100.0, "#7a3f22");
-    save();
-    translate(cx, cy);
+    desert(cx, cy);
+    for c in w.dead { if c.on { fallen(c); } }
 
-    draw_wasteland_arena();
-
-    // Persistent fallen armored bandit corpses.
-    for i in 20 {
-        if w.dead[i].on { corpse_sprite(w.dead[i]); }
-    }
-
-    // Gleaming spinning & resting brass shell casings littering the wasteland floor!
-    for i in 160 {
-        let s = w.shells[i];
+    // Spent brass. Every shell has its own spot on the ground, nearer or further away.
+    for s in w.shells {
         if s.state > 0 {
-            if s.state == 2 {
-                opacity(0.35);
-                ell(s.x, s.y + 0.8, 1.8, 0.65, "#261208");
-                opacity(1.0);
-            }
-            save();
-            translate(s.x, s.y);
-            rotate(s.rot);
-            round_rect(-1.8, -0.95, 3.6, 1.9, 0.45, "#241408");
-            grad_rect(-1.4, -0.65, 2.8, 1.3, "#fff099", "#b87414");
-            rect(-1.2, -0.55, 2.2, 0.4, "#ffffff");
-            restore();
+            shape3(DRUM, s.x, s.floor - FY, max(0.6, s.floor - s.y), 1.7, 1.7, 3.6, "#ffcf3c", METAL, s.floor, 0, PI / 2 + s.rot);
+        }
+    }
+    for e in w.foes { if e.hp > 0 { bandit(e.x, e.x * 0.5, level >= 4 && e.flash > 0, e.variant, e.kb); } }
+    frog();
+
+    for b in w.shots {
+        if !b.on { continue; }
+        let z = high(b.y);
+        if level >= 1 {
+            let a = atan2(b.vy, b.vx);
+            push3(b.x, 5, z, 0, 0, a);
+            shape3(BALL, 0, 0, 0, 13, 5.4, 5.4, "#ffb01f", NEON);
+            shape3(BALL, 2, 1, 0, 8, 4, 3.6, "#fff6c0", NEON);
+            pop3();
+        } else {
+            shape3(ROCK, b.x, 5, z, 1.8, 1.8, 1.8, "#6a5a70");
         }
     }
 
-    // Armored desert bandit enemies.
-    for j in 12 {
-        if w.foes[j].hp > 0 { enemy_sprite(w.foes[j]); }
-    }
-
-    // Nuclear Throne wasteland mutant hero.
-    player_sprite();
-
-    // Bullets: tiny grey pea at Feel 0, glowing oversized Nuclear Throne slugs at Feel 1+!
-    for i in 24 {
-        let b = w.shots[i];
-        if b.on {
-            if level >= 1 {
-                additive(true);
-                radial_glow(b.x, b.y, 7.5, "rgba(255,196,60,0.45)", "rgba(255,110,20,0.0)");
-                additive(false);
-                round_rect(b.x - 8.5, b.y - 2.2, 11.5, 4.4, 2.0, "#241008");
-                grad_rect(b.x - 7.8, b.y - 1.6, 10.2, 3.2, "#ff7e24", "#ffe46b", true);
-                round_rect(b.x - 3.0, b.y - 1.2, 5.2, 2.4, 1.0, "#ffffff");
-            } else {
-                round_rect(b.x - 1.2, b.y - 0.8, 2.6, 1.6, 0.5, "#2b2420");
-                rect(b.x - 0.8, b.y - 0.5, 1.8, 1.0, "#c2bbb0");
-            }
+    for p in w.bits {
+        if p.life <= 0 { continue; }
+        let u = clamp(p.life / max(0.01, p.max_life), 0.0, 1.0);
+        let z = high(p.y);
+        if p.kind == 2 {
+            let d = p.size * 1.5 * (1.6 - 0.8 * u) * min(1.0, u * 2.4);
+            shape3(BALL, p.x, 5, z, d, d, d, "#fff4e4");
+        } else if p.kind == 1 {
+            shape3(BLOCK, p.x, 4, z, p.size * 1.5, p.size * 1.5, p.size * 1.5, "#b494f0", METAL, p.life * 20, p.life * 14);
+        } else {
+            rod3(p.x, 5, z, p.x - p.vx * 0.03, 5, z + p.vy * 0.03, 0.6, "#ffe27a", NEON);
         }
     }
 
-    // Sparks, scrap/blood bits & billowing muzzle/impact smoke puffs!
-    for i in 110 {
-        let p = w.bits[i];
-        if p.life > 0.0 {
-            let u = clamp(p.life / max(0.01, p.max_life), 0.0, 1.0);
-            if p.kind == 2 {
-                // Expanding warm-grey billowing smoke puff.
-                let rad = p.size * (1.75 - 0.75 * u);
-                opacity(u * 0.55);
-                ell(p.x, p.y, rad, rad * 0.9, "#dfd5c5");
-                opacity(u * 0.35);
-                ell(p.x - rad * 0.2, p.y - rad * 0.2, rad * 0.65, rad * 0.6, "#fff8eb");
-            } else if p.kind == 1 {
-                opacity(min(1.0, u * 2.0));
-                ell(p.x, p.y, p.size * 0.8, p.size * 0.8, "#c92c3e");
-                ell(p.x - 0.3, p.y - 0.3, p.size * 0.35, p.size * 0.35, "#ff7a6b");
-            } else {
-                additive(true);
-                opacity(min(1.0, u * 2.2));
-                line_w(p.x, p.y, p.x - p.vx * 0.025, p.y - p.vy * 0.025, "#ffcf4a", 1.3);
-                ell(p.x, p.y, 1.1, 1.1, "#ffffff");
-                additive(false);
-            }
+    // One bright frame at the muzzle, bigger than the bullet.
+    if level >= 2 && w.flash > 0 {
+        let u = w.flash / 0.058;
+        let x = w.px + 24;
+        let z = 11.4;
+        light3(x, 8, z, 40 * u);
+        shape3(BALL, x, 7, z, 11 * u + 4, 6, 8 * u + 3, "#fff6c8", NEON);
+        for k in 7 {
+            let a = k * 0.898 + w.flash_seed;
+            let long = (if k % 2 == 0 { 15.0 } else { 9.0 }) * (if cos(a) > 0.2 { 1.4 } else { 0.8 }) * (0.6 + 0.4 * u);
+            shape3(GEM, x + long * 0.4 * cos(a), 7, z + long * 0.4 * sin(a), 4, 3, long, "#ffb52e", NEON, 0, 0, PI / 2 - a);
         }
     }
-    opacity(1.0);
-
-    // Dramatic layered golden muzzle flash burst at Feel 2+!
-    if level >= 2 && w.flash > 0.0 {
-        let fu = clamp(w.flash / 0.058, 0.0, 1.0);
-        let mx = w.px + 17.5 - (if level >= 3 { w.kick * 4.5 } else { 0.0 });
-        let my = FY - 12.2;
-        additive(true);
-        // Wide golden light wash illuminating hero & arena floor.
-        opacity(0.65 * fu);
-        radial_glow(mx + 4.0, my, 22.0 * (0.7 + 0.3 * fu), "rgba(255,196,64,0.85)", "rgba(255,100,20,0.0)");
-        // Jagged outer orange-gold star spikes!
-        opacity(0.95);
-        for k in 6 {
-            let a = (k as f64) * 1.047 + w.flash_seed;
-            let len = (if k % 2 == 0 { 14.5 } else { 9.5 }) * (0.7 + 0.35 * fu);
-            let dir_boost = if cos(a) > 0.2 { 1.45 } else { 0.72 };
-            tri(
-                mx + cos(a - 0.24) * 2.4, my + sin(a - 0.24) * 2.4,
-                mx + cos(a + 0.24) * 2.4, my + sin(a + 0.24) * 2.4,
-                mx + cos(a) * len * dir_boost, my + sin(a) * len,
-                "#ffaa24"
-            );
-        }
-        // Hot yellow-white flame tongue & blazing core!
-        ell(mx + 4.5, my, 10.0 * fu + 3.0, 5.8 * fu + 2.0, "#ffe46b");
-        ell(mx + 3.2, my, 6.5 * fu + 2.0, 3.6 * fu + 1.2, "#ffffff");
-        line_w(mx, my, mx + 24.0 * fu, my - 7.0, "#fff8d6", 1.1);
-        line_w(mx, my, mx + 24.0 * fu, my + 6.5, "#fff8d6", 1.1);
-        additive(false);
-        opacity(1.0);
-    }
-
-    restore();
-
-    draw_hud();
-    signal_jump(clock.prev.jump);
+    finish3();
+    meter();
 }
