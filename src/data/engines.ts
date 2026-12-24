@@ -436,6 +436,11 @@ export const ENGINES: Record<string, EngineDocs> = {
     ],
     unity: [SHADER_GRAPH, SG("Fresnel-Effect-Node", "Fresnel Effect node")],
   },
+  "physical-yarn": {
+    note: "Keep the points in your own script and correct them in a fixed step, because chains of joints stretch and shake. Put them in a buffer and let a vertex shader wind the strands around the curve, with one instance for each piece. The hairs are a second set of instances with a see-through material.",
+    godot: [["MultiMesh", gc("multimesh")], SPATIAL_SHADERS],
+    unity: [["Graphics.RenderMeshInstanced", us("Graphics.RenderMeshInstanced")], SHADER_GRAPH],
+  },
   "subsurface-scattering": {
     note: "Turn on subsurface scattering with transmittance in Godot, or a backlight colour for thin things like leaves. In Unity, HDRP has it built in. In URP, add a light term in Shader Graph that uses a baked thickness texture.",
     godot: [

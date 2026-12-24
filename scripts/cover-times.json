@@ -136,6 +136,7 @@
   "path-smoothing": 2.5,
   "percent-knockback": 0.8,
   "pheromone-trails": 17.4,
+  "physical-yarn": 8.4,
   "physics-sword": 1.6,
   "pickup-feedback": 0.77,
   "pickup-magnet": 9.0,
