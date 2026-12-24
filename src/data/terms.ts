@@ -1510,7 +1510,7 @@ export const TERMS: Term[] = [
       "Turn the pointer while the courier stands still. Moving the camera towards the aim reveals the space you’re about to enter.",
     body: "The dashed line marks screen centre. The courier stands on the same floor tile throughout. Aim right and the camera shifts ahead, revealing more of the room beyond the lamp. In Hotline Miami, holding the look button pushes this much farther, letting you scout the next room before you open the door.",
     prompt:
-      "Point right and compare zero lead with maximum lead. Which key enters the frame while the courier stands still?",
+      "Point right and compare zero lead with maximum lead. Which key enters the frame while the courier stands still? The bar at the bottom shows how far you can see on each side.",
     hint: "Point left or right to choose which side to look toward.",
     controls: [range("lead", "Lead (px)", 0, 42, 2, 30)],
     related: ["dead-zone", "independent-upper-body"],
@@ -5592,8 +5592,8 @@ export const TERMS: Term[] = [
     area: "motion",
     game: "Downwell",
     short:
-      "Bounce through a chain of glowing targets. Swapping the third one for a safe landing splits the scoring run.",
-    body: "Keep the current chain separate from the banked score. Touching a target increments the chain first, then adds that new value to the score. Landing on a solid shelf clears the chain and leaves the bank intact. With six targets the rewards add up to 21. Replace the third target with a shelf and the two runs earn 3 and 6. The scoring numbers belong to this example, so you can work out the cost of a safe landing exactly.",
+      "Bounce across a string of balloons. Swapping the third one for a safe landing splits the scoring run.",
+    body: "Keep the current chain separate from the banked score. Popping a balloon increments the chain first, then adds that new value to the score. Landing on a solid shelf clears the chain and leaves the bank intact. With six balloons the rewards add up to 21. Replace the third balloon with a shelf and the two runs earn 3 and 6. The scoring numbers belong to this example, so you can work out the cost of a safe landing exactly.",
     prompt:
       "Pause just before the third contact. Predict the next three awards with the shelf on, then run the same stretch without it.",
     hint: "Toggle the shelf to interrupt the chain.",
