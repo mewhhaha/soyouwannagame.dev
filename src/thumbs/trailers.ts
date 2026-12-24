@@ -1314,6 +1314,168 @@ export const TRAILERS: Record<string, Trailer> = {
       },
     ],
   },
+  "flat-to-finished": {
+    cursor: false,
+    shots: [
+      {
+        d: 1.2,
+        at: 0,
+        tag: "Flat",
+        tone: "off",
+        say: "One grey light, the same everywhere.",
+      },
+      {
+        d: 3.6,
+        tag: "Key and fill",
+        tone: "on",
+        say: "Add a sun with shadows, then a cool sky.",
+      },
+      {
+        d: 3.6,
+        tag: "Materials and fog",
+        say: "Bumps and fog give it depth.",
+      },
+      {
+        d: 3.8,
+        tag: "Dust and grade",
+        say: "Dust and colour finish it.",
+      },
+    ],
+  },
+  "warm-cool-light": {
+    cursor: false,
+    shots: [
+      {
+        d: 3.2,
+        at: 1,
+        set: { warm: 0, cool: 0, bounce: 0 },
+        tag: "Grey light",
+        tone: "off",
+        say: "White sun, grey shadows.",
+      },
+      {
+        d: 3.6,
+        at: 1,
+        set: { warm: 1, cool: 1, bounce: 1 },
+        tag: "Warm and cool",
+        tone: "on",
+        say: "Warm the sun, cool the shade.",
+      },
+    ],
+  },
+  "light-cookies": {
+    cursor: false,
+    shots: [
+      {
+        d: 2.4,
+        at: 2,
+        set: { window: false, leaves: false, blinds: false },
+        tag: "No cookie",
+        tone: "off",
+        say: "An evenly lit room.",
+      },
+      {
+        d: 3.4,
+        at: 2,
+        set: { window: true, leaves: true, blinds: false },
+        tag: "Leaves",
+        tone: "on",
+        say: "Put a window and a tree in front of the lamp.",
+      },
+      {
+        d: 2.8,
+        at: 2,
+        set: { window: false, leaves: false, blinds: true },
+        tag: "Blinds",
+        tone: "on",
+        say: "Or blinds, for another story.",
+      },
+    ],
+  },
+  "ground-mist": {
+    cursor: false,
+    shots: [
+      {
+        d: 3,
+        at: 2,
+        set: { even: true },
+        tag: "Same everywhere",
+        tone: "off",
+        say: "Even fog washes over the whole view.",
+      },
+      {
+        d: 4,
+        at: 2,
+        set: { even: false },
+        tag: "Height fog",
+        tone: "on",
+        say: "Fog with a top settles in the valley.",
+      },
+    ],
+  },
+  "dust-motes": {
+    cursor: false,
+    shots: [
+      {
+        d: 2.6,
+        at: 2,
+        set: { amount: 0, beam: true },
+        tag: "Clean air",
+        tone: "off",
+        say: "Without dust, the air is empty.",
+      },
+      {
+        d: 4.2,
+        at: 2,
+        set: { amount: 0.8, beam: true },
+        tag: "Dust",
+        tone: "on",
+        say: "Specks light up only inside the beam.",
+      },
+    ],
+  },
+  "tactile-materials": {
+    cursor: false,
+    shots: [
+      {
+        d: 3,
+        at: 0,
+        set: { bumps: false, uneven: false, wear: false, fuzz: false },
+        tag: "One shine",
+        tone: "off",
+        say: "One shine for everything looks like plastic.",
+      },
+      {
+        d: 4.2,
+        at: 0,
+        set: { bumps: true, uneven: true, wear: true, fuzz: true },
+        tag: "Touchable",
+        tone: "on",
+        say: "Bumps, smears, wear and fuzz say how it feels.",
+      },
+    ],
+  },
+  "subsurface-scattering": {
+    cursor: false,
+    shots: [
+      {
+        d: 3,
+        at: 0,
+        set: { through: false },
+        tag: "Solid",
+        tone: "off",
+        say: "Light stops at the surface: hard plastic.",
+      },
+      {
+        d: 4.2,
+        at: 0,
+        set: { through: true },
+        tag: "Light gets in",
+        tone: "on",
+        say: "Let it through and thin parts glow.",
+      },
+    ],
+  },
   "dramatic-lighting": {
     cursor: false,
     shots: [

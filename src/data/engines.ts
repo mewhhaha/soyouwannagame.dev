@@ -382,6 +382,74 @@ export const ENGINES: Record<string, EngineDocs> = {
     godot: [SPATIAL_SHADERS],
     unity: [SHADER_GRAPH],
   },
+  "flat-to-finished": {
+    note: "Work down the list: a shadow-casting directional light, coloured ambient light with ambient occlusion, material textures, fog, a slow particle system, then tone mapping and a grade.",
+    godot: [
+      ["3D lights and shadows", gt("3d/lights_and_shadows")],
+      ["Environment and post-processing", gt("3d/environment_and_post_processing")],
+    ],
+    unity: [
+      ["Light", us("Light")],
+      ["Volume overrides (URP)", urp("Volumes")],
+    ],
+  },
+  "warm-cool-light": {
+    note: "Tint the directional light warm and take ambient light from the sky or a blue colour. Baked lightmaps, probes or real-time global illumination add the bounce.",
+    godot: [
+      ["Environment.ambient_light_source", gc("environment", "property-ambient-light-source")],
+      [
+        "Introduction to global illumination",
+        gt("3d/global_illumination/introduction_to_global_illumination"),
+      ],
+    ],
+    unity: [["RenderSettings.ambientMode", us("RenderSettings-ambientMode")]],
+  },
+  "light-cookies": {
+    note: "Give the light a black and white texture. In Godot that is the projector on spot and omni lights. In Unity it is the cookie on any light.",
+    godot: [["Light3D.light_projector", gc("light3d", "property-light-projector")]],
+    unity: [["Light.cookie", us("Light-cookie")]],
+  },
+  "ground-mist": {
+    note: "Godot's Environment has height fog, and volumetric fog with fog volumes for shapes and noise. In Unity, HDRP has a fog override with a base height. In URP, write it as a full-screen pass that reads depth.",
+    godot: [
+      ["Environment.fog_height", gc("environment", "property-fog-height")],
+      ["Volumetric fog and fog volumes", gt("3d/volumetric_fog")],
+    ],
+    unity: [
+      [
+        "Create a global fog effect (HDRP)",
+        "https://docs.unity3d.com/Packages/com.unity.render-pipelines.high-definition@17.0/manual/create-a-global-fog-effect.html",
+      ],
+      CUSTOM_PASS,
+    ],
+  },
+  "dust-motes": {
+    note: "Emit from a large box with long lifetimes and almost no speed, and fade in and out over each life. Use a lit particle material so that dust outside the beam goes dark.",
+    godot: [["GPUParticles3D", gc("gpuparticles3d")]],
+    unity: [["ParticleSystem", us("ParticleSystem")]],
+  },
+  "tactile-materials": {
+    note: "Give every material a normal map and a roughness (or smoothness) map with visible variation, and add wear through a mask baked from curvature and ambient occlusion.",
+    godot: [
+      ["Standard Material 3D", gt("3d/standard_material_3d")],
+      ["BaseMaterial3D.roughness_texture", gc("basematerial3d", "property-roughness-texture")],
+    ],
+    unity: [SHADER_GRAPH, SG("Fresnel-Effect-Node", "Fresnel Effect node")],
+  },
+  "subsurface-scattering": {
+    note: "Turn on subsurface scattering with transmittance in Godot, or a backlight colour for thin things like leaves. In Unity, HDRP has it built in. In URP, add a light term in Shader Graph that uses a baked thickness texture.",
+    godot: [
+      ["BaseMaterial3D.subsurf_scatter_enabled", gc("basematerial3d", "property-subsurf-scatter-enabled")],
+      ["BaseMaterial3D.backlight_enabled", gc("basematerial3d", "property-backlight-enabled")],
+    ],
+    unity: [
+      [
+        "Subsurface scattering (HDRP)",
+        "https://docs.unity3d.com/Packages/com.unity.render-pipelines.high-definition@17.0/manual/skin-and-diffusive-surfaces-subsurface-scattering.html",
+      ],
+      SHADER_GRAPH,
+    ],
+  },
   "dramatic-lighting": {
     note: "Set ambient light close to zero, add one shadow-casting spot or directional light as the key, a dim light behind the subject as the rim, and a fog volume whose scattering catches the key.",
     godot: [
