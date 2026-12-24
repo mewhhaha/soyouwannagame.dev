@@ -319,64 +319,140 @@ fn step(ctrl: Pad, by_path: bool) {
 
 // ---- drawing ----
 
-// Keep a five-unit tile exactly five screen units tall, even with a
-// tilted camera. The ripple can then use the navigation grid directly.
-fn hall(t: f64) {
-    let pitch=1.18;
-    let k=1/sin(pitch);
-    scene3(t,0,pitch,1,"#122037","#152338",80,50*k,0,100000);
-    shape3(BLOCK,80,50*k,-2,175,125,3,"#1e2133",GRAIN);
-    shape3(BLOCK,28,50*k,-0.5,50,100*k,1,"#8e2941",GRAIN);
-    for j in 2 {
-        let x=8+j*39;
-        shape3(BLOCK,x,50*k,0,0.65,98*k,0.15,"#efaa56");
-        for i in 17 {
-            shape3(BLOCK,x+1.6-j*3.2,(10+i*5)*k,0.1,1.3,1.3,0.18,"#ffc971",0,PI/4);
+let PITCH = 1.0;     // how far the camera looks down
+
+// A cell is drawn longer on the ground than it is wide, so that it comes out square on the
+// tilted screen. Every position from the simulation goes through here.
+fn down(y: f64) -> f64 { return y / sin(PITCH); }
+
+fn house(t: f64) {
+    scene3(t, 0, PITCH, 1, "#3a2a78", "#8a5ad0", 80, down(50), 0, 100000);
+    let deep = down(CELL);
+    // Carpet, stone, metal.
+    shape3(BLOCK, 27.5, down(50), -0.6, 50, down(95), 1.2, "#ff7fa8");
+    shape3(BLOCK, 27.5, down(50), 0, 41, down(80), 0.3, "#ffa8c4");
+    for i in 24 { shape3(DRUM, 12 + (i % 4) * 10.4 + (i / 4 % 2) * 4, down(16 + (i / 4) * 13.6), 0.2, 4.6, 4.6, 0.3, if i % 2 == 0 { "#ffd6e4" } else { "#ff6f9c" }); }
+    for i in 5 {
+        for j in 9 { shape3(ROUND, 60 + i * 10, down(10 + j * 10), -0.6, 9.7, down(9.7), 1.4, ["#a9b4ec", "#98a4e2", "#b8c2f4"][(i * 2 + j) % 3]); }
+    }
+    for i in 5 {
+        for j in 9 {
+            shape3(BLOCK, 115 + i * 10, down(10 + j * 10), -0.6, 9.8, down(9.8), 1.2, if (i + j) % 2 == 0 { "#5fd0d8" } else { "#4fbec8" }, METAL);
+            shape3(HEX, 111.4 + i * 10, down(6.6 + j * 10), 0.1, 1.2, 1.2, 0.4, "#e8fbff", METAL);
         }
     }
-    for j in 9 {
-        let y=(10+j*10)*k;
-        shape3(BLOCK,27.5,y,0.04,6,6,0.1,"#ab3a4b",GRAIN,PI/4);
-        for i in 5 {
-            shape3(BLOCK,60+i*10,y,-0.5,9.78,k*9.78,1,if (i+j)%2==0 { "#777383" } else { "#646376" },GRAIN);
-            shape3(BLOCK,60+i*10-4.9,y-5*k,0,1.4,1.4,0.14,"#d4ad76",METAL,PI/4);
-        }
-        for i in 3 {
-            let x=117.5+i*15;
-            shape3(BLOCK,x,y,-0.5,14.7,9.8*k,1,"#3d6874",METAL);
-            for s in 4 { shape3(BLOCK,x,y+(s-1.5)*2,0.1,10,0.72,0.15,"#152a3a"); }
-            shape3(DRUM,x-6,y-4,0.1,1.1,1.1,0.2,"#bdb7aa",METAL);
-        }
-    }
+    // Walls, with a cream top.
     for i in 640 {
         if !wall[i] { continue; }
-        let x=(i%COLS+0.5)*CELL;
-        let y=(i/COLS+0.5)*CELL*k;
-        shape3(BLOCK,x,y,3,4.92,4.92*k,6,"#39384f",GRAIN);
-        shape3(BLOCK,x,y,6,5.1,5.1*k,0.7,"#65536a");
+        let x = (i % COLS + 0.5) * CELL;
+        let y = down((i / COLS + 0.5) * CELL);
+        shape3(CUBE, x, y, 3, CELL, deep, 6, "#8a68e8");
+        shape3(CUBE, x, y, 6.3, CELL, deep, 0.8, "#fff0d8");
     }
-    for lamp in [[52.5,62.5],[52.5,82.5],[107.5,17.5],[107.5,37.5]] {
-        let x=lamp[0];
-        let y=lamp[1]*k;
-        shape3(BLOCK,x,y,7,5.6,5.6,2,"#643930",METAL);
-        shape3(DRUM,x,y,8,4,4,1,"#efa23b");
-        shape3(GEM,x,y,10,2.4,2.4,4+sin(t*12+x),"#ffca4e",NEON);
-        light3(x,y,10,19+sin(t*11+y));
+    // Things on top of the walls: plants and lamps.
+    for i in 7 {
+        let x = [2.5, 2.5, 157.5, 157.5, 52.5, 107.5, 107.5][i];
+        let y = down([24.0, 62, 34, 78, 30, 60, 84][i]);
+        if i % 2 == 0 {
+            shape3(DRUM, x, y, 8, 3.6, 3.6, 3, "#ff8a4a");
+            for k in 5 { shape3(BALL, x + 1.4 * cos(k * 1.257), y + 1.4 * sin(k * 1.257), 11, 2.6, 2.6, 3.4, "#4fd070"); }
+        } else {
+            shape3(DRUM, x, y, 8, 3, 3, 3, "#ffd23c", METAL);
+            shape3(BALL, x, y, 11, 4, 4, 4, "#fff0a0", NEON);
+        }
     }
-    for g in w.guards {
-        push3(g.x,g.y*k,0,g.face,0,0,0.75);
-        scout3(g.phase,"#ba2930","#e74338",true);
-        shape3(ROUND,0,0,14.6,5,5,1.7,"#aa2228");
-        shape3(BLOCK,4,0,11.4,1.6,8,1.4,"#251524");
-        shape3(BALL,6,0,6,4,4,4,"#ffe08e",NEON);
-        pop3();
+}
+
+// Every cell the noise has reached pops up as a tile, highest at the front of the wave.
+fn ripples() {
+    for s in 4 {
+        let age = sim_time() - w.steps[s].born;
+        let reach = w.steps[s].reach;
+        if age < 0 || age > 1.2 { continue; }
+        let front = age * 16.0;
+        for i in 640 {
+            let d = heard[s * 640 + i];
+            if d >= reach || d > front { continue; }
+            let edge = clamp(1.0 - (front - d) / 3.4, 0.0, 1.0);
+            let left = (1 - 0.65 * d / reach) * (1 - age / 1.2);
+            let up = (0.4 + 3.6 * edge) * left;
+            if up < 0.12 { continue; }
+            let over = if wall[i] { 6.6 } else { 0.0 };
+            let size = 0.5 + 0.42 * min(1.0, up);
+            shape3(CUBE, (i % COLS + 0.5) * CELL, down((i / COLS + 0.5) * CELL), over + up / 2 + 0.2, CELL * size, down(CELL) * size, up, if up > 2 { "#fff27a" } else if up > 1.1 { "#ffd23c" } else if up > 0.5 { "#ffb02e" } else { "#ff9a2e" });
+        }
     }
-    push3(w.px,w.py*k,0,w.face,0,0,0.72);
-    scout3(w.stride*PI/4.5,"#20b996","#153956",false);
-    shape3(ROUND,-2,0,10,6,8.5,8,"#1be6ad");
-    shape3(CONE,-5,0,11,6,6,7,"#148b87",0,0,0,-1.7);
+}
+
+// Lean a character back and turn it a little our way, so the camera sees its face and not just
+// the top of its head.
+fn stand(x: f64, y: f64, face: f64, size: f64) {
+    push3(x, down(y), 0.3, 0, 0.45);
+    push3(0, 0, 0, face + 0.5 * cos(face), 0, 0, size);
+}
+fn stood() { pop3(); pop3(); }
+
+// A guard cat. Its ears turn and it stands tall when it has heard something.
+fn cat(g: Guard, coat: const u8[:], t: f64) {
+    let awake = g.state == GO || g.state == LOOK;
+    let step = sin(g.phase);
+    stand(g.x, g.y, g.face, 0.95);
+    for k in 4 {
+        let sx = if k < 2 { 2.6 } else { -2.6 };
+        let sy = (k % 2) * 3.4 - 1.7;
+        let swing = step * (if k == 0 || k == 3 { 1.4 } else { -1.4 }) * (if g.state == GO || g.state == BACK { 1.0 } else { 0.0 });
+        rod3(sx, sy, 2.6, sx + swing, sy, 0.6, 1, "#fff4e4");
+    }
+    shape3(BALL, -0.4, 0, 4, 9, 6.4, 5.6, coat);
+    shape3(BALL, 0.6, 0, 3, 6.4, 5, 4, "#fff4e4");
+    for k in 4 { rod3(-4 - k * 0.8, 0, 4 + k * 1.3, -4.8 - k * 0.8, 1.2 * sin(t * 5 + k), 5.3 + k * 1.3, 0.8, coat); }
+    push3(3.4, 0, if awake { 8.6 } else { 7.2 });
+    shape3(BALL, 0, 0, 0, 7, 8, 6.6, coat);
+    shape3(BALL, 2.6, 0, -1.2, 2.6, 4, 2.6, "#fff4e4");
+    shape3(BALL, 3.8, 0, -0.6, 0.9, 1.3, 0.9, "#ff6f9c");
+    for k in 2 {
+        let s = k * 2 - 1.0;
+        shape3(CONE, -0.4, s * 2.5, 3.6, 2.6, 2.8, 3.6, coat, 0, 0, s * -0.25);
+        shape3(BALL, 2.9, s * 1.9, 0.8, 1.3, 1.9, if awake { 2.4 } else { 0.7 }, if awake { "#ffe84a" } else { "#4a3050" }, if awake { NEON } else { 0.0 });
+        if awake { shape3(BALL, 3.5, s * 1.9, 0.8, 0.5, 0.6, 1.8, "#2a1430"); }
+    }
+    // The guard's cap.
+    shape3(DRUM, -0.2, 0, 3.6, 5, 5, 1.8, "#3a4ac0");
+    shape3(ROUND, 2.6, 0, 3, 3, 4, 0.7, "#2a3690");
+    shape3(BALL, 2.3, 0, 3.8, 0.8, 1.3, 1.3, "#ffd23c", METAL);
     pop3();
-    finish3();
+    stood();
+}
+
+fn mouse(t: f64) {
+    let run = sin(w.stride * PI / 4.5);
+    let go = w.speed > 1;
+    // It crouches when it creeps.
+    let low = if go && w.speed < 20 { 0.78 } else { 1.0 };
+    stand(w.px, w.py, w.face, 0.86);
+    for k in 2 {
+        let s = k * 2 - 1.0;
+        shape3(BALL, 0.4 + (if go { run * s * 2.4 } else { 0.0 }), s * 1.8, 0.8, 3.4, 2, 1.7, "#ff9fb8");
+    }
+    shape3(BALL, -0.6, 0, 4 * low, 6.4, 6, 6.4 * low, "#eef0ff");
+    shape3(DRUM, -0.4, 0, 4.4 * low, 6.5, 6.4, 1.2, "#3a2f5c");
+    shape3(DRUM, -0.4, 0, 2.4 * low, 6.1, 6, 1, "#3a2f5c");
+    for k in 4 { rod3(-3 - k, 0, 1.6 + k * 0.7, -4 - k, sin(t * 6 + k), 2.3 + k * 0.7, 0.45, "#ff9fb8"); }
+    push3(1.6, 0, 8.6 * low);
+    shape3(BALL, 0, 0, 0, 6.6, 6.6, 5.8, "#eef0ff");
+    shape3(BALL, 2.8, 0, -0.7, 2.8, 3, 2.4, "#ffffff");
+    shape3(BALL, 4.3, 0, -0.5, 1.1, 1.3, 1.1, "#ff5f8a");
+    shape3(DRUM, 0.2, 0, 0.7, 6.8, 6.8, 1.9, "#3a2f5c");
+    for k in 2 {
+        let s = k * 2 - 1.0;
+        shape3(BALL, -0.6, s * 3.4, 3.2, 1.8, 4.6, 4.6, "#eef0ff");
+        shape3(BALL, 0, s * 3.5, 3.2, 1.6, 3, 3, "#ffb0c8");
+        shape3(BALL, 3, s * 1.5, 0.8, 1, 1.4, 1.5, "#ffffff", NEON);
+    }
+    pop3();
+    // The loot.
+    shape3(BALL, -4, 0, 5.6 * low, 4.6, 4.6, 4.6, "#ffd23c");
+    stood();
 }
 
 export "sound-propagation" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
@@ -389,44 +465,30 @@ export "sound-propagation" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: 
     }
     for i in steps { step(tick(replay()), by_path); }
 
-    hall(sim_time());
-
-    // The ripples: every cell the noise reached, brightest at the front of the wave.
-    for s in 4 {
-        let age = sim_time() - w.steps[s].born;
-        let reach = w.steps[s].reach;
-        if age >= 0 && age < 1.2 {
-            let front = age * 16.0;
-            for i in 640 {
-                let d = heard[s * 640 + i];
-                if d < reach && d <= front {
-                    let edge = clamp(1.0 - (front - d) / 3.0, 0.0, 1.0);
-                    let a = (0.18 + 0.6 * edge) * (1.0 - 0.75 * d / reach) * (1.0 - age / 1.2);
-                    if a > 0.01 {
-                        opacity(min(0.82,a*1.6));
-                        rect((i % COLS) * CELL, (i / COLS) * CELL, CELL, CELL, "#7be4ff");
-                    }
-                }
-            }
-            opacity(1);
-        }
-    }
+    let t = sim_time();
+    house(t);
+    ripples();
+    cat(w.guards[0], "#ff9a3c", t);
+    cat(w.guards[1], "#5a6ae8", t);
+    mouse(t);
+    finish3();
 
     for g in w.guards {
-        let x=g.x+cos(g.face)*5;
-        let y=g.y+sin(g.face)*5-2;
-        radial_glow(x,y,5,"#ffdd87b0","#ffa23700");
-        if g.alarm>0 {
-            ell(g.x,g.y-12,4.6,4.6,"#2b1323");
-            label("?",g.x,g.y-15.5,"#ffde62",7,1);
+        if g.state == GO || g.state == LOOK {
+            let pop = 1 + 0.5 * clamp(g.alarm - 0.9, 0.0, 0.3) / 0.3;
+            let x = clamp(g.x, 8.0, 152.0);
+            let y = max(g.y - 17, 18.0);
+            tri(x - 1.6, y + 3, x + 1.6, y + 3, x, y + 6.4, "#ffffff");
+            ell(x, y, 4.4 * pop, 4.4 * pop, "#ffffff");
+            label("?", x, y - 3 * pop, "#ff3f6e", 6 * pop, 1);
         }
     }
-    let materials=["carpet","stone","metal"];
+    let names = ["CARPET", "STONE", "METAL"];
     for i in 3 {
-        let x=27.5+52.5*i;
-        round_rect(x-12,91,24,7,1.4,"#0a1422dd");
-        label(materials[i],x,92.6,"#f7edda",4,1);
+        let x = 27.5 + 52.5 * i;
+        round_rect(x - 13, 91, 26, 7.6, 3, "rgba(44,26,110,0.92)");
+        label(names[i], x, 92.8, "#ffe9c8", 4.2, 1);
     }
-    rect(0,0,160,6.6,"#101222ee");
-    label(if by_path { "noise follows the floor" } else { "noise goes straight through walls" },80,1.2,"#f3f4ff",4.2,1);
+    round_rect(38, 1.6, 84, 8.6, 3, if by_path { "rgba(44,26,110,0.94)" } else { "rgba(150,24,60,0.94)" });
+    label(if by_path { "NOISE FOLLOWS THE FLOOR" } else { "NOISE GOES THROUGH WALLS" }, 80, 3.8, "#ffffff", 4.4, 1);
 }

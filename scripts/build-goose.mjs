@@ -23,6 +23,7 @@ const installed = path.join(cache, bundle, "bin/goosew");
 const shared = new Set([
   "stage.goose",
   "kit.goose",
+  "sideview.goose",
   "diorama.goose",
   "sparring.goose",
   "brook.goose",

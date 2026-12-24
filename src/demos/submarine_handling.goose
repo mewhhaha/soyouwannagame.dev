@@ -1,11 +1,12 @@
 namespace submarine_handling_lesson;
 import stage;
 import kit;
+import sideview;
 import std;
 import math;
 
-var backdrop: u8[64000] = [0;64000];   // rocky coral cavern mask (water transparent for HD ocean/sunbeams!)
-var rock: u8[16000] = [0;16000];       // 1 where the cave is solid
+var roof_at: f64[50] = [0.0;50];       // the cave as 50 columns: where the roof ends
+var ground_at: f64[50] = [0.0;50];     // and where the floor starts
 var ready = false;
 
 let LOOP = 11.0;
@@ -91,51 +92,16 @@ fn restart() {
     }
 }
 
-// Bake textured coral cavern rock walls with transparent water (alpha=0) so HD gradient & sunbeams shine behind!
-fn paint_cave() {
-    for y in 100 {
-        for x in 160 {
-            let i = y * 160 + x;
-            let inside = solid_at(x, y);
-            rock[i] = if inside { 1 } else { 0 };
-            if inside {
-                let strata = 0.5 + 0.5 * sin(y * 0.42 + sin(x * 0.14) * 1.4);
-                let grain = 0.5 + 0.5 * sin(x * 0.85 + y * 0.35) * sin(y * 0.65 - x * 0.25);
-                let coral = 0.5 + 0.5 * sin(x * 0.19 + y * 0.17);
-                let depth = y / 100.0;
-                var r = 24.0 + 18.0 * grain + 14.0 * strata - 6.0 * depth;
-                var g = 32.0 + 14.0 * grain + 12.0 * strata - 10.0 * depth;
-                var b = 56.0 + 18.0 * grain + 10.0 * strata - 12.0 * depth;
-                // Rim facing open water: warm sunlit turquoise-coral edge on tops, cool teal shadow on undersides.
-                let open_up = !solid_at(x, y - 1);
-                let open_dn = !solid_at(x, y + 1);
-                let open_side = !solid_at(x - 1, y) || !solid_at(x + 1, y);
-                let open_up2 = !solid_at(x, y - 2);
-                if open_up {
-                    // Sunlit turquoise-moss & warm coral crust along top ledges!
-                    r = 64.0 + 58.0 * coral;
-                    g = 128.0 + 38.0 * (1.0 - coral);
-                    b = 132.0 + 22.0 * (1.0 - coral);
-                } else if open_up2 {
-                    r = 52.0 + 30.0 * coral;
-                    g = 86.0 + 24.0 * (1.0 - coral);
-                    b = 104.0;
-                } else if open_dn || open_side {
-                    r = 44.0 + 16.0 * grain;
-                    g = 94.0 + 24.0 * (1.0 - depth);
-                    b = 126.0 + 20.0 * (1.0 - depth);
-                }
-                backdrop[i * 4] = clamp(r, 0.0, 255.0) as u8;
-                backdrop[i * 4 + 1] = clamp(g, 0.0, 255.0) as u8;
-                backdrop[i * 4 + 2] = clamp(b, 0.0, 255.0) as u8;
-                backdrop[i * 4 + 3] = 255;
-            } else {
-                backdrop[i * 4] = 0;
-                backdrop[i * 4 + 1] = 0;
-                backdrop[i * 4 + 2] = 0;
-                backdrop[i * 4 + 3] = 0;
-            }
-        }
+// Measure the cave once, column by column, from the middle of the open water.
+fn measure_cave() {
+    for i in 50 {
+        let x = clamp(i * 3.2 + 1.6, 4.0, 155.0);
+        var y = 58.0;
+        while y > 0 && !solid_at(x, y) { y -= 0.5; }
+        roof_at[i] = y;
+        y = 58;
+        while y < 100 && !solid_at(x, y) { y += 0.5; }
+        ground_at[i] = y;
     }
     ready = true;
 }
@@ -267,140 +233,132 @@ fn add_bit(x: f64, y: f64, vx: f64, vy: f64, life: f64, kind: f64) {
     }
 }
 
-// ---- Deep-Ocean Sunlit Cavern, Coral, Kelp & Sub Culture Rendering ----
+// ---- The reef ----
 
-fn draw_ocean_and_sunbeams(t: f64) {
-    // Rich sunlit turquoise surface fading into deep abyssal ocean cavern blue.
-    grad_rect(0.0, 0.0, 160.0, 34.0, "#38d9e0", "#1273a6");
-    grad_rect(0.0, 34.0, 160.0, 66.0, "#1273a6", "#051933");
-
-    // Shimmering sunlit turquoise ocean surface light & animated surface wave ripples overhead.
-    additive(true);
-    opacity(0.45);
-    radial_glow(38.0, 4.0, 48.0, "#9efffa", "#00000000");
-    radial_glow(114.0, 4.0, 52.0, "#7ef6ff", "#00000000");
-    for wv in 8 {
-        let wx = ((wv * 22.0 + t * 9.0) % 176.0) - 8.0;
-        let wy = 4.5 + (wv % 2) * 3.2;
-        opacity(0.32 + 0.18 * sin(t * 3.0 + wv));
-        line_w(wx, wy, wx + 12.0, wy + sin(t * 2.0 + wv) * 0.8, "#d4ffff", 1.1);
+fn reef(t: f64) {
+    side3(t, 0.16, "#2fd0e8", "#1a5fc0");
+    // Far rocks, paler with distance.
+    for i in 9 {
+        let x = i * 22.0 - 6;
+        shape3(BALL, x, -90 - (i % 2) * 18, 2, 30, 20, 46 + 30 * scenic_seed(i), if i % 2 == 0 { "#3f9ce0" } else { "#3488d4" });
+        shape3(BALL, x + 9, -100, 108, 34, 20, 24 + 20 * scenic_seed(i + 9), "#48b4ec");
     }
-
-    // Soft diagonal volumetric sunbeams swaying gently down through the cavern water!
-    for i in 6 {
-        let sway = sin(t * 0.75 + i * 1.4) * 5.0;
-        let sx = 12.0 + i * 28.0 + sway;
-        let wd = 7.5 + (i % 3) * 3.5;
-        let alpha = 0.08 + 0.05 * sin(t * 1.3 + i * 2.1);
-        opacity(alpha);
-        quad(sx, 0.0, sx + wd, 0.0, sx + wd + 30.0, 96.0, sx + 18.0, 96.0, "#a8fff8");
-        opacity(alpha * 0.6);
-        quad(sx + wd * 0.25, 0.0, sx + wd * 0.7, 0.0, sx + wd * 0.7 + 26.0, 96.0, sx + wd * 0.25 + 22.0, 96.0, "#e6ffff");
+    for i in 50 {
+        let x = i * 3.2 + 1.6;
+        let wall = i == 0 || i == 49;
+        let top = high(ground_at[i]);
+        let low = high(roof_at[i]);
+        let c = ["#ff9a8a", "#ff8a9e", "#f7a77c"][(i / 2) % 3];
+        if wall { shape3(ROUND, x, -13, 50, 3.6, 30, 108, "#e87a96"); continue; }
+        shape3(ROUND, x, -13, top / 2 - 3, 3.7, 30, top + 6, c);
+        shape3(ROUND, x, -13, top - 0.4, 4, 31, 2.4, if i % 2 == 0 { "#ffe0a0" } else { "#ffd488" });
+        shape3(ROUND, x, -13, (low + 106) / 2, 3.7, 30, 106 - low, if i % 2 == 0 { "#c878e0" } else { "#b56cd8" });
+        if i % 3 == 0 { shape3(CONE, x, -4, low - 1.5, 3.4, 3.4, 5, "#e09af0", 0, 0, PI); }
     }
-    additive(false);
-    opacity(1.0);
+    // Coral along the floor.
+    for i in 13 {
+        let x = 9 + i * 11.6;
+        if abs(x - VENT_X) < 9 { continue; }
+        let z = high(floor_at(x));
+        let y = -3 - (i * 5 % 9) * 1.0;
+        let c = ["#ff4f8a", "#ffb02e", "#8f6bff", "#3fe0c4"][i % 4];
+        if i % 2 == 0 {
+            for k in 4 {
+                let a = (k - 1.5) * 0.5 + 0.06 * sin(t * 2 + i);
+                rod3(x, y, z - 0.5, x + sin(a) * 6, y, z + cos(a) * 6, 0.9, c);
+                shape3(ROCK, x + sin(a) * 6, y, z + cos(a) * 6, 2.2, 2.2, 2.2, "#fff0e0");
+            }
+        } else {
+            shape3(BALL, x, y, z, 7, 6, 5, c);
+            for k in 4 { shape3(ROCK, x - 2.4 + k * 1.6, y + 2, z + 1.4 + (k % 2) * 0.8, 1.2, 1.2, 1.2, "#fff0e0"); }
+        }
+    }
+    // The vent.
+    let vz = high(floor_at(VENT_X));
+    for k in 3 { shape3(DRUM, VENT_X, -8, vz + k * 1.8, 15 - k * 3, 13 - k * 2, 2.6, if k % 2 == 0 { "#7a5ce0" } else { "#9a7cf4" }); }
+    shape3(DRUM, VENT_X, -8, vz + 5.4, 7, 6, 0.6, "#8ff8ff", NEON);
 }
 
-fn draw_coral_tufts(t: f64) {
-    // Vibrant reef coral polyps & hydrothermal vent chimney nestled on the cavern floor.
-    let vy = floor_at(VENT_X);
-    tri(VENT_X - 7.0, vy + 2.0, VENT_X - 3.0, vy - 4.5, VENT_X + 3.0, vy - 4.5, "#3a3852");
-    tri(VENT_X - 7.0, vy + 2.0, VENT_X + 3.0, vy - 4.5, VENT_X + 7.5, vy + 2.0, "#27253b");
-    ell(VENT_X, vy - 4.5, 3.2, 1.1, "#5ef5e8");
-
-    // Decorative coral clusters on cavern rock shelves.
-    let cx = [14.0, 62.0, 82.0, 106.0, 136.0];
-    for i in 5 {
-        let x = cx[i];
-        let y = floor_at(x);
-        let col = if i % 3 == 0 { "#ff6b8b" } else if i % 3 == 1 { "#ff9f5a" } else { "#c47aff" };
-        let hi = if i % 3 == 0 { "#ffc2d0" } else if i % 3 == 1 { "#ffd8b0" } else { "#ead0ff" };
-        let w = sin(t * 1.8 + i * 1.7) * 0.6;
-        line_w(x, y + 0.5, x - 2.6 + w, y - 4.2, col, 1.5);
-        line_w(x, y + 0.5, x + 0.5 + w, y - 5.4, col, 1.6);
-        line_w(x, y + 0.5, x + 3.0 + w, y - 3.8, col, 1.4);
-        ell(x - 2.6 + w, y - 4.4, 1.1, 1.1, hi);
-        ell(x + 0.5 + w, y - 5.6, 1.2, 1.2, hi);
-        ell(x + 3.0 + w, y - 4.0, 1.0, 1.0, hi);
-    }
-}
-
-fn kelp(x: f64, base: f64, len: f64, flow: bool, phase: f64) {
-    // Multi-layered swaying emerald kelp fronds reacting organically to the water current!
-    let cx, cy = current(x, base - len * 0.5, flow);
+fn kelp(x: f64, flow: bool, phase: f64) {
+    let base = high(floor_at(x)) - 0.5;
+    let len = 15.0;
+    let cx, cy = current(x, high(base + 6), flow);
     let lean = cx * 0.22 + 1.4 * sin(sim_time() * 1.4 + phase);
     var px = x;
-    var py = base;
+    var pz = base;
     for i in 6 {
         let f = (i + 1) / 6.0;
         let nx = x + lean * f * f * len / 8.0 + cy * 0.04 * sin(sim_time() * 9.0 + phase + i);
-        let ny = base - len * f;
-        line_w(px, py, nx, ny, "#187a59", 1.8 - f * 0.8);
-        line_w(px, py, nx, ny, "#3de09a", 0.9 - f * 0.4);
-        // Alternating swaying frond leaves along the stalk.
+        let nz = base + len * f;
+        rod3(px, -5, pz, nx, -5, nz, 0.75 - f * 0.3, "#1fae6a");
         let side = if i % 2 == 0 { 1.0 } else { -1.0 };
-        let lw = 2.6 * (1.0 - f * 0.35);
-        ell(nx + side * lw * 0.7, ny + 0.4, lw, 0.9, if i % 2 == 0 { "#2fc482" } else { "#5ef2ad" });
+        shape3(BALL, nx + side * 1.8, -5, nz, 4 - f, 1.4, 1.7, if i % 2 == 0 { "#3fe08a" } else { "#8cf07a" }, 0, 0, 0, -side * 0.5);
         px = nx;
-        py = ny;
+        pz = nz;
     }
-    ell(px, py, 1.4, 1.7, "#82ffbe");
 }
 
-fn draw_sub(b: Sub) {
-    let flip = b.turn < 0.0;
-    let dir = if flip { -1.0 } else { 1.0 };
-    // Remember art.ts applies rotate(angle) BEFORE scale(-1, 1), so negate pitch when flipped!
-    let rot_frame = if flip { -b.pitch } else { b.pitch };
-    let beam_ang = if flip { PI - b.pitch } else { b.pitch };
-
-    // Volumetric glowing yellow-cyan searchlight cone ahead of the glass dome!
-    let nose_x = b.x + cos(beam_ang) * 7.8;
-    let nose_y = b.y + sin(beam_ang) * 7.8 + 0.4;
-    let spread = 0.28;
-    let reach = 38.0;
-    let ax = nose_x + cos(beam_ang - spread) * reach;
-    let ay = nose_y + sin(beam_ang - spread) * reach;
-    let bx = nose_x + cos(beam_ang + spread) * reach;
-    let by = nose_y + sin(beam_ang + spread) * reach;
-    let mx = nose_x + cos(beam_ang - spread * 0.5) * (reach * 0.65);
-    let my = nose_y + sin(beam_ang - spread * 0.5) * (reach * 0.65);
-    let nx = nose_x + cos(beam_ang + spread * 0.5) * (reach * 0.65);
-    let ny = nose_y + sin(beam_ang + spread * 0.5) * (reach * 0.65);
-
-    additive(true);
-    opacity(0.18);
-    tri(nose_x, nose_y, ax, ay, bx, by, "#8cf8ff");
-    opacity(0.24);
-    tri(nose_x, nose_y, mx, my, nx, ny, "#fff6b8");
-    opacity(0.68);
-    radial_glow(nose_x, nose_y, 7.5, "#fff7c2", "#00000000");
-    additive(false);
-    opacity(1.0);
-
-    // Subtle spinning propeller blur behind the stern when thrusting!
-    if b.thrust > 0.05 {
-        let px = b.x - cos(beam_ang) * 9.5;
-        let py = b.y - sin(beam_ang) * 9.5 + 0.6;
-        opacity(0.45 * min(1.0, b.thrust));
-        ell(px, py, 1.3, 2.2 + 1.2 * abs(sin(b.spin)), "#d8f8ff");
-        opacity(1.0);
+fn little_fish(t: f64) {
+    for i in 9 {
+        let u = t * (0.35 + 0.08 * (i % 3)) + i * 0.24;
+        let x = 122 + 20 * sin(u) + (i % 3) * 5;
+        let z = 66 + 5 * sin(u * 1.7 + i) - (i / 3) * 4;
+        let dir = if cos(u) > 0 { 1.0 } else { -1.0 };
+        push3(x, -20 - (i % 3) * 5.0, z, if dir > 0 { 0.2 } else { PI - 0.2 }, 0, 0, 0.8);
+        let c = ["#ffd23c", "#ff7a4a", "#ffffff"][i % 3];
+        shape3(BALL, 0, 0, 0, 5, 1.8, 3.4, c);
+        shape3(CONE, -3.2, 0, 0, 3, 1, 3, c, 0, 0.5 * sin(t * 14 + i), 0, PI / 2);
+        shape3(ROCK, 1.5, dir * 0.9, 0.4, 0.8, 0.5, 0.9, "#24184a");
+        pop3();
     }
+}
 
-    // Crisp Sub Culture Yellow Submarine sprite (natural aspect 2.0211, flipped cleanly when turning!).
-    let sw = 24.5;
-    let sh = sw / 2.0211;
-    draw_frame("sprites/submarine.webp", 0.0, 0.0, 1.0, 1.0, b.x - sw * 0.5, b.y - sh * 0.58, sw, sh, flip, rot_frame);
-
-    // Tiny specular headlight lamp lens on the bow.
-    ell(nose_x - dir * 0.6, nose_y, 1.0, 1.0, "#ffffff");
+// The submarine: a yellow hull, a glass dome with the captain inside, a propeller and a lamp.
+fn submarine(b: Sub) {
+    // It swings its nose past the camera when it turns round.
+    let half = (1 - b.turn) / 2;
+    push3(b.x, -2, high(b.y), mix_value(0.3, PI - 0.3, half), 0, b.pitch, 0.92);
+    shape3(BALL, 0, 0, 0, 17, 8.6, 8.4, "#ffd21f");
+    shape3(BALL, 0, 0, -1.6, 15, 8.4, 6, "#ff9a2e");
+    shape3(DRUM, 0, 0, 0, 8.9, 8.9, 1.4, "#ffffff", 0, 0, 0, PI / 2);
+    for k in 2 {
+        let s = k * 2 - 1.0;
+        for n in 2 {
+            shape3(DRUM, -3.4 + n * 6, s * 3.7, 0.6, 3.4, 3.4, 1.2, "#ff5f5c", METAL, 0, PI / 2);
+            shape3(DRUM, -3.4 + n * 6, s * 4, 0.6, 2.3, 2.3, 1.2, "#a8f4ff", METAL, 0, PI / 2);
+        }
+        shape3(ROUND, -5, s * 4, -0.6, 4, 3, 1, "#ff5f5c");
+    }
+    // The captain, half out of the hatch.
+    shape3(DRUM, 0.6, 0, 4.4, 6.4, 6.4, 2, "#ff5f5c", METAL);
+    push3(0.8, 0, 6.8, 0.5);
+    shape3(BALL, 0, 0, 0, 4.6, 4.8, 4.8, "#8ff07a");
+    for k in 2 {
+        let s = k * 2 - 1.0;
+        shape3(BALL, 1, s * 1.3, 2.1, 1.9, 1.9, 2, "#8ff07a");
+        shape3(BALL, 1.8, s * 1.3, 2.2, 0.9, 1.3, 1.4, "#ffffff");
+        shape3(BALL, 2.2, s * 1.3, 2.2, 0.4, 0.7, 0.8, "#24184a");
+    }
+    shape3(DRUM, -0.6, 0, 3.3, 3.4, 3.4, 1, "#ffffff");
+    pop3();
+    rod3(-3, 0, 3.6, -3, 0, 7.6, 0.6, "#ff5f5c", METAL);
+    rod3(-3, 0, 7.6, -1.4, 0, 7.6, 0.6, "#ff5f5c", METAL);
+    // Propeller.
+    rod3(-8, 0, 0, -10, 0, 0, 0.8, "#ffffff", METAL);
+    push3(-10.2, 0, 0, 0, b.spin);
+    for k in 3 { shape3(BALL, 0, 1.7 * cos(k * 2.094), 1.7 * sin(k * 2.094), 0.8, 3.2, 1.6, "#ff5f5c", 0, 0, k * 2.094); }
+    pop3();
+    shape3(ROUND, -7, 0, 3, 3, 0.9, 4.4, "#ff9a2e", 0, 0, 0, -0.4);
+    // Lamp.
+    shape3(BALL, 8, 0, -0.4, 2.6, 3, 3, "#fffbe0", NEON);
+    pop3();
 }
 
 export "submarine-handling" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     let drag = number_control("drag", 1.0);
     let flow = toggle("current");
     let neutral = toggle("neutral");
-    if !ready { paint_cave(); }
+    if !ready { measure_cave(); }
     let steps, reset = advance(time, dt, LOOP);
     if reset { restart(); }
     for i in steps {
@@ -409,83 +367,59 @@ export "submarine-handling" fn draw(time: f64, dt: f64, px: f64, py: f64, hover:
     }
 
     let t = sim_time();
-    // 1. HD deep-ocean gradient + sunlit surface + swaying diagonal volumetric sunbeams!
-    draw_ocean_and_sunbeams(t);
-    // 2. Textured rocky coral cavern walls composited cleanly over the water & sunbeams.
-    pixel_buffer(backdrop[..], 160, 100);
-    // 3. Reef corals, hydrothermal vent & swaying multi-blade kelp fronds.
-    draw_coral_tufts(t);
-    kelp(20, floor_at(20), 13, flow, 0.0);
-    kelp(35, floor_at(35), 12, flow, 1.7);
-    kelp(53, floor_at(53), 14, flow, 3.1);
-    kelp(75, floor_at(75), 12, flow, 4.2);
-    kelp(83, 66, 14, flow, 0.9);
-    kelp(91, floor_at(91), 13, flow, 2.5);
-    kelp(116, floor_at(116), 15, flow, 5.0);
-    kelp(124, floor_at(124), 12, flow, 1.1);
+    reef(t);
+    let stalks = [20.0, 35, 57, 75, 83, 91, 116, 128];
+    for i in 8 { kelp(stalks[i], flow, i * 1.3); }
+    little_fish(t);
 
-    // Ambient suspended underwater marine snow.
+    // Specks drift with the water. A speck in moving water stretches into a streak.
     for i in 44 {
         let p = snow[i];
         if free_at(p.x, p.y) {
-            opacity(0.45);
-            line_w(p.x, p.y, p.x - p.vx * 0.11, p.y - p.vy * 0.11, "#c8f6ff", 0.65);
-            opacity(1.0);
+            rod3(p.x, -4, high(p.y), p.x - p.vx * 0.1 - 0.5, -4, high(p.y - p.vy * 0.1), 0.3, "#c8fbff", NEON);
         }
     }
-
-    // Current flow streaks (kind == 1) & shimmering rising bubbles (kind == 2).
     for i in 96 {
         let p = bits[i];
-        if p.life > 0 && free_at(p.x, p.y) {
-            if p.kind == 1 {
-                opacity(0.65 * min(1.0, p.life));
-                line_w(p.x, p.y, p.x - p.vx * 0.18, p.y - p.vy * 0.18, "#8cf8ff", 0.9);
-                line_w(p.x, p.y, p.x - p.vx * 0.08, p.y - p.vy * 0.08, "#ffffff", 0.55);
-            } else {
-                let r = 0.85 + p.life * 0.55;
-                opacity(0.28 * min(1.0, p.life * 2.0));
-                ell(p.x, p.y, r, r, "#88ecff");
-                opacity(0.85 * min(1.0, p.life * 2.0));
-                ring_w(p.x, p.y, r, "#e4fbff", 0.55);
-                ell(p.x - r * 0.35, p.y - r * 0.35, r * 0.28, r * 0.28, "#ffffff");
-            }
-            opacity(1.0);
+        if p.life <= 0 || !free_at(p.x, p.y) { continue; }
+        if p.kind == 1 {
+            rod3(p.x, -3, high(p.y), p.x - p.vx * 0.2 - 0.1, -3, high(p.y - p.vy * 0.2), 0.42 * min(1.0, p.life), "#a8fbff", NEON);
+        } else {
+            let d = 1 + p.life * 1.1;
+            shape3(ROCK, p.x, 1, high(p.y), d, d, d, "#d8fcff", METAL);
         }
     }
 
-    // Shimmering luminous pearls to collect.
+    // Pearls, each with a ring of sparks.
     for i in 4 {
         let q = PEARLS[i];
-        if !s.got[i] {
-            let pulse = 1.0 + 0.18 * sin(t * 4.2 + i);
-            let r = if q.big { 3.2 } else { 2.2 };
-            additive(true);
-            opacity(0.75);
-            radial_glow(q.x, q.y, (if q.big { 12.0 } else { 8.0 }) * pulse, "#7effe8", "#00000000");
-            additive(false);
-            opacity(1.0);
-            ell(q.x, q.y, r + 0.5, r + 0.5, "#1d6b7a");
-            ell(q.x, q.y, r, r, "#e0fff8");
-            ell(q.x - r * 0.3, q.y - r * 0.3, r * 0.38, r * 0.38, "#ffffff");
+        if s.got[i] { continue; }
+        let r = if q.big { 7.0 } else { 5.0 };
+        let z = high(q.y) + 0.8 * sin(t * 3 + i);
+        shape3(BALL, q.x, -3, z, r, r, r, "#fff6fc", METAL);
+        for k in 8 {
+            let a = k * PI / 4 + t * 1.6;
+            shape3(GEM, q.x + (r * 0.5 + 2.2) * cos(a), -3, z + (r * 0.5 + 2.2) * sin(a), 1.2, 1.2, 1.2, if k % 2 == 0 { "#ffe27a" } else { "#ff9fe0" }, NEON);
         }
     }
+    submarine(s.sub);
+    finish_side3();
 
-    draw_sub(s.sub);
-
-    // Clean top-left dark translucent pearl & buoyancy HUD pill.
-    opacity(0.82);
-    round_rect(3.0, 2.5, 62.0, 9.0, 2.0, "#051224");
-    opacity(1.0);
-    box(3.0, 2.5, 62.0, 9.0, "#3ca8bd");
-    for i in 4 {
-        let px_pip = 8.5 + i * 6.0;
-        if s.got[i] {
-            ell(px_pip, 7.0, 2.0, 2.0, "#6effe0");
-            ell(px_pip - 0.5, 6.5, 0.7, 0.7, "#ffffff");
-        } else {
-            ring_w(px_pip, 7.0, 1.7, "#4d7894", 0.7);
-        }
+    // Light falling through the water.
+    additive(true);
+    for i in 6 {
+        let x = 8 + i * 28.0 + sin(t * 0.75 + i * 1.4) * 5.0;
+        opacity(0.07 + 0.04 * sin(t * 1.3 + i * 2.1));
+        quad(x, 0, x + 9, 0, x + 34, 100, x + 14, 100, "#c8fff4");
     }
-    label(if neutral { "NEUTRAL" } else { "SINKING" }, 62.0, 5.0, if neutral { "#7effe8" } else { "#ffb86b" }, 3.5, 2);
+    additive(false);
+    opacity(1);
+
+    round_rect(3, 3, 53, 9.4, 3, "rgba(24,30,110,0.92)");
+    label("PEARLS", 7, 5.6, "#c8e8ff", 4.4);
+    for i in 4 { ell(33 + i * 5.6, 7.7, 1.9, 1.9, if s.got[i] { "#fff0fa" } else { "#4a5cb8" }); }
+    if !neutral {
+        round_rect(59, 3, 38, 9.4, 3, "rgba(150,24,60,0.94)");
+        label("SINKING", 78, 5.6, "#ffffff", 4.4, 1);
+    }
 }

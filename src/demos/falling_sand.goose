@@ -1,5 +1,6 @@
 namespace falling_sand_lesson;
 import stage;
+import sideview;
 import std;
 import math;
 
@@ -23,8 +24,7 @@ var kind: u8[16000] = [0; 16000];
 var shade: u8[16000] = [0; 16000]; // a random number fixed when the cell is born, so grains look different
 var life: u8[16000] = [0; 16000];  // how many steps a flame, ember or puff of smoke has left
 var moved: u8[16000] = [0; 16000]; // set once a cell has acted this step, so nothing moves twice
-var glow: f64[16000] = [0.0; 16000];
-var pixels: u8[64000] = [0; 64000];
+var solid_cells: u8[16000] = [0; 16000]; // what is drawn as blocks: everything but fire and smoke
 
 var seed = 1;
 var tick = 0;      // steps simulated since the cave last started over
@@ -308,106 +308,104 @@ fn world_step(alternate: bool) {
     tick += 1;
 }
 
-// A soft orange light around every flame and ember.
-fn light_fires() {
-    for i in 16000 { glow[i] = 0.0; }
-    for y in 4..95 {
-        for x in 3..157 {
-            let k = kind[y * W + x];
-            if k == FLAME || k == EMBER {
-                let power = if k == FLAME { 0.7 } else { 0.5 };
-                for dy in -4..5 {
-                    for dx in -4..5 {
-                        let nx = x + dx;
-                        let ny = y + dy;
-                        if inside(nx, ny) {
-                            let d = sqrt((dx * dx + dy * dy) as f64);
-                            if d < 4.5 { glow[ny * W + nx] += power * (1 - d / 4.5) * (1 - d / 4.5); }
-                        }
-                    }
-                }
-            }
-        }
+// ---- The cave as a miniature. One cell is one unit, and neighbours of the same material are
+// joined into bigger blocks before they are drawn. ----
+
+fn cave_walls(time: f64) {
+    side3(time, 0.17, "#2a1f66", "#5a3fb0");
+    shape3(BLOCK, 80, -19, 50, 190, 4, 130, "#5a49b8", GRAIN);
+    for i in 26 {
+        let x = 160 * scenic_seed(i);
+        let z = 8 + 84 * scenic_seed(i + 40);
+        shape3(ROUND, x, -17, z, 8 + 8 * scenic_seed(i + 80), 2, 6 + 5 * scenic_seed(i + 90), if i % 2 == 0 { "#6a58cc" } else { "#4f3fa6" });
+    }
+    // Glowing crystals on the back wall.
+    for i in 9 {
+        let x = [16.0, 60, 86, 109, 130, 150, 41, 126, 104][i];
+        let z = [48.0, 90, 62, 74, 52, 66, 38, 88, 24][i];
+        for k in 3 { shape3(GEM, x + k * 2.4 - 2.4, -15, z + (k % 2) * 2, 3, 3, 8 - 2 * abs(k - 1.0), ["#5ff0ff", "#ff7fd0", "#a8ff7a"][i % 3], NEON, 0, 0, (k - 1.0) * 0.4); }
+    }
+    // The two pipes in the ceiling.
+    for i in 2 {
+        let x = if i == 0 { 34.0 } else { 109.0 };
+        let c = if i == 0 { "#ffb43c" } else { "#3cb8ff" };
+        shape3(ROUND, x - 4.2, -4, 96.6, 2.4, 12, 9, c, METAL);
+        shape3(ROUND, x + 4.2, -4, 96.6, 2.4, 12, 9, c, METAL);
     }
 }
 
-fn paint(time: f64) {
-    for y in H {
-        for x in W {
+fn draw_slabs() {
+    for i in 16000 { solid_cells[i] = if kind[i] >= FLAME { 0 } else { kind[i] }; }
+    find_slabs(solid_cells[..], W, H, 100);
+    for n in slab_count {
+        let b = slabs[n];
+        let k = b.kind;
+        let x = b.x + b.w / 2.0;
+        let z = high(b.y + b.h / 2.0);
+        let v = shade[b.y * W + b.x];
+        if b.w * b.h <= 2 && (k == SAND || k == WATER || k == OIL) {
+            // A loose grain or drop. Each has its own depth, so a stream has some body.
+            let d = if k == SAND { 1.7 } else { 1.5 };
+            shape3(GEM, x, -2 - v / 25.0, z, d, d, d, if k == SAND { if v % 2 == 0 { "#ffd45a" } else { "#ffbe3c" } } else if k == WATER { "#7ad4ff" } else { "#c45fd8" });
+            continue;
+        }
+        if k == STONE {
+            shape3(CUBE, x, -8, z, b.w, 16, b.h, if v % 3 == 0 { "#a79cf8" } else { "#9b8ef2" }, GRAIN);
+        } else if k == WOOD {
+            shape3(CUBE, x, -7, z, b.w, 11, b.h, "#e8924a", GRAIN);
+        } else if k == SAND {
+            shape3(CUBE, x, -7.5, z, b.w, 13, b.h, ["#ffdc6e", "#ffd35a", "#ffe384"][v % 3]);
+        } else {
+            let open = at(b.x + b.w / 2, b.y - 1);
+            let water = k == WATER;
+            shape3(CUBE, x, -8, z, b.w, 14, b.h, if water { "#2f9dff" } else { "#8a3fb4" });
+            if open == EMPTY || open == SMOKE {
+                shape3(CUBE, x, -7.9, high(b.y) - 0.45, b.w, 14, 0.9, if water { "#a8ecff" } else { "#e08af0" });
+            }
+        }
+    }
+    // The nails that hold the beam, until it burns.
+    for i in 5 {
+        let x = BEAM_X + 1 + i * 9;
+        if at(x, BEAM_Y + 1) == WOOD { shape3(HEX, x + 0.5, -1.2, high(BEAM_Y + 1.5), 1.4, 1.4, 0.8, "#fff0c8", METAL, 0, PI / 2); }
+    }
+}
+
+// Flames, embers and smoke are drawn cell by cell. Each half of the cave gets one light,
+// placed at the middle of its fire.
+fn draw_fire(time: f64) {
+    var fx: f64[2] = [0.0; 2];
+    var fy: f64[2] = [0.0; 2];
+    var fires: f64[2] = [0.0; 2];
+    for y in 4..95 {
+        for x in 3..157 {
             let i = y * W + x;
             let k = kind[i];
-            let s = shade[i] / 255.0;
-            let g = min(glow[i], 1.4);
-            // The cave wall behind everything: dark, with slow patches of lighter rock.
-            let patch = sin(x * 0.13 + sin(y * 0.09) * 2) * sin(y * 0.11 + x * 0.05);
-            var r = 24 + 5 * patch + y * 0.06;
-            var gr = 22 + 5 * patch;
-            var b = 38 + 7 * patch;
-            if k == STONE {
-                let lit = if at(x, y - 1) != STONE { 1.3 } else { 1.0 };
-                let f = (0.72 + 0.4 * s) * lit;
-                r = 100 * f;
-                gr = 106 * f;
-                b = 134 * f;
-            } else if k == WOOD {
-                let grain = if (x + y / 2) % 3 == 0 { 0.82 } else { 1.0 };
-                let f = (0.85 + 0.3 * s) * grain;
-                r = 156 * f;
-                gr = 98 * f;
-                b = 56 * f;
-            } else if k == SAND {
-                let f = 0.84 + 0.32 * s;
-                r = 236 * f;
-                gr = 196 * f;
-                b = 112 * f * (0.9 + 0.2 * s);
-            } else if k == WATER {
-                let top = at(x, y - 1) == EMPTY || at(x, y - 1) == SMOKE;
-                let f = 0.9 + 0.2 * s;
-                if top {
-                    r = 150;
-                    gr = 205;
-                    b = 255;
-                } else {
-                    r = 42 * f;
-                    gr = (100 + 16 * (1 - y / 100.0)) * f;
-                    b = 214 * f;
-                }
-            } else if k == OIL {
-                let top = at(x, y - 1) == EMPTY || at(x, y - 1) == SMOKE;
-                let f = 0.85 + 0.3 * s;
-                if top {
-                    r = 170;
-                    gr = 120;
-                    b = 150;
-                } else {
-                    r = 92 * f;
-                    gr = 56 * f;
-                    b = 40 * f;
-                }
-            } else if k == EMBER {
-                let flicker = 0.5 + 0.5 * sin(time * 14 + s * 40);
-                let heat = min(life[i] / 50.0, 1.0);
-                r = mix_value(130, 255, heat * (0.6 + 0.4 * flicker));
-                gr = mix_value(30, 150, heat * flicker);
-                b = 24;
-            } else if k == FLAME {
-                let heat = min(life[i] / 14.0, 1.0);
-                r = 255;
-                gr = mix_value(110, 235, heat * (0.7 + 0.3 * s));
-                b = mix_value(30, 110, heat * s);
-            } else if k == SMOKE {
-                let a = min(life[i] / 90.0, 1.0) * (0.35 + 0.25 * s);
-                r = mix_value(r, 150, a);
-                gr = mix_value(gr, 150, a);
-                b = mix_value(b, 165, a);
+            if k < FLAME { continue; }
+            let v = shade[i] / 255.0;
+            let z = high(y + 0.5);
+            if k == SMOKE {
+                let u = min(life[i] / 90.0, 1.0);
+                let d = 1 + 2.4 * u;
+                shape3(GEM, x + 0.5, -3 - 9 * v, z, d, d, d, if v < 0.5 { "#d8ccf6" } else { "#b9a8e6" }, 0, v * 6);
+                continue;
             }
-            if k != FLAME && k != EMBER {
-                r += 150 * g;
-                gr += 70 * g;
-                b += 10 * g;
+            let side = if x < 118 { 0 } else { 1 };
+            fx[side] += x;
+            fy[side] += y;
+            fires[side] += 1.0;
+            if k == EMBER {
+                let hot = min(life[i] / 50.0, 1.0) * (0.6 + 0.4 * sin(time * 14 + v * 40));
+                shape3(CUBE, x + 0.5, -7, z, 1, 11.4, 1, if hot > 0.6 { "#ffb02e" } else if hot > 0.3 { "#ff6a1e" } else { "#c8321e" }, NEON);
+            } else {
+                let u = min(life[i] / 14.0, 1.0);
+                let d = 1.4 + 1.8 * u;
+                shape3(GEM, x + 0.5, -2 - 9 * v, z + 0.6, d, d, d * 1.9, if u > 0.75 { "#fff0a0" } else if u > 0.4 { "#ffc02e" } else { "#ff7a1e" }, NEON);
             }
-            put_rgb(pixels[..], x, y, r, gr, b);
         }
+    }
+    for n in 2 {
+        if fires[n] > 2 { side_light(fx[n] / fires[n], 6, high(fy[n] / fires[n]) + 3, min(46.0, 16 + fires[n] * 0.35)); }
     }
 }
 
@@ -415,12 +413,9 @@ fn paint(time: f64) {
 fn draw_spark(sx: f64, sy: f64, start: i64) {
     let u = (tick - (start - 36)) / 36.0;
     if u < 0 || u > 1 { return; }
-    let y = 4 + (sy - 4) * u * u;
-    additive(true);
-    ell(sx + 0.5, y, 4.5, 4.5, "#5a2d0a");
-    ell(sx + 0.5, y, 2.2, 2.2, "#ffb347");
-    additive(false);
-    ell(sx + 0.5, y, 1, 1, "#fff3c4");
+    let z = high(4 + (sy - 4) * u * u);
+    shape3(BALL, sx + 0.5, 0, z, 3.4, 3.4, 3.4, "#fff0a0", NEON);
+    for k in 5 { shape3(GEM, sx + 0.5 + sin(k * 9.0 + tick), 0, z + 2 + k * 1.8, 2 - k * 0.3, 2 - k * 0.3, 2.4, "#ff9a2e", NEON); }
 }
 
 export "falling-sand" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
@@ -429,7 +424,7 @@ export "falling-sand" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool)
     pour = if pour == 1 { SAND } else if pour == 2 { WATER } else if pour == 3 { OIL } else if pour == 4 { FLAME } else { STONE };
     let alternate = toggle("alternate");
     aiming = hover;
-    aim_x = px;
+    aim_x = 80 + (px - 80) * cos(0.17);
     aim_y = py;
 
     // Follow the timeline: restart when it loops or jumps back, and catch up when it jumps ahead.
@@ -442,9 +437,19 @@ export "falling-sand" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool)
     let cap = if dt == 0 { 700 } else { 40 };
     for n in min(behind, cap) { world_step(alternate); }
 
-    light_fires();
-    paint(time);
-    pixel_buffer(pixels[..], 160, 100);
+    cave_walls(time);
+    draw_slabs();
+    draw_fire(time);
     draw_spark(BEAM_X, BEAM_Y - 1, SPARK_BEAM);
     draw_spark(OIL_X, 81, SPARK_OIL);
+    finish_side3();
+
+    if hover {
+        // What the pointer pours, and where.
+        let n = clamp(number_control("material", 1) as i64, 1, 5) - 1;
+        let c = ["#ffd05a", "#7ad4ff", "#d987ee", "#ff8a2e", "#c4bcff"][n];
+        ring_w(px, py, 3.4, c, 0.9);
+        round_rect(3, 87.6, 34, 9.4, 3, "rgba(44,26,110,0.92)");
+        label(["SAND", "WATER", "OIL", "FIRE", "STONE"][n], 20, 90.2, c, 4.4, 1);
+    }
 }

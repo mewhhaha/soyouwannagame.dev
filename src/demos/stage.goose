@@ -550,6 +550,7 @@ let HEX = 6.0;
 let WEDGE = 7.0;
 let PEAK = 8.0;
 let GEM = 9.0;
+let CUBE = 10.0;         // hard edges and only 36 corners, for scenes made of hundreds of blocks
 let METAL = 1.0;
 let NEON = 2.0;
 let WAVES = 3.0;

@@ -90,6 +90,21 @@ function mesh(kind: number) {
             face(a, c, d, u, w, r);
           }
       }
+  } else if (kind === 10) {
+    // A plain cube, for scenes made of hundreds of blocks.
+    for (let i = 0; i < 3; i++)
+      for (const side of [-0.5, 0.5]) {
+        const at = (x: number, y: number): V => {
+          const p: V = [0, 0, 0];
+          p[i] = side;
+          p[(i + 1) % 3] = x * side * 2;
+          p[(i + 2) % 3] = y;
+          return p;
+        };
+        const [a, b, c, d] = [at(-0.5, -0.5), at(0.5, -0.5), at(0.5, 0.5), at(-0.5, 0.5)];
+        face(a, b, c);
+        face(a, c, d);
+      }
   } else if (kind === 2 || kind === 3 || kind === 9) {
     const smooth = kind === 2;
     const steps = smooth ? 20 : kind === 3 ? 8 : 4,
@@ -439,7 +454,7 @@ function createRenderer() {
   const lights = framebuffer(shadowMap);
   let scene = framebuffer(depth, colour),
     glow = framebuffer(null, soft);
-  const batches = Array.from({ length: 10 }, (_, kind) => {
+  const batches = Array.from({ length: 11 }, (_, kind) => {
     const vao = gl.createVertexArray();
     gl.bindVertexArray(vao);
     const geo = mesh(kind);
