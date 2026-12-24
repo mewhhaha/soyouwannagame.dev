@@ -441,6 +441,73 @@ export const ENGINES: Record<string, EngineDocs> = {
     godot: [["MultiMesh", gc("multimesh")], SPATIAL_SHADERS],
     unity: [["Graphics.RenderMeshInstanced", us("Graphics.RenderMeshInstanced")], SHADER_GRAPH],
   },
+  honey: {
+    note: "Keep the depth map in your own script and send it to the graphics card as a texture each frame, then let a vertex shader lift a flat grid by it. For the bend and the amber colour, read the screen behind the honey and darken blue and green with depth.",
+    godot: [["ImageTexture", gc("imagetexture")], SCREEN_SHADERS],
+    unity: [["Texture2D.SetPixelData", us("Texture2D.SetPixelData")], SHADER_GRAPH],
+  },
+  glass: {
+    note: "Neither engine cuts meshes for you. Build the pieces in a script, or cut them ahead of time in Blender with Cell Fracture. Give each piece a rigid body, and remove the small ones after a while.",
+    godot: [["RigidBody3D", gc("rigidbody3d")], ["ArrayMesh", gc("arraymesh")], SCREEN_SHADERS],
+    unity: [
+      ["Rigidbody.AddExplosionForce", us("Rigidbody.AddExplosionForce")],
+      ["Mesh", us("Mesh")],
+      SHADER_GRAPH,
+    ],
+  },
+  paper: {
+    note: "The built-in cloth is made to forget, so it can't keep a crease. Run your own points in a fixed step and write them into a mesh. If the player only sees the result, bake the crumpling in Blender and play it back as blend shapes.",
+    godot: [
+      ["ArrayMesh", gc("arraymesh")],
+      ["SurfaceTool", gc("surfacetool")],
+    ],
+    unity: [
+      ["Mesh.SetVertices", us("Mesh.SetVertices")],
+      ["Mesh.RecalculateNormals", us("Mesh.RecalculateNormals")],
+    ],
+  },
+  clay: {
+    note: "Move the vertices in a script, then work out the normals again, or the dents stay invisible. Only touch the vertices near the finger. Update the collision shape once the finger lifts, because that is the slow part.",
+    godot: [
+      ["MeshDataTool", gc("meshdatatool")],
+      ["ArrayMesh", gc("arraymesh")],
+    ],
+    unity: [
+      ["Mesh.SetVertices", us("Mesh.SetVertices")],
+      ["Mesh.RecalculateNormals", us("Mesh.RecalculateNormals")],
+    ],
+  },
+  fur: {
+    note: "Draw the same mesh as many instances and pass the layer number to the shader, which moves the vertices outward and throws away what is not hair. Use fewer layers when the animal is far away. Unity HDRP also has a hair shader for real strands.",
+    godot: [["MultiMesh", gc("multimesh")], SPATIAL_SHADERS],
+    unity: [["Graphics.RenderMeshInstanced", us("Graphics.RenderMeshInstanced")], SHADER_GRAPH],
+  },
+  "sheet-metal": {
+    note: "Read the hit point and force from the collision, and push the nearby vertices in along the hit. A reflection probe placed close to the car makes the dents show.",
+    godot: [
+      ["ReflectionProbe", gc("reflectionprobe")],
+      ["MeshDataTool", gc("meshdatatool")],
+    ],
+    unity: [
+      ["ReflectionProbe", us("ReflectionProbe")],
+      ["Collision.impulse", us("Collision-impulse")],
+      ["Mesh.SetVertices", us("Mesh.SetVertices")],
+    ],
+  },
+  "candle-wax": {
+    note: "Keep the wax in a small grid in your own script and send it as a texture. A vertex shader pushes the candle outward by it. For a background candle, model the drips and only animate the glow and the flame.",
+    godot: [
+      ["ImageTexture", gc("imagetexture")],
+      ["BaseMaterial3D.subsurf_scatter_enabled", gc("basematerial3d", "property-subsurf-scatter-enabled")],
+      SPATIAL_SHADERS,
+    ],
+    unity: [["Texture2D.SetPixelData", us("Texture2D.SetPixelData")], SHADER_GRAPH],
+  },
+  "soap-bubbles": {
+    note: "Use a see-through material without lighting and add the reflection yourself. Unity HDRP has thin-film colours built in as Iridescence. Elsewhere, turn the thickness and the viewing angle into a colour in the shader.",
+    godot: [SPATIAL_SHADERS, ["ReflectionProbe", gc("reflectionprobe")]],
+    unity: [SHADER_GRAPH, ["ReflectionProbe", us("ReflectionProbe")]],
+  },
   "subsurface-scattering": {
     note: "Turn on subsurface scattering with transmittance in Godot, or a backlight colour for thin things like leaves. In Unity, HDRP has it built in. In URP, add a light term in Shader Graph that uses a baked thickness texture.",
     godot: [

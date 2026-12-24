@@ -1,6 +1,7 @@
 import { isServer } from "@solidjs/web";
 import { Link, useNavigate, useRouter } from "@tanstack/solid-router";
 import { createEffect, createSignal, onSettled, Show } from "solid-js";
+import { MATERIALS } from "../data/materials";
 import { demoOf, type Term } from "../data/terms";
 import { PAD_KEYS, type DemoHandle, type Value } from "../engine/runner";
 import { usePrefs } from "../lib/prefs";
@@ -31,7 +32,8 @@ export function Player(props: { term: Term; next?: Term; playlist?: string }) {
   const loop = props.term.timeline?.seconds ?? 30;
   const start = props.term.timeline ? 0 : 1.3;
   const frame = 1 / (props.term.timeline?.fps ?? 30);
-  const drags = ["regiment-formation", "physical-yarn"].includes(props.term.id);
+  const drags =
+    ["regiment-formation", "physical-yarn"].includes(props.term.id) || MATERIALS.includes(props.term.id);
   const navigate = useNavigate();
   const router = useRouter();
   const { theater, setTheater } = usePrefs();

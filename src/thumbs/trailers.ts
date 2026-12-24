@@ -1476,6 +1476,174 @@ export const TRAILERS: Record<string, Trailer> = {
       },
     ],
   },
+  honey: {
+    cursor: false,
+    shots: [
+      {
+        d: 3,
+        at: 4,
+        set: { glow: false },
+        tag: "No glow",
+        tone: "off",
+        say: "A depth map with one rule: deep honey runs, thin honey sticks.",
+      },
+      {
+        d: 4.2,
+        at: 7,
+        set: { glow: true },
+        tag: "Light inside",
+        tone: "on",
+        say: "Light goes in, loses its blue and comes out amber.",
+      },
+    ],
+  },
+  glass: {
+    cursor: false,
+    shots: [
+      {
+        d: 2.8,
+        at: 0.8,
+        set: {},
+        tag: "First hit",
+        tone: "off",
+        say: "The pieces are cut round the spot that was hit.",
+      },
+      {
+        d: 4.4,
+        at: 3.8,
+        set: {},
+        tag: "Second hit",
+        tone: "on",
+        say: "Each piece falls on its own and bends the light.",
+      },
+    ],
+  },
+  paper: {
+    cursor: false,
+    shots: [
+      {
+        d: 4,
+        at: 5,
+        set: { creases: false },
+        tag: "It forgets",
+        tone: "off",
+        say: "Without memory, the page opens like cloth.",
+      },
+      {
+        d: 5,
+        at: 5,
+        set: { creases: true },
+        tag: "It remembers",
+        tone: "on",
+        say: "Bend paper too far and the crease stays.",
+      },
+    ],
+  },
+  clay: {
+    cursor: false,
+    shots: [
+      {
+        d: 3,
+        at: 1.5,
+        set: { keeps: false },
+        tag: "Rubber",
+        tone: "off",
+        say: "Rubber pulls every point back to where it began.",
+      },
+      {
+        d: 5,
+        at: 9,
+        set: { keeps: true },
+        tag: "Clay",
+        tone: "on",
+        say: "Clay leaves the points where the finger put them.",
+      },
+    ],
+  },
+  fur: {
+    cursor: false,
+    shots: [
+      {
+        d: 3,
+        at: 1.5,
+        set: { layers: true },
+        tag: "The layers",
+        tone: "off",
+        say: "Thin copies of the skin, one above the other.",
+      },
+      {
+        d: 4.6,
+        at: 2.5,
+        set: { layers: false },
+        tag: "Fur",
+        tone: "on",
+        say: "The dots line up into hairs that follow the hand.",
+      },
+    ],
+  },
+  "sheet-metal": {
+    cursor: false,
+    shots: [
+      {
+        d: 3,
+        at: 2,
+        set: { mirror: false },
+        tag: "No reflections",
+        tone: "off",
+        say: "The dents are there, but hard to see.",
+      },
+      {
+        d: 4.6,
+        at: 4,
+        set: { mirror: true },
+        tag: "Reflections",
+        tone: "on",
+        say: "Straight lamps bend round every dent.",
+      },
+    ],
+  },
+  "candle-wax": {
+    cursor: false,
+    shots: [
+      {
+        d: 3,
+        at: 4,
+        set: { warmth: true },
+        tag: "The heat",
+        tone: "off",
+        say: "Hot wax runs. Cold wax stays where it is.",
+      },
+      {
+        d: 4.8,
+        at: 9,
+        set: { warmth: false },
+        tag: "Wax",
+        tone: "on",
+        say: "The race between the two makes every drip.",
+      },
+    ],
+  },
+  "soap-bubbles": {
+    cursor: false,
+    shots: [
+      {
+        d: 3,
+        at: 4.5,
+        set: { rainbow: false },
+        tag: "Plain skin",
+        tone: "off",
+        say: "A bubble pulls itself round and shares walls.",
+      },
+      {
+        d: 4.8,
+        at: 7.5,
+        set: { rainbow: true },
+        tag: "Rainbow skin",
+        tone: "on",
+        say: "The colours show how thick the skin is.",
+      },
+    ],
+  },
   "subsurface-scattering": {
     cursor: false,
     shots: [
