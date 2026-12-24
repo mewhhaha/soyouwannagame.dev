@@ -63,6 +63,7 @@
   "flow-field": 8,
   "flow-maps": 0.54,
   "fog-of-war": 2.65,
+  "forced-perspective": 4.2,
   "gamma-blending": 1,
   "ghost-collisions": 1.2,
   "ghost-targeting": 7,
@@ -150,6 +151,7 @@
   "rocket-jump": 1.52,
   "rollback-netcode": 1,
   "rolling-hp": 1.75,
+  "room-scroll": 2.35,
   "route-crossing": 1.6,
   "rubber-hose-film": 1.2,
   "rules-as-objects": 0.6,
@@ -196,5 +198,6 @@
   "water-flow": 16.7,
   "wave-function-collapse": 9,
   "wet-streets": 6,
+  "world-rotate": 2.75,
   "xray-silhouette": 1.15
 }
