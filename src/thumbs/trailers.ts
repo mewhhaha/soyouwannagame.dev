@@ -1476,6 +1476,72 @@ export const TRAILERS: Record<string, Trailer> = {
       },
     ],
   },
+  "gothic-interior": {
+    cursor: false,
+    shots: [
+      {
+        d: 2.2,
+        at: 3,
+        set: { moon: false, candles: false, lantern: false, haze: false, ambient: 1 },
+        tag: "Flat",
+        tone: "off",
+        say: "Light everything and the hall loses its secrets.",
+      },
+      {
+        d: 2.6,
+        at: 3,
+        set: { moon: true, candles: false, lantern: false, haze: true, ambient: 0 },
+        tag: "Moonlight",
+        tone: "on",
+        say: "Start dark, with cold light from far behind.",
+      },
+      {
+        d: 3.4,
+        at: 3,
+        set: { moon: true, candles: true, lantern: true, haze: true, ambient: 0 },
+        tag: "Flames",
+        tone: "on",
+        say: "Then add small warm flames up close.",
+      },
+    ],
+  },
+  "coloured-light": {
+    cursor: false,
+    shots: [
+      {
+        d: 2.2,
+        at: 0,
+        set: { mood: 2, strength: 0 },
+        tag: "White light",
+        tone: "off",
+        say: "White light: just a hallway.",
+      },
+      {
+        d: 2.4,
+        at: 0,
+        set: { mood: 2, strength: 1 },
+        tag: "Dread",
+        tone: "on",
+        say: "Green and red: do not go in there.",
+      },
+      {
+        d: 2.4,
+        at: 0,
+        set: { mood: 3, strength: 1 },
+        tag: "Dream",
+        tone: "on",
+        say: "Pink and cyan: this is not real.",
+      },
+      {
+        d: 2.4,
+        at: 0,
+        set: { mood: 4, strength: 1 },
+        tag: "Lonely",
+        tone: "on",
+        say: "Blue, with warmth out of reach.",
+      },
+    ],
+  },
   "dramatic-lighting": {
     cursor: false,
     shots: [

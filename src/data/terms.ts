@@ -1956,6 +1956,50 @@ export const TERMS: Term[] = [
     related: ["tactile-materials", "fresnel-reflection", "cel-lighting", "warm-cool-light"],
   },
   {
+    id: "gothic-interior",
+    name: "Moody castle lighting",
+    problem: "Light a Gothic castle hall so it feels haunted",
+    area: "light",
+    aka: ["Gothic lighting", "Candlelight", "Moonlight and firelight", "Motivated lighting"],
+    kw: "gothic castle cathedral church hall interior indoor moody dark spooky haunted horror vampire candles candlelight lantern torch moonlight stained window shafts god rays haze arches vault silhouette night medieval dungeon",
+    short:
+      "Follow the lantern down the hall. Cold moonlight sets the depth, warm flames pick out the stone, and the rest stays dark.",
+    body: "Start by turning the lights off. A moody hall is mostly shadow, so ambient light stays close to zero and every lamp has to earn its place. The first one is cold and far away: moonlight through tall windows behind everything. It draws shafts in the haze, throws the window pattern on the floor and turns anyone in front of it into a silhouette. The second kind is small, warm and low. Candle flames reach only a metre or two, so they leave pools of gold on the columns and let the vault above fade to blue. Blue and orange also separate far from near. The third light moves. A carried lantern sends the shadows of the columns sweeping across the walls, which makes a still room feel watched. Let flames flicker by a few percent, each at its own pace. If you flicker them all together, it looks like a fault in the wiring.",
+    prompt:
+      "Raise the flat ambient light slowly. At what point does the hall stop feeling haunted? Set it back to zero and turn off the candles, then the moonlight. What does each one do for the space?",
+    hint: "Move the pointer to send the lantern through the hall.",
+    controls: [
+      toggle("moon", "Moonlight"),
+      toggle("candles", "Candles"),
+      toggle("lantern", "Carried lantern"),
+      toggle("haze", "Haze"),
+      range("ambient", "Flat ambient", 0, 1, 0.05, 0),
+    ],
+    related: ["coloured-light", "dramatic-lighting", "light-shafts", "warm-cool-light", "flat-to-finished"],
+  },
+  {
+    id: "coloured-light",
+    timeline: { seconds: 16, fps: 60 },
+    name: "Coloured light and mood",
+    problem: "Change how a room feels with two coloured lamps",
+    area: "light",
+    aka: ["Colour scripting", "Colored lighting", "Complementary lighting", "Gel lighting"],
+    kw: "color colour colored coloured light mood emotion feeling atmosphere horror red green neon pink cyan teal orange blue lonely cosy cozy dream palette complementary scheme color script gel hallway corridor story",
+    short:
+      "Watch the same child in the same hallway. Two lamps change colour, and the story goes from home to dread to dream.",
+    body: "Nothing moves between these four pictures. Each mood is only three colours: the hanging lamp, the light from the open door and what is left in the shadows. Home puts two warm lights together, so nothing argues. Dread pairs a sickly green with red, and the red is in the place where the child has to go. Dream sets pink against cyan at equal strength, which looks unreal because daylight never does that. Lonely makes nearly everything blue and leaves one warm light out of reach. Some habits help. Let one colour own most of the picture and use the other as the accent. Put the accent where you want the player to look or walk. Keep some objects close to neutral, so there is something for the light to colour. Tint the shadows too, because black shadows cut the picture into pieces. No colour has a fixed meaning, so give one a job early in your game and keep to it.",
+    prompt:
+      "Pick mood 2, then turn Colour strength down to zero. The shapes and shadows are the same, so where did the dread go? Now try each mood with the second light off.",
+    hint: "Move the pointer to pull the hanging lamp around.",
+    controls: [
+      range("mood", "Mood (0 plays all four)", 0, 4, 1, 0),
+      range("strength", "Colour strength", 0, 1, 0.05, 1),
+      range("second", "Light from the door", 0, 2, 0.1, 1),
+      toggle("haze", "Haze"),
+    ],
+    related: ["gothic-interior", "warm-cool-light", "colour-grading", "day-night-tint", "dramatic-lighting"],
+  },
+  {
     id: "dramatic-lighting",
     timeline: { seconds: 16, fps: 60 },
     name: "Dramatic low-key lighting",

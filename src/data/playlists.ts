@@ -403,6 +403,8 @@ export const PLAYLISTS: Playlist[] = [
       "dust-motes",
       "tactile-materials",
       "subsurface-scattering",
+      "gothic-interior",
+      "coloured-light",
       "dramatic-lighting",
       "bloom",
       "tone-mapping",

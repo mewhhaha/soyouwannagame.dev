@@ -450,6 +450,28 @@ export const ENGINES: Record<string, EngineDocs> = {
       SHADER_GRAPH,
     ],
   },
+  "gothic-interior": {
+    note: "Set ambient light close to black. Add one cold shadow-casting light behind the windows, small warm point lights with a short range at each flame, and fog that the cold light can scatter in. Give shadows to the light that moves and leave them off the candles to save time.",
+    godot: [
+      ["3D lights and shadows", gt("3d/lights_and_shadows")],
+      ["Volumetric fog and fog volumes", gt("3d/volumetric_fog")],
+    ],
+    unity: [
+      ["Light", us("Light")],
+      ["Volume overrides (URP)", urp("Volumes")],
+    ],
+  },
+  "coloured-light": {
+    note: "Keep each mood as a small set of colours (key light, accent light, ambient) and blend the lights and the ambient colour between sets over a second or two.",
+    godot: [
+      ["Light3D", gc("light3d")],
+      ["Environment.ambient_light_color", gc("environment", "property-ambient-light-color")],
+    ],
+    unity: [
+      ["Light", us("Light")],
+      ["Color Adjustments (URP)", urp("post-processing-color-adjustments")],
+    ],
+  },
   "dramatic-lighting": {
     note: "Set ambient light close to zero, add one shadow-casting spot or directional light as the key, a dim light behind the subject as the rim, and a fog volume whose scattering catches the key.",
     godot: [
