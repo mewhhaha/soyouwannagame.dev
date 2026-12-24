@@ -28,6 +28,7 @@ const shared = new Set([
   "brook.goose",
   "sunspire.goose",
   "moonvale.goose",
+  "tabletop.goose",
 ]);
 const temp = mkdtempSync(path.join(tmpdir(), "goose-lessons-"));
 
