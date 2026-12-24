@@ -301,189 +301,168 @@ fn step(ctrl: Pad) {
 
 // ---- drawing ----
 
-fn draw_enemy(e: Enemy) {
+let PITCH = 1.02;        // how far the camera looks down
+// The floor is stretched away from us, so that after the tilt one unit of play is one unit of
+// stage in both directions.
+fn down(y: f64) -> f64 { return y / sin(PITCH); }
+
+fn arena(t: f64) {
+    scene3(t, 0, PITCH, 1, "#4a1f6e", "#ff7a4a", 80, down(50), 0, 100000);
+    // A pool of candy lava round a tiled platform.
+    shape3(BLOCK, 80, down(50), -14, 300, 220, 4, "#ff6a2e", WAVES);
+    let deep = down(BOTTOM) - down(TOP);
+    let mid = (down(TOP) + down(BOTTOM)) / 2;
+    shape3(ROUND, 80, mid, -5, RIGHT - LEFT + 8, deep + 8, 8, "#5a3a9c");
+    for i in 10 {
+        for j in 6 {
+            let c = if (i + j) % 2 == 0 { "#c79cff" } else { "#b588f6" };
+            shape3(ROUND, LEFT + (i + 0.5) * 14.8, down(TOP) + (j + 0.5) * deep / 6, -1.2, 14.5, deep / 6 - 0.3, 2.4, c);
+        }
+    }
+    // Two gates where the imps come in, and torches on the corners.
+    for s in 2 {
+        let x = 3 + s * 154.0;
+        for k in 6 { shape3(ROUND, x, down(TOP) + (k + 0.5) * deep / 6, 2, 5, deep / 6 - 1, 8, if k % 2 == 0 { "#ff5f7c" } else { "#ffd76a" }); }
+        for k in 2 {
+            let y = down(TOP) + k * deep;
+            shape3(DRUM, x, y, 3, 8, 8, 12, "#7a55d0");
+            shape3(DRUM, x, y, 9.4, 9.4, 9.4, 1.6, "#ffd23c", METAL);
+            shape3(GEM, x, y, 14 + sin(t * 13 + k + s), 5, 5, 9, "#ffb02e", NEON, t * 5);
+        }
+    }
+    for i in 9 { shape3(ROCK, (i * 37 % 170) - 4, down(4) - (i % 2) * 3, -10, 11, 8, 6, "#8a3f7c", 0, i); }
+}
+
+// Characters lean back a little, so the camera sees their faces.
+fn stand(x: f64, y: f64, z: f64, face: f64, size: f64) {
+    push3(x, down(y), z, 0, 0.42);
+    push3(0, 0, 0, face + 0.55 * cos(face), 0, 0, size);
+}
+fn stood() { pop3(); pop3(); }
+
+fn imp(i: i64, e: Enemy, t: f64) {
     let dazed = e.state == 2;
-    let pulse = 0.5 + 0.5 * sin(sim_time() * 15.0);
-    let in_reach = hypot(e.x - w.x, e.y - w.y) < REACH * 1.45;
-
-    // Iconic DOOM 2016 stagger highlight: blazing orange when within Glory Kill lunge reach,
-    // pulsing electric cyan-orange when staggered further away!
+    let near = hypot(e.x - w.x, e.y - w.y) < REACH * 1.45;
+    let face = atan2(w.y - e.y, w.x - e.x);
+    let beat = t * 11 + i * 1.7;
+    let hop = if dazed { 0.0 } else { 2.2 * abs(sin(beat)) };
+    let squash = if dazed { 0.84 + 0.05 * sin(t * 6) } else { 1 + 0.1 * sin(beat * 2) };
+    let skin = if e.flash > 0 { "#ffffff" } else if dazed { "#ffd23c" } else { ["#ff4f6e", "#4f8cff", "#ff8a2e"][i % 3] };
+    let glow = if e.flash > 0 || dazed && sin(t * 15) > 0.5 { NEON } else { 0.0 };
+    stand(e.x, e.y, hop + 0.2, face, 1.0);
+    for k in 2 {
+        let s = k * 2 - 1.0;
+        shape3(BALL, 1 + (if dazed { 1.0 } else { sin(beat) * s * 1.6 }), s * 2.4, 0.8, 3.8, 2.8, 2, "#3a2060");
+        rod3(0, s * 4, 5, 2.6, s * 5.6, if dazed { 2.0 } else { 7 + sin(beat) * s }, 1, skin, glow);
+    }
+    shape3(BALL, 0, 0, 5.4 * squash, 9.4, 10, 9.6 * squash, skin, glow);
+    for k in 2 {
+        let s = k * 2 - 1.0;
+        shape3(CONE, -0.4, s * 3.3, 10.8 * squash, 2.6, 2.6, 4.6, "#fff4dc", 0, 0, s * -0.4);
+        shape3(BALL, 3.5, s * 1.9, 6.6 * squash, 2.2, 2.9, if dazed { 1.8 } else { 3.2 }, "#ffffff");
+        shape3(BALL, 4.5, s * 1.8, 6.4 * squash, 0.9, 1.2, if dazed { 1.0 } else { 1.7 }, "#24103c");
+        shape3(CONE, 4, s * 1.4, 3 * squash, 1.1, 1.1, 1.8, "#ffffff", 0, 0, PI);
+    }
+    shape3(BALL, 3.8, 0, 3.7 * squash, 1.8, 4.6, 1.4, "#5a1440");
+    stood();
     if dazed {
-        let hot = in_reach || pulse > 0.55;
-        let aura = if hot { "#ff7a14" } else { "#24dcff" };
-        let rim = if hot { "#ffbe45" } else { "#7af2ff" };
-        additive(true);
-        opacity(0.32 + 0.30 * pulse);
-        radial_glow(e.x, e.y, 13.5 + 2.0 * pulse, aura, "#00000000");
-        opacity(0.82);
-        ring_w(e.x, e.y, 8.6 + 1.4 * pulse, rim, 1.15, if in_reach { 0.0 } else { 2.5 }, 1.5);
-        additive(false);
-        opacity(1.0);
-    }
-
-    // Ground contact shadow.
-    opacity(0.55);
-    ell(e.x, e.y + 4.8, 6.2, 2.2, "#060304");
-    opacity(1.0);
-
-    let beat = sim_time()*6 + e.y*0.02;
-    let pose = if dazed || sin(beat) > 0.3 { 1 } else { 0 };
-    draw_frame("expedition/combat.webp", 2, pose, 3, 2, e.x - 10, e.y - 9, 20, 18, e.x < w.x);
-    if e.flash > 0 { fire_frame(e.x, e.y, 22, 0, true); }
-
-    // Crisp mini demon HP bar.
-    round_rect(e.x - 5.8, e.y - 10.6, 11.6, 2.3, 0.7, "#0b0708");
-    rect(e.x - 5.2, e.y - 10.1, 10.4 * max(0.0, e.hp) / ENEMY_HP, 1.3, if dazed { (if in_reach { "#ff9429" } else { "#3de6ff" }) } else { "#eb363e" });
-}
-
-fn draw_orb(o: Orb) {
-    // Glowing faceted DOOM green health shard!
-    additive(true);
-    opacity(0.55);
-    radial_glow(o.x, o.y, 5.2, "#3eff94", "#00000000");
-    additive(false);
-    opacity(1.0);
-    quad(o.x, o.y - 3.0, o.x + 2.3, o.y, o.x, o.y + 3.0, o.x - 2.3, o.y, "#137a46");
-    quad(o.x, o.y - 2.4, o.x + 1.7, o.y, o.x, o.y + 2.4, o.x - 1.7, o.y, "#48ff9b");
-    quad(o.x, o.y - 2.0, o.x + 0.9, o.y - 0.3, o.x, o.y + 0.8, o.x - 0.9, o.y - 0.3, "#dcffea");
-}
-
-fn draw_arena() {
-    // Fiery Martian Hell industrial arena backdrop.
-    grad_rect(0.0, 0.0, 160.0, 100.0, "#1c0907", "#0b0506");
-    draw_image("bg/doom-arena.webp", 0.0, 0.0, 160.0, 100.0);
-
-    // Translucent dark industrial steel combat deck overlay so top-down gameplay pops crisply.
-    opacity(0.54);
-    round_rect(LEFT, TOP, RIGHT - LEFT, BOTTOM - TOP, 2.5, "#0d080a");
-    opacity(0.18);
-    for i in 8 {
-        let gx = LEFT + (i + 1) * 16.4;
-        line_w(gx, TOP + 1.0, gx, BOTTOM - 1.0, "#ff9952", 0.45);
-    }
-    for i in 5 {
-        let gy = TOP + (i + 1) * 13.5;
-        line_w(LEFT + 1.0, gy, RIGHT - 1.0, gy, "#ff9952", 0.45);
-    }
-    opacity(1.0);
-    // Steel arena frame with fiery Hell-forge corner accents.
-    box(LEFT, TOP, RIGHT - LEFT, BOTTOM - TOP, "#59484a");
-    line_w(LEFT, TOP, LEFT + 8.0, TOP, "#ff7a29", 1.2);
-    line_w(RIGHT - 8.0, TOP, RIGHT, TOP, "#ff7a29", 1.2);
-    line_w(LEFT, BOTTOM, LEFT + 8.0, BOTTOM, "#ff7a29", 1.2);
-    line_w(RIGHT - 8.0, BOTTOM, RIGHT, BOTTOM, "#ff7a29", 1.2);
-}
-
-fn draw_slayer() {
-    let flip = cos(w.aim) < 0;
-    let sh = 21.0;
-    let sw = sh * 0.7396;
-
-    // Blazing glory-kill lunge dash trail & afterimage!
-    if w.lunge > 0 {
-        additive(true);
-        opacity(0.75);
-        line_w(w.lx, w.ly, w.x, w.y, "#ff7e24", 4.5);
-        opacity(0.95);
-        line_w(w.lx, w.ly, w.x, w.y, "#fff0b8", 1.6);
-        radial_glow(w.x, w.y, 12.0, "#ff8b26", "#00000000");
-        additive(false);
-        opacity(0.35);
-        draw_frame("sprites/cosmonaut.webp", 0.0, 0.0, 1.0, 1.0, (w.lx + w.x) * 0.5 - sw * 0.5, (w.ly + w.y) * 0.5 - sh * 0.55, sw, sh, flip, 0.0);
-        opacity(1.0);
-    }
-
-    // Contact shadow.
-    opacity(0.58);
-    ell(w.x, w.y + 6.0, 6.8, 2.2, "#050304");
-    opacity(1.0);
-
-    // Muzzle flash burst when firing the Super Shotgun.
-    if w.cd > 0.115 && w.lunge <= 0 {
-        let mx = w.x + cos(w.aim) * 8.5;
-        let my = w.y + sin(w.aim) * 8.5;
-        additive(true);
-        opacity(0.88);
-        radial_glow(mx, my, 7.5, "#ffe478", "#ff590000");
-        ell(mx, my, 2.4, 2.4, "#ffffff");
-        additive(false);
-        opacity(1.0);
-    }
-
-    // Render DOOM Slayer sprite with aggressive lunge lean.
-    let tilt = if w.lunge > 0 { (if flip { -0.26 } else { 0.26 }) } else { 0.0 };
-    draw_frame("sprites/cosmonaut.webp", 0.0, 0.0, 1.0, 1.0, w.x - sw * 0.5, w.y - sh * 0.56, sw, sh, flip, tilt);
-
-    // Healing emerald burst / damage crimson warning ring.
-    if w.heal > 0 {
-        let u = w.heal / 0.25;
-        additive(true);
-        opacity(0.75 * u);
-        ring_w(w.x, w.y, 8.5 + (1.0 - u) * 5.0, "#48ff9b", 1.5);
-        radial_glow(w.x, w.y, 11.0, "#38ff8c66", "#00000000");
-        additive(false);
-        opacity(1.0);
-    }
-    if w.hurt > 0 {
-        let u = w.hurt / 0.2;
-        additive(true);
-        opacity(0.7 * u);
-        ring_w(w.x, w.y, 9.0, "#ff2e3b", 1.8);
-        additive(false);
-        opacity(1.0);
+        // The cue. A gold ring on the floor, solid once you are close enough to finish.
+        let r = 9 + sin(t * 9);
+        for k in 20 {
+            if !near && k % 2 == 1 { continue; }
+            let a = k * PI / 10 + t * 2;
+            shape3(ROUND, e.x + r * cos(a), down(e.y) + r * sin(a), 0.6, 1.4, 3, 1, if near { "#fff27a" } else { "#ffb02e" }, NEON, a);
+        }
+        for k in 4 {
+            let a = t * 5 + k * PI / 2;
+            shape3(GEM, e.x + 5.4 * cos(a), down(e.y) + 3.4 * sin(a) - 4, 13, 2, 2, 2.4, "#fff6c0", NEON, a);
+        }
     }
 }
 
-fn draw_hud() {
-    // Sleek DOOM 2016 top-left health HUD bar inside dark armored frame (clear of play cue).
-    opacity(0.86);
-    round_rect(21.0, 4.5, 49.0, 9.8, 2.0, "#0b0e12");
-    opacity(1.0);
-    box(21.0, 4.5, 49.0, 9.8, "#3e5363");
-    // Health cross badge.
-    rect(24.2, 6.9, 1.6, 5.0, if w.hp < 30 { "#ff3b47" } else { "#48f08c" });
-    rect(22.5, 8.6, 5.0, 1.6, if w.hp < 30 { "#ff3b47" } else { "#48f08c" });
-    // Segmented glowing HP bar.
-    let bx = 30.5;
-    let bw = 36.5;
-    rect(bx, 6.7, bw, 5.4, "#182026");
-    let fill_w = bw * clamp(w.hp / MAX_HP, 0.0, 1.0);
-    if w.hp < 30 {
-        grad_rect(bx, 6.7, fill_w, 5.4, "#ff4d57", "#b81a24");
+// A heart, made of two balls and a cone.
+fn heart(x: f64, y: f64, z: f64, size: f64, t: f64) {
+    push3(x, down(y), z, 0.4 * sin(t * 6 + x), 0.5, 0, size);
+    for k in 2 { shape3(BALL, k * 1.7 - 0.85, 0, 0.6, 2.2, 1.6, 2.2, "#ff4f8a", NEON); }
+    shape3(CONE, 0, 0, -0.9, 3.5, 1.5, 2.8, "#ff4f8a", NEON, 0, PI);
+    pop3();
+}
+
+// The player: a rabbit knight with a big blaster.
+fn knight(t: f64) {
+    let dash = w.lunge > 0;
+    let hurt = w.hurt > 0 && (t * 24) % 1 < 0.5;
+    let steel = if hurt { "#ffffff" } else { "#4fe0c0" };
+    let fur = if hurt { "#ffffff" } else { "#fff4ec" };
+    let glow = if hurt { NEON } else { 0.0 };
+    let beat = t * 13;
+    stand(w.x, w.y, if dash { 2.0 } else { 0.3 }, w.aim, 1.06);
+    for k in 2 {
+        let s = k * 2 - 1.0;
+        shape3(ROUND, 0.6 + sin(beat) * s * 1.8, s * 2.2, 1, 4.6, 3, 2.2, "#3a4a9c");
+        shape3(BALL, 0, s * 4, 6.4, 4, 3.4, 4, steel, METAL);
+    }
+    shape3(ROUND, 0, 0, 5, 6.6, 7.4, 6.4, steel, METAL);
+    shape3(ROUND, 3, 0, 5.4, 1.2, 3.6, 3, "#ffd23c", METAL);
+    // A short cape that streams out in a dash.
+    push3(-3, 0, 7.6, 0, 0, if dash { 1.2 } else { 0.3 + 0.12 * sin(beat) });
+    shape3(ROUND, 0, 0, -3.4, 1, 7, 7.4, "#ff4f6e");
+    pop3();
+    push3(0.4, 0, 11);
+    shape3(BALL, 0, 0, 0, 7.6, 8, 7.2, fur, glow);
+    shape3(DRUM, -0.2, 0, 1.7, 8, 8.4, 2, steel, METAL);
+    for k in 2 {
+        let s = k * 2 - 1.0;
+        shape3(BALL, 3.2, s * 1.7, -0.2, 1, 1.3, 2, "#2a1448");
+        push3(-0.6, s * 1.8, 2.6, 0, 0, if dash { -0.9 } else { -0.2 - 0.1 * sin(beat + k) });
+        shape3(BALL, 0, 0, 3.4, 1.8, 2.6, 7.4, fur, glow);
+        shape3(BALL, 0.6, 0, 3.4, 1.2, 1.6, 5.4, "#ff9fc4");
+        pop3();
+    }
+    shape3(BALL, 3.7, 0, -1.4, 1, 1.4, 1, "#ff6f9c");
+    pop3();
+    if dash {
+        // The finisher: both fists out in front.
+        for k in 2 { shape3(BALL, 7, k * 3 - 1.5, 6.4, 4.6, 3.6, 4, "#ffe27a", NEON); }
     } else {
-        grad_rect(bx, 6.7, fill_w, 5.4, "#4af292", "#1c9c56");
+        let kick = max(0.0, w.cd) / 0.17;
+        shape3(ROUND, 5 - kick * 1.6, 3.2, 5.4, 9, 2.8, 3.4, "#ff8a2e", METAL);
+        rod3(8 - kick * 1.6, 3.2, 5.8, 12 - kick * 1.6, 3.2, 5.8, 1.1, "#fff4dc", METAL);
+        if w.cd > 0.115 { shape3(GEM, 15, 3.2, 5.8, 4, 4, 7, "#fff27a", NEON, 0, 0, PI / 2); }
     }
-    rect(bx, 6.7, fill_w, 1.3, "#d4ffdf");
-    for s in 4 {
-        line_w(bx + (s + 1) * (bw / 5.0), 6.7, bx + (s + 1) * (bw / 5.0), 12.1, "#0b0e12", 0.7);
+    stood();
+    if w.heal > 0 {
+        let u = 1 - w.heal / 0.25;
+        for k in 12 {
+            let a = k * PI / 6;
+            shape3(GEM, w.x + (6 + 6 * u) * cos(a), down(w.y) + (6 + 6 * u) * sin(a), 2 + 6 * u, 1.6, 1.6, 2.6, "#7dff9c", NEON);
+        }
     }
+}
 
-    // Center-top tactical AI state badge (dark pill backed for crisp readability).
+fn hud() {
+    let low = w.hp < 30;
+    round_rect(20, 3, 58, 9.4, 3, "rgba(44,26,110,0.94)");
+    ell(25.2, 6.8, 1.6, 1.6, "#ff5f94");
+    ell(27.8, 6.8, 1.6, 1.6, "#ff5f94");
+    tri(23.8, 7.5, 29.2, 7.5, 26.5, 10.4, "#ff5f94");
+    round_rect(32, 5.4, 43, 4.6, 2, "#1c1048");
+    let fill = 43 * clamp(w.hp / MAX_HP, 0.0, 1.0);
+    if fill > 3 { round_rect(32, 5.4, fill, 4.6, 2, if low { "#ff3f5e" } else { "#4fe08a" }); }
+    round_rect(125, 3, 32, 9.4, 3, "rgba(44,26,110,0.94)");
+    label("KILLS", 128.6, 5.6, "#d9ccff", 4.4);
+    label_number(w.kills, 0, 153.6, 5.4, "#ffe27a", 4.8, 2);
     if !playing() {
         let m = mood(w);
         if m == 2 {
-            opacity(0.86);
-            round_rect(73.0, 4.5, 44.0, 9.2, 2.0, "#1c0f08");
-            opacity(1.0);
-            box(73.0, 4.5, 44.0, 9.2, "#ff8b26");
-            label("PUSHING IN", 95.0, 6.9, "#ffb84d", 4.3, 1.0);
+            round_rect(81, 3, 41, 9.4, 3, "rgba(200,110,10,0.95)");
+            label("CHARGING IN", 101.5, 5.6, WHITE, 4.4, 1);
         }
         if m == 3 {
-            opacity(0.86);
-            round_rect(73.0, 4.5, 44.0, 9.2, 2.0, "#1c090c");
-            opacity(1.0);
-            box(73.0, 4.5, 44.0, 9.2, "#ff3b4a");
-            label("RETREATING", 95.0, 6.9, "#ff6b76", 4.3, 1.0);
+            round_rect(81, 3, 41, 9.4, 3, "rgba(150,24,60,0.95)");
+            label("RUNNING", 101.5, 5.6, WHITE, 4.4, 1);
         }
     }
-
-    // Top-right KILLS badge.
-    opacity(0.86);
-    round_rect(123.0, 2.0, 34.0, 9.8, 2.0, "#0b0e12");
-    opacity(1.0);
-    box(123.0, 2.0, 34.0, 9.8, "#5e4638");
-    label("KILLS", 126.0, 4.7, "#c9966b", 3.8);
-    label_number(w.kills, 0, 154.0, 4.1, WHITE, 5.2, 2.0);
 }
 
 export "glory-kill" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
@@ -494,51 +473,46 @@ export "glory-kill" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
         step(tick(replay(w)));
     }
 
-    draw_arena();
-
-    // Glowing health shards.
-    for i in 32 {
-        if w.orbs[i].on { draw_orb(w.orbs[i]); }
-    }
-    // Horned Hell demons.
-    for j in 8 {
-        if w.foes[j].state > 0 { draw_enemy(w.foes[j]); }
-    }
-
-    // Fiery glory-kill explosion ring & radial spark eruption!
-    if w.ring.age < 0.35 {
-        let u = w.ring.age / 0.35;
-        let fade = 1.0 - u;
-        fire_frame(w.ring.x, w.ring.y, 41, u*4, true);
-        additive(true);
-        opacity(fade * 0.7);
-        radial_glow(w.ring.x, w.ring.y, 8.0 + u * 16.0, "#ff7a1f", "#00000000");
-        opacity(fade * 0.95);
-        ring_w(w.ring.x, w.ring.y, 4.0 + w.ring.age * 50.0, "#ffb84d", 1.8 * fade + 0.4);
-        for s in 10 {
-            let ang = s * 0.6283 + 0.3;
-            let r0 = 3.0 + u * 12.0;
-            let r1 = 7.0 + u * 21.0;
-            line_w(w.ring.x + cos(ang) * r0, w.ring.y + sin(ang) * r0,
-                   w.ring.x + cos(ang) * r1, w.ring.y + sin(ang) * r1,
-                   if s % 2 == 0 { "#ffe47a" } else { "#ff5b24" }, 1.0 * fade + 0.3);
-        }
-        additive(false);
-        opacity(1.0);
-    }
-
-    // Fiery shotgun slugs / plasma tracers.
-    additive(true);
-    for i in 16 {
-        let b = w.shots[i];
+    let t = sim_time();
+    arena(t);
+    for j in 8 { if w.foes[j].state > 0 { imp(j, w.foes[j], t); } }
+    for o in w.orbs { if o.on { heart(o.x, o.y, 4 + 8 * max(0.0, 0.3 - o.age) / 0.3, 1.25, t); } }
+    for b in w.shots {
         if b.on {
-            line_w(b.x, b.y, b.x - b.vx * 0.036, b.y - b.vy * 0.036, "#ff8b26", 2.0);
-            line_w(b.x, b.y, b.x - b.vx * 0.025, b.y - b.vy * 0.025, "#fff4c2", 0.9);
+            let a = atan2(b.vy, b.vx);
+            shape3(BALL, b.x, down(b.y), 5.4, 6, 2.6, 2.6, "#fff27a", NEON, a);
         }
     }
-    additive(false);
+    if w.lunge > 0 {
+        // Streaks behind the dash.
+        for k in 5 {
+            let side = (k - 2) * 1.8;
+            let a = w.aim + PI / 2;
+            rod3(w.lx + cos(a) * side, down(w.ly) + sin(a) * side, 3 + k, w.x + cos(a) * side, down(w.y) + sin(a) * side, 3 + k, 0.5, if k % 2 == 0 { "#ffffff" } else { "#ffd23c" }, NEON);
+        }
+    }
+    if w.ring.age < 0.45 {
+        // The burst when an imp is finished.
+        let u = w.ring.age / 0.45;
+        let x = w.ring.x;
+        let y = down(w.ring.y);
+        if u < 0.35 { shape3(BALL, x, y, 6, 20 * (1 - u), 20 * (1 - u), 14 * (1 - u), "#fff27a", NEON); }
+        for k in 14 {
+            let a = k * 0.449;
+            let r = 4 + 20 * sqrt(u);
+            let d = 5 * (1 - u);
+            shape3(if k % 2 == 0 { BALL } else { GEM }, x + r * cos(a), y + r * sin(a), 4 + 12 * u * (1 - u) * (1 + k % 3), d, d, d, ["#ff8a2e", "#ffffff", "#ff5f94", "#ffe27a"][k % 4], if k % 2 == 0 { 0.0 } else { NEON });
+        }
+    }
+    knight(t);
+    finish3();
 
-    draw_slayer();
-    draw_hud();
+    // Health left, over each imp.
+    for e in w.foes {
+        if e.state != 1 { continue; }
+        round_rect(e.x - 6, e.y - 14.4, 12, 2.6, 1.2, "#2a1448");
+        round_rect(e.x - 5.5, e.y - 13.9, max(1.4, 11 * e.hp / ENEMY_HP), 1.6, 0.8, "#ff5f7c");
+    }
+    hud();
     signal_jump(clock.prev.jump);
 }

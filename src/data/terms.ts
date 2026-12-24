@@ -300,7 +300,7 @@ export const TERMS: Term[] = [
     aka: ["Uneven pixels", "Non-integer scaling", "Pixel-perfect camera"],
     kw: "pixel art wobble jitter uneven pixels non integer scaling pixel perfect camera subpixel shimmer",
     short:
-      "Follow the runner against the fence. Rounding the camera and the sprite separately can make their distance change by a whole pixel.",
+      "Follow the explorer against the fence. Rounding the camera and the sprite separately can make their distance change by a whole pixel.",
     body: "A screen can’t draw half a pixel, so a non-integer scale rounds each art pixel to a different width. As the sprite or camera moves, the wide and narrow columns move through it and the art seems to ripple. Scale by whole numbers and draw the low-resolution frame first, then upscale it, and every art pixel stays the same size.",
     prompt:
       "Watch the stripes on the crate and the ruler along the bottom at scale 2.5, then switch on whole-number scaling.",
@@ -2378,10 +2378,10 @@ export const TERMS: Term[] = [
     aka: ["Texture filtering", "Nearest neighbour", "Bilinear filtering"],
     kw: "blurry blur smooth crisp sharp scale zoom fuzzy soft pixel art upscale nearest point linear",
     short:
-      "Both climbers use the same run frame. Nearest sampling preserves hard blocks of colour. Linear sampling blends adjacent pixels.",
+      "Both explorers use the same run frame. Nearest sampling preserves hard blocks of colour. Linear sampling blends adjacent pixels.",
     body: "Nearest-neighbour filtering copies each pixel into a crisp block, which is what pixel art needs. Linear filtering blends neighbouring pixels, which suits photos but turns pixel art to mush. Engines usually default to linear. If your pixel art looks blurry, this setting is almost always the reason.",
     prompt:
-      "Pause with a boot out in front. Compare the outline on the left with the same edge on the right, then check the bright rim of the goggles.",
+      "Compare the outline of the cap on the left with the same edge on the right, then check the dark eye and the small belt buckle.",
     related: ["palette-swap", "affine-texturing"],
   },
   {

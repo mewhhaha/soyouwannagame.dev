@@ -24,6 +24,7 @@ const shared = new Set([
   "stage.goose",
   "kit.goose",
   "sideview.goose",
+  "pixelhero.goose",
   "diorama.goose",
   "sparring.goose",
   "brook.goose",
