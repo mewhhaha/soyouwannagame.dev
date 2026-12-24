@@ -45,13 +45,51 @@ fn fly(k: i64, speed: f64, swept: bool) -> Flight {
     }
 }
 
+// The range stands upright: heights run up from the floor.
+let TALL = 1.35;
+fn high(y: f64) -> f64 { (FLOOR - y) * TALL }
+
+fn range(t: f64, speed: f64) {
+    // A sunny yard with a striped fence, bunting and hay bales.
+    shape3(BLOCK, 80, 60, -3, 420, 260, 6, "#8fd06a", GRAIN);
+    shape3(BLOCK, 80, 56, -2.9, 420, 34, 6, "#e6c78e", GRAIN);
+    for i in 27 { shape3(ROUND, -28 + i * 8.4, 0, 16, 8, 3, 34, if i % 2 == 0 { "#3f7fa8" } else { "#34709a" }, GRAIN); }
+    for i in 2 { shape3(BLOCK, 80, 2.2, 10 + i * 14, 240, 1.4, 3, "#2c5f86", GRAIN); }
+    for i in 6 { shape3(ROCK, -20 + i * 42.0, -70, 20, 60, 30, 60 + 24 * scenic_seed(i), if i % 2 == 0 { "#5fb35a" } else { "#6fc166" }); }
+    let inks = ["#ffd23c", "#3fa6ff", "#ff5f8f", "#5fd68a"];
+    for i in 21 {
+        let u = i / 20.0;
+        let sag = 5 * sin(PI * ((u * 4) % 1.0));
+        shape3(CONE, -6 + 172 * u, 4, 45 - sag, 5, 1.6, 6, inks[i % 4], 0, 0, 0, PI);
+    }
+    for i in 3 { shape3(DRUM, 58 + i * 12.0 - (i / 2) * 18, 12, if i == 2 { 14.0 } else { 5.0 }, 10, 11, 10, "#f0c95a", GRAIN, 0, PI / 2); }
+    // Marks on the ground, one bullet step apart.
+    for i in 60 {
+        let x = MUZZLE + i * speed;
+        if x > 158 { break; }
+        shape3(BLOCK, x, 67, 0.3, 0.7, 6, 0.4, "#b58a50");
+    }
+}
+
+fn guns(frame: i64, newest: i64) {
+    shape3(ROUND, 5, 52, 16, 12, 14, 38, "#4b5fae", METAL);
+    shape3(ROUND, 5, 59.4, 32, 8, 1.4, 4, "#ffd23c", NEON);
+    for i in 3 {
+        // The one that has just fired kicks back.
+        let kick = if newest % 3 == i { 3.0 * max(0.0, 1 - (frame - newest * EVERY) / 5.0) } else { 0.0 };
+        let z = high(LANES[i]);
+        rod3(8 - kick, 52, z, MUZZLE - 1 - kick, 52, z, 2.6, "#3a4a8c", METAL);
+        shape3(DRUM, MUZZLE - 1 - kick, 52, z, 6.6, 6.6, 2.4, "#ffd23c", METAL, 0, 0, PI / 2);
+    }
+}
+
 export "tunneling" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     let speed = number_control("speed", 14);
     let swept = toggle("swept");
     let frame = floor(time * FPS) as i64;
     let newest = frame / EVERY;
     var flights = [Flight {}; 8];
-    var hurt = false;    // a bullet that slipped through is hitting the one hiding
+    var hurt = false;    // a ball that slipped through is hitting the one hiding
     for i in 8 {
         let k = newest - i;
         if k < 0 { continue; }
@@ -60,14 +98,20 @@ export "tunneling" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
         if flights[i].struck == 2 && since >= 0 && since < 4 { hurt = true; }
     }
 
-    draw_image("bg/furnace.webp");
-    actor(132 + (if hurt { 2 } else { 0 }), FLOOR, if hurt { LAND } else { BRACE }, 3,
-          if hurt { "white" } else { "rose" }, "pilot", true);
-    rect(WALL, 24, THICK, FLOOR - 24, "#e8d6ae");
-    rect(WALL + THICK - 1, 24, 1, FLOOR - 24, "#a8885c");
-    rect(WALL - 1, 22, THICK + 2, 2, "#7a5a3c");
-    rect(2, 40, 9, FLOOR - 40, "#2b2f45");
-    for y in LANES { rect(9, y - 1, MUZZLE - 9, 2, STONE); }
+    scene3(time, -0.10, 0.17, 0.98, "#62bdf5", "#e2f6ff", 81, 50, 24, 420);
+    range(time, speed);
+    guns(frame, newest);
+
+    // The wall, exactly as thick as the test thinks it is, in glass and timber.
+    shape3(BLOCK, WALL + THICK / 2, 52, 19, THICK, 26, 38, "#a8743f", GRAIN);
+    for i in 4 { shape3(BLOCK, WALL + THICK / 2, 52, 3 + i * 10.6, THICK + 0.8, 27, 2, "#c98f52", GRAIN); }
+    shape3(ROUND, WALL + THICK / 2, 52, 39, THICK + 3, 30, 3, "#ffd23c");
+
+    // The one hiding behind it.
+    push3(BODY + BODY_W / 2 + (if hurt { 2 } else { 0 }), 52, 0, 0.9, 0, if hurt { 0.2 } else { 0.0 }, 1.75);
+    bot3(if hurt { time * 40 } else { 0.0 }, if hurt { "#ff6b7d" } else { "#ffffff" });
+    pop3();
+    if hurt { for k in 5 { shape3(GEM, BODY + 6 + 9 * cos(k * 1.26 + time * 6), 58, 34 + 3 * sin(k * 1.26 + time * 6), 2.4, 2.4, 3, "#ffd23c", NEON, time * 5); } }
 
     for i in 8 {
         let k = newest - i;
@@ -76,31 +120,39 @@ export "tunneling" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
         let age = frame - k * EVERY;
         let fade = clamp(1.0 - (age - f.end) / 20.0, 0.0, 1.0);
         if fade <= 0 { continue; }
-        opacity(fade);
-        // A dot for every position the game actually tested.
+        let z = high(f.y);
+        // A ball for every position the game actually tested.
         for n in min(age, f.end) + 1 {
             let x = if n == f.end { f.end_x } else { f.x0 + n * speed };
             let was = f.x0 + (n - 1) * speed;
-            if n > 0 && swept { line(was, f.y, x, f.y, MAG); }
-            if n > 0 && n == f.skip { line(was, f.y, x, f.y, RED, 1, 1); }
             let through = f.skip >= 0 && n >= f.skip;
-            ell(x, f.y, 1, 1, if through { RED } else { WHITE });
+            if n > 0 && swept { rod3(was, 60, z, x, 60, z, 0.75 * fade, "#c04dff", NEON); }
+            if n > 0 && n == f.skip {
+                // The jump over the wall that nobody tested.
+                for d in 5 { shape3(BALL, was + (x - was) * (d + 0.5) / 5, 66, z, 1.1 * fade, 1.1 * fade, 1.1 * fade, "#ff2f4f", NEON); }
+            }
+            shape3(ROCK, x, 60, z, 4 * fade, 4 * fade, 4 * fade, if through { "#ff2f4f" } else { "#ffffff" });
         }
-        opacity(1);
-        if age == 0 { cross(MUZZLE, f.y, SUN, 3); }
+        if age < 3 { for d in 5 { shape3(ROCK, MUZZLE + 2 + age * 2, 52 + 4 * sin(d * 1.26) * (1 + age), z + 4 * cos(d * 1.26) * (1 + age) * 0.6, 3 - age, 3 - age, 3 - age, "#ffffff"); } }
         if age < f.end {
-            let x = f.x0 + age * speed;
-            rect(x - 2, f.y - 1, 4, 2, if f.skip >= 0 && age >= f.skip { RED } else { SUN });
-        } else if age - f.end < 4 && f.struck > 0 {
-            cross(f.end_x + HALF, f.y, if f.struck == 1 { WHITE } else { RED }, 4);
-            ell(f.end_x + HALF, f.y, 2, 2, if f.struck == 1 { GOLD } else { RED });
+            shape3(BALL, f.x0 + age * speed, 60, z, 5.4, 5.4, 5.4, if f.skip >= 0 && age >= f.skip { "#ff2f4f" } else { "#ffb01f" });
+        } else if age - f.end < 6 && f.struck > 0 {
+            let u = (age - f.end) / 6.0;
+            for d in 9 {
+                let a = d * 0.7;
+                let s = 3.2 * (1 - u);
+                shape3(ROCK, f.end_x - 9 * u * abs(cos(a * 2)), 60 + 8 * u * cos(a), z + 9 * u * sin(a), s, s, s, if f.struck == 1 { "#ffb01f" } else { "#ff2f4f" });
+            }
         }
     }
+    finish3();
     // The last eight finished shots: green if the wall stopped it, red if it got through.
+    round_rect(70, 3, 87, 9, 3, "rgba(28,34,82,0.90)");
+    label("LAST 8", 75, 5.5, "#c9d6ff", 4.2);
     for i in 8 {
         let k = newest - i;
         let f = flights[i];
         if k < 0 || frame - k * EVERY < f.end { continue; }
-        rect(153 - i * 5, 3, 4, 4, if f.struck == 1 { MOSS } else { RED });
+        round_rect(149.4 - i * 7.2, 5.2, 5, 4.6, 1.2, if f.struck == 1 { "#4fdc86" } else { "#ff4d62" });
     }
 }

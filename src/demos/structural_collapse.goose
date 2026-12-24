@@ -384,252 +384,140 @@ fn world_step() {
     tick += 1;
 }
 
-// ---- Teardown Daytime Coastal & 3D-Shaded Voxel Rendering ----
+// ---- drawing ----
 
-fn brick(x: i64, y: i64) -> const u8[:] {
-    let v = (x * 5 + y * 11 + (y / 2) * 3) % 4;
-    return if v == 0 { "#cc5d42" } else if v == 1 { "#b84e36" } else if v == 2 { "#d66b4c" } else { "#c2563c" };
-}
+// The street stands upright: row 0 is the top, and every block runs the full depth of the wall.
+let DEEP = 20.0;
+fn high(y: f64) -> f64 { (H - y) * CELL }
 
-fn concrete(x: i64, y: i64) -> const u8[:] {
-    let v = (x * 3 + y * 7) % 3;
-    return if v == 0 { "#d2d9e6" } else if v == 1 { "#c4ccd9" } else { "#dce2ee" };
-}
-
-fn paint_cell(x: f64, y: f64, kind: i64, gx: i64, gy: i64) {
-    // Crisp 3D-shaded Teardown voxel block: dark underside bevel, sunlit top-left rim, textured core!
-    let base_shadow = if kind == 2 { "#7c889e" } else { "#752c1e" };
-    let hi_rim = if kind == 2 { "#f2f6ff" } else { "#ed987b" };
-    let face = if kind == 2 { concrete(gx, gy) } else { brick(gx, gy) };
-    rect(x, y, CELL, CELL, base_shadow);
-    rect(x, y, CELL - 0.35, CELL - 0.35, hi_rim);
-    rect(x + 0.32, y + 0.32, CELL - 0.65, CELL - 0.65, face);
-}
-
-fn draw_coastal_backdrop(t: f64) {
-    // Bright sunlit Teardown Nordic coastal sky gradient!
-    grad_rect(0.0, 0.0, 160.0, 62.0, "#4c9beb", "#c9ebff");
-    additive(true);
-    opacity(0.65);
-    radial_glow(22.0, 14.0, 32.0, "#fff8d6", "#00000000");
-    additive(false);
-    opacity(1.0);
-    ell(22.0, 14.0, 5.2, 5.2, "#fffbe8");
-
-    // Soft sunlit daytime cumulus clouds drifting slowly.
-    for c in 4 {
-        let cx = ((c * 44.0 + t * (1.2 + (c % 2) * 0.5)) % 184.0) - 12.0;
-        let cy = 11.0 + (c % 3) * 8.5;
-        opacity(0.88);
-        ell(cx, cy, 13.0, 4.2, "#ffffff");
-        ell(cx - 7.0, cy + 1.2, 8.0, 3.2, "#f0f7ff");
-        ell(cx + 8.0, cy + 1.4, 9.0, 3.0, "#f0f7ff");
-        ell(cx + 2.0, cy - 2.2, 7.0, 3.6, "#ffffff");
-        opacity(1.0);
-    }
-
-    // Distant Nordic coastal hills & evergreen island silhouette.
-    tri(0.0, 62.0, 28.0, 48.0, 68.0, 62.0, "#6fa0bd");
-    tri(55.0, 62.0, 96.0, 45.0, 142.0, 62.0, "#5e91b0");
-    tri(120.0, 62.0, 154.0, 50.0, 160.0, 62.0, "#6fa0bd");
-
-    // Sunlit ocean horizon (y = 62..80) with sparkling surface sheen.
-    grad_rect(0.0, 62.0, 160.0, 18.0, "#2f89cf", "#1a5f99");
-    line_w(0.0, 62.2, 160.0, 62.2, "#d8f4ff", 0.9);
-    for k in 9 {
-        let wx = ((k * 19.0 + t * 2.5) % 156.0) + 2.0;
-        let wy = 65.0 + (k % 4) * 3.4;
-        opacity(0.45);
-        line_w(wx, wy, wx + 6.5, wy, "#d6f4ff", 0.6);
-    }
-    opacity(1.0);
-
-    // Coastal seawall terrace, emerald lawn & concrete foundation at GROUND (y = 80).
-    grad_rect(0.0, GROUND, 160.0, 20.0, "#75808f", "#48505e");
-    grad_rect(0.0, GROUND, 160.0, 4.2, "#58bd53", "#368a39");
-    rect(0.0, GROUND, 160.0, 1.1, "#98ed7e");
-    line_w(0.0, GROUND + 4.4, 160.0, GROUND + 4.4, "#9aa6b8", 0.8);
-    // Concrete retaining wall seams.
-    for k in 10 {
-        line_w(k * 16.0 + 6.0, GROUND + 4.6, k * 16.0 + 6.0, 100.0, "#3b424f", 0.7);
-    }
-}
-
-fn draw_back_apartment_cell(x: i64, y: i64) {
-    let sx = x * CELL;
-    let sy = y * CELL;
-    // Reflective sky-blue glass window bays & sunlit mullions inside the apartment towers!
-    let in_left = x >= 8 && x <= 21;
-    let in_right = x >= 42 && x <= 55;
-    var is_window = false;
-    if in_left && ((y >= 17 && y <= 19) || (y >= 24 && y <= 25)) && ((x >= 11 && x <= 13) || (x >= 16 && x <= 18) || x <= 9 || x >= 20) {
-        is_window = true;
-    }
-    if in_right && ((y >= 11 && y <= 13) || (y >= 18 && y <= 20) || (y >= 25 && y <= 27)) && ((x >= 45 && x <= 47) || (x >= 50 && x <= 52) || x <= 43 || x >= 54) {
-        is_window = true;
-    }
-    if is_window {
-        rect(sx, sy, CELL, CELL, "#4c6a85");
-        rect(sx + 0.2, sy + 0.2, CELL - 0.4, CELL - 0.4, if (x + y) % 3 == 0 { "#a8e6ff" } else { "#7cc6f0" });
-        // Crisp diagonal glass sky reflection!
-        line_w(sx + 0.3, sy + CELL - 0.3, sx + CELL - 0.3, sy + 0.3, "#e8f8ff", 0.45);
-    } else {
-        // Warm recessed Nordic apartment interior wall.
-        rect(sx, sy, CELL, CELL, "#586278");
-        rect(sx + 0.15, sy + 0.15, CELL - 0.3, CELL - 0.3, if y % 2 == 0 { "#6b748a" } else { "#626b80" });
-    }
-}
-
-fn draw_rooftop_vents() {
-    // Metallic rooftop HVAC vents & antenna that remain only while roof concrete cells are intact!
-    if solid[14 * W + 12] == 2 && solid[14 * W + 15] == 2 {
-        let rx = 12.0 * CELL;
-        let ry = 14.0 * CELL;
-        rect(rx, ry - 4.2, 8.5, 4.2, "#8c98ad");
-        rect(rx + 0.5, ry - 3.8, 7.5, 1.0, "#d4deed");
-        for v in 3 { line_w(rx + 1.5, ry - 2.4 + v * 0.85, rx + 7.0, ry - 2.4 + v * 0.85, "#4a5366", 0.45); }
-    }
-    if solid[8 * W + 45] == 2 && solid[8 * W + 49] == 2 {
-        let rx = 45.0 * CELL;
-        let ry = 8.0 * CELL;
-        rect(rx, ry - 5.0, 9.5, 5.0, "#7f8ca3");
-        rect(rx + 0.6, ry - 4.5, 8.3, 1.2, "#dce4f2");
-        rect(rx + 2.0, ry - 2.8, 5.5, 2.0, "#414a5c");
-        // Rooftop steel radio mast.
-        if solid[8 * W + 53] == 2 {
-            let ax = 53.5 * CELL;
-            line_w(ax, ry, ax, ry - 7.5, "#3a4254", 0.8);
-            line_w(ax - 2.2, ry - 5.5, ax + 2.2, ry - 5.5, "#6c7890", 0.6);
-            ell(ax, ry - 7.7, 0.8, 0.8, "#ff4d5e");
+// Draw a grid of blocks, two cells to a brick where two match. Odd rows start one cell later,
+// so the joints step sideways the way a bricklayer lays them.
+fn draw_blocks(grid: const u8[2048]&, dx: f64, dy: f64, show: bool, loose: bool) {
+    for y in H {
+        var x = 0;
+        while x < W {
+            let i = y * W + x;
+            let kind = grid[i];
+            if kind == 0 { x += 1; continue; }
+            var wide = 1;
+            if (x + y) % 2 == 0 && x + 1 < W { if grid[i + 1] == kind { wide = 2; } }
+            let shade = (x * 5 + y * 11 + (y / 2) * 3) % 4;
+            var c = if kind == 2 { if shade % 2 == 0 { "#f2ead8" } else { "#e6dcc6" } }
+                    else if shade == 0 { "#e2603f" } else if shade == 1 { "#cf5236" } else if shade == 2 { "#ee7350" } else { "#d95a3b" };
+            if show {
+                c = if !loose && tint[i] == 1 { if kind == 2 { "#c4e6ff" } else if shade % 2 == 0 { "#3f8fe8" } else { "#4f9ef0" } }
+                    else { if kind == 2 { "#ffc2cb" } else if shade % 2 == 0 { "#ff3f60" } else { "#f03356" } };
+            }
+            shape3(BLOCK, (x + dx + wide / 2.0) * CELL, 45, high(y + dy + 0.5), wide * CELL - 0.14, if kind == 2 { DEEP + 1.4 } else { DEEP }, CELL - 0.14, c, GRAIN);
+            x += wide;
         }
     }
+}
+
+var piece: u8[2048] = [0; 2048];
+
+fn draw_falling(b: i64, show: bool) {
+    // Put the piece back on an empty grid, at the place it broke off, and draw that grid lower down.
+    for i in CELLS { piece[i] = 0; }
+    for n in b_len[b] {
+        let at = b_start[b] + n;
+        piece[pool_y[at] * W + pool_x[at]] = pool_k[at];
+    }
+    draw_blocks(piece, round(b_dx[b]), b_dy[b], show, true);
+}
+
+fn crane(x: f64, y: f64, high: f64, t: f64) {
+    let swing = 0.25 * sin(t * 0.3 + x);
+    for i in 2 { rod3(x - 2 + i * 4, y, 0, x - 2 + i * 4, y, high, 0.6, "#ffc02e"); }
+    for i in 9 { rod3(x - 2, y, i * high / 9, x + 2, y, (i + 1) * high / 9, 0.4, "#ffc02e"); }
+    push3(x, y, high, swing);
+    shape3(ROUND, 0, 0, 1, 6, 5, 6, "#ffc02e");
+    rod3(-16, 0, 4, 44, 0, 4, 0.8, "#ffc02e");
+    rod3(0, 0, 12, 40, 0, 4, 0.3, "#5a6480");
+    rod3(0, 0, 12, -14, 0, 4, 0.3, "#5a6480");
+    rod3(0, 0, 2, 0, 0, 12, 0.6, "#ffc02e");
+    shape3(BLOCK, -14, 0, 1, 7, 4, 5, "#5a6480");
+    rod3(32, 0, 4, 32, 0, -14, 0.25, "#5a6480");
+    shape3(HEX, 32, 0, -15, 3, 3, 3, "#ff5a3c");
+    pop3();
+}
+
+fn harbour(t: f64) {
+    shape3(BLOCK, 80, -150, -8, 700, 260, 2, "#3fa7d8", WAVES);
+    shape3(BLOCK, 80, 40, -4, 420, 90, 8, "#c9b99a", GRAIN);
+    shape3(BLOCK, 80, 74, -3.8, 420, 24, 8, "#8b93a6", GRAIN);
+    for i in 14 { shape3(BLOCK, -30 + i * 17.0, 74, 0.3, 8, 1.2, 0.3, "#fff3d0"); }
+    shape3(BLOCK, 80, 62, 0.4, 420, 1.4, 1.4, "#e8dcc4");
+    for i in 8 { shape3(PEAK, -60 + i * 44.0, -260, -8, 90, 60, 40 + 40 * scenic_seed(i), if i % 2 == 0 { "#7fa6c8" } else { "#92b5d2" }); }
+    crane(-2, 0, 84, t);
+    crane(152, -14, 70, t + 9);
+    // A ship crossing behind.
+    let x = (t * 3 + 60) % 300.0 - 70;
+    push3(x, -70, -5 + 0.5 * sin(t));
+    shape3(ROUND, 0, 0, 3, 54, 12, 9, "#e2463c");
+    for i in 7 { shape3(BLOCK, -20 + i * 5.6, 0, 10 + (i % 3) * 2, 5, 9, 6 + (i % 3) * 4, ["#ffc02e", "#3fc0a0", "#5a7df0", "#ff8a4c"][i % 4]); }
+    shape3(ROUND, 21, 0, 14, 8, 9, 14, "#ffffff");
+    pop3();
+    for i in 5 {
+        let u = (scenic_seed(i) * 260 + t * 2) % 260.0 - 50;
+        for k in 3 { shape3(ROCK, u + k * 11.0, -180, 104 + 22 * scenic_seed(i + 5), 22 - 5 * abs(k - 1.0), 10, 10, "#ffffff"); }
+    }
+    // Cones and barriers keep people out.
+    for i in 9 { shape3(CONE, 4 + i * 19.0, 62, 2.4, 3, 3, 5, "#ff7a2e"); }
 }
 
 fn draw_world(show: bool, t: f64) {
-    draw_coastal_backdrop(t);
+    harbour(t);
+    draw_blocks(solid, 0, 0, show, false);
+    for b in MAXBODY { if b_on[b] == 1 { draw_falling(b, show); } }
 
-    // Subtle ground contact shadow beneath the two apartment towers.
-    opacity(0.28);
-    ell(37.0, GROUND + 0.8, 19.0, 2.2, "#1c2836");
-    ell(122.0, GROUND + 0.8, 19.0, 2.2, "#1c2836");
-    opacity(1.0);
-
-    // Interior walls & reflective sky-blue glass windows behind intact towers.
-    for y in H {
-        for x in W {
-            let i = y * W + x;
-            if back[i] != 0 && solid[i] == 0 {
-                draw_back_apartment_cell(x, y);
-            }
-        }
-    }
-
-    draw_rooftop_vents();
-
-    // Solid 3D-shaded terracotta brick & concrete voxel blocks.
-    for y in H {
-        for x in W {
-            let i = y * W + x;
-            if solid[i] != 0 {
-                paint_cell(x * CELL, y * CELL, solid[i], x, y);
-                if show && tint[i] == 1 {
-                    opacity(0.38);
-                    rect(x * CELL, y * CELL, CELL, CELL, "#29b6ff");
-                    opacity(1.0);
-                }
-            }
-        }
-    }
-
-    // Falling disconnected chunks tumbling smoothly!
-    for b in MAXBODY {
-        if b_on[b] == 0 { continue; }
-        let ox = round(b_dx[b]);
-        for n in b_len[b] {
-            let at = b_start[b] + n;
-            let px = (pool_x[at] + ox) * CELL;
-            let py = (pool_y[at] + b_dy[b]) * CELL;
-            // Subtle drop shadow behind detached falling chunk.
-            opacity(0.22);
-            rect(px + 0.8, py + 0.8, CELL, CELL, "#0b1220");
-            opacity(1.0);
-            paint_cell(px, py, pool_k[at], pool_x[at], pool_y[at]);
-            if show {
-                opacity(0.55);
-                rect(px, py, CELL, CELL, "#ff3b52");
-                opacity(1.0);
-            }
-        }
-    }
-
-    // Billowing volumetric demolition dust clouds & tumbling shaded voxel rubble chips!
+    // Chips and dust.
     for s in MAXSPARK {
-        if s_life[s] > 0.0 {
-            let u = clamp(s_life[s] / 1.1, 0.0, 1.0);
-            if s % 3 == 0 {
-                // Volumetric expanding dust puff!
-                let dr = 1.6 + (1.0 - u) * 4.5;
-                opacity(0.38 * u);
-                ell(s_x[s], s_y[s], dr, dr * 0.88, if s_k[s] == 2 { "#e4eaf2" } else { "#d9b49c" });
-                opacity(0.22 * u);
-                ell(s_x[s] - dr * 0.25, s_y[s] - dr * 0.25, dr * 0.65, dr * 0.6, "#ffffff");
-                opacity(1.0);
-            } else {
-                // Shaded tumbling voxel debris chip.
-                opacity(min(1.0, s_life[s] * 2.5));
-                rect(s_x[s], s_y[s], 1.7, 1.7, if s_k[s] == 2 { "#7c889e" } else { "#752c1e" });
-                rect(s_x[s], s_y[s], 1.25, 1.25, if s_k[s] == 2 { "#dce2ee" } else { "#d66b4c" });
-                opacity(1.0);
-            }
+        if s_life[s] <= 0 { continue; }
+        let u = clamp(s_life[s] / 1.1, 0.0, 1.0);
+        let y = 48 + 12 * sin(s * 2.4) * (1.2 - u);
+        let z = GROUND - s_y[s];
+        if s % 3 == 0 {
+            let d = (3 + (1 - u) * 9) * min(1.0, u * 3);
+            shape3(ROCK, s_x[s], y + 6, z + 2, d, d, d * 0.8, if s_k[s] == 2 { "#fff8ea" } else { "#ffd9c4" });
+        } else {
+            let d = 1.9 * min(1.0, s_life[s] * 2.5);
+            shape3(GEM, s_x[s], y + 8, z + 0.8, d * 1.4, d * 1.4, d * 1.4, if s_k[s] == 2 { "#f2ead8" } else { "#e2603f" }, 0, s + t * 6);
         }
     }
 
-    // Flying iron demolition cannonballs with fiery ember smoke trails.
     for p in 4 {
-        if p_on[p] == 1 {
-            let speed = max(1.0, hypot(p_vx[p], p_vy[p]));
-            let tx = p_x[p] - p_vx[p] / speed * 8.0;
-            let ty = p_y[p] - p_vy[p] / speed * 8.0;
-            opacity(0.55);
-            line_w(p_x[p], p_y[p], tx, ty, "#ff9e42", 2.4);
-            opacity(1.0);
-            ell(p_x[p], p_y[p], 2.2, 2.2, "#1b202e");
-            ell(p_x[p] - 0.6, p_y[p] - 0.6, 0.85, 0.85, "#c4d0e6");
+        if p_on[p] == 0 { continue; }
+        shape3(BALL, p_x[p], 45, GROUND - p_y[p], 6.4, 6.4, 6.4, "#3a4058", METAL);
+        let speed = max(1.0, hypot(p_vx[p], p_vy[p]));
+        for k in 6 {
+            let d = 3.6 - k * 0.5;
+            shape3(ROCK, p_x[p] - p_vx[p] / speed * (4 + k * 3), 45, GROUND - p_y[p] + p_vy[p] / speed * (4 + k * 3), d, d, d, if k < 3 { "#ffd45c" } else { "#ff8a3c" }, NEON);
         }
     }
-
-    // Dramatic Teardown impact blast flash, shockwave ring & expanding smoke burst!
     let age = tick * STEP - flash_t;
-    if age >= 0.0 && age < 0.42 {
-        let u = age / 0.42;
-        opacity((1.0 - u) * 0.55);
-        ell(flash_x, flash_y, 3.0 + u * 13.0, 2.6 + u * 11.5, "#e8dfd5");
-        if age < 0.25 {
-            let fu = age / 0.25;
-            additive(true);
-            opacity(1.0 - fu);
-            radial_glow(flash_x, flash_y, 7.0 + fu * 16.0, "#ffae38", "#00000000");
-            ring_w(flash_x, flash_y, 4.0 + fu * 18.0, "#fff2b0", 1.3);
-            additive(false);
+    if age >= 0 && age < 0.35 {
+        let u = age / 0.35;
+        for k in 12 {
+            let a = k * 0.52;
+            let d = 7 * (1 - u);
+            shape3(ROCK, flash_x + 15 * sqrt(u) * cos(a), 57, GROUND - flash_y + 15 * sqrt(u) * sin(a), d, d, d, if k % 2 == 0 { "#fff0a8" } else { "#ff8a3c" }, NEON, a);
         }
-        opacity(1.0);
     }
+    finish3();
 
-    // Crisp top-left status & connectivity legend pill.
-    opacity(0.82);
-    round_rect(3.0, 3.0, if show { 68.0 } else { 44.0 }, if show { 15.0 } else { 9.0 }, 1.8, "#0f1726");
-    opacity(1.0);
-    box(3.0, 3.0, if show { 68.0 } else { 44.0 }, if show { 15.0 } else { 9.0 }, "#7a94bd");
-    label(if check_on { "COLLAPSE ON" } else { "NO COLLAPSE" }, 6.0, 5.2, if check_on { "#6effb2" } else { "#ffb86b" }, 3.5);
+    round_rect(3, 3, if show { 92 } else { 45 }, 9.4, 3, "rgba(30,40,80,0.90)");
+    label(if check_on { "COLLAPSE ON" } else { "NO COLLAPSE" }, 7, 5.7, if check_on { "#8dffbe" } else { "#ffc07a" }, 4);
     if show {
-        rect(6.0, 12.2, 3.2, 3.2, "#29b6ff");
-        label("GROUNDED", 10.6, 12.0, "#cceaff", 3.1);
-        rect(43.0, 12.2, 3.2, 3.2, "#ff3b52");
-        label("LOOSE", 47.6, 12.0, "#ffb8c0", 3.1);
+        round_rect(46, 5.6, 4, 4, 1, "#2f9dff");
+        label("HELD", 52, 5.7, "#ffffff", 4);
+        round_rect(68, 5.6, 4, 4, 1, "#ff2f55");
+        label("LOOSE", 74, 5.7, "#ffffff", 4);
     }
 }
 
 export "structural-collapse" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
+    scene3(time, -0.16, 0.13, 0.96, "#4aa8f0", "#e4f6ff", 80, 45, 38, 440);
     check_on = toggle("check");
     let show = toggle("tint");
     if !ready { build_world(); ready = true; }
@@ -644,7 +532,7 @@ export "structural-collapse" fn draw(time: f64, dt: f64, px: f64, py: f64, hover
     // The pointer fires a ball at the height it is over, from the nearer side.
     if hover && tick * STEP - last_fire > 0.55 {
         last_fire = tick * STEP;
-        let row = clamp(floor(py / CELL) as i64, 0, H - 1);
+        let row = clamp(floor((GROUND - pick3(2, px, py, 55, true)) / CELL) as i64, 0, H - 1);
         fire(if px < 80.0 { 0 } else { 1 }, row);
     }
 

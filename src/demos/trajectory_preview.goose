@@ -144,118 +144,72 @@ fn step(ctrl: Pad) {
     }
 }
 
-// ---- Angry Birds sunny storybook painting ----
+// ---- drawing ----
 
-fn draw_cloud(x: f64, y: f64, s: f64) {
-    ell(x, y + 1.2 * s, 9.5 * s, 3.8 * s, "#d2ecff");
-    ell(x - 5.5 * s, y + 0.5 * s, 5.2 * s, 3.6 * s, "#ffffff");
-    ell(x + 5.2 * s, y + 0.6 * s, 5.6 * s, 3.7 * s, "#ffffff");
-    ell(x, y - 1.2 * s, 6.8 * s, 4.6 * s, "#ffffff");
-}
+// The garden stands upright: heights run up from the grass.
+fn high(y: f64) -> f64 { GROUND - y }
 
-fn draw_storybook_world(time: f64) {
-    // Bright sunny storybook sky gradient
-    grad_rect(0, 0, 160, GROUND, "#359bf5", "#bdeeff");
-    // Radiant warm sun in upper-right sky
-    additive(true);
-    radial_glow(138.0, 18.0, 22.0, "rgba(255,248,195,0.62)", "rgba(255,248,195,0.0)");
-    additive(false);
-    ell(138.0, 18.0, 6.2, 6.2, "#fff5b8");
-
-    // Fluffy storybook clouds drifting across the sky
-    let c1 = ((24.0 + time * 1.4) % 192.0) - 16.0;
-    let c2 = ((96.0 + time * 1.0) % 192.0) - 16.0;
-    let c3 = ((146.0 + time * 1.7) % 192.0) - 16.0;
-    draw_cloud(c1, 20.0, 1.15);
-    draw_cloud(c2, 14.0, 0.92);
-    draw_cloud(c3, 27.0, 0.78);
-
-    // Distant hazy blue-teal mountain silhouettes
-    ell(26.0, 82.0, 44.0, 26.0, "#7ec7de");
-    ell(92.0, 84.0, 54.0, 30.0, "#74bfd9");
-    ell(148.0, 82.0, 42.0, 24.0, "#7ec7de");
-
-    // Mid-ground lush sunlit rolling green hills
-    ell(34.0, 86.0, 56.0, 22.0, "#5ec248");
-    ell(34.0, 88.0, 52.0, 19.0, "#70d156");
-    ell(118.0, 87.0, 62.0, 24.0, "#54b540");
-    ell(118.0, 89.0, 58.0, 20.5, "#67c94f");
-
-    // Foreground meadow hills & cozy storybook bushes
-    ell(14.0, 90.0, 34.0, 14.0, "#439c31");
-    ell(76.0, 92.0, 46.0, 14.0, "#48a636");
-    ell(142.0, 90.0, 38.0, 14.0, "#439c31");
-
-    // Cute rounded bushes tucked along the grass horizon
-    ell(52.0, GROUND - 1.0, 5.5, 4.0, "#318526");
-    ell(56.0, GROUND - 0.5, 4.0, 3.0, "#45ab35");
-    ell(88.0, GROUND - 1.2, 6.2, 4.2, "#318526");
-    ell(92.5, GROUND - 0.6, 4.4, 3.2, "#45ab35");
-    ell(148.0, GROUND - 1.0, 6.0, 4.5, "#318526");
-    ell(144.0, GROUND - 0.5, 4.0, 3.0, "#45ab35");
-
-    // Rich storybook layered earth & lush overhanging grass turf
-    grad_rect(0, GROUND, 160, 100 - GROUND, "#7d4928", "#572f18");
-    // Embedded storybook soil pebbles & warm strata
-    rect(0, GROUND + 3.2, 160, 3.2, "#8f5530");
-    ell(18.0, GROUND + 10.5, 4.2, 2.2, "#693b20");
-    ell(62.0, GROUND + 11.5, 5.0, 2.4, "#693b20");
-    ell(105.0, GROUND + 9.5, 3.8, 1.9, "#693b20");
-    ell(138.0, GROUND + 12.0, 5.4, 2.2, "#693b20");
-    // Scalloped sunlit emerald grass lip
-    rect(0, GROUND - 0.5, 160, 3.4, "#3b9424");
-    rect(0, GROUND - 0.8, 160, 2.2, "#66d13d");
-    for g in 20 {
-        let gx = (g as f64) * 8.4 + 2.0;
-        ell(gx, GROUND + 2.4, 3.2, 1.4, "#3b9424");
+fn garden(t: f64) {
+    shape3(BLOCK, 80, 20, -4, 460, 220, 8, "#7ed05a", GRAIN);
+    shape3(BLOCK, 80, 74, -4.4, 460, 30, 9, "#8edb66", GRAIN);
+    for i in 7 { shape3(BALL, -30 + i * 38.0, -90, -8, 90, 50, 44 + 34 * scenic_seed(i), if i % 2 == 0 { "#58b356" } else { "#68c262" }); }
+    // A cottage, a fence and trees at the back.
+    lodge3(64, -14, 0, 2.4, "#ff6a4c");
+    for i in 26 { shape3(ROUND, -26 + i * 8.6, 12, 5, 3, 1.4, 11, "#ffffff"); }
+    shape3(BLOCK, 80, 11, 6.6, 240, 1, 1.6, "#ffffff");
+    for i in 7 { pine3(-20 + i * 34.0 + 9 * scenic_seed(i), -26 - 10 * scenic_seed(i + 4), 0, 2.2 + scenic_seed(i + 8)); }
+    for i in 30 {
+        let x = -10 + 180 * scenic_seed(i + 20);
+        let y = 64 + 24 * scenic_seed(i + 60);
+        shape3(GEM, x, y, 1, 0.5, 0.5, 3, "#4fa648");
+        shape3(ROCK, x, y, 2.6, 2.4, 2.4, 1.6, ["#ff7fb0", "#ffe05c", "#ffffff", "#a88cff"][i % 4]);
+    }
+    for i in 5 {
+        let x = (scenic_seed(i + 90) * 240 + t * 3) % 240.0 - 40;
+        for k in 3 { shape3(BALL, x + k * 10.0, -100, 88 + 16 * scenic_seed(i + 95), 18 - 4 * abs(k - 1.0), 10, 9, "#ffffff"); }
     }
 }
 
-fn draw_bird(x: f64, y: f64, ang: f64) {
-    let sh = 11.2;
-    let sw = sh * 0.9349;
-    draw_frame("sprites/owl.webp", 0, 0, 1, 1, x - sw * 0.5, y - sh * 0.5, sw, sh, false, ang);
+fn owl(x: f64, z: f64, turn: f64, flap: f64) {
+    push3(x, 52, z, 0, 0, turn, 1);
+    shape3(BALL, 0, 0, 0, 8.4, 8, 8, "#8a5bd6");
+    shape3(BALL, 0.6, 1.6, -1.2, 5.4, 5.4, 5, "#e0c8ff");
+    for i in 2 {
+        let y = i * 3.6 + 0.2;
+        shape3(BALL, 2 - i * 2.8 + 1.4, 3.6, 1.3, 3.2, 1.6, 3.4, "#ffffff");
+        shape3(BALL, 2.5 - i * 2.8 + 1.4, 4.3, 1.3, 1.5, 0.9, 1.8, "#2a1a40");
+        shape3(CONE, 2.4 - i * 4.4, 0.6, 4.6, 2.2, 2, 3, "#8a5bd6", 0, 0, 0, 0.5 - i);
+        shape3(BALL, -1.6, i * 7 - 3.6, 0.6, 5, 1.8, 3.4, "#7046bc", 0, 0, (i * 2 - 1.0) * flap);
+    }
+    shape3(CONE, 3.8, 3.4, -0.4, 1.8, 1.8, 2.6, "#ffb52e", 0, 0.7, 0, PI / 2 + 0.3);
+    pop3();
 }
 
-fn draw_piece(p: Piece, idx: i64, tumble: f64) {
-    save();
-    translate(p.x, p.y);
-    if w.hit {
-        let spin = (if idx % 2 == 0 { 1.0 } else { -1.0 }) * tumble * (1.8 + (idx as f64) * 0.5);
-        rotate(spin);
+fn raccoon(x: f64, z: f64, turn: f64, t: f64) {
+    push3(x, 50, z, 0, 0, turn, 1);
+    shape3(BALL, 0, 0, 0, 8, 7, 7.6, "#9aa3b5");
+    shape3(BALL, 0, 1.4, -1.4, 5.4, 5, 4.4, "#dfe5ee");
+    shape3(BALL, 0, 0, 6, 8.6, 7.4, 7, "#9aa3b5");
+    shape3(BALL, 0, 2.6, 6.2, 7.6, 3.2, 3, "#3c4254");
+    for i in 2 {
+        shape3(BALL, i * 3.4 - 1.7, 4, 6.4, 1.7, 1, 1.9, "#ffffff");
+        shape3(BALL, i * 3.4 - 1.9, 4.5, 6.4, 0.9, 0.6, 1.2, "#1a1c28");
+        shape3(CONE, i * 5.4 - 2.7, 0, 9.6, 2.8, 2, 3, "#3c4254");
     }
-    if p.kind == 0 {
-        if idx == 1 {
-            // Shimmering Angry Birds translucent ice/glass fortress block
-            round_rect(-4.6, -4.1, 9.2, 8.2, 1.1, "#2a6d8f");
-            round_rect(-4.0, -3.5, 8.0, 7.0, 0.7, "#8ce6ff");
-            opacity(0.65);
-            quad(-3.2, -3.1, -0.8, -3.1, -3.2, 0.6, -3.2, -1.6, "#ffffff");
-            quad(0.6, -3.1, 2.2, -3.1, -1.5, 3.1, -3.0, 3.1, "#e8fbff");
-            opacity(1.0);
-        } else {
-            // Detailed warm oak wooden plank crate with dark storybook outline & nail studs
-            round_rect(-4.8, -4.1, 9.6, 8.2, 1.0, "#3b200d");
-            round_rect(-4.1, -3.4, 8.2, 6.8, 0.6, "#c9863c");
-            // Top & bottom wooden cross-beams
-            rect(-4.1, -3.4, 8.2, 1.6, "#dea04e");
-            rect(-4.1, 1.8, 8.2, 1.6, "#a66929");
-            // Diagonal wooden brace
-            line_w(-3.4, -2.6, 3.4, 2.6, "#8c531e", 1.3);
-            line_w(-3.4, -2.6, 3.4, 2.6, "#e3aa56", 0.55);
-            // Tiny iron corner bolts
-            ell(-3.1, -2.5, 0.5, 0.5, "#3b200d");
-            ell(3.1, -2.5, 0.5, 0.5, "#3b200d");
-            ell(-3.1, 2.5, 0.5, 0.5, "#3b200d");
-            ell(3.1, 2.5, 0.5, 0.5, "#3b200d");
-        }
-    } else {
-        // Smug Angry Birds Green Pig sprite (natural aspect 1.0909)
-        let ph = 11.0;
-        let pw = ph * 1.0909;
-        draw_frame("sprites/bandit.webp", 0, 0, 1, 1, -pw * 0.5, -ph * 0.5, pw, ph, false, 0.0);
+    shape3(BALL, 0, 3.8, 4.8, 2.4, 2, 1.6, "#ffffff");
+    shape3(BALL, 0, 4.8, 5.2, 1, 0.8, 0.8, "#1a1c28");
+    for k in 4 { shape3(BALL, 4.6 + k * 1.5, -1, -1 + k * 1.3 + 0.5 * sin(t * 3), 3, 2.8, 2.8, if k % 2 == 0 { "#3c4254" } else { "#c2c9d6" }); }
+    pop3();
+}
+
+fn crate(x: f64, z: f64, turn: f64, i: i64) {
+    push3(x, 50, z, 0, 0, turn, 1);
+    shape3(BLOCK, 0, 0, 0, 8.6, 9.4, 7.6, if i == 1 { "#9fe3ff" } else { "#d99a55" }, if i == 1 { METAL } else { GRAIN });
+    for s in 2 {
+        shape3(BLOCK, 0, 4.6, s * 6.2 - 3.1, 9, 0.8, 1.4, if i == 1 { "#e8faff" } else { "#a86c34" });
+        shape3(BLOCK, s * 7.4 - 3.7, 4.6, 0, 1.4, 0.8, 7.8, if i == 1 { "#e8faff" } else { "#a86c34" });
     }
-    restore();
+    pop3();
 }
 
 export "trajectory-preview" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
@@ -266,34 +220,28 @@ export "trajectory-preview" fn draw(time: f64, dt: f64, px: f64, py: f64, hover:
     if reset { w = World {}; rebuild_tower(); }
     for i in steps { step(tick(replay(w))); }
 
-    draw_storybook_world(time);
+    scene3(time, 0.03, 0.14, 0.97, "#4fb4f5", "#dff5ff", 80, 50, 36, 440);
+    garden(time);
 
-    // Ground shadows beneath the slingshot base and the wooden fortress
-    ell(SLING_X, GROUND + 0.5, 6.5, 1.6, "rgba(25,52,18,0.42)");
-    if !w.hit {
-        ell(118.0, GROUND + 0.6, 10.0, 2.0, "rgba(25,52,18,0.42)");
-    }
-
-    // Slingshot geometry
+    // The slingshot: a forked branch, with a band from each prong to the pouch.
     let pull = 8.0 + 14.0 * w.pow;
     let pouch_x = SLING_X - cos(w.ang) * pull;
-    let pouch_y = SLING_Y + sin(w.ang) * pull;
+    let pouch_z = high(SLING_Y) - sin(w.ang) * pull;
     let held = !w.flying && w.landed < 0;
-
-    // Back fork of the sturdy wooden Y-slingshot & back taut rubber band (drawn behind the bird)
-    line_w(SLING_X + 0.6, SLING_Y + 4.5, SLING_X + 3.4, SLING_Y - 2.6, "#2e190b", 3.6);
-    line_w(SLING_X + 0.6, SLING_Y + 4.5, SLING_X + 3.4, SLING_Y - 2.6, "#784521", 2.2);
-    if held {
-        line_w(SLING_X + 3.4, SLING_Y - 2.2, pouch_x, pouch_y, "#2b1610", 2.2);
-        line_w(SLING_X + 3.4, SLING_Y - 2.2, pouch_x, pouch_y, "#4f2c22", 1.2);
+    let fork = high(SLING_Y);
+    rod3(SLING_X, 52, 0, SLING_X, 52, fork - 7, 2.1, "#9c6234", GRAIN);
+    for s in 2 {
+        let y = 46.5 + s * 11.0;
+        rod3(SLING_X, 52, fork - 8, SLING_X, y, fork + 3, 1.6, "#b0743f", GRAIN);
+        shape3(BALL, SLING_X, y, fork + 3.4, 3.8, 3.8, 3.8, "#ff6a4c");
+        if held { rod3(SLING_X, y, fork + 2, pouch_x - 2, 52 + (s * 2 - 1) * 2.4, pouch_z, 0.8, "#5a2a3a"); }
     }
+    if !held { rod3(SLING_X, 46.5, fork + 2, SLING_X, 57.5, fork + 2, 0.8, "#5a2a3a"); }
 
-    // Trajectory prediction dots (crisp dark-outlined pure white dots, or white-outlined red dots for wrong formula)
     if show {
         let s = w.pow * VMAX;
         var ghost = Ball { SLING_X, SLING_Y, s * cos(w.ang), -s * sin(w.ang) };
-        let total = count * EVERY;
-        for n in 1..total + 1 {
+        for n in 1..count * EVERY + 1 {
             var gx = 0.0;
             var gy = 0.0;
             if formula {
@@ -308,91 +256,48 @@ export "trajectory-preview" fn draw(time: f64, dt: f64, px: f64, py: f64, hover:
             }
             if gy > GROUND { break; }
             if n % EVERY == 0 {
-                let k = (n as f64) / (EVERY * count) as f64;
-                let r = 1.65 - 0.55 * k;
-                opacity(1.0 - 0.48 * k);
-                if formula {
-                    ell(gx, gy, r + 0.55, r + 0.55, "#ffffff");
-                    ell(gx, gy, r, r, "#ff3b52");
-                } else {
-                    ell(gx, gy, r + 0.55, r + 0.55, "rgba(18,32,58,0.52)");
-                    ell(gx, gy, r, r, "#ffffff");
-                }
+                let r = 3.3 - 1.3 * n / (EVERY * count);
+                shape3(ROCK, gx, 52, high(gy), r, r, r, if formula { "#ff3b52" } else { "#ffffff" }, if formula { 0.0 } else { NEON });
             }
         }
-        opacity(1.0);
     }
 
-    // Where the real bird actually flew (crisp blue rings)
-    for i in 0..w.trail_n {
-        let tx = w.trail[i * 2];
-        let ty = w.trail[i * 2 + 1];
-        opacity(0.88);
-        ring_w(tx, ty, 1.5, "#ffffff", 1.1);
-        ring_w(tx, ty, 1.5, "#2b82f6", 0.7);
-    }
-    opacity(1.0);
-
-    // Wooden-and-glass plank fortress & smug green raccoon
-    // Subtle decorative wooden side buttress struts flanking the tower while intact
-    if !w.hit {
-        round_rect(110.2, GROUND - 2.6, 15.6, 2.8, 0.7, "#3b200d");
-        round_rect(110.8, GROUND - 2.1, 14.4, 1.8, 0.5, "#b37332");
-    }
     let tumble = if w.hit { clamp(sim_time() - w.hit_t, 0.0, 2.0) } else { 0.0 };
-    for i in 4 { draw_piece(w.pieces[i], i, tumble); }
-
-    // Fluttering red Angry Bird feather puffs
+    for i in 4 {
+        let p = w.pieces[i];
+        // They spin while they fly and end flat on a side.
+        let turn = ease_in_out(clamp(tumble / 0.9, 0.0, 1.0)) * PI / 2 * (i + 1);
+        if p.kind == 1 { raccoon(p.x, high(p.y) + 0.4, if w.hit { turn } else { 0.05 * sin(time * 3) }, time); }
+        else { crate(p.x, high(p.y) - 4, turn, i); }
+    }
     for i in 16 {
         let f = w.feathers[i];
         if f.life > 0 {
-            save();
-            translate(f.x, f.y);
-            rotate(f.ang);
-            opacity(min(1.0, f.life * 1.4));
-            ell(0, 0, 1.8, 0.85, "#e62b38");
-            ell(0.5, -0.2, 0.9, 0.35, "#ff7a84");
-            restore();
+            let s = min(1.0, f.life * 1.4);
+            shape3(BALL, f.x, 54, high(f.y), 3.8 * s, 0.6, 1.8 * s, if i % 2 == 0 { "#8a5bd6" } else { "#e0c8ff" }, 0, 0, 0, f.ang);
         }
     }
-    opacity(1.0);
-
-    // The Angry Bird itself (held in leather pouch or soaring along its flight vector)
     if held {
-        // Leather pouch cupping behind the bird
-        ell(pouch_x - cos(w.ang) * 1.6, pouch_y + sin(w.ang) * 1.6, 2.7, 2.7, "#3d2214");
-        draw_bird(pouch_x, pouch_y, -w.ang * 0.45);
+        shape3(BALL, pouch_x - 2.4, 52, pouch_z, 5, 7, 7, "#7a4326");
+        owl(pouch_x, pouch_z, w.ang * 0.45, 0.1);
     } else {
-        let fly_ang = if w.flying { clamp(atan2(w.ball.vy, w.ball.vx), -1.2, 1.2) } else { 0.0 };
-        draw_bird(w.ball.x, w.ball.y, fly_ang);
+        let turn = if w.flying { -clamp(atan2(w.ball.vy, w.ball.vx), -1.2, 1.2) } else { 0.0 };
+        owl(w.ball.x, high(w.ball.y), turn, if w.flying { 0.7 * sin(time * 30) } else { 0.1 });
+    }
+    finish3();
+
+    // Where the owl actually flew.
+    for i in 0..w.trail_n {
+        let x = w.trail[i * 2];
+        let z = high(w.trail[i * 2 + 1]);
+        ring_w(screen3(0, x, 52, z), screen3(1, x, 52, z), 2.1, "#1f63d8", 0.9);
     }
 
-    // Front wooden Y-fork, trunk & front taut rubber band (drawn in front of the bird!)
-    if held {
-        line_w(SLING_X - 3.4, SLING_Y - 2.2, pouch_x, pouch_y, "#2b1610", 2.3);
-        line_w(SLING_X - 3.4, SLING_Y - 2.2, pouch_x, pouch_y, "#5c3327", 1.25);
-    } else {
-        // Relaxed snapped band hanging between the forks after launch
-        line_w(SLING_X - 3.4, SLING_Y - 2.2, SLING_X + 3.4, SLING_Y - 2.2, "#4f2c22", 1.2);
-    }
-    // Sturdy wooden trunk & front fork prong with dark storybook outline & wood grain highlight
-    line_w(SLING_X, GROUND - 0.5, SLING_X, SLING_Y + 4.5, "#2e190b", 4.4);
-    line_w(SLING_X, GROUND - 0.5, SLING_X, SLING_Y + 4.5, "#8f562a", 2.9);
-    line_w(SLING_X - 0.6, GROUND - 1.0, SLING_X - 0.6, SLING_Y + 4.5, "#ba7841", 0.85);
-    line_w(SLING_X - 0.6, SLING_Y + 4.5, SLING_X - 3.4, SLING_Y - 2.6, "#2e190b", 3.6);
-    line_w(SLING_X - 0.6, SLING_Y + 4.5, SLING_X - 3.4, SLING_Y - 2.6, "#9c5e2e", 2.2);
-    line_w(SLING_X - 1.0, SLING_Y + 4.0, SLING_X - 3.5, SLING_Y - 2.4, "#c7844a", 0.7);
-    // Cute grass tuft hugging the base of the slingshot
-    ell(SLING_X, GROUND - 0.2, 4.4, 1.8, "#56bd35");
-
-    // Crisp readable dark translucent HUD pills over the sunny sky
-    round_rect(2.5, 2.5, 36.5, 14.5, 3.0, "rgba(12,16,30,0.8)");
-    label("angle", 5.0, 4.4, "#dce6ff", 3.8);
-    label_number(w.ang * 180.0 / 3.14159265, 0, 35.5, 4.4, "#ffd447", 4.0, 2);
-    label("pull", 5.0, 10.4, "#dce6ff", 3.8);
-    label_number(w.pow * 100.0, 0, 35.5, 10.4, "#ffd447", 4.0, 2);
-
-    round_rect(76.0, 2.5, 81.5, 8.5, 3.0, "rgba(12,16,30,0.8)");
-    let note = if !show { "no preview" } else if formula { "formula, wrong gravity" } else { "same step as the flight" };
-    label(note, 154.5, 4.8, if formula { "#ff7b8a" } else { "#ffffff" }, 3.8, 2.0);
+    round_rect(3, 3, 64, 9.4, 3, "rgba(28,44,96,0.90)");
+    label("ANGLE", 7, 5.7, "#bfe0ff", 4);
+    label_number(w.ang * 180 / PI, 0, 33, 5.2, "#ffd84a", 5, 2);
+    label("PULL", 39, 5.7, "#bfe0ff", 4);
+    label_number(w.pow * 100, 0, 62, 5.2, "#ffd84a", 5, 2);
+    round_rect(87, 3, 70, 9.4, 3, if show && formula { "rgba(150,26,52,0.92)" } else { "rgba(28,44,96,0.90)" });
+    label(if !show { "NO PREVIEW" } else if formula { "WRONG GRAVITY" } else { "SAME STEP AS THE FLIGHT" }, 122, 5.7, "#ffffff", 4, 1);
 }

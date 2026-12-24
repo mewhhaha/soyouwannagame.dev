@@ -257,38 +257,67 @@ fn sim_tick(n: i64) {
 // ---- drawing ----
 
 // Near the goal is warm, far away is cold, in bands of five steps.
-let RAMP = ["#ffe66d", "#ffbe55", "#ff8f5a", "#ff6b78", "#e2509a", "#b94bb4", "#8a4fc4", "#6657c9",
-            "#4a68cc", "#3a7ac4", "#318bb5", "#2c98a4", "#289c93", "#259a88"];
+let RAMP = ["#ffe23d", "#ffb52e", "#ff8436", "#ff5a5f", "#f0479b", "#c44fd0", "#8f5bea", "#5f6cf0",
+            "#3f86f5", "#2aa6ee", "#22bfd8", "#22cdb4", "#3fd68c", "#6fdb6a"];
 
+// One flat arrow per cell: where a sheep standing here would walk.
 fn draw_field() {
     for i in CELLS {
-        if wall[i] == 1 { continue; }
-        let x = (i % GW) * TS;
-        let y = (i / GW) * TS;
-        if dist[i] < 0 { continue; }
-        let band = min(dist[i] / 5, 13);
-        opacity(0.6);
-        rect(x, y, TS, TS, RAMP[band]);
-        opacity(1.0);
-    }
-    // One arrow per cell: where a unit standing here would walk.
-    for i in CELLS {
         if wall[i] == 1 || dist[i] <= 0 { continue; }
-        let cx = (i % GW) * TS + TS / 2;
-        let cy = (i / GW) * TS + TS / 2;
-        let ax = fx[i];
-        let ay = fy[i];
-        let tx = cx + ax * 1.5;
-        let ty = cy + ay * 1.5;
-        line(cx - ax * 1.3, cy - ay * 1.3, tx, ty, "rgba(10,12,28,0.55)");
-        line(tx, ty, tx - ax * 1.0 - ay * 0.8, ty - ay * 1.0 + ax * 0.8, "rgba(10,12,28,0.55)");
-        line(tx, ty, tx - ax * 1.0 + ay * 0.8, ty - ay * 1.0 - ax * 0.8, "rgba(10,12,28,0.55)");
+        let x = (i % GW) * TS + TS / 2;
+        let y = (i / GW) * TS + TS / 2;
+        shape3(CONE, x, y, 0.4, 0.7, 2.5, 3.2, RAMP[min(dist[i] / 5, 13)], NEON, atan2(fy[i], fx[i]), 0, PI / 2);
     }
 }
 
-let UNIT = ["#f3f4ff", "#8ae2cf", "#ff9fc0", "#ffe08a"];
+// Hedges. Cells side by side in one row become one long block.
+fn hedges() {
+    for y in GH {
+        var x = 0;
+        while x < GW {
+            if wall[y * GW + x] == 0 { x += 1; continue; }
+            let from = x;
+            while x < GW {
+                if wall[y * GW + x] == 0 { break; }
+                x += 1;
+            }
+            let wide = (x - from) * TS;
+            shape3(ROUND, from * TS + wide / 2, y * TS + TS / 2, 2.4, wide + 0.4, TS + 0.8, 7 + (y % 2), if y % 2 == 0 { "#3d8f45" } else { "#46a04c" }, GRAIN);
+            // A flower here and there.
+            for k in (x - from) {
+                let seed = (y * GW + from + k) * 1.0;
+                if scenic_seed(seed) > 0.86 { shape3(ROCK, (from + k) * TS + 2, y * TS + 2.5, 6.6, 1.5, 1.5, 1.3, if scenic_seed(seed + 9) > 0.5 { "#ff8fc0" } else { "#fff3c4" }); }
+            }
+        }
+    }
+}
+
+fn sheep(i: i64, t: f64) {
+    let speed = hypot(vx[i], vy[i]);
+    let a = atan2(vy[i], vx[i]);
+    let hop = if speed > 3 { abs(sin(t * 9 + i)) * 0.9 } else { 0.0 };
+    let wool = if i % 17 == 3 { "#5a4a5c" } else if i % 5 == 1 { "#ffe9d2" } else { "#ffffff" };
+    shape3(ROCK, ux[i], uy[i], 1.7 + hop, 3.1, 2.5, 2.4, wool, 0, a);
+    shape3(GEM, ux[i] + 1.6 * cos(a), uy[i] + 1.6 * sin(a), 2.4 + hop, 1.5, 1.4, 1.7, "#3b2f42", 0, a);
+}
+
+// The shepherd stands on the goal with a crook, and rings a bell.
+fn shepherd(x: f64, y: f64, t: f64) {
+    for k in 2 {
+        let u = (t * 0.7 + k * 0.5) % 1.0;
+        hoop3(x, y, 0.5, 4 + 7 * u, 0.5 * (1 - u), "#ffffff", NEON);
+    }
+    push3(x, y, 0, PI / 2, 0, 0, 0.8);
+    scout3(sin(t * 3) * 0.2, "#3f6fd8", "#ffd35c", false);
+    shape3(DRUM, 0.3, 0, 14.6, 13, 13, 0.7, "#e8b45c", GRAIN);
+    shape3(CONE, 0.3, 0, 16.4, 8, 8, 3.6, "#e8b45c", GRAIN);
+    rod3(1, -5, 0, 1, -5, 15, 0.5, "#8a5a34");
+    hoop3(1, -5, 16, 1.5, 0.5, "#8a5a34");
+    pop3();
+}
 
 export "flow-field" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
+    scene3(time, 0, 1.12, 0.96, "#8ecdf0", "#d8f2d0", 80, 49, 0, 420);
     let t = time % LOOP;
     if last_time < 0.0 || t < last_time || t - last_time > 0.5 {
         restart();
@@ -301,8 +330,8 @@ export "flow-field" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     // The pointer moves the goal, or draws walls if that control is on.
     pointer_goal = -1;
     if hover {
-        let cx = floor(px / TS) as i64;
-        let cy = floor(py / TS) as i64;
+        let cx = floor(pick3(0, px, py, 0) / TS) as i64;
+        let cy = floor(pick3(1, px, py, 0) / TS) as i64;
         if toggle("draw") {
             for oy in -1..2 {
                 for ox in -1..2 {
@@ -321,30 +350,13 @@ export "flow-field" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
         }
     }
 
-    draw_image("bg/hull.webp");
-    rect(0, 0, W, H, "rgba(6,9,26,0.74)");
-    // Floor tiles in two shades.
-    for i in CELLS {
-        if wall[i] == 0 && ((i % GW) + (i / GW)) % 2 == 0 { rect((i % GW) * TS, (i / GW) * TS, TS, TS, "#17222c"); }
-    }
+    // A mown meadow, in stripes.
+    shape3(BLOCK, 80, 50, -4, 400, 260, 4, "#6fbf58", GRAIN);
+    for i in 10 { shape3(BLOCK, 8 + i * 16.0, 50, -1, 16, 100, 2, if i % 2 == 0 { "#86d068" } else { "#7cc760" }, GRAIN); }
+    for i in 8 { pine3(-14 + (i % 2) * 188 + 4 * scenic_seed(i), 4 + i * 12.0, 0, 1.6); }
+    hedges();
     if toggle("field") { draw_field(); }
-    for i in CELLS {
-        if wall[i] == 1 {
-            let x = (i % GW) * TS;
-            let y = (i / GW) * TS;
-            rect(x, y, TS, TS, "#3a4660");
-            if i >= GW && wall[i - GW] == 0 { rect(x, y, TS, 0.9, "#5b6a8c"); }
-            if i < CELLS - GW && wall[i + GW] == 0 { rect(x, y + TS - 1.0, TS, 1.0, "#262f44"); }
-        }
-    }
-    for i in n {
-        ell(ux[i], uy[i], 1.5, 1.5, "#0b1020");
-        ell(ux[i], uy[i], 1.1, 1.1, UNIT[i % 4]);
-    }
-    // The goal.
-    let gx = (goal_cell % GW) * TS + TS / 2;
-    let gy = (goal_cell / GW) * TS + TS / 2;
-    ring(gx, gy, 3.4, "#ffffff");
-    ring(gx, gy, 2.2, "#ffd447");
-    rect(gx - 0.5, gy - 1.5, 1.0, 3.0, "#ffd447");
+    for i in n { sheep(i, time); }
+    shepherd((goal_cell % GW) * TS + TS / 2, (goal_cell / GW) * TS + TS / 2, time);
+    finish3();
 }

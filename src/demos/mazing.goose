@@ -241,28 +241,73 @@ fn sim_tick(check: bool, gap: i64) {
 fn creep_x(i: i64) -> f64 { centre_x(cc[i]) + (centre_x(cn[i]) - centre_x(cc[i])) * cp[i] }
 fn creep_y(i: i64) -> f64 { centre_y(cc[i]) + (centre_y(cn[i]) - centre_y(cc[i])) * cp[i] }
 
-// Orthographic projection keeps the bases aligned to the hit-test grid.
-let STRETCH = 1.25;
-
+// A sugar cube with a pepper pot on top. The pot turns to the ant it fired at last.
 fn turret(c: i64, t: f64) {
     let x = centre_x(c);
-    let y = centre_y(c)*STRETCH;
+    let y = centre_y(c);
     let i = aim[c];
-    var a = t+0.27*c;
-    if i >= 0 && ticks-aim_age[c] < 3 && calive[i] == 1 {
+    var a = t + 0.27 * c;
+    if i >= 0 && ticks - aim_age[c] < 3 && calive[i] == 1 {
         let u = creep_x(i);
-        let v = creep_y(i)*STRETCH;
-        a = atan2(v-y,u-x);
-        let f = (ticks+c)%9/9.0;
-        rod3(x,y,3,u,v,1.5,0.12,"#ff8835",NEON);
-        shape3(BALL,mix_value(x,u,f),mix_value(y,v,f),3-1.5*f,1,1,1,"#fff675",NEON);
+        let v = creep_y(i);
+        a = atan2(v - y, u - x);
+        // A pinch of pepper on its way.
+        let f = (ticks + c) % 12 / 12.0;
+        for k in 2 {
+            let g = clamp(f - k * 0.12, 0.0, 1.0);
+            shape3(GEM, mix_value(x, u, g), mix_value(y, v, g), 7 - 5 * g + 6 * g * (1 - g), 0.9, 0.9, 0.9, "#4a2c2a");
+        }
     }
-    shape3(ROUND,x,y,0.7,4.92,6,1.6,"#23324c");
-    shape3(BLOCK,x,y,1.6,4.4,5.6,0.55,"#a2b3cd",METAL);
-    shape3(DRUM,x,y,2.2,3.8,3.8,1.1,"#224692");
-    shape3(BALL,x,y,2.9,3.15,3.15,2.3,"#508aff",METAL);
-    rod3(x,y,3,x+3*cos(a),y+3*sin(a),3,0.56,"#19213b");
-    shape3(BALL,x,y,4,1.6,1.6,0.6,"#8effff",NEON);
+    shape3(ROUND, x, y, 1.9, 4.7, 4.7, 3.8, "#ffffff");
+    push3(x, y, 4, a);
+    shape3(DRUM, 0, 0, 1.4, 3.2, 3.2, 2.8, if c / GW % 2 == 0 { "#2f8fe0" } else { "#28a3a0" });
+    shape3(ROCK, 0, 0, 3.2, 3, 3, 1.9, "#ffcf4a");
+    shape3(GEM, 1.8, 0, 2.2, 2, 1.1, 1.1, "#5a3a2a");
+    pop3();
+}
+
+fn ant(x: f64, y: f64, a: f64, t: f64) {
+    push3(x, y, 0, a, 0, 0, 0.95);
+    shape3(ROCK, -2.1, 0, 1.5, 2.9, 2.2, 2.2, "#7a1f28");
+    shape3(ROCK, 0, 0, 1.4, 1.7, 1.5, 1.5, "#a32c34");
+    shape3(ROCK, 1.7, 0, 1.7, 2.1, 2, 1.9, "#8f2530");
+    for e in 2 { shape3(GEM, 2.3, e * 1.2 - 0.6, 2.3, 0.7, 0.7, 0.9, "#ffffff"); }
+    for k in 3 {
+        for s in 2 {
+            let step = 0.5 * sin(t * 22 + k * 2 + s * PI);
+            shape3(GEM, k * 0.8 - 0.8 + step, s * 3.2 - 1.6, 0.8, 0.45, 2.6, 0.45, "#4a1420", 0, (k - 1.0) * (s * 2 - 1.0) * -0.5);
+        }
+    }
+    pop3();
+}
+
+fn cake(x: f64, y: f64, t: f64) {
+    push3(x, y, 0);
+    shape3(DRUM, 0, 0, 0.4, 17, 17, 0.8, "#dff1ff", METAL);
+    shape3(DRUM, 0, 0, 3, 13, 13, 4.6, "#ffb9d4");
+    shape3(DRUM, 0, 0, 5.6, 13.6, 13.6, 1.2, "#fff6ea");
+    shape3(DRUM, 0, 0, 8, 9, 9, 4, "#ffb9d4");
+    shape3(DRUM, 0, 0, 10.2, 9.6, 9.6, 1.2, "#fff6ea");
+    for k in 8 { shape3(ROCK, 5.4 * cos(k * PI / 4), 5.4 * sin(k * PI / 4), 6.8, 1.8, 1.8, 1.8, "#e8304a"); }
+    rod3(0, 0, 10, 0, 0, 14.6, 0.5, "#6fd0ff");
+    shape3(GEM, 0, 0, 16, 1.6, 1.6, 2.8 + 0.4 * sin(t * 17), "#ffd23c", NEON);
+    pop3();
+}
+
+fn picnic(t: f64) {
+    shape3(BLOCK, 85, 55, -4, 420, 260, 4, "#79c25c", GRAIN);
+    // Gingham: pale stripes one way, pale stripes the other, and a strong square where they cross.
+    shape3(BLOCK, 80, TOP + 42.5, -1, 168, 93, 2, "#fff8ee");
+    for i in 16 { shape3(BLOCK, 7.5 + i * 10.0, TOP + 42.5, -0.97, 5, 85, 2, "#ffc4bd"); }
+    for r in 8 { shape3(BLOCK, 80, TOP + 7.5 + r * 10.0, -0.96, 160, 5, 2, "#ffc4bd"); }
+    for r in 8 { for i in 16 { shape3(BLOCK, 7.5 + i * 10.0, TOP + 7.5 + r * 10.0, -0.92, 5, 5, 2, "#f58a86"); } }
+    for i in 26 {
+        let side = i % 2 * 2 - 1.0;
+        shape3(ROCK, 80 + side * (90 + 14 * scenic_seed(i)), 4 + 100 * scenic_seed(i + 40), 0.5, 4, 4, 5, if i % 3 == 0 { "#ffe45c" } else { "#5aa948" });
+    }
+    // The nest.
+    shape3(CONE, -8, centre_y(SPAWN), 2, 18, 18, 8, "#a5703f", GRAIN);
+    shape3(DRUM, -2.4, centre_y(SPAWN), 1.6, 5, 5, 3, "#3b2016");
 }
 
 export "mazing" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
@@ -274,87 +319,76 @@ export "mazing" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     let target = floor(t * 60.0) as i64;
     while ticks < target { sim_tick(check, gap); }
 
-    scene3(t,0,asin(1/STRETCH),1,"#233f32","#446142",80,50*STRETCH,0,100000);
-    shape3(BLOCK,80,60,-2,180,146,3,"#334d35",GRAIN);
-    for c in CELLS {
-        let x = centre_x(c);
-        let y = centre_y(c)*STRETCH;
-        let grass = if scenic_seed(c) < 0.55 { "#59823d" } else { "#638941" };
-        shape3(BLOCK,x,y,-0.6,4.95,6.17,1.2,grass,GRAIN);
-        if tower[c] == 1 { turret(c,t); }
-        else if c == SPAWN || c == EXIT {
-            shape3(DRUM,x,y,0.4,5,5,0.8,if c == SPAWN { "#ff5832" } else { "#49ffca" },NEON);
-        } else if scenic_seed(c+10) > 0.84 {
-            shape3(ROCK,x+1,y+1,0.3,1.8,1.6,1.1,"#a0b959");
-            shape3(ROCK,x,y-1,0.2,1.3,1.2,1.2,"#39823f");
-        }
-    }
+    scene3(time, 0, 1.08, 0.89, "#8fd0f5", "#d4f0c4", 81, 50, 0, 420);
+    picnic(time);
+    cake(167, centre_y(EXIT), time);
+    for c in CELLS { if tower[c] == 1 { turret(c, t); } }
 
-    // The route a creep from the entrance would take right now.
+    // The route an ant from the nest would take right now, laid out in crumbs.
     let has_path = dist[SPAWN] >= 0;
     if has_path && toggle("path") {
         var c = SPAWN;
         var walked = 0;
         while c != EXIT && walked < CELLS {
-            let x = centre_x(c);
-            let y = centre_y(c)*STRETCH;
-            shape3(BLOCK,x,y,0.19,4.98,6.22,0.35,"#c18a48",GRAIN);
-            shape3(DRUM,x,y,0.46,1.56,1.56,0.13,"#ffe575",NEON);
-            c = downhill(c);
+            let to = downhill(c);
+            let f = (time * 3) % 1.0;
+            shape3(ROCK, centre_x(c), centre_y(c), 1.2, 1.9, 1.9, 0.9, "#ffb52e", 0, c);
+            if walked % 6 == floor(time * 3) as i64 % 6 { shape3(ROCK, mix_value(centre_x(c), centre_x(to), f), mix_value(centre_y(c), centre_y(to), f), 1.4, 2.8, 2.8, 1.2, "#fff0a0", NEON); }
+            c = to;
             walked = walked + 1;
         }
     }
     for i in MAXC {
         if calive[i] == 0 { continue; }
-        let heading = atan2(centre_y(cn[i])-centre_y(cc[i]),centre_x(cn[i])-centre_x(cc[i]));
-        push3(creep_x(i),creep_y(i)*STRETCH,0.4,heading,0,0,0.43);
-        scout3(t*21+i,"#87132a","#ff4127",false);
-        pop3();
-    }
-    finish3();
-    for i in MAXC {
-        if calive[i] == 0 { continue; }
-        let x = creep_x(i);
-        let y = creep_y(i)-5;
-        rect(x-2.2,y,4.4,1,INK);
-        rect(x-2.2,y,4.4*chp[i]/12,0.78,"#6fffb0");
+        ant(creep_x(i), creep_y(i), atan2(centre_y(cn[i]) - centre_y(cc[i]), centre_x(cn[i]) - centre_x(cc[i])), t + i);
     }
 
     // The pointer shows what a tower here would do.
+    var verdict = 0;
     if hover {
-        let gx = floor(px / CS) as i64;
-        let gy = floor((py - TOP) / CS) as i64;
+        let gx = floor(pick3(0, px, py, 1) / CS) as i64;
+        let gy = floor((pick3(1, px, py, 1) - TOP) / CS) as i64;
         if gx >= 0 && gy >= 0 && gx < GW && gy < GH {
             let c = gy * GW + gx;
             if tower[c] == 0 && c != SPAWN && c != EXIT {
-                let ok = keeps_a_path(c);
+                verdict = if keeps_a_path(c) { 1 } else { 2 };
                 search(-1);
-                rect(gx*CS,TOP+gy*CS,CS,CS,if ok || !check { "rgba(95,224,160,0.6)" } else { "rgba(255,77,94,0.7)" });
-                label(if ok { "ok" } else { "blocks the path" }, clamp(px, 14.0, 146.0), py - 8.0, if ok { "#5fe0a0" } else { "#ff4d5e" }, 3.8, 1);
+                shape3(ROUND, centre_x(c), centre_y(c), 2.4, 5, 5, 4.6, if verdict == 1 { "#3fdc84" } else { "#ff4d5e" }, NEON);
             }
         }
     }
     // A tower that was refused.
-    if ticks - refused_tick < 180 && refused_cell >= 0 {
+    let refused = refused_cell >= 0 && ticks - refused_tick < 180;
+    if refused {
         let x = centre_x(refused_cell);
         let y = centre_y(refused_cell);
-        let k = 1.0 - (ticks - refused_tick) / 180.0;
-        opacity(0.4 + 0.6 * k);
-        rect(x - 2.6, y - 2.6, 5.2, 5.2, "rgba(255,77,94,0.5)");
-        line(x - 2.4, y - 2.4, x + 2.4, y + 2.4, "#ff4d5e");
-        line(x - 2.4, y + 2.4, x + 2.4, y - 2.4, "#ff4d5e");
-        opacity(1.0);
+        let lift = 3 + 1.4 * abs(sin(t * 6));
+        for s in 2 { rod3(x - 3.4, y - 3.4 + s * 6.8, lift, x + 3.4, y + 3.4 - s * 6.8, lift, 0.9, "#ff3d55", NEON); }
+    }
+    finish3();
+    for i in MAXC {
+        if calive[i] == 0 { continue; }
+        let x = screen3(0, creep_x(i), creep_y(i), 5);
+        let y = screen3(1, creep_x(i), creep_y(i), 5) - 1.6;
+        round_rect(x - 2.6, y, 5.2, 1.3, 0.6, "#3b2030");
+        round_rect(x - 2.4, y + 0.2, max(0.9, 4.8 * chp[i] / 12), 0.9, 0.4, "#5fe88c");
+    }
+    if verdict > 0 {
+        let wide = if verdict == 1 { 12.0 } else { 46.0 };
+        let x = clamp(px, wide / 2 + 2, 158 - wide / 2);
+        round_rect(x - wide / 2, py - 12, wide, 6.6, 2, if verdict == 1 { "#1f7a4c" } else { "#a3223a" });
+        label(if verdict == 1 { "ok" } else { "blocks the path" }, x, py - 10.8, "#ffffff", 4, 1);
     }
 
     // The numbers.
-    rect(0, 0, W, TOP - 1.0, "#0e1521");
-    label("PATH", 3, 2, "#8fa3bd", 3.8);
-    if has_path { label_number(dist[SPAWN], 0, 3, 6, "#6fe0c0", 6.0); } else { label("NONE", 3, 6, "#ff4d5e", 6.0); }
-    label(if check { "TOWER CHECK ON" } else { "TOWER CHECK OFF" }, 80, 2, if check { "#6fe0c0" } else { "#ff4d5e" }, 4.2, 1);
-    if !has_path { label("creeps are stuck", 80, 7, "#ff4d5e", 3.8, 1); }
-    else if ticks - refused_tick < 180 { label("refused: it would seal the path", 80, 7, "#ffb3ba", 3.6, 1); }
-    label("through", 157, 2, "#8fa3bd", 3.4, 2);
-    label_number(escaped, 0, 157, 6, "#ff7a5c", 5.0, 2);
-    label("stopped", 120, 2, "#8fa3bd", 3.4, 2);
-    label_number(defeated, 0, 120, 6, "#ffe28a", 5.0, 2);
+    round_rect(3, 3, 154, 9.4, 3, "rgba(70,28,48,0.92)");
+    label("PATH", 8, 5.6, "#ffc9b8", 4.2);
+    if has_path { label_number(dist[SPAWN], 0, 21, 4.9, "#ffd35c", 5.6); } else { label("NONE", 21, 4.9, "#ff8b96", 5.6); }
+    let alert = !has_path || refused;
+    label(if !has_path { "THE ANTS ARE STUCK" } else if refused { "REFUSED: SEALS THE PATH" } else if check { "TOWER CHECK ON" } else { "TOWER CHECK OFF" },
+          72, 5.6, if alert { "#ff9aa6" } else if check { "#9ff0c0" } else { "#ffb070" }, 4, 1);
+    label("SNEEZED", 109, 5.8, "#ffc9b8", 3.6);
+    label_number(defeated, 0, 131, 5.2, "#ffffff", 5, 2);
+    label("ATE", 137, 5.8, "#ffc9b8", 3.6);
+    label_number(escaped, 0, 153, 5.2, "#ffffff", 5, 2);
 }
