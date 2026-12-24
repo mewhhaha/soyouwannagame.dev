@@ -87,7 +87,7 @@ export "thrust-vector" fn draw(t: f64, dt: f64, px: f64, py: f64, hover: bool) {
         vy += (sin(h) * power + 10) * dtick;
         x += vx * dtick;
         y += vy * dtick;
-        if i % 6 == 0 { shape3(BALL, x, 50, high(y), 1.5, 1.5, 1.5, "#fff3b8", NEON); }
+        if i % 6 == 0 { shape3(ROCK, x, 50, high(y), 1.5, 1.5, 1.5, "#fff3b8", NEON); }
     }
     let z = high(y);
     push3(x, 50, z, 0, 0, h, 1);
