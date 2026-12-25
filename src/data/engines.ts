@@ -2710,4 +2710,106 @@ export const ENGINES: Record<string, EngineDocs> = {
     godot: [["Area2D", gc("area2d")]],
     unity: [["Physics2D.OverlapCircle", us("Physics2D.OverlapCircle")]],
   },
+  "posture-health": {
+    note: "Play the walk as the base and blend the hurt poses over it, with the health as the blend amount. In Godot use a blend space or an add node in an AnimationTree. In Unity use a blend tree or a second animator layer with a mask for the arm.",
+    godot: [["AnimationTree", gc("animationtree")]],
+    unity: [
+      ["Animator.SetFloat", us("Animator.SetFloat")],
+      ["Animator", us("Animator")],
+    ],
+  },
+  "ammo-on-the-gun": {
+    note: "Give the magazine one child object for each round and hide them from the front. For the digits, draw a small interface into a texture and put that on the gun. In Unity a world-space canvas works too.",
+    godot: [
+      ["SubViewport", gc("subviewport")],
+      ["MultiMesh", gc("multimesh")],
+    ],
+    unity: [
+      ["Canvas", um("class-Canvas")],
+      ["RenderTexture", us("RenderTexture")],
+    ],
+  },
+  "paper-map": {
+    note: "Make the map and the hands children of the camera and raise them with a short animation. If the map has to change, draw it into a texture. Leave the time scale alone, because the world should keep moving.",
+    godot: [
+      ["Camera3D", gc("camera3d")],
+      ["SubViewport", gc("subviewport")],
+      ["Tween", gc("tween")],
+    ],
+    unity: [
+      ["Transform.SetParent", us("Transform.SetParent")],
+      ["Camera.targetTexture", us("Camera-targetTexture")],
+    ],
+  },
+  "fading-campfire": {
+    note: "Keep the fuel in one script. Each frame, use it to set the range and brightness of the light, the size of the particles and the distance the creatures keep.",
+    godot: [
+      ["Light3D", gc("light3d")],
+      ["GPUParticles3D", gc("gpuparticles3d")],
+    ],
+    unity: [
+      ["Light", us("Light")],
+      ["ParticleSystem", us("ParticleSystem")],
+    ],
+  },
+  "coin-trail": {
+    note: "Write a small editor script that places the coins from the player's own speed, jump and gravity, and run it again when one of them changes. Don't place them by hand.",
+    godot: [
+      ["Curve2D", gc("curve2d")],
+      ["PackedScene.instantiate", gc("packedscene", "method-instantiate")],
+    ],
+    unity: [
+      ["Object.Instantiate", us("Object.Instantiate")],
+      ["Physics2D.gravity", us("Physics2D-gravity")],
+    ],
+  },
+  "climbable-colour": {
+    note: "Give the useful objects a shader with a mark amount from 0 to 1, and work it out from the distance to the player. Sending the player's position to the shader lets the shader do it for every object at once.",
+    godot: [["ShaderMaterial", gc("shadermaterial")], SPATIAL_SHADERS],
+    unity: [["Material.SetVector", us("Material.SetVector")], SHADER_GRAPH],
+  },
+  "character-glance": {
+    note: "Find the targets with a sphere check, then turn the head bone after the animation has run, with a limit on the angle. Turn the eyes separately and faster.",
+    godot: [
+      ["Area3D", gc("area3d")],
+      ["AnimationTree", gc("animationtree")],
+    ],
+    unity: [
+      ["Physics.OverlapSphere", us("Physics.OverlapSphere")],
+      ["Quaternion.Slerp", us("Quaternion.Slerp")],
+    ],
+  },
+  "trap-demonstration": {
+    note: "Let the trap react to anything that enters its trigger, not only to the player. Then the one who goes first needs no special code. Move it along the path by the player's position plus a distance.",
+    godot: [
+      ["Area3D", gc("area3d")],
+      ["AnimatableBody2D", gc("animatablebody2d")],
+    ],
+    unity: [
+      ["OnTriggerEnter", us("MonoBehaviour.OnTriggerEnter")],
+      ["Vector3.MoveTowards", us("Vector3.MoveTowards")],
+    ],
+  },
+  "scorch-marks": {
+    note: "Put decals on the floor and set their size from the same number as the hazard's trigger. For marks that appear during play, draw into a texture that the floor shader reads.",
+    godot: [
+      ["Decal", gc("decal")],
+      ["Area3D", gc("area3d")],
+    ],
+    unity: [
+      ["Texture2D.SetPixels", us("Texture2D.SetPixels")],
+      ["OnTriggerEnter", us("MonoBehaviour.OnTriggerEnter")],
+    ],
+  },
+  "safe-first-try": {
+    note: "Not an engine feature. Make the crumbling stone one scene or prefab, so that it looks and behaves the same in every room. It waits after the first touch, turns off its collision, falls and comes back.",
+    godot: [
+      ["Timer", gc("timer")],
+      ["CollisionShape2D.disabled", gc("collisionshape2d", "property-disabled")],
+    ],
+    unity: [
+      ["WaitForSeconds", us("WaitForSeconds")],
+      ["Behaviour.enabled", us("Behaviour-enabled")],
+    ],
+  },
 };

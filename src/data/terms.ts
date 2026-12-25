@@ -6166,6 +6166,221 @@ export const TERMS: Term[] = [
       range("camera", "Camera turn", -12, 12, 1, 0),
     ],
   },
+  {
+    id: "posture-health",
+    name: "Health in the posture",
+    problem: "Show how hurt the hero is without a health bar",
+    area: "motion",
+    game: "The Getaway",
+    play: "X to take a hit, Space to drink a potion",
+    aka: ["Diegetic health", "Injured walk", "Limping animation", "HUD-less health"],
+    kw: "diegetic ui interface hud hudless no hud immersion subtle teach convey show don't tell feedback readability health bar hurt injured wounded limp limping walk animation blend additive layer pose damage state Resident Evil Dead Space",
+    short:
+      "Three hits change the walk. A hand goes to the side, the chest tips forward and one leg starts to limp, so you know the health without reading a number.",
+    body: "The Getaway has no health bar. The blood shows on the character instead, and you rest against a wall to recover. This is how you build it. Keep the health as a normal number, then turn it into two others. The first, how sore the body is, starts early and puts a hand on the wound. The second, how lame it is, starts later and spares one leg. Each one blends a pose on top of the walk instead of switching to a new animation, so any amount in between works. The limp itself is a matter of timing. The bad foot stays on the ground for a shorter time, and the body drops onto the good leg. Slow the walk by the same amount, or the feet will slide. Players can't tell 40 from 50 this way, only fine, hurt and nearly dead. That is often all they need, as long as each stage looks different from behind and from far away. Begin the change early. A limp that only starts at the last hit tells the player nothing they can still use. If exact numbers matter, as in a game about sums, use a bar.",
+    prompt:
+      "Turn on the health bar and guess the number from the walk before you look. Then set Starts showing at to 20. How many hits does the player take before anything looks wrong?",
+    controls: [
+      toggle("body", "Show it in the walk"),
+      toggle("bar", "Health bar", false),
+      range("start", "Starts showing at", 20, 95, 5, 70),
+    ],
+    related: ["health-bar-ghost", "hurt-vignette", "last-sliver-health", "ammo-on-the-gun", "idle-life"],
+  },
+  {
+    id: "ammo-on-the-gun",
+    name: "Ammo on the gun",
+    problem: "Let players count their bullets by looking at the gun",
+    area: "collision",
+    game: "Halo: Combat Evolved",
+    play: "← → ↑ ↓ to aim, X to shoot, Space to reload",
+    aka: ["Diegetic ammo counter", "See-through magazine", "Weapon display", "In-world counter"],
+    kw: "diegetic ui interface hud hudless no hud immersion subtle teach convey show don't tell feedback readability ammo ammunition bullets rounds magazine clip counter display reload weapon gun shooter fps first person Halo Metro Dead Space",
+    short:
+      "The rounds sit in a clear magazine and move up with each shot. When a few are left they turn red, right next to the place you are already looking.",
+    body: "In Halo the assault rifle has a small screen on its back that counts the rounds. The number is part of the gun, so the eye finds it without leaving the fight. This is how you build it. The magazine holds one model for each round. After a shot, take one away and let the others slide up to the chamber over a few frames, pushed by a spring you can see. That movement matters as much as the number, because it is noticed at the edge of the eye. The digits are a small panel stuck to the gun. Draw them last or into a texture, so that they stay sharp. When a quarter of the rounds are left, change their colour. A warning on the gun beats one in the corner, because the player's eyes are on the target, a short way from the gun and a long way from the corner. There are limits. Thirty rounds are too many to count, so show a level for those and not single rounds. A player with poor sight may want the plain number too, so keep it as an option. And when the gun is empty, make it click. That sound explains the problem by itself.",
+    prompt:
+      "Turn off the clear magazine and the screen on the gun, and watch when the reload happens. Then turn on only the number in the corner. Where do your eyes go?",
+    controls: [
+      toggle("clear", "Clear magazine"),
+      toggle("screen", "Screen on the gun"),
+      toggle("warn", "Last rounds turn red"),
+      toggle("corner", "Number in the corner", false),
+      range("size", "Rounds", 6, 20, 2, 12),
+    ],
+    related: ["gun-feel", "active-reload", "recoil-pattern", "hologram", "posture-health"],
+  },
+  {
+    id: "paper-map",
+    name: "The map in your hands",
+    problem: "Make reading the map something the hero does",
+    area: "camera",
+    game: "Far Cry 2",
+    play: "← → to turn, ↑ to walk, hold X to read the map",
+    aka: ["Diegetic map", "Held map", "In-world map", "Paper map"],
+    kw: "diegetic ui interface hud hudless no hud immersion subtle teach convey show don't tell feedback readability map paper compass navigation landmark orientation first person hold exploration pause menu Firewatch Metro Miasmata",
+    short:
+      "The map is a sheet of paper that you lift in front of your face. It covers the view, and the wolf does not wait while you read.",
+    body: "In Far Cry 2 the map is a thing the character holds up, and the world keeps going behind it. That changes what a map is. Opening it becomes a small risk, so players stop somewhere safe, take a look and remember the way. This is how you build it. The map is a model attached to the camera, with the hands as part of it. Lift it with a short movement, and slow the walk while it is up. Don't pause anything. Leave a strip of the view free above the paper, because the best way to use a map is to look up and compare. That only works if the world has landmarks that are easy to tell apart, drawn on the map the way they look from the ground: a striped tower, a red roof, a ring of stones. Now you can leave out the dot that says you are here. Finding yourself becomes the game, and it feels good. But it is hard for some players, so offer the dot as an option. In a fast game where the map is opened every few seconds, a held map soon gets annoying. Use a normal one there.",
+    prompt:
+      "Find yourself on the map with You are here turned off, by matching the tower, the lodge and the lake. Then turn on Pause while reading. What happens to the wolf, and to the tension?",
+    controls: [
+      toggle("here", "You are here", false),
+      toggle("pause", "Pause while reading", false),
+      range("size", "Size of the map", 0.7, 1.3, 0.1, 1),
+    ],
+    related: ["fog-of-war", "lock-before-key", "raycast-walls", "hologram", "character-glance"],
+  },
+  {
+    id: "fading-campfire",
+    name: "The fire is the timer",
+    problem: "Show time running out without a clock",
+    area: "light",
+    game: "Don't Starve",
+    play: "← → ↑ ↓ to walk. Fetch a log and carry it to the fire",
+    aka: ["Diegetic timer", "Burning fuel", "Light as safety", "World-space countdown"],
+    kw: "diegetic ui interface hud hudless no hud immersion subtle teach convey show don't tell feedback readability timer countdown clock time fuel fire campfire flame light radius night dark survival resource burn log candle torch Don't Starve",
+    short:
+      "The flame gets lower, the light shrinks and the eyes in the dark come closer. Nobody needs a clock to know that it is time to fetch wood.",
+    body: "In Don't Starve a campfire burns down through the night, and its size tells you how long it has left. This is how you build it. The fuel is one number that goes down. Use it for as many things as you can: the height of the flame, how far the light reaches, how many sparks fly and how close the creatures dare to come. Each one is weak alone, and together they are hard to miss. It works because the sign and the danger are the same thing. The player is not told that the light keeps them safe. They see the edge of it move toward them. Start the change early and keep it steady, so that a quick look is enough to guess the time left. Then leave enough time for the walk: the light should still be safe when the player notices, long enough to reach a log and get back. A flame that looks the same until it dies is the worst version, because the rule is there but nobody can see it. The same idea works with a candle, a rising tide or a sinking sun. If the player has to plan to the second, add a clock.",
+    prompt:
+      "Turn off Fire shows its fuel and watch when the walk for wood begins. Then make the fire burn faster. At what speed is there no longer time for the walk?",
+    controls: [
+      toggle("shows", "Fire shows its fuel"),
+      toggle("bar", "Fuel bar", false),
+      range("burn", "Seconds of fuel", 8, 30, 1, 14),
+    ],
+    related: ["light-gem", "day-night-tint", "doom-fire", "climb-stamina", "posture-health"],
+  },
+  {
+    id: "coin-trail",
+    name: "Coins that show the jump",
+    problem: "Teach a jump with the coins above the gap",
+    area: "platformer",
+    game: "Donkey Kong Country",
+    play: "← → to run, Space to jump",
+    aka: ["Breadcrumbs", "Collectible trail", "Jump arc coins", "Guiding pickups"],
+    kw: "diegetic ui interface hud hudless no hud immersion subtle teach convey show don't tell feedback readability coins coin banana bananas collectible pickup trail breadcrumb guide path arc parabola jump gap level design platformer Mario Sonic",
+    short:
+      "Each coin sits where you will be a moment after the jump. Follow them, and you take off at the right place and land on the other side.",
+    body: "Donkey Kong Country hangs its bananas along the way it wants you to go, over gaps and into barrels. Players follow them because they want the bananas, and learn the route on the way. This is how you build it. Don't place the coins by eye. Take the running speed, the jump speed and the gravity from the player code, and work out where the player is at even steps of time after leaving the ground. Put a coin at each place, at chest height. The first coin of the curve then marks the spot to jump from, and the last one the landing. Because the numbers are shared, a change to the jump moves every coin with it, and the trail never lies. The spacing says something too. Coins at even steps of time spread out where the player falls fast. Keep the trail honest: if coins ever lead into a pit, players stop trusting all of them. That trust is what lets you use a single coin later, at the edge of the screen, to hint at a secret. And don't put a trail on every jump, or the player follows coins and never looks at the level.",
+    prompt:
+      "Turn off Coins follow the jump. The replay now guesses where to jump. Then change the jump height and watch the coins move to fit it.",
+    controls: [
+      toggle("arc", "Coins follow the jump"),
+      toggle("trace", "Show the jump", false),
+      range("leap", "Jump height", 24, 36, 1, 27),
+    ],
+    related: ["trajectory-preview", "pickup-feedback", "fall-gravity", "safe-first-try", "climbable-colour"],
+  },
+  {
+    id: "climbable-colour",
+    name: "One colour for the way on",
+    problem: "Mark what can be climbed without an arrow",
+    area: "tiles",
+    game: "Mirror's Edge",
+    aka: ["Runner Vision", "Yellow paint", "Affordance colour", "Signposting"],
+    kw: "diegetic ui interface hud hudless no hud immersion subtle teach convey show don't tell feedback readability colour color red yellow paint climb climbable ledge pipe signpost affordance path route parkour environment art readability Mirror's Edge Uncharted",
+    short:
+      "In a white city, red means one thing: you can use this. It fades in as the runner comes near, so the way on is clear and the rest stays a city.",
+    body: "Mirror's Edge calls it Runner Vision. In a mostly white city, the pipes, planks and doors that help you turn red as you get near them. This is how you build it. First pick a colour and take it away from everything else in the level, because a sign only works if nothing else looks like it. Then blend each useful object from its normal colour to the sign colour by its distance to the player. Start early enough that nobody has to stop, and late enough that only the next step or two is lit. Think of the reach as the number of seconds before the player gets there, so a faster hero needs a longer one. The rule must hold every time. If a red pipe can't be climbed even once, the player starts to test every red thing, and the colour means nothing. The same goes the other way, for something useful that is not red. A sign colour that covers everything looks like spilled paint, which is what people complain about in some games. Shape, light and wear can say it more quietly. Some players see red poorly, so make the marked things brighter or darker as well.",
+    prompt:
+      "Turn the colour off and count the stops. Then turn on Paint useless things red. Is that better or worse than no colour at all?",
+    controls: [
+      toggle("colour", "Mark the way on"),
+      toggle("lies", "Paint useless things red", false),
+      range("reach", "Fades in from", 15, 90, 5, 46),
+    ],
+    related: ["ledge-grab", "climb-stamina", "coin-trail", "lock-before-key", "xray-silhouette"],
+  },
+  {
+    id: "character-glance",
+    name: "The hero looks at it",
+    problem: "Point at a secret with the hero's eyes",
+    area: "camera",
+    game: "The Legend of Zelda: The Wind Waker",
+    play: "← → ↑ ↓ to walk, X to search",
+    aka: ["Head look", "Look-at IK", "Gaze cue", "Points of interest"],
+    kw: "diegetic ui interface hud hudless no hud immersion subtle teach convey show don't tell feedback readability look at gaze eyes head turn glance point of interest secret hint clue look-at ik aim constraint hidden treasure Wind Waker Zelda",
+    short:
+      "Watch the head, not the walls. The hero glances at a jar, a loose brick and a patch of earth as they pass, and that is the only hint you get.",
+    body: "In The Wind Waker, Link's big eyes rest on things that matter and stay on them while he moves. A player who watches the face finds secrets that others walk past. This is how you build it. Give each interesting thing a point in the world. Every frame, find the nearest one that is close enough and not behind the hero's back. Turn the eyes to it first, then let the head follow more slowly. The body only joins when the hero stands still. That order is what makes it look alive, and it is how people do it. A neck can't turn all the way, so stop the head at about the shoulder and let the eyes do the rest. Give the thing being looked at a small bonus, or the eyes will jump between two that are equally far away. When something has been found, take its point away. A look that keeps going back to an empty jar is a lie. The hint is easy to miss, and that is its charm, so use it for extras and not for the only way forward. It needs a camera that shows the face, so it can't work in first person.",
+    prompt:
+      "Turn off Eyes find things. The hero walks the same yard and finds nothing. Turn it on again and set How far they notice to its lowest value. What is missed now?",
+    controls: [
+      toggle("look", "Eyes find things"),
+      toggle("line", "Show the look", false),
+      range("range", "How far they notice", 20, 90, 5, 60),
+    ],
+    related: ["idle-life", "independent-upper-body", "vision-cone", "lock-before-key", "paper-map"],
+  },
+  {
+    id: "trap-demonstration",
+    name: "Someone else goes first",
+    problem: "Teach a trap without hurting the player",
+    area: "top-down",
+    game: "Half-Life 2",
+    play: "← → to walk",
+    aka: ["Demonstration", "Teaching by example", "Sacrificial example", "Scripted introduction"],
+    kw: "diegetic ui interface hud hudless no hud immersion subtle teach convey show don't tell feedback readability trap crusher stomper pressure plate teach demonstrate tutorial introduce hazard enemy example fair death level design barnacle Half-Life Mario Thwomp",
+    short:
+      "A wind-up toy runs ahead and steps on the plate. One crash later you know what the plate does, how fast it is and how long it rests.",
+    body: "Half-Life 2 shows you what a barnacle does before one can catch you. You learn that it is dangerous without putting yourself in danger. This is how you build it. Send something down the same path first, a little ahead of the player, and let the real trap get it. Use the real code and the real timing, not a special scene, so that everything the player sees is true: what sets it off, how long the drop takes and how long it rests before it climbs. The distance matters. Too close, and the player is caught in the same crash. Too far, and it happens off screen, where it teaches nothing. Tie it to the player's position and not to a clock, so a slow player sees it too. Leave the remains lying there. They remind a player who comes back later, and they warn one who looked away. Then give the player a safe spot and all the time they want before their own try. The first death in a game teaches as well, but it costs a walk back and can feel unfair. Save that for players who have been shown.",
+    prompt:
+      "Turn off A toy goes first and watch the replay learn it the hard way. Then turn it on and change how far ahead the toy runs. When does it stop being useful?",
+    controls: [
+      toggle("demo", "A toy goes first"),
+      toggle("stays", "Leave the remains"),
+      range("ahead", "How far ahead", 16, 60, 2, 30),
+    ],
+    related: ["enemy-telegraph", "safe-first-try", "scorch-marks", "door-sweep", "lock-before-key"],
+  },
+  {
+    id: "scorch-marks",
+    name: "The floor shows the danger",
+    problem: "Warn about a hazard with the marks it left",
+    area: "top-down",
+    play: "← → ↑ ↓ to walk",
+    aka: ["Environmental warning", "Burn marks", "Hazard decals", "Environmental storytelling"],
+    kw: "diegetic ui interface hud hudless no hud immersion subtle teach convey show don't tell feedback readability scorch burn burnt soot marks decal floor hazard fire flame trap dragon reach range area telegraph warning environment storytelling bones level design",
+    short:
+      "Black stones show how far each flame reaches, even while the dragons rest. The clean stones between them are the safe places to wait.",
+    body: "A trap that fires now and then has a problem: when the player walks up, it may be quiet. Marks on the floor show what happens the rest of the time. This is how you build it. Write one function that says how strongly the flame hits a point, from 0 to 1. Use it to burn the player, and use the same one to paint the floor, so that each stone gets darker the more fire it gets. Now the marks can't be wrong. When a designer makes the flame longer, the soot grows with it. Add a little noise at the edge so that it looks like soot and not like a stamp, but keep the safe places clean. The player should be able to point at them. A second sign of another kind helps, such as bones or a dropped helmet, because soot on a dark floor is easy to miss. The marks say where, and they can't say when. For that the trap still needs a warning just before it fires, such as a glow in the mouth. The same trick works for spikes with scratches beside them, a crusher with a dent below it, or a boss arena with cracks where the big hit lands.",
+    prompt:
+      "Turn off the marks and see where the replay gets burnt. Then turn on Show the real reach and change the flame length. Do the black stones still fit?",
+    controls: [
+      toggle("marks", "Burn marks"),
+      toggle("zone", "Show the real reach", false),
+      range("reach", "Flame length", 26, 50, 2, 46),
+    ],
+    related: ["enemy-telegraph", "trap-demonstration", "fire-spread", "hitbox", "bullet-hell-hitbox"],
+  },
+  {
+    id: "safe-first-try",
+    name: "A safe first try",
+    problem: "Teach a new idea in four rooms",
+    area: "platformer",
+    game: "Super Mario 3D World",
+    play: "← → to run, Space to jump",
+    aka: [
+      "Four-step level design",
+      "Kish\u014dtenketsu",
+      "Introduce, develop, twist, conclude",
+      "Learning curve",
+    ],
+    kw: "diegetic ui interface hud hudless no hud immersion subtle teach convey show don't tell feedback readability level design tutorial teach introduce develop twist conclude four steps kishotenketsu crumbling platform falling block safe first Nintendo Mario Hayashida difficulty curve",
+    short:
+      "The first crumbling stones hang over solid ground, so a fall costs nothing. Then the same stones cross a drop, change in one way and lead to the flag.",
+    body: "Many levels in Super Mario 3D World follow the same four steps. Koichi Hayashida, one of its directors, has described the idea and compared it to comics with four panels. First the player meets one new thing in a place where a mistake costs nothing. Here the stones crumble over a floor, and there is a step to climb back up. Second, the same thing over a real drop. The player already knows the rule, so a fall feels like their own mistake. Third comes a twist. The rule stays the same, but the stones are apart, so standing still and jumping now pull against each other. Last is a short finish that lets the player show off. Then the level drops the idea and the next one brings another. No sign explains any of it. To build it, pick one idea and write down its rule in one line. Make the thing look the same every time it appears, and like nothing else, so that the player knows it again. Then check the first room with the rule in mind: can the player get past it without noticing the rule? If they can, the lesson was missed, and room two will feel unfair.",
+    prompt:
+      "Turn off Floor under the first stones. What does the first fall cost now? Then lower Stones hold for until room three can't be done. Is room one still a fair warning?",
+    controls: [
+      toggle("safe", "Floor under the first stones"),
+      toggle("names", "Name the four steps"),
+      range("hold", "Stones hold for", 0.25, 1.2, 0.05, 0.45),
+    ],
+    related: ["lock-before-key", "trap-demonstration", "coin-trail", "hidden-difficulty", "moving-platforms"],
+  },
 ];
 
 export const byId: Record<string, Term | undefined> = Object.fromEntries(TERMS.map((t) => [t.id, t]));
