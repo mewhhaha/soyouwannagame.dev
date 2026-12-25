@@ -224,4 +224,19 @@ export const TOUCH_PADS: Record<string, TouchPad> = {
     ],
     "Drag on the picture to lead it.",
   ),
+  "posture-health": pad(undefined, [
+    ["action", "Take a hit"],
+    ["jump", "Potion"],
+  ]),
+  "ammo-on-the-gun": pad("xy", [
+    ["action", "Shoot"],
+    ["jump", "Reload"],
+  ]),
+  "paper-map": pad("xy", [["action", "Map"]], "Hold Map to read it. Left and right turn, up walks."),
+  "fading-campfire": pad("xy", [], "Walk into a log to pick it up."),
+  "coin-trail": run,
+  "character-glance": pad("xy", [["action", "Search"]], "Watch where the hero looks."),
+  "trap-demonstration": steer,
+  "scorch-marks": walk,
+  "safe-first-try": run,
 };

@@ -1,4 +1,5 @@
 import { MATERIALS } from "../data/materials";
+import { WAYFARER } from "../data/wayfarer";
 import { playlistById } from "../data/playlists";
 import { createMemo, createSignal, Loading, Show } from "solid-js";
 import { loadSource, sourceFile } from "../lib/demoSource";
@@ -122,6 +123,12 @@ export function CodeView(props: { demo: string; initialHtml?: string }) {
         {MATERIALS.includes(props.demo) && (
           <>
             <a href={blob("src/demos/tabletop.goose")}>Table, light and shadows</a> ·{" "}
+          </>
+        )}
+        {WAYFARER.includes(props.demo) && (
+          <>
+            <a href={blob("src/demos/wayfarer.goose")}>Hero and cameras</a> ·{" "}
+            <a href={blob("src/engine/miniatures.ts")}>3D meshes and lighting</a> ·{" "}
           </>
         )}
         {(props.demo === "sim-needs" || playlistById.get("niche-games")?.lessons.includes(props.demo)) && (
