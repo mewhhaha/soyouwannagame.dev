@@ -1,6 +1,7 @@
 namespace slide_hop_lesson;
 import stage;
 import kit;
+import sideview;
 import std;
 import math;
 
@@ -113,192 +114,125 @@ fn step(ctrl: Pad, on: bool, boost: f64) {
     }
 }
 
-fn draw_thruster(tx: f64, ty: f64, len: f64, angle: f64) {
-    save();
-    translate(tx, ty);
-    rotate(angle);
-    additive(true);
-    opacity(0.7);
-    radial_glow(-len * 0.4, 0.0, len * 0.9, "#2beeff", "#0088ff00");
-    opacity(0.95);
-    tri(0.0, -2.5, 0.0, 2.5, -len * 1.15, 0.0, "#2be8ff");
-    tri(0.0, -1.3, 0.0, 1.3, -len * 0.75, 0.0, "#ffffff");
-    additive(false);
-    opacity(1.0);
-    restore();
+// ---- drawing ----
+
+let ICE = 20.0;      // height of the ice, the same line as GY
+
+// Repeat something every gap units along the track. far slows the things in the distance.
+fn along(k: i64, gap: f64, total: i64, far: f64) -> f64 {
+    let all = gap * total;
+    return (((k * gap - w.x * far) % all) + all) % all - gap;
 }
 
-// Sleek armored Titanfall 2 SRS Pilot with cyan T-visor helmet & jump-kit thruster flames!
-fn draw_pilot(x: f64, h: f64, state: i64, run_clock: f64, ghost: bool) {
-    let y = GY - h;
-    let suit = if ghost { "#5c6c7d" } else { "#202a36" };
-    let plate = if ghost { "#8ea2b5" } else { "#d4e0eb" };
-    let accent = if ghost { "#7a8fa3" } else { "#4e6375" };
-    let visor = if ghost { "#a8c6db" } else { "#36f2ff" };
-
-    // Ground shadow beneath the Pilot.
-    let sh = clamp(1.0 - h / 55.0, 0.3, 1.0);
-    opacity((if ghost { 0.22 } else { 0.5 }) * sh);
-    ell(x, GY + 1.0, (if state == 1 { 12.0 } else { 7.5 }) * sh, 1.8 * sh, "#04080e");
-    opacity(if ghost { 0.45 } else { 1.0 });
-
-    if state == 1 {
-        // Low aggressive Titanfall power-slide with blazing jump-kit thruster jet!
-        if !ghost {
-            let flame = 10.0 + sin(run_clock * 48.0) * 2.5;
-            draw_thruster(x - 7.5, y - 4.4, flame, 0.14);
-        }
-        // Extended front armored leg & tucked trailing knee skimming the floor.
-        line_w(x + 1.0, y - 3.6, x + 13.5, y - 1.6, suit, 3.2);
-        line_w(x + 5.0, y - 3.0, x + 12.5, y - 1.8, plate, 1.8);
-        line_w(x - 1.0, y - 3.2, x - 8.0, y - 1.6, suit, 2.8);
-        // Low reclined armored Pilot torso & jump-kit pack.
-        quad(x - 8.5, y - 5.6, x + 4.0, y - 7.8, x + 5.2, y - 3.2, x - 7.0, y - 2.0, suit);
-        quad(x - 4.5, y - 6.0, x + 3.4, y - 7.2, x + 4.0, y - 4.2, x - 3.8, y - 3.4, plate);
-        // Waist jump-kit pod.
-        round_rect(x - 9.0, y - 6.8, 4.2, 3.6, 0.9, accent);
-        // Signature Pilot helmet with glowing cyan visor.
-        ell(x + 6.8, y - 7.8, 3.6, 3.4, plate);
-        ring_w(x + 6.8, y - 7.8, 3.6, "#141c24", 0.65);
-        quad(x + 6.8, y - 9.2, x + 10.6, y - 8.4, x + 10.2, y - 6.5, x + 6.4, y - 7.2, visor);
-    } else if state == 2 {
-        // Airborne tucked slide-hop with glowing jump-kit exhaust!
-        if !ghost {
-            let flame = 9.0 + sin(run_clock * 52.0) * 2.2;
-            draw_thruster(x - 4.5, y - 11.5, flame, 0.35);
-        }
-        // Tucked parkour legs.
-        line_w(x - 0.5, y - 8.0, x + 6.0, y - 5.2, suit, 3.0);
-        line_w(x + 6.0, y - 5.2, x + 3.0, y - 1.8, plate, 2.2);
-        line_w(x - 1.5, y - 8.0, x - 5.5, y - 3.5, suit, 2.8);
-        // Forward-leaning armored torso & jump-kit.
-        quad(x - 4.5, y - 16.5, x + 4.8, y - 15.8, x + 3.5, y - 7.5, x - 4.2, y - 8.0, suit);
-        quad(x - 2.8, y - 15.8, x + 4.2, y - 15.2, x + 3.2, y - 10.0, x - 2.2, y - 10.5, plate);
-        round_rect(x - 6.4, y - 13.8, 3.6, 4.4, 0.9, accent);
-        // Pilot helmet & glowing cyan T-visor.
-        ell(x + 2.8, y - 19.5, 3.6, 3.5, plate);
-        ring_w(x + 2.8, y - 19.5, 3.6, "#141c24", 0.65);
-        quad(x + 3.0, y - 20.8, x + 6.6, y - 20.2, x + 6.2, y - 18.2, x + 2.8, y - 18.8, visor);
-    } else {
-        // Sprinting Pilot stride.
-        let s = sin(run_clock * 14.0);
-        let lift1 = abs(cos(run_clock * 14.0)) * 2.2;
-        let lift2 = abs(sin(run_clock * 14.0)) * 2.2;
-        if !ghost {
-            draw_thruster(x - 4.8, y - 12.5, 4.8, 0.08);
-        }
-        // Articulated sprinting legs.
-        line_w(x, y - 7.5, x + 5.5 * s, y - 1.0 - lift1, suit, 2.9);
-        line_w(x, y - 7.5, x - 5.5 * s, y - 1.0 - lift2, accent, 2.8);
-        // Torso & armor breastplate.
-        quad(x - 4.2, y - 17.5, x + 4.4, y - 17.0, x + 3.2, y - 7.2, x - 3.6, y - 7.5, suit);
-        quad(x - 2.5, y - 16.8, x + 3.8, y - 16.3, x + 2.8, y - 10.4, x - 2.0, y - 10.8, plate);
-        round_rect(x - 6.0, y - 14.5, 3.4, 4.6, 0.8, accent);
-        // Helmet & visor.
-        ell(x + 2.0, y - 20.6, 3.6, 3.5, plate);
-        ring_w(x + 2.0, y - 20.6, 3.6, "#141c24", 0.65);
-        quad(x + 2.2, y - 21.8, x + 5.8, y - 21.2, x + 5.4, y - 19.3, x + 2.0, y - 19.8, visor);
+fn valley(t: f64) {
+    side3(t, 0.2, "#4aa8ff", "#d8f4ff");
+    // Peaks far away, then pines, then the track.
+    for k in 7 {
+        let x = along(k, 44, 7, 0.08);
+        let tall = 44 + (k * 17) % 26;
+        shape3(PEAK, x, -120, ICE + tall / 2 - 12, 62, 50, tall, if k % 2 == 0 { "#7a9cf0" } else { "#8fb0fa" }, 0, 0.5);
+        shape3(PEAK, x, -119, ICE + tall * 0.8 - 11.5, 26, 21, tall * 0.42, "#ffffff", 0, 0.5);
     }
-    opacity(1.0);
+    for k in 9 {
+        let x = along(k, 26, 9, 0.35);
+        shape3(BALL, x, -66, ICE - 8, 44, 30, 26, "#e6f4ff");
+        pine3(x + 6, -52, ICE - 1, 1.1 + (k % 3) * 0.3);
+        shape3(CONE, x + 6, -52, ICE + 17 + (k % 3) * 4.4, 5, 5, 5, "#ffffff");
+    }
+    shape3(BLOCK, 80, -20, ICE - 12, 260, 62, 24, "#a8e4ff");
+    for k in 15 {
+        let x = along(k, 16, 15, 1);
+        shape3(BLOCK, x, 0, ICE - 0.3, 15.6, 17, 1.4, if k % 2 == 0 { "#e4faff" } else { "#c4efff" });
+        shape3(ROUND, x, 11.4, ICE - 10, 15, 2, 19, if k % 2 == 0 { "#6fc4ff" } else { "#5cb4fa" });
+        shape3(BALL, x, -11, ICE + 0.6, 16, 7, 5, "#ffffff");
+    }
+    // Arches with flags. They go by faster and faster.
+    for k in 4 {
+        let x = along(k, 64, 4, 1);
+        for s in 2 {
+            let y = s * 24 - 13.0;
+            shape3(DRUM, x, y, ICE + 17, 2.2, 2.2, 34, if s == 0 { "#ff5f7c" } else { "#ff7a4a" });
+            shape3(BALL, x, y, ICE + 35, 4, 4, 4, "#ffd23c", METAL);
+        }
+        // A string of flags to the next pole.
+        rod3(x, -13, ICE + 33, x + 64, -13, ICE + 33, 0.4, "#ffffff");
+        for f in 8 { shape3(CONE, x + 4.5 + f * 8, -12.6, ICE + 29.6, 6, 1, 6, ["#ffd23c", "#4fe0a0", "#ff7ab0", "#7a8cff"][f % 4], 0, 0, PI); }
+    }
 }
 
-fn draw_gauntlet_floor(fast: f64) {
-    // Subtle scrolling holographic distance gates inside the corridor for strong velocity parallax.
-    for k in 6 {
-        let gx = ((k * 42.0 - w.x * 0.65) % 252.0 + 252.0) % 252.0 - 30.0;
-        opacity(0.24);
-        line_w(gx, 26.0, gx, GY, "#3be8ff", 1.1);
-        line_w(gx, GY - 10.0, gx + 4.0, GY - 10.0, "#ffaa33", 0.9);
+// A penguin. It runs upright, slides on its belly, and tucks up in the air.
+fn penguin(x: f64, h: f64, state: i64, travel: f64, plain: bool, t: f64) {
+    let coat = if plain { "#93a4c8" } else { "#3a4ad0" };
+    let front = if plain { "#dfe6f4" } else { "#ffffff" };
+    let beak = if plain { "#c8b48c" } else { "#ffa02e" };
+    let scarf = if plain { "#b4bedc" } else { "#ff4a6e" };
+    // Lying down means turning the whole bird forward.
+    let turn = if state == 1 { 1.36 } else if state == 2 { 0.75 - 0.004 * w.vh } else { 0.16 };
+    let beat = travel * 0.32;
+    let rock = if state == 0 { 0.13 * sin(beat) } else { 0.0 };
+    let lift = if state == 1 { 5.4 } else { 0.8 };
+    push3(x, if plain { -5.5 } else { 2.0 }, ICE + h + lift, 0.4, rock, turn, 1.35);
+    let mid = 7.6;
+    shape3(BALL, 0, 0, mid, 10.6, 11, 14, coat);
+    shape3(BALL, 1.7, 0.4, mid - 0.6, 8.8, 9, 12, front);
+    for k in 2 {
+        let s = k * 2 - 1.0;
+        // Feet paddle on the ground and trail behind in a slide.
+        let step = if state == 0 { 3 * s * sin(beat) } else { 0.0 };
+        shape3(ROUND, 1 + step, s * 2.8, if state == 0 { 0.8 + max(0.0, s * cos(beat)) * 1.6 } else { 0.4 }, 5.4, 3.8, 1.8, beak);
+        // Wings: flapping when it runs, swept back in a slide, wide in the air.
+        let out = if state == 1 { 0.3 } else if state == 2 { 1.5 + 0.3 * sin(t * 30) } else { 0.7 + 0.35 * sin(beat * 2 + k) };
+        push3(-0.4, s * 4.6, mid + 3, 0, s * out);
+        shape3(BALL, 0, 0, -4, 4.4, 1.8, 9.6, coat);
+        pop3();
     }
-    opacity(1.0);
-
-    // Metallic titanium Gauntlet floor deck at GY = 80.
-    grad_rect(0.0, GY, 160.0, 20.0, "#1d2733", "#0b1017");
-    // Glowing cyan deck edge rail.
-    additive(true);
-    opacity(0.35 + 0.25 * fast);
-    rect(0.0, GY - 1.2, 160.0, 3.4, "#2be8ff");
-    additive(false);
-    opacity(1.0);
-    rect(0.0, GY, 160.0, 1.3, "#6bf6ff");
-
-    // Scrolling metallic panel seams & glowing Titanfall floor speed chevrons (>>>)!
-    let chev_col = if w.v > RUN + 2.0 { "#ffd647" } else { "#36e8ff" };
-    for k in 14 {
-        let px = ((k * 18.0 - w.x) % 252.0 + 252.0) % 252.0 - 30.0;
-        line_w(px, GY + 1.5, px - 7.0, 100.0, "#101720", 0.8);
-        // Illuminated floor speed chevron.
-        let cy = GY + 9.5;
-        opacity(0.65 + 0.3 * fast);
-        line_w(px + 2.0, cy - 3.0, px + 6.5, cy, chev_col, 1.3);
-        line_w(px + 2.0, cy + 3.0, px + 6.5, cy, chev_col, 1.3);
-        opacity(0.32 + 0.25 * fast);
-        line_w(px - 2.5, cy - 3.0, px + 2.0, cy, chev_col, 1.0);
-        line_w(px - 2.5, cy + 3.0, px + 2.0, cy, chev_col, 1.0);
+    // Head, turned back up so it always looks where it is going.
+    push3(0.6, 0, mid + 8, 0, 0, -turn * 0.86);
+    shape3(BALL, 0, 0, 1.4, 9.4, 9.6, 9, coat);
+    shape3(BALL, 1.9, 0, 0.8, 6.6, 7.6, 6.8, front);
+    shape3(CONE, 6, 0, 0.6, 3.4, 4, 4.4, beak, 0, 0, 0, PI / 2);
+    for k in 2 {
+        let s = k * 2 - 1.0;
+        shape3(BALL, 4.4, s * 2, 2.4, 1.4, 1.7, 2.6, "#241448");
+        shape3(BALL, 5, s * 1.9 + 0.3, 3, 0.6, 0.7, 0.9, "#ffffff", NEON);
+        if !plain { shape3(BALL, 3.9, s * 3.3, 0.2, 1, 1.4, 1, "#ff9fb8"); }
     }
-    opacity(1.0);
+    if !plain {
+        // Goggles pushed up on its forehead.
+        shape3(DRUM, 0, 0, 4.6, 8.4, 8.6, 1.5, "#ffd23c");
+        for k in 2 { shape3(BALL, 3.6, k * 3.6 - 1.8, 4.9, 2, 3, 2.8, "#4fe8ff", METAL); }
+    }
+    pop3();
+    shape3(DRUM, 0.4, 0, mid + 4.6, 9, 9.2, 2, scarf);
+    for k in 4 {
+        let wave = sin(t * 16 - k * 1.1) * (0.5 + k * 0.35);
+        shape3(ROCK, -5 - k * 2, wave, mid + 4.6 + wave * 0.6 + (if state == 1 { 0.0 } else { k * 0.2 }), 3, 2.6, 2.4, scarf);
+    }
+    pop3();
 }
 
-fn draw_hud() {
-    // Top-Right Sci-Fi Titanfall Speedometer & Live Velocity Graph HUD!
-    let gx = 82.0;
-    let gy = 3.0;
-    let gw = 75.0;
-    let gh = 34.0;
-    opacity(0.86);
-    round_rect(gx, gy, gw, gh, 2.2, "#071018");
-    opacity(1.0);
-    box(gx, gy, gw, gh, "#24546b");
-    // Crisp cyan tactical corner brackets.
-    line_w(gx, gy, gx + 6.0, gy, "#38f0ff", 1.2);
-    line_w(gx + gw - 6.0, gy, gx + gw, gy, "#38f0ff", 1.2);
-    line_w(gx, gy + gh, gx + 6.0, gy + gh, "#38f0ff", 1.2);
-    line_w(gx + gw - 6.0, gy + gh, gx + gw, gy + gh, "#38f0ff", 1.2);
+fn hud() {
+    let fast = w.v > RUN + 2;
+    round_rect(20, 3, 50, 9.4, 3, "rgba(44,26,110,0.94)");
+    label("AHEAD", 24, 5.6, "#c8baff", 4.4);
+    label_number(max(0.0, w.x - w.pace), 0, 66, 5.4, if w.x > w.pace + 1 { "#ffe27a" } else { WHITE }, 4.8, 2);
+    round_rect(107, 3, 50, 9.4, 3, if fast { "rgba(214,120,10,0.95)" } else { "rgba(44,26,110,0.94)" });
+    label("SPEED", 111, 5.6, if fast { "#fff0c8" } else { "#c8baff" }, 4.4);
+    label_number(w.v, 0, 153, 5.4, WHITE, 4.8, 2);
 
-    // Graph area inside telemetry glass.
-    let plot_x = gx + 3.0;
-    let plot_w = gw - 6.0;
-    let plot_bot = gy + gh - 3.0;
-    let plot_h = 22.0;
+    // Speed over the last six seconds. The dashed line is the running limit.
+    round_rect(3, 82.6, 154, 15, 3, "rgba(44,26,110,0.94)");
     let top = 150.0;
-
-    // Subtle horizontal gridlines + dashed RUN speed limit line.
-    opacity(0.28);
-    line_w(plot_x, plot_bot - plot_h * 0.5, plot_x + plot_w, plot_bot - plot_h * 0.5, "#3685a3", 0.5);
-    opacity(1.0);
-    let run_y = plot_bot - RUN / top * plot_h;
-    line_w(plot_x, run_y, plot_x + plot_w, run_y, "#8fa8bf", 0.7, 2.2, 2.0);
-
-    // Glowing velocity history curve: emerald at/below RUN, blazing gold above RUN!
-    for i in 1..w.hist_n {
-        let a = w.hist[i - 1];
-        let b = w.hist[i];
-        let col = if b > RUN + 2.0 { "#ffd84d" } else { "#3ef09a" };
-        let x0 = plot_x + (i - 1) * plot_w / 59.0;
-        let y0 = plot_bot - clamp(a / top, 0.0, 1.0) * plot_h;
-        let x1 = plot_x + i * plot_w / 59.0;
-        let y1 = plot_bot - clamp(b / top, 0.0, 1.0) * plot_h;
-        line_w(x0, y0, x1, y1, col, 1.35);
+    let bottom = 95.8;
+    let tall = 11.4;
+    for i in w.hist_n {
+        let v = w.hist[i];
+        let h = max(0.6, clamp(v / top, 0.0, 1.0) * tall);
+        rect(8 + i * 2.4, bottom - h, 2, h, if v > RUN + 2 { "#ffc93c" } else { "#35d68a" });
     }
-    if w.hist_n > 0 {
-        let last_v = w.hist[w.hist_n - 1];
-        let hx = plot_x + (w.hist_n - 1) * plot_w / 59.0;
-        let hy = plot_bot - clamp(last_v / top, 0.0, 1.0) * plot_h;
-        ell(hx, hy, 1.5, 1.5, if last_v > RUN + 2.0 { "#fff09e" } else { "#9effcc" });
-    }
-
-    // Header telemetry text.
-    label("SPEED", gx + 4.0, gy + 2.6, "#6befff", 3.8);
-    label_number(w.v, 0, gx + gw - 4.0, gy + 2.0, if w.v > RUN + 2.0 { "#ffe059" } else { WHITE }, 5.0, 2.0);
-
-    // Top-Left Lead Distance Telemetry Pill!
-    opacity(0.86);
-    round_rect(17.0, 3.0, 50.0, 10.5, 2.2, "#071018");
-    opacity(1.0);
-    rect(17.0, 3.0, 2.4, 10.5, if w.x > w.pace + 2.0 { "#ffd84d" } else { "#36e8ff" });
-    box(17.0, 3.0, 50.0, 10.5, "#24546b");
-    label("AHEAD", 22.0, 5.4, "#80dfff", 3.8);
-    label_number(w.x - w.pace, 0, 64.0, 4.7, if w.x > w.pace + 1.0 { "#ffe059" } else { WHITE }, 5.0, 2.0);
+    let limit = bottom - RUN / top * tall;
+    line_w(8, limit, 152, limit, "#ffffff", 0.6, 2.2, 1.8);
+    if w.hist_n < 46 { label("RUNNING LIMIT", 152, limit - 5.2, "#ffffff", 3.8, 2); }
 }
 
 export "slide-hop" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
@@ -308,56 +242,30 @@ export "slide-hop" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     if reset { w = World {}; }
     for i in steps { step(tick(replay(w)), on, boost); }
 
-    // Futuristic Titanfall 2 Pilot Gauntlet corridor backdrop.
-    grad_rect(0.0, 0.0, 160.0, 100.0, "#101720", "#1b2633");
-    draw_image("bg/titanfall-gauntlet.webp", 0.0, 0.0, 160.0, 100.0);
-    // Subtle dark tactical contrast glaze so cyan thrusters, Pilot & telemetry pop cleanly.
-    opacity(0.24);
-    rect(0.0, 0.0, 160.0, 100.0, "#060c14");
-    opacity(1.0);
-
+    let t = sim_time();
     let fast = clamp((w.v - RUN) / 60.0, 0.0, 1.0);
-    draw_gauntlet_floor(fast);
-
-    // Kinetic slipstream speed lines streaming past as Pilot breaks past run speed!
-    additive(true);
-    for k in 8 {
-        let lx = ((k * 37.0 - w.x * 1.8) % 210.0 + 210.0) % 210.0 - 30.0;
-        let ly = 22.0 + (k * 17) % 52;
-        opacity(0.12 + 0.45 * fast);
-        line_w(lx, ly, lx + 8.0 + 30.0 * fast, ly, if k % 2 == 0 { "#6bf6ff" } else { "#ffffff" }, 0.75);
-    }
-    additive(false);
-    opacity(1.0);
-
-    // Holographic Pace Pilot (plain runner for comparison).
-    let pace_x = CAM + (w.pace - w.x);
-    if pace_x > -14.0 && pace_x < 174.0 {
-        draw_pilot(pace_x, 0.0, 0, sim_time(), true);
-    }
-
-    // Bright sliding friction sparks flying backward off the Pilot's armored greaves!
-    additive(true);
+    valley(t);
+    // The one that only runs, for comparison.
+    let other = CAM + w.pace - w.x;
+    if other > -14 { penguin(other, 0, 0, w.pace, true, t); }
+    // Chips of ice from under the belly.
     for i in 24 {
         let s = w.sparks[i];
-        let age = sim_time() - s.born;
-        if age >= 0 && age < 0.4 {
-            let fade = 1.0 - age / 0.4;
-            let sx = CAM + (s.x - w.x) + s.vx * age;
-            let sy = GY - 1.0 - (s.vy * age - 200.0 * age * age);
-            if sy < GY + 1.0 {
-                opacity(fade * 0.95);
-                line_w(sx, sy, sx + 3.2, sy + 0.6, if i % 3 == 0 { "#5ef6ff" } else { "#ffcf4d" }, 1.2 * fade + 0.4);
-                ell(sx, sy, 0.9 * fade + 0.3, 0.9 * fade + 0.3, "#ffffff");
-            }
+        let age = t - s.born;
+        if age < 0 || age > 0.4 { continue; }
+        let z = ICE + 1 + s.vy * age - 120 * age * age;
+        let d = 3 * (1 - age / 0.4);
+        if z > ICE - 1 { shape3(GEM, CAM + s.x - w.x + s.vx * age, 6 - (i % 5) * 1.6, z, d, d, d, if i % 3 == 0 { "#ffffff" } else { "#8fe8ff" }, 0, i); }
+    }
+    // Wind, once it is faster than running.
+    if fast > 0.05 {
+        for k in 9 {
+            let x = (((k * 37.0 - w.x * 2.2) % 210.0) + 210.0) % 210.0 - 30;
+            rod3(x, 12, ICE + 6 + (k * 17) % 50, x + 8 + 26 * fast, 12, ICE + 6 + (k * 17) % 50, 0.18 + 0.2 * fast, "#ffffff", NEON);
         }
     }
-    additive(false);
-    opacity(1.0);
-
-    // Active Titanfall 2 Pilot!
-    draw_pilot(CAM, w.h, w.state, sim_time(), false);
-
-    draw_hud();
+    penguin(CAM, w.h, w.state, w.x, false, t);
+    finish_side3();
+    hud();
     signal_jump(clock.prev.jump);
 }

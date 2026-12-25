@@ -5552,7 +5552,7 @@ export const TRAILERS: Record<string, Trailer> = {
       {
         d: 2.6,
         at: 1.2,
-        set: { text: false, colour: true, cell: 7 },
+        set: { text: false, colour: true, cell: 9 },
         tag: "Picture",
         tone: "off",
         say: "An ordinary picture…",
@@ -5560,7 +5560,7 @@ export const TRAILERS: Record<string, Trailer> = {
       {
         d: 3.2,
         at: 1.2,
-        set: { text: true, colour: true, cell: 7 },
+        set: { text: true, colour: true, cell: 9 },
         tag: "Glyphs",
         tone: "on",
         say: "…cut into cells, one character each.",
@@ -5568,7 +5568,7 @@ export const TRAILERS: Record<string, Trailer> = {
       {
         d: 2.6,
         at: 1.2,
-        set: { text: true, colour: false, cell: 7 },
+        set: { text: true, colour: false, cell: 9 },
         tag: "One colour",
         tone: "plain",
         say: "Brightness alone picks the glyph.",
