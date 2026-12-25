@@ -315,7 +315,7 @@ function player(canvas: engine.Ctx, state: DemoState, id: string) {
     ctx.restore();
   }
   const env: WebAssembly.ModuleImports = {
-    ...miniatureImports(str, canvas),
+    ...miniatureImports(str, () => ctx),
     artwork: (name: bigint, x: number, y: number, w: number, h: number) =>
       backdrop(ctx, str(name) as StageArt, x, y, w, h),
     art_ready: (name: bigint) => (getArtSource(str(name), state.redraw) ? 1 : 0),

@@ -227,7 +227,7 @@ export const TERMS: Term[] = [
     kw: "blocky jagged pixelated shadows shadow map resolution PCF soft filtering cascades",
     short:
       "Each square on the shadow edge is one sample from the light’s view. Change how much ground each sample covers.",
-    body: "The shadow map is a picture taken from the light. Its pixels get stretched across the ground, so the shadow edge is made of visible squares. More resolution shrinks them, at a memory cost. Percentage-closer filtering compares several nearby texels and averages the answers, turning stair-steps into a soft edge.",
+    body: "The shadow map is a picture taken from the light. The corner of the picture shows it. Its pixels get stretched across the ground, so the shadow edge is made of visible squares. More resolution shrinks them, at a memory cost. Percentage-closer filtering compares several nearby texels and averages the answers, turning stair-steps into a soft edge.",
     prompt:
       "Drop the resolution to the lowest setting, then turn on filtering. Which fix would you reach for first?",
     hint: "Move horizontally to swing the light.",
@@ -2274,10 +2274,11 @@ export const TERMS: Term[] = [
     aka: ["Affine texture mapping"],
     kw: "PS1 PSX PlayStation 1 affine mapping texture wobble warp perspective correct interpolation",
     short:
-      "Watch the boards on the crate as it turns. Interpolating texture coordinates across the screen without accounting for depth bends the pattern.",
-    body: "The wall has a near edge and a far edge. The PlayStation interpolated texture coordinates straight across the screen, so the checker pattern kinks along the diagonal between the two triangles. Enable perspective correction to weight samples by reciprocal depth, as every GPU since does. Both modes draw the same silhouette.",
-    prompt: "Tilt the wall and watch its diagonal. Which interpolation keeps the checks lined up?",
-    hint: "Move horizontally to change the depth of the far edge.",
+      "Watch the checks on the road and the walls. Interpolating texture coordinates across the screen without accounting for depth bends the pattern.",
+    body: "Each wall of this road is one long piece with a near end and a far end, and so is the road. The PlayStation interpolated texture coordinates straight across the screen, so the checks slide out of place and kink along the diagonal between the two triangles. The crate is small and shows only a slight bend, which is why games of the time cut big surfaces into many small pieces. Enable perspective correction to weight samples by reciprocal depth, as every GPU since does. Both modes draw the same silhouette.",
+    prompt:
+      "Watch the road and the walls, then turn on perspective correction. Which one keeps the checks square? Look at the crate too: why does it bend so much less?",
+    hint: "Move horizontally to swing the camera.",
     controls: [toggle("perspective", "Perspective correction", false)],
     related: ["screen-dither", "depth-fog", "texture-filtering"],
   },

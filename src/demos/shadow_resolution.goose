@@ -5,15 +5,16 @@ import math;
 import vec;
 import gfx;
 
-// A sunlit garden scene rendered in crisp HD while ONLY its shadow map quantizes to
-// `resolution` x `resolution` texels, with optional 4x4 percentage-closer filtering (PCF).
+// A sheep on a lawn. The picture is sharp everywhere, but the shadows are read from a small
+// square image: the view from the sun, only `resolution` squares wide. That image is shown in
+// the corner. With filtering on, each point averages a 4 by 4 block of squares.
 
 let SHADOW_RES_SHADER = embed_shader("frag", """
     #version 450
     layout(location = 0) in vec2 uv;
     layout(location = 0) out vec4 color;
     layout(set = 3, binding = 0) uniform Numbers {
-        vec4 u_frame;  // time, resolution, pcf_on, 0
+        vec4 u_frame;  // time, resolution, pcf_on, height of the hop
         vec4 u_sun_l;  // sun dir xyz, 0
         vec4 u_sun_u;  // light right axis xyz, 0
         vec4 u_sun_v;  // light up axis xyz, 0
@@ -28,7 +29,10 @@ let SHADOW_RES_SHADER = embed_shader("frag", """
     const int MAT_POST   = 3;
     const int MAT_BARK   = 4;
     const int MAT_LEAVES = 5;
-    const int MAT_STONE  = 6;
+    const int MAT_WOOL   = 6;
+    const int MAT_FACE   = 7;
+    const int MAT_LEG    = 8;
+    const int MAT_PETAL  = 9;
 
     struct Hit {
         float t;
@@ -75,7 +79,23 @@ let SHADOW_RES_SHADER = embed_shader("frag", """
         }
     }
 
-    void hit_trunk(vec3 ro, vec3 rd, vec2 c, float r, float top_y, inout Hit best) {
+    // A ball that can be stretched along each axis.
+    void hit_egg(vec3 ro, vec3 rd, vec3 c, vec3 r, int id, inout Hit best) {
+        vec3 o = (ro - c) / r;
+        vec3 d = rd / r;
+        float a = dot(d, d);
+        float b = dot(o, d);
+        float h = b * b - a * (dot(o, o) - 1.0);
+        if (h < 0.0) return;
+        float t = (-b - sqrt(h)) / a;
+        if (t > 0.0001 && t < best.t) {
+            best.t = t;
+            best.n = normalize((o + d * t) / r);
+            best.id = id;
+        }
+    }
+
+    void hit_trunk(vec3 ro, vec3 rd, vec2 c, float r, float low_y, float top_y, int id, inout Hit best) {
         vec2 o = ro.xz - c;
         float a = dot(rd.xz, rd.xz);
         if (a < 1e-8) return;
@@ -84,9 +104,9 @@ let SHADOW_RES_SHADER = embed_shader("frag", """
         if (h < 0.0) return;
         float t = (-b - sqrt(h)) / a;
         float y = ro.y + t * rd.y;
-        if (y > 0.0 && y < top_y) {
+        if (y > low_y && y < top_y) {
             vec2 nh = (o + rd.xz * t) / r;
-            keep_hit(best, t, vec3(nh.x, 0.0, nh.y), MAT_BARK);
+            keep_hit(best, t, vec3(nh.x, 0.0, nh.y), id);
         }
     }
 
@@ -169,16 +189,36 @@ let SHADOW_RES_SHADER = embed_shader("frag", """
         hit_fence(ro, rd, best);
 
         // Leafy oak tree behind the left fence.
-        hit_trunk(ro, rd, vec2(-1.32, -1.52), 0.105, 1.24, best);
+        hit_trunk(ro, rd, vec2(-1.32, -1.52), 0.12, 0.0, 1.24, MAT_BARK, best);
         hit_sphere(ro, rd, vec3(-1.32, 1.50, -1.52), 0.56, MAT_LEAVES, best);
         hit_sphere(ro, rd, vec3(-1.74, 1.22, -1.40), 0.39, MAT_LEAVES, best);
         hit_sphere(ro, rd, vec3(-0.92, 1.24, -1.34), 0.37, MAT_LEAVES, best);
         hit_sphere(ro, rd, vec3(-1.34, 1.18, -1.88), 0.36, MAT_LEAVES, best);
         hit_sphere(ro, rd, vec3(-1.46, 1.76, -1.42), 0.32, MAT_LEAVES, best);
 
-        // Rounded garden shrub on the right.
-        hit_sphere(ro, rd, vec3(1.58, 0.25, -1.02), 0.36, MAT_LEAVES, best);
-        hit_sphere(ro, rd, vec3(1.88, 0.18, -1.16), 0.25, MAT_LEAVES, best);
+        // The sheep, hopping on the spot. Its shadow comes away from its feet as it goes up.
+        vec3 at = vec3(0.14, u_frame.w, 0.72);
+        for (int i = 0; i < 4; i++) {
+            vec2 leg = at.xz + vec2(i % 2 == 0 ? -0.2 : 0.2, i < 2 ? -0.12 : 0.13);
+            hit_trunk(ro, rd, leg, 0.05, at.y, at.y + 0.3, MAT_LEG, best);
+        }
+        hit_egg(ro, rd, at + vec3(0.0, 0.47, 0.0), vec3(0.40, 0.29, 0.31), MAT_WOOL, best);
+        hit_sphere(ro, rd, at + vec3(-0.28, 0.50, 0.08), 0.19, MAT_WOOL, best);
+        hit_sphere(ro, rd, at + vec3(0.28, 0.50, 0.08), 0.19, MAT_WOOL, best);
+        hit_sphere(ro, rd, at + vec3(0.0, 0.66, -0.02), 0.21, MAT_WOOL, best);
+        // Its face looks at us.
+        hit_egg(ro, rd, at + vec3(0.0, 0.62, 0.33), vec3(0.17, 0.20, 0.15), MAT_FACE, best);
+        hit_sphere(ro, rd, at + vec3(0.0, 0.82, 0.27), 0.13, MAT_WOOL, best);
+        hit_egg(ro, rd, at + vec3(-0.23, 0.69, 0.27), vec3(0.11, 0.05, 0.06), MAT_FACE, best);
+        hit_egg(ro, rd, at + vec3(0.23, 0.69, 0.27), vec3(0.11, 0.05, 0.06), MAT_FACE, best);
+
+        // Three tall flowers.
+        for (int i = 0; i < 3; i++) {
+            vec2 f = vec2(-1.55 + 0.42 * float(i), 0.12 + 0.24 * float(i % 2));
+            float tall = 0.72 + 0.17 * float((i * 2) % 3);
+            hit_trunk(ro, rd, f, 0.025, 0.0, tall, MAT_LEAVES, best);
+            hit_egg(ro, rd, vec3(f.x, tall, f.y), vec3(0.18, 0.18, 0.05), MAT_PETAL, best);
+        }
 
         return best;
     }
@@ -217,8 +257,8 @@ let SHADOW_RES_SHADER = embed_shader("frag", """
 
     vec3 eval_sky(vec3 rd, vec3 sun_l, float now) {
         float h = clamp(rd.y * 2.8, 0.0, 1.0);
-        vec3 horizon = vec3(0.99, 0.87, 0.70);
-        vec3 zenith = vec3(0.34, 0.62, 0.92);
+        vec3 horizon = vec3(0.88, 0.97, 1.0);
+        vec3 zenith = vec3(0.20, 0.58, 1.0);
         vec3 col = mix(horizon, zenith, pow(max(h, 0.0), 0.60));
 
         // Soft drifting afternoon clouds.
@@ -237,46 +277,59 @@ let SHADOW_RES_SHADER = embed_shader("frag", """
         float far_h = 0.055 + 0.028 * sin(rd.x * 5.2 + 0.8) + 0.014 * sin(rd.x * 13.0 + 2.1);
         if (rd.y < far_h) {
             float t = clamp((far_h - rd.y) / 0.07, 0.0, 1.0);
-            col = mix(vec3(0.56, 0.70, 0.68), vec3(0.42, 0.60, 0.52), t);
+            col = mix(vec3(0.55, 0.86, 0.72), vec3(0.42, 0.78, 0.58), t);
         }
         float near_h = 0.030 + 0.018 * sin(rd.x * 8.4 + 2.5) + 0.009 * sin(rd.x * 21.0);
         if (rd.y < near_h) {
             float t = clamp((near_h - rd.y) / 0.04, 0.0, 1.0);
-            col = mix(vec3(0.36, 0.59, 0.34), vec3(0.28, 0.50, 0.28), t);
+            col = mix(vec3(0.40, 0.80, 0.42), vec3(0.32, 0.70, 0.38), t);
         }
         return col;
     }
 
     vec3 surface_albedo(Hit h, vec3 p) {
         if (h.id == MAT_LAWN) {
-            // Mowed sunlit lawn stripes + fine lush grass blade noise + tiny wildflower flecks.
-            float stripe = smoothstep(-0.08, 0.08, sin(p.z * 5.0));
-            float fine = noise2(p.xz * 34.0) * 0.6 + noise2(p.xz * 78.0) * 0.4;
-            float patch_n = fbm(p.xz * 1.4);
-            vec3 g0 = vec3(0.38, 0.66, 0.25);
-            vec3 g1 = vec3(0.45, 0.72, 0.30);
-            vec3 grass = mix(g0, g1, stripe) * (0.86 + 0.22 * fine) * (0.92 + 0.14 * patch_n);
-
-            // Subtle garden flagstones leading from right foreground toward the fence.
-            vec2 st1 = (p.xz - vec2(1.15, 0.82)) / vec2(0.26, 0.20);
-            vec2 st2 = (p.xz - vec2(0.88, 1.38)) / vec2(0.28, 0.21);
-            float sm = min(length(st1), length(st2));
-            if (sm < 1.0) {
-                float stone_m = smoothstep(1.0, 0.88, sm);
-                vec3 st_col = vec3(0.76, 0.72, 0.64) * (0.92 + 0.14 * noise2(p.xz * 24.0));
-                grass = mix(grass, st_col, stone_m);
-            }
-            // Tiny scattered white daisies on the grass.
-            vec2 dcell = floor(p.xz * 5.5);
-            vec2 df = fract(p.xz * 5.5) - 0.5;
-            if (hash21(dcell) > 0.94 && length(df) < 0.09) {
-                grass = mix(grass, vec3(0.98, 0.96, 0.86), 0.75);
+            // Mown stripes, a little grain, and daisies.
+            float stripe = step(0.0, sin(p.x * 4.2));
+            vec3 grass = mix(vec3(0.42, 0.82, 0.30), vec3(0.52, 0.90, 0.36), stripe);
+            grass *= 0.94 + 0.10 * noise2(p.xz * 34.0);
+            vec2 cell = floor(p.xz * 3.4);
+            vec2 d = fract(p.xz * 3.4) - 0.5;
+            if (hash21(cell) > 0.86) {
+                float petals = 0.14 + 0.05 * cos(atan(d.y, d.x) * 6.0);
+                if (length(d) < petals) grass = vec3(1.0);
+                if (length(d) < 0.06) grass = vec3(1.0, 0.8, 0.15);
             }
             return grass;
         }
+        if (h.id == MAT_WOOL) return vec3(1.0, 0.97, 0.95) * (0.90 + 0.12 * noise2(p.xy * 22.0 + p.z * 9.0));
+        if (h.id == MAT_LEG) return vec3(0.42, 0.32, 0.62);
+        if (h.id == MAT_FACE) {
+            // Two eyes, two nostrils and a pink nose, placed on the front of the face.
+            vec2 f = p.xy - vec2(0.14, u_frame.w + 0.62);
+            if (p.z > 0.72 + 0.36) {
+                f.x = abs(f.x);
+                if (length(f - vec2(0.062, 0.058)) < 0.017) return vec3(2.0);
+                if (length((f - vec2(0.072, 0.04)) * vec2(1.0, 0.75)) < 0.036) return vec3(0.02, 0.0, 0.05);
+                if (length((f - vec2(0.0, -0.06)) * vec2(0.75, 1.0)) < 0.032) return vec3(1.0, 0.45, 0.6);
+            }
+            return vec3(0.62, 0.48, 0.86);
+        }
+        if (h.id == MAT_PETAL) {
+            for (int i = 0; i < 3; i++) {
+                vec2 f = vec2(-1.55 + 0.42 * float(i), 0.72 + 0.17 * float((i * 2) % 3));
+                vec2 d = p.xy - f;
+                if (abs(d.x) < 0.2) {
+                    if (length(d) < 0.075) return vec3(0.50, 0.26, 0.20);
+                    float ray = 0.82 + 0.18 * cos(atan(d.y, d.x) * 10.0);
+                    return (i == 1 ? vec3(1.35, 0.55, 0.85) : vec3(1.45, 1.1, 0.15)) * ray;
+                }
+            }
+            return vec3(1.0, 0.78, 0.10);
+        }
         if (h.id == MAT_FENCE || h.id == MAT_POST) {
             float wood = noise2(vec2(p.x * 26.0, p.y * 6.0));
-            vec3 paint = (h.id == MAT_POST) ? vec3(0.92, 0.90, 0.86) : vec3(0.97, 0.96, 0.92);
+            vec3 paint = (h.id == MAT_POST) ? vec3(1.0, 0.86, 0.72) : vec3(1.0, 0.98, 0.95);
             if (abs(p.y - 0.23) < 0.042 || abs(p.y - 0.57) < 0.042) {
                 if (p.z < -0.408) paint = vec3(0.87, 0.85, 0.80);
             }
@@ -289,8 +342,8 @@ let SHADOW_RES_SHADER = embed_shader("frag", """
         // Layered dappled leafy foliage.
         float lf = fbm(p.xy * 7.5 + p.z * 5.2);
         float cl = smoothstep(0.34, 0.68, lf);
-        vec3 dark_leaf = vec3(0.20, 0.49, 0.20);
-        vec3 bright_leaf = vec3(0.38, 0.70, 0.26);
+        vec3 dark_leaf = vec3(0.16, 0.62, 0.34);
+        vec3 bright_leaf = vec3(0.36, 0.84, 0.36);
         return mix(dark_leaf, bright_leaf, cl);
     }
 
@@ -303,8 +356,8 @@ let SHADOW_RES_SHADER = embed_shader("frag", """
         vec3 sun_v = u_sun_v.xyz;
 
         vec2 sc = vec2(uv.x - 0.5, 0.5 - uv.y) * vec2(1.6, 1.0);
-        vec3 eye = vec3(0.0, 1.80, 3.88);
-        vec3 tgt = vec3(0.08, 0.40, -0.32);
+        vec3 eye = vec3(0.0, 1.75, 3.7);
+        vec3 tgt = vec3(-0.05, 0.46, -0.1);
         vec3 fwd = normalize(tgt - eye);
         vec3 right = normalize(cross(fwd, vec3(0.0, 1.0, 0.0)));
         vec3 up = cross(right, fwd);
@@ -326,9 +379,9 @@ let SHADOW_RES_SHADER = embed_shader("frag", """
             float lit = (facing > 0.0) ? eval_sunlight(p, bias, res, use_pcf, sun_l, sun_u, sun_v) : 0.0;
             vec3 alb = surface_albedo(h, p);
 
-            // Warm golden afternoon sunlight vs crisp cool cerulean sky shadow.
+            // Warm sun, and cool light from the sky in the shade.
             vec3 warm_sun = alb * vec3(1.16, 1.04, 0.84) * (0.58 + 0.42 * max(facing, 0.0));
-            vec3 cool_shade = alb * mix(vec3(0.36, 0.44, 0.64), vec3(0.48, 0.56, 0.78), 0.5 + 0.5 * h.n.y);
+            vec3 cool_shade = alb * (h.id == MAT_LAWN ? vec3(0.34, 0.50, 0.66) : vec3(0.74, 0.72, 0.92));
             // Leaf translucency boost when backlit by the low afternoon sun.
             if (h.id == MAT_LEAVES) {
                 float sss = pow(max(dot(-rd, sun_l), 0.0), 3.0) * 0.24;
@@ -339,8 +392,20 @@ let SHADOW_RES_SHADER = embed_shader("frag", """
             // Soft horizon mist on far lawn so it blends into the rolling hills.
             if (h.id == MAT_LAWN) {
                 float fog = clamp((h.t - 9.0) / 26.0, 0.0, 1.0);
-                col = mix(col, vec3(0.76, 0.82, 0.72), fog * fog * 0.88);
+                col = mix(col, vec3(0.70, 0.92, 0.74), fog * fog * 0.88);
             }
+        }
+
+        // The corner shows the image the shadows are read from: how far the sun can see through
+        // each square. Near things are yellow, further ones orange, and the lawn is purple.
+        vec2 spot = (uv - vec2(0.705, 0.035)) / vec2(0.27, 0.432);
+        if (spot.x > 0.0 && spot.y > 0.0 && spot.x < 1.0 && spot.y < 1.0) {
+            vec2 cell = floor(vec2(spot.x, 1.0 - spot.y) * res);
+            vec2 tc = ((cell + 0.5) / res - 0.5) * SPAN;
+            Hit s = trace_scene(sun_u * tc.x + sun_v * tc.y + sun_l * 8.0, -sun_l, true);
+            col = s.id == MAT_LAWN ? vec3(0.30, 0.20, 0.66) : mix(vec3(1.0, 0.92, 0.35), vec3(1.0, 0.36, 0.42), clamp((s.t - 5.4) / 3.0, 0.0, 1.0));
+            vec2 line = fract(spot * res);
+            if (res < 41.0 && min(line.x, line.y) < res * 0.006) col *= 0.82;
         }
 
         col = col / (col * 0.14 + vec3(0.89));
@@ -382,10 +447,16 @@ export "shadow-resolution" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: 
     let vy = lz * ux - lx * uz;
     let vz = lx * uy - ly * ux;
 
+    let hop = 0.42 * abs(sin(time * 2.6));
     fill_screen(effect, Numbers {
-        float4 { time as f32, res as f32, if pcf { 1.0 } else { 0.0 }, 0.0 },
+        float4 { time as f32, res as f32, if pcf { 1.0 } else { 0.0 }, hop as f32 },
         float4 { lx as f32, ly as f32, lz as f32, 0.0 },
         float4 { ux as f32, uy as f32, uz as f32, 0.0 },
         float4 { vx as f32, vy as f32, vz as f32, 0.0 },
     });
+    // A frame for the view from the sun, with its size under it.
+    for i in 3 { box(112 + i * 0.4, 2.7 + i * 0.4, 44.8 - i * 0.8, 44.8 - i * 0.8, "#2c1a6e"); }
+    round_rect(111.6, 46.4, 45.6, 9, 3, "rgba(44,26,110,0.96)");
+    label("SUN'S VIEW", 115, 48.9, "#c8baff", 3.8);
+    label_number(res, 0, 153.8, 48.6, "#ffe27a", 4.6, 2);
 }

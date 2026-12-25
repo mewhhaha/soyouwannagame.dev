@@ -726,7 +726,7 @@ let detail = 1;
 export function sizeMiniatures(value: number) {
   detail = value;
 }
-export function miniatureImports(str: (value: bigint) => string, ctx: CanvasRenderingContext2D) {
+export function miniatureImports(str: (value: bigint) => string, target: () => CanvasRenderingContext2D) {
   return {
     scene3(
       t: number,
@@ -788,6 +788,6 @@ export function miniatureImports(str: (value: bigint) => string, ctx: CanvasRend
     night3: (level: number) => shared!.night(level),
     unseen3: (on: number) => shared!.unseen(on),
     drop3: (x: number, y: number, z: number, r: number) => shared!.drop(x, y, z, r),
-    finish3: () => shared!.present(ctx),
+    finish3: () => shared!.present(target()),
   };
 }

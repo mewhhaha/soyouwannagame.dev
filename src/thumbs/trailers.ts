@@ -111,7 +111,7 @@ export const TRAILERS: Record<string, Trailer> = {
   ),
   "affine-texturing": compare(
     "perspective",
-    [false, "Affine", "Watch the planks bend across the diagonal."],
+    [false, "Affine", "Watch the checks bend across the diagonal."],
     [true, "Depth corrected", "Use depth to keep the texture in place."],
   ),
   "screen-dither": compare(

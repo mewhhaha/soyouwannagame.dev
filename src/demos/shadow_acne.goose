@@ -5,10 +5,9 @@ import math;
 import vec;
 import gfx;
 
-// A sunlit Mediterranean courtyard demonstrating real shadow-map acne and peter-panning.
-// Every pixel computes an exact quantized 64x64 light-space depth lookup: zero bias produces
-// textbook self-shadowing stripes across angled surfaces; small bias cleans them up; excessive
-// bias visibly detaches the shadows from the boots, ball, crate, and pillar.
+// Bath toys on a little island, lit through a real shadow map of 64 by 64 squares.
+// With no bias every surface shades itself in stripes. A small bias cleans them up. A big one
+// lets the shadows slide away from the duck, the ball and the sandcastle.
 
 let ACNE_SHADER = embed_shader("frag", """
     #version 450
@@ -25,18 +24,19 @@ let ACNE_SHADER = embed_shader("frag", """
     const float SPAN = 2.6;
     const float INF = 1e6;
 
-    // Material IDs
+    // What a ray can hit.
     const int MAT_NONE   = 0;
-    const int MAT_PLAZA  = 1;
+    const int MAT_SAND   = 1;
     const int MAT_EDGE   = 2;
     const int MAT_WATER  = 3;
-    const int MAT_CRATE  = 4;
+    const int MAT_CASTLE = 4;
     const int MAT_BALL   = 5;
-    const int MAT_TUNIC  = 6;
-    const int MAT_SKIN   = 7;
-    const int MAT_BOOTS  = 8;
+    const int MAT_DUCK   = 6;
+    const int MAT_HEAD   = 7;
+    const int MAT_BEAK   = 8;
     const int MAT_HAT    = 9;
-    const int MAT_PILLAR = 10;
+    const int MAT_DOME   = 10;
+    const int MAT_FLAG   = 11;
 
     struct Hit {
         float t;
@@ -62,6 +62,22 @@ let ACNE_SHADER = embed_shader("frag", """
         if (t > 0.0001 && t < best.t) {
             best.t = t;
             best.n = n;
+            best.id = id;
+        }
+    }
+
+    // A ball that can be stretched along each axis.
+    void hit_egg(vec3 ro, vec3 rd, vec3 c, vec3 r, int id, inout Hit best) {
+        vec3 o = (ro - c) / r;
+        vec3 d = rd / r;
+        float a = dot(d, d);
+        float b = dot(o, d);
+        float h = b * b - a * (dot(o, o) - 1.0);
+        if (h < 0.0) return;
+        float t = (-b - sqrt(h)) / a;
+        if (t > 0.0001 && t < best.t) {
+            best.t = t;
+            best.n = normalize((o + d * t) / r);
             best.id = id;
         }
     }
@@ -134,28 +150,33 @@ let ACNE_SHADER = embed_shader("frag", """
             keep_hit(best, (-0.22 - ro.y) / rd.y, vec3(0.0, 1.0, 0.0), MAT_WATER);
         }
 
-        // Circular stone plaza with tiered rim.
-        hit_cylinder(ro, rd, vec2(0.0, 0.0), 1.14, -0.22, 0.0, MAT_EDGE, MAT_PLAZA, best);
+        // The island.
+        hit_cylinder(ro, rd, vec2(0.0, 0.0), 1.14, -0.22, 0.0, MAT_EDGE, MAT_SAND, best);
 
-        // Wooden crate on the left.
-        hit_box(ro, rd, vec3(-0.38, 0.145, -0.24), vec3(0.145), 0.8776, 0.4794, MAT_CRATE, best);
+        // The duck, looking to the left.
+        hit_egg(ro, rd, vec3(0.34, 0.2, 0.16), vec3(0.29, 0.2, 0.21), MAT_DUCK, best);
+        hit_egg(ro, rd, vec3(0.60, 0.31, 0.14), vec3(0.13, 0.07, 0.10), MAT_DUCK, best);
+        hit_egg(ro, rd, vec3(0.40, 0.23, 0.35), vec3(0.15, 0.10, 0.05), MAT_DUCK, best);
+        hit_sphere(ro, rd, vec3(0.17, 0.48, 0.2), 0.165, MAT_HEAD, best);
+        hit_egg(ro, rd, vec3(0.02, 0.44, 0.27), vec3(0.10, 0.035, 0.08), MAT_BEAK, best);
+        // Its sailor hat.
+        hit_cylinder(ro, rd, vec2(0.19, 0.19), 0.13, 0.60, 0.65, MAT_HAT, MAT_HAT, best);
+        hit_egg(ro, rd, vec3(0.19, 0.65, 0.19), vec3(0.09, 0.05, 0.09), MAT_HAT, best);
 
-        // Tall sandstone pillar with plinth & cap in the back-left (shows crisp shadow + vertical acne).
-        hit_box(ro, rd, vec3(-0.68, 0.04, 0.34), vec3(0.12, 0.04, 0.12), 0.96, -0.28, MAT_PILLAR, best);
-        hit_cylinder(ro, rd, vec2(-0.68, 0.34), 0.075, 0.08, 0.56, MAT_PILLAR, MAT_PILLAR, best);
-        hit_box(ro, rd, vec3(-0.68, 0.59, 0.34), vec3(0.105, 0.03, 0.105), 0.96, -0.28, MAT_PILLAR, best);
+        // The beach ball.
+        hit_sphere(ro, rd, vec3(-0.27, 0.15, 0.48), 0.15, MAT_BALL, best);
 
-        // Striped glossy sphere in front-left.
-        hit_sphere(ro, rd, vec3(-0.18, 0.105, 0.48), 0.105, MAT_BALL, best);
-
-        // Stylized explorer on thin booted legs (makes peter-panning at high bias dramatic!).
-        hit_cylinder(ro, rd, vec2(0.225, 0.24), 0.024, 0.0, 0.20, MAT_BOOTS, MAT_BOOTS, best);
-        hit_cylinder(ro, rd, vec2(0.305, 0.24), 0.024, 0.0, 0.20, MAT_BOOTS, MAT_BOOTS, best);
-        hit_sphere(ro, rd, vec3(0.265, 0.30, 0.24), 0.115, MAT_TUNIC, best);
-        hit_sphere(ro, rd, vec3(0.265, 0.475, 0.24), 0.078, MAT_SKIN, best);
-        // Explorer wide-brim hat.
-        hit_cylinder(ro, rd, vec2(0.265, 0.24), 0.118, 0.515, 0.532, MAT_HAT, MAT_HAT, best);
-        hit_sphere(ro, rd, vec3(0.265, 0.525, 0.24), 0.068, MAT_HAT, best);
+        // The sandcastle: a wall between two towers, with domes and a flag.
+        hit_box(ro, rd, vec3(-0.50, 0.11, -0.16), vec3(0.2, 0.11, 0.05), 0.98, -0.2, MAT_CASTLE, best);
+        for (int i = 0; i < 2; i++) {
+            vec2 at = i == 0 ? vec2(-0.73, -0.12) : vec2(-0.27, -0.21);
+            float tall = i == 0 ? 0.40 : 0.30;
+            hit_cylinder(ro, rd, at, 0.11, 0.0, tall, MAT_CASTLE, MAT_CASTLE, best);
+            hit_cylinder(ro, rd, at, 0.135, tall, tall + 0.06, MAT_CASTLE, MAT_CASTLE, best);
+            hit_egg(ro, rd, vec3(at.x, tall + 0.06, at.y), vec3(0.1, 0.15, 0.1), MAT_DOME, best);
+        }
+        hit_cylinder(ro, rd, vec2(-0.73, -0.12), 0.01, 0.55, 0.82, MAT_HAT, MAT_HAT, best);
+        hit_box(ro, rd, vec3(-0.65, 0.77, -0.12), vec3(0.08, 0.045, 0.006), 1.0, 0.0, MAT_FLAG, best);
 
         return best;
     }
@@ -174,8 +195,8 @@ let ACNE_SHADER = embed_shader("frag", """
 
     vec3 eval_sky(vec3 rd, vec3 sun_l) {
         float h = clamp(rd.y * 2.6, 0.0, 1.0);
-        vec3 horizon = vec3(1.00, 0.80, 0.62);
-        vec3 zenith = vec3(0.32, 0.56, 0.88);
+        vec3 horizon = vec3(0.86, 0.97, 1.0);
+        vec3 zenith = vec3(0.16, 0.56, 1.0);
         vec3 c = mix(horizon, zenith, pow(max(h, 0.0), 0.62));
         // Soft sunlit clouds.
         if (rd.y > 0.02) {
@@ -199,8 +220,8 @@ let ACNE_SHADER = embed_shader("frag", """
         refl.y = max(refl.y, 0.01);
         vec3 sky_r = eval_sky(refl, sun_l);
         float fres = 0.06 + 0.94 * pow(max(1.0 - clamp(dot(-rd, wn), 0.0, 1.0), 0.0), 4.0);
-        vec3 deep = vec3(0.08, 0.27, 0.46);
-        vec3 col = mix(deep, sky_r * 0.95, clamp(fres * 0.85 + 0.15, 0.0, 1.0));
+        vec3 deep = vec3(0.02, 0.62, 0.78);
+        vec3 col = mix(deep, sky_r * 0.95, clamp(fres * 0.6 + 0.1, 0.0, 1.0));
         // Subtle foam ring hugging the stone plaza edge.
         float dist_edge = length(wp.xz) - 1.14;
         float foam = smoothstep(0.09, 0.0, dist_edge + 0.015 * sin(atan(wp.z, wp.x) * 14.0 + now * 2.2));
@@ -212,87 +233,49 @@ let ACNE_SHADER = embed_shader("frag", """
     }
 
     vec3 surface_albedo(Hit h, vec3 p, out float gloss) {
-        gloss = 0.08;
-        if (h.id == MAT_PLAZA) {
-            float rad = length(p.xz);
-            float grain = noise2(p.xz * 26.0);
-            // Outer dressed stone coping ring around the plaza rim.
-            if (rad > 0.98) {
-                float seg = fract(atan(p.z, p.x) * 3.82);
-                float seam = smoothstep(0.02, 0.055, min(seg, 1.0 - seg));
-                float ring_seam = smoothstep(0.008, 0.022, abs(rad - 0.98));
-                vec3 rim_stone = vec3(0.84, 0.72, 0.56) * (0.94 + 0.10 * grain);
-                return mix(vec3(0.58, 0.45, 0.34), rim_stone, seam * ring_seam);
-            }
-            // Warm Mediterranean flagstones with subtle grout & stone tinting.
-            vec2 g = p.xz * 4.4;
-            vec2 cid = floor(g);
-            vec2 cf = fract(g);
-            float edge = min(min(cf.x, 1.0 - cf.x), min(cf.y, 1.0 - cf.y));
-            float grout = smoothstep(0.025, 0.06, edge);
-            float tint = hash21(cid) * 0.09;
-            vec3 tile = vec3(0.91 + tint, 0.78 + tint * 0.85, 0.59 + tint * 0.65) * (0.94 + 0.11 * grain);
-            vec3 mortar = vec3(0.66, 0.52, 0.40);
-            // Decorative dark-terracotta inlaid compass ring.
-            float ring = abs(rad - 0.72);
-            if (ring < 0.028) tile = vec3(0.76, 0.46, 0.34) * (0.94 + 0.10 * grain);
-            gloss = 0.14;
-            return mix(mortar, tile, grout);
+        gloss = 0.1;
+        if (h.id == MAT_SAND) {
+            float grain = noise2(p.xz * 60.0);
+            float wet = smoothstep(0.98, 1.1, length(p.xz) + 0.03 * sin(atan(p.z, p.x) * 9.0));
+            vec3 sand = mix(vec3(1.0, 0.86, 0.52), vec3(0.95, 0.74, 0.42), wet) * (0.95 + 0.09 * grain);
+            // A starfish.
+            vec2 s = p.xz - vec2(0.62, 0.62);
+            float arms = 0.055 + 0.05 * pow(0.5 + 0.5 * cos(atan(s.y, s.x) * 5.0 + 0.6), 1.5);
+            if (length(s) < arms) return vec3(1.0, 0.38, 0.45);
+            return sand;
         }
-        if (h.id == MAT_EDGE) {
-            float course = fract(p.y * 14.0);
-            float joint = smoothstep(0.06, 0.14, min(course, 1.0 - course));
-            return mix(vec3(0.46, 0.35, 0.27), vec3(0.68, 0.52, 0.39), joint);
+        if (h.id == MAT_EDGE) return vec3(0.86, 0.62, 0.36);
+        if (h.id == MAT_CASTLE) {
+            // Rows of pressed blocks, and a door in the wall.
+            if (abs(h.n.y) < 0.5 && abs(p.x + 0.5) < 0.055 && p.y < 0.13 && h.n.z > 0.5) return vec3(0.45, 0.24, 0.3);
+            float row = fract(p.y * 13.0);
+            return vec3(1.0, 0.70, 0.36) * (row < 0.12 && abs(h.n.y) < 0.5 ? 0.78 : 1.0);
         }
-        if (h.id == MAT_CRATE) {
-            vec3 rel = p - vec3(-0.38, 0.145, -0.24);
-            vec3 q = vec3(rel.x * 0.8776 + rel.z * 0.4794, rel.y, rel.z * 0.8776 - rel.x * 0.4794) / 0.145;
-            vec2 fuv = abs(h.n.y) > 0.6 ? q.xz : (abs(q.x) > abs(q.z) ? q.zy : q.xy);
-            float border = max(abs(fuv.x), abs(fuv.y));
-            float plank = smoothstep(0.04, 0.10, abs(fract((fuv.y + 1.0) * 2.0) - 0.5) * 2.0);
-            float wood_g = noise2(fuv * vec2(3.0, 18.0));
-            vec3 plank_col = mix(vec3(0.74, 0.48, 0.25), vec3(0.86, 0.61, 0.35), wood_g) * (0.72 + 0.28 * plank);
-            vec3 frame_col = vec3(0.58, 0.36, 0.19) * (0.90 + 0.15 * wood_g);
-            vec3 c = border > 0.76 ? frame_col : plank_col;
-            if (abs(border - 0.76) < 0.045) c *= 0.62;
-            gloss = 0.12;
-            return c;
-        }
-        if (h.id == MAT_PILLAR) {
-            float g = noise2(p.xy * 18.0 + p.z * 11.0);
-            float flute = 0.94 + 0.06 * cos(atan(p.z - 0.34, p.x + 0.68) * 10.0);
-            gloss = 0.18;
-            return vec3(0.88, 0.82, 0.72) * (0.93 + 0.10 * g) * flute;
-        }
+        if (h.id == MAT_DOME) { gloss = 0.5; return vec3(1.0, 0.30, 0.48); }
+        if (h.id == MAT_FLAG) return vec3(0.45, 0.35, 1.0);
         if (h.id == MAT_BALL) {
-            gloss = 0.78;
-            float stripe = abs(h.n.y);
-            if (stripe < 0.22) return vec3(0.98, 0.85, 0.34);
-            if (stripe < 0.26) return vec3(0.96, 0.94, 0.88);
-            return vec3(0.87, 0.24, 0.26);
+            gloss = 0.9;
+            vec3 n = vec3(h.n.x * 0.8 - h.n.y * 0.6, h.n.x * 0.6 + h.n.y * 0.8, h.n.z);
+            if (n.y > 0.94) return vec3(1.0);
+            int slice = int(floor((atan(n.z, n.x) / 6.2831853 + 0.5) * 6.0));
+            return slice % 2 == 0 ? vec3(1.0) : (slice == 1 ? vec3(1.0, 0.28, 0.4) : (slice == 3 ? vec3(0.2, 0.6, 1.0) : vec3(0.25, 0.85, 0.5)));
         }
-        if (h.id == MAT_TUNIC) {
-            // Tunic with dark leather belt & brass buckle.
-            if (abs(h.n.y + 0.34) < 0.14) {
-                if (h.n.z > 0.82 && abs(h.n.x) < 0.20) { gloss = 0.7; return vec3(0.94, 0.78, 0.32); }
-                gloss = 0.28;
-                return vec3(0.32, 0.21, 0.14);
-            }
-            if (h.n.y > 0.58) return vec3(0.84, 0.26, 0.24); // neckerchief
-            return vec3(0.28, 0.66, 0.36);
+        if (h.id == MAT_HEAD) {
+            gloss = 0.7;
+            // Eyes and rosy cheeks.
+            vec3 e = normalize(vec3(-0.40, 0.28, 0.87));
+            vec3 c = normalize(vec3(-0.02, -0.22, 0.97));
+            vec3 far = normalize(vec3(-0.95, 0.28, 0.12));
+            float d = min(length(h.n - e), length(h.n - far));
+            if (length(h.n - e - vec3(-0.06, 0.09, 0.0)) < 0.09) return vec3(1.2);
+            if (d < 0.25) return vec3(0.10, 0.05, 0.16);
+            if (length(h.n - c) < 0.2) return vec3(1.0, 0.55, 0.4);
+            return vec3(1.0, 0.84, 0.12);
         }
-        if (h.id == MAT_SKIN) {
-            bool eye = h.n.z > 0.72 && abs(abs(h.n.x) - 0.30) < 0.11 && abs(h.n.y - 0.04) < 0.13;
-            if (eye) { gloss = 0.85; return vec3(0.12, 0.10, 0.15); }
-            if (h.n.y > 0.45) return vec3(0.46, 0.27, 0.16);
-            return vec3(0.96, 0.77, 0.62);
-        }
-        if (h.id == MAT_HAT) {
-            if (abs(p.y - 0.535) < 0.015) return vec3(0.34, 0.20, 0.12);
-            return vec3(0.84, 0.66, 0.38);
-        }
-        gloss = 0.24;
-        return vec3(0.38, 0.25, 0.17);
+        if (h.id == MAT_DUCK) { gloss = 0.7; return vec3(1.0, 0.82, 0.10); }
+        if (h.id == MAT_BEAK) { gloss = 0.6; return vec3(1.0, 0.48, 0.10); }
+        gloss = 0.3;
+        return p.y > 0.6 && p.y < 0.625 && p.x > 0.0 ? vec3(0.2, 0.35, 0.95) : vec3(1.0);
     }
 
     void main() {
@@ -303,8 +286,8 @@ let ACNE_SHADER = embed_shader("frag", """
         vec3 sun_v = u_sun_v.xyz;
 
         vec2 sc = vec2(uv.x - 0.5, 0.5 - uv.y) * vec2(1.6, 1.0);
-        vec3 eye = vec3(0.06, 0.65, 1.40);
-        vec3 tgt = vec3(-0.04, 0.21, 0.04);
+        vec3 eye = vec3(0.02, 0.86, 1.62);
+        vec3 tgt = vec3(-0.04, 0.24, 0.04);
         vec3 fwd = normalize(tgt - eye);
         vec3 right = normalize(cross(fwd, vec3(0.0, 1.0, 0.0)));
         vec3 up = cross(right, fwd);
@@ -327,8 +310,8 @@ let ACNE_SHADER = embed_shader("frag", """
                 bool shadowed = in_shadow_map(p, bias, sun_l, sun_u, sun_v);
                 float sun_vis = (facing > 0.02 && !shadowed) ? 1.0 : 0.0;
 
-                // Crisp sunlit golden key vs cool Mediterranean sky ambient in shadow.
-                vec3 sky_amb = mix(vec3(0.32, 0.36, 0.52), vec3(0.46, 0.52, 0.72), 0.5 + 0.5 * h.n.y);
+                // Warm sun, and cool light from the sky in the shade.
+                vec3 sky_amb = mix(vec3(0.42, 0.40, 0.62), vec3(0.50, 0.50, 0.80), 0.5 + 0.5 * h.n.y);
                 vec3 sun_key = vec3(1.12, 0.98, 0.78) * (0.42 + 0.58 * max(facing, 0.0));
                 col = alb * (sky_amb * 0.92 + sun_key * sun_vis * 0.74);
 
@@ -365,7 +348,7 @@ export "shadow-acne" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) 
         built = true;
     }
     let bias = number_control("bias", 0.0);
-    // The sun sits 32 deg above the horizon and swings around the right side of the plaza.
+    // The sun sits 32 deg above the horizon and swings around the right side of the island.
     let turn = if hover { 1.6 + (px - 80.0) / 80.0 * 0.55 } else { 1.6 + 0.30 * sin(time * 0.45) };
     let elev = 0.56;
     let lx = cos(elev) * sin(turn);
@@ -387,4 +370,8 @@ export "shadow-acne" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) 
         float4 { ux as f32, uy as f32, uz as f32, 0.0 },
         float4 { vx as f32, vy as f32, vz as f32, 0.0 },
     });
+    // Say what this much bias does.
+    let state = if bias < 0.03 { 0 } else if bias <= 0.11 { 1 } else { 2 };
+    round_rect(34, 87.6, 92, 9.6, 3, ["rgba(150,24,60,0.94)", "rgba(14,110,76,0.95)", "rgba(200,104,10,0.95)"][state]);
+    label(["TOO LITTLE BIAS: STRIPES", "ENOUGH BIAS: CLEAN SHADOWS", "TOO MUCH BIAS: SHADOWS SLIP"][state], 80, 90.2, WHITE, 4.4, 1);
 }
