@@ -131,62 +131,89 @@ def save(name, demo, groups):
     source.write_text(text)
 
 
-# Winter settlement. Material 1 emits light, 2 is the hot core, 3 is
-# accumulated snow, 4 is bare metal and 5/6 are the two halves of a stride.
+# Winter settlement. Material 1 emits light, 2 is the hot core, 3 is snow that
+# builds up and melts, 4 is bare metal and 7 is ice. On a worker, 5/6 are the
+# legs, 8/9 the arms, 10 the lantern, 11 the pack and 12 the dyed coat.
 iron = (50, 52, 61)
 dark = (28, 29, 36)
-bronze = (163, 91, 49)
+bronze = (150, 86, 50)
 warm = (255, 157, 49)
 snow = (216, 233, 246)
 wood = (100, 70, 53)
+HALLS = [0, 60, 120, 240, 300]  # degrees round the generator, 180 faces the camera
+SITES = [30, 90, 150, 210, 270, 330]
+
+
+def polar(r, a):
+    return sin(a) * r, -cos(a) * r
+
+
+def hoop(y, r, thick, color, mat=4, n=24):
+    for j in range(n):
+        (x0, z0), (x1, z1) = polar(r, j * tau / n), polar(r, (j + 1) * tau / n)
+        tube((x0, y, z0), (x1, y, z1), thick, color, mat, 5, caps=False)
 
 
 def furnace():
+    # A boiler drum with fire doors, a caged glowing core, and an open crown.
     for y, h, r, top, color, mat in [
-        (0, 1.3, 10, 9.5, iron, 4),
-        (1.3, 0.28, 9.6, 9.6, bronze, 4),
-        (1.58, 2, 9.1, 8.5, dark, 0),
-        (3.58, 0.44, 8.7, 8.7, warm, 2),
-        (4, 3.8, 8.5, 7.3, iron, 4),
-        (7.8, 1, 7.9, 7.9, bronze, 4),
-        (8.8, 0.6, 7.6, 7.6, dark, 4),
-        (9.4, 2.4, 6.6, 6.1, warm, 2),
-        (11.8, 1.1, 7.0, 6.1, iron, 4),
-        (12.9, 2, 6, 4.7, bronze, 4),
-        (14.9, 13, 4.6, 4.4, warm, 2),
-        (27.9, 1, 5.3, 5, iron, 4),
-        (28.9, 1.1, 4.8, 4.95, bronze, 4),
-        (30, 2, 4.5, 4.9, dark, 4),
-        (32, 0.6, 5.3, 5.3, bronze, 4),
-        (32.6, 0.18, 4.7, 4.7, warm, 2),
+        (0, 0.7, 11, 10.7, dark, 4),
+        (0.7, 0.7, 10, 9.7, iron, 4),
+        (1.4, 7.4, 8, 7.2, iron, 4),
+        (8.8, 0.7, 8.6, 8.6, bronze, 4),
+        (9.5, 1.3, 6.2, 5.2, dark, 4),
+        (10.8, 9.4, 3.7, 3.4, warm, 2),
+        (20.2, 1.1, 4.6, 6, iron, 4),
+        (21.3, 2.2, 6, 7.2, dark, 4),
+        (23.5, 0.6, 7.6, 7.6, bronze, 4),
     ]:
-        cylinder(0, y, 0, r, h, color, mat, 40, top)
-    for y in [2, 6.8, 10, 11.4, 15, 16, 19, 23.5, 26.8, 27.5, 30.1, 31.8]:
-        r = 9 if y < 3 else 8 if y < 7 else 6.8 if y < 13 else 4.93
-        cylinder(0, y, 0, r, 0.28, bronze if y % 2 else iron, 4, 36)
+        cylinder(0, y, 0, r, h, color, mat, 24, top)
+    cylinder(0, 24.05, 0, 6.2, 0.12, warm, 2, 24)
+    for y in (12.6, 15.4, 18.2):
+        hoop(y, 4.9, 0.3, bronze)
+    hoop(5.2, 7.85, 0.26, bronze)
+    # The gantry: deck, rail and brackets.
+    for j in range(24):
+        a, b = j * tau / 24, (j + 1) * tau / 24
+        (x0, z0), (x1, z1), (x2, z2), (x3, z3) = polar(8.4, a), polar(8.4, b), polar(10.6, b), polar(10.6, a)
+        quad((x0, 9.45, z0), (x1, 9.45, z1), (x2, 9.45, z2), (x3, 9.45, z3), (72, 60, 54), 4)
+        tube((x3, 9.4, z3), (x3, 11, z3), 0.09, iron, 4, 4, caps=False)
+        tube((x3, 9.4, z3), (x0, 7.2, z0), 0.16, iron, 4, 4, caps=False)
+    for y in (10.2, 11):
+        hoop(y, 10.6, 0.09, iron)
+    hoop(9.4, 10.6, 0.2, bronze)
     for i in range(24):
-        place(yaw=i * tau / 24)
-        box(0, 14.7, 4.48, 0.57, 13.4, 0.58, iron, 4)
-        box(0, 9, 6.37, 0.64, 3, 0.8, dark)
-        box(0, 30, 4.7, 0.4, 2, 0.52, iron, 4)
-        box(0, 1.58, 8.83, 0.73, 2.5, 0.9, iron, 4)
-        box(0, 8.84, 7.69, 0.13, 1.35, 0.13, iron)
-        tube((0, 10.18, 7.69), (-1.99, 10.18, 7.43), 0.09, bronze, 4, 4, caps=False)
-        if i % 2 == 0:
-            tube((0, 1.4, 9.3), (0, 7.95, 7.4), 0.62, iron, 4)
-            tube((0, 7.95, 7.4), (0, 13, 5.3), 0.47, bronze, 4)
-            box(0, 4.9, 8.45, 0.54, 1.65, 0.3, warm, 2)
-            cylinder(0, 1.5, 9.2, 0.9, 0.42, bronze, 4)
-            box(0, 8.98, 7.8, 0.33, 0.62, 0.34, warm, 1)
-        if i in (3, 9, 15, 21):
-            cylinder(0, 1, 8.5, 1.1, 17, iron, 4, 10, 0.81)
-            for y in (5, 8, 13, 16, 18):
-                cylinder(0, y, 8.5, 1.18, 0.52, bronze, 4, 10)
-            tube((0, 17.4, 8.5), (0, 17.4, 4.8), 0.75, iron, 4)
+        a = i * tau / 24
+        place(0, 0, 0, a)
+        # Local -Z points outward.
+        tube((0, 1.4, -8.2), (0, 8.8, -7.4), 0.33, dark, 4, 5)
+        tube((0, 10.6, -5.3), (0, 20.6, -4.9), 0.24, iron, 4, 5)
+        tube((0, 21.3, -6.2), (0, 25.4, -7.9), 0.3, iron, 4, 5, 0.12)
         if i % 3 == 0:
-            cylinder(0, 0, 15.8, 0.2, 5, iron, 4, 6)
-            cylinder(0, 4.75, 15.8, 0.52, 1.12, warm, 1, 6)
-            cylinder(0, 5.87, 15.8, 0.72, 0.69, dark, 4, 6, 0)
+            place(0, 0, 0, a + tau / 48)
+            box(0, 1.8, -7.95, 1.6, 2.5, 0.7, dark, 4)
+            box(0, 2, -8.3, 1.05, 1.9, 0.2, warm, 2)
+            box(0, 6, -7.6, 0.8, 1.2, 0.5, warm, 2)
+        if i % 6 == 3:
+            # Truss legs carry the crown. A flue runs up beside each one.
+            for k in (-1, 1):
+                tube((k * 1.7, 0, -14.5), (k * 0.8, 21, -6), 0.42, iron, 4, 6)
+            for j in range(6):
+                t, u1 = j / 6, (j + 1) / 6
+                p = [(k * (1.7 - 0.9 * q), 21 * q, -14.5 + 8.5 * q) for k, q in ((-1, t), (1, u1), (1, t))]
+                tube(p[0], p[1], 0.17, bronze, 4, 4, caps=False)
+                tube(p[0], p[2], 0.17, bronze, 4, 4, caps=False)
+            box(0, 0, -14.5, 5, 1, 2, dark, 4)
+        if i % 6 == 0:
+            h = 15 + 2 * (i % 4)
+            cylinder(0, 0.7, -9.2, 1.15, h, iron, 4, 10, 0.9)
+            for y in (4, 8, 12, h - 0.6):
+                cylinder(0, y, -9.2, 1.3, 0.45, bronze, 4, 10)
+            tube((0, 13, -9.2), (0, 13, -4.6), 0.6, iron, 4, 8)
+        if i % 3 == 1:
+            cylinder(0, 0, -17, 0.17, 4.6, iron, 4, 6)
+            cylinder(0, 4.5, -17, 0.42, 1, warm, 1, 6)
+            cylinder(0, 5.5, -17, 0.62, 0.6, dark, 4, 6, 0)
     place()
 
 
@@ -195,7 +222,10 @@ def roof(x, y, z, w, d, rise, col, mat=3):
     for sign in (-1, 1):
         edge = x + sign * w / 2
         quad((edge, y, a), (edge, y, b), (x, y + rise, b), (x, y + rise, a), col, mat)
-        quad((edge, y, a), (edge, y, b), (edge, y - 0.43, b), (edge, y - 0.43, a), iron)
+        # A thick white lip where the snow overhangs the gutter.
+        out = edge + sign * 0.16
+        quad((edge, y + 0.1, a), (edge, y + 0.1, b), (out, y - 0.42, b), (out, y - 0.42, a), col, mat)
+        quad((out, y - 0.42, a), (out, y - 0.42, b), (x, y - 0.3, b), (x, y - 0.3, a), iron)
     for edge in (a, b):
         tri((x - w / 2, y, edge), (x + w / 2, y, edge), (x, y + rise, edge), wood)
 
@@ -231,16 +261,6 @@ def mill(w, h, detail, stacks):
         if detail:
             for j in (-1, 1):
                 tube((x, h + 3.9, 5.32), (x + w * 0.26 * j, h, 5.32), 0.22, iron, 4, 5)
-                for k in (-2, -1, 0, 1, 2):
-                    tube(
-                        (x, h + 3.9, 2.2 * k),
-                        (x + w * 0.26 * j, h, 2.2 * k),
-                        0.095,
-                        (138, 150, 162),
-                        4,
-                        4,
-                        caps=False,
-                    )
             for j in range(4):
                 box(x + (j - 1.5) * w * 0.134, 1, 4.85, 0.32, h - 1.9, 0.45, iron, 4)
             box(x, h - 2.85, 4.87, w * 0.48, 0.18, 0.18, iron)
@@ -286,87 +306,197 @@ def camp():
 
 
 def worker():
-    # Facing +Z. Each limb swings around its own joint in the vertex shader.
-    cylinder(0, 1.45, 0, 1, 1.96, (60, 50, 45), 0, 8, 0.75)
-    cylinder(0, 2.25, 0, 0.94, 0.33, dark, 0, 8)
-    lump(0, 3.56, 0.14, 0.84, 0.83, 0.85, iron, 0, 7, 0.035)
-    lump(0, 3.53, 0.61, 0.58, 0.52, 0.52, (140, 81, 46), 0, 6, 0.035)
-    tube((-0.3, 3.6, 1), (0.3, 3.6, 1), 0.115, warm, 1, 5)
-    cylinder(0, 3.05, 0, 0.95, 0.27, (155, 58, 22), 0, 8)
-    box(0, 1.85, -0.95, 1.38, 1.48, 0.73, wood)
-    for i, side in enumerate((-1, 1)):
-        tube((side * 0.43, 1.8, 0), (side * 0.43, 0.24, 0), 0.35, dark, 5 + i, 6)
-        box(side * 0.43, 0, 0.2, 0.66, 0.48, 1, dark, 5 + i)
-        tube((side * 0.8, 2.92, 0), (side * 1.07, 1.81, 0.38), 0.36, iron, 8 + i, 6)
-    box(1.05, 1.19, 0.54, 0.56, 0.63, 0.54, warm, 9)
-    box(1.05, 1.1, 0.54, 0.66, 0.14, 0.68, dark, 9)
+    # Facing +Z. The vertex shader bends the hips, knees, shoulders and back.
+    coat, trim, skin = (200, 200, 200), (120, 104, 90), (150, 96, 66)
+    for side in (-1, 1):
+        kind = 5 if side < 0 else 6
+        x = side * 0.36
+        tube((x, 2.05, 0), (x, 1.05, 0.03), 0.36, dark, kind, 7, 0.3)
+        tube((x, 1.05, 0.03), (x, 0.3, 0), 0.31, dark, kind, 7, 0.26)
+        cylinder(x, 0.78, 0, 0.36, 0.2, trim, kind, 7)
+        box(x, 0, 0.14, 0.5, 0.42, 0.92, (44, 34, 30), kind)
+    # A long coat, belted, open enough at the hem to show the stride.
+    tube((0, 1.32, -0.03), (0, 2.3, 0), 0.7, coat, 12, 10, 0.5, False)
+    tube((0, 2.3, 0), (0, 3.2, 0.03), 0.5, coat, 12, 10, 0.66)
+    tube((0, 3.2, 0.03), (0, 3.55, 0.06), 0.66, coat, 12, 10, 0.3)
+    cylinder(0, 1.27, -0.03, 0.72, 0.13, trim, 0, 10)
+    cylinder(0, 2.22, 0, 0.55, 0.17, dark, 0, 10)
+    # Fur collar, scarf, hood and a face.
+    lump(0, 3.52, 0.04, 0.5, 0.18, 0.46, trim, 0, 9, 0.06)
+    tube((0, 3.45, 0.36), (0.14, 2.6, 0.62), 0.14, (190, 58, 30), 0, 5, 0.17)
+    lump(0, 4.06, 0.02, 0.41, 0.5, 0.43, coat, 12, 10, 0.02)
+    lump(0, 4.0, 0.24, 0.27, 0.34, 0.26, skin, 0, 8, 0.02)
+    for side in (-1, 1):
+        kind = 8 if side < 0 else 9
+        tube((side * 0.6, 3.2, 0), (side * 0.86, 2.38, 0.06), 0.24, coat, kind, 7, 0.2)
+        tube((side * 0.86, 2.38, 0.06), (side * 0.86, 1.75, 0.5), 0.2, coat, kind, 7, 0.17)
+        lump(side * 0.86, 1.66, 0.58, 0.18, 0.18, 0.18, (44, 34, 30), kind, 6, 0.04)
+    tube((0.92, 1.6, 0.62), (0.92, 1.3, 0.62), 0.05, dark, 10, 4)
+    cylinder(0.92, 0.72, 0.62, 0.23, 0.5, warm, 10, 6)
+    cylinder(0.92, 1.2, 0.62, 0.32, 0.16, dark, 10, 6, 0.1)
+    cylinder(0.92, 0.62, 0.62, 0.3, 0.12, dark, 10, 6)
+    # Everyone without a lantern carries a sack and a bedroll.
+    lump(0, 2.8, -0.74, 0.52, 0.6, 0.4, (118, 92, 62), 11, 8, 0.06)
+    tube((-0.6, 3.42, -0.64), (0.6, 3.42, -0.64), 0.22, (92, 74, 60), 11, 7)
+
+
+def lamp_post(x, z, h=6):
+    cylinder(x, 0, z, 0.16, h, iron, 4, 5)
+    cylinder(x, h, z, 0.42, 0.95, warm, 1, 6)
+    cylinder(x, h + 0.95, z, 0.7, 0.5, dark, 4, 6, 0)
+
+
+def tree(x, z, h):
+    lean = u(-1.2, 1.2), u(-1.2, 1.2)
+    top = (x + lean[0], h, z + lean[1])
+    tube((x, -0.5, z), top, 0.42, (62, 52, 50), 0, 6, 0.08)
+    for j in range(9):
+        t = u(0.3, 0.93)
+        a = u(0, tau)
+        r = (1.15 - t) * h * 0.36
+        p = (x + lean[0] * t, h * t, z + lean[1] * t)
+        q = (p[0] + cos(a) * r, p[1] + r * 0.45, p[2] + sin(a) * r)
+        tube(p, q, 0.13, (70, 60, 58), 0, 4, 0.03, False)
+        tube((p[0], p[1] + 0.13, p[2]), (q[0], q[1] + 0.12, q[2]), 0.12, snow, 3, 4, 0.03, False)
+
+
+def site(kind):
+    if kind == 0:
+        # Coal, with a tripod hoist over the pit.
+        for j in range(26):
+            a, r = u(0, tau), 4.6 * sqrt(rng.random())
+            size = u(0.8, 1.7)
+            lump(r * cos(a), max(0.2, 3.4 - r * 0.7), r * sin(a) * 0.8, size, size * 0.8, size, (31, 32, 40), 4, 6, 0.2)
+        for j in range(3):
+            a = j * tau / 3 + 0.3
+            tube((5.4 * cos(a), 0, 5.4 * sin(a)), (0, 12.6, 0), 0.32, wood, 0, 6)
+        cylinder(0, 11.9, 0, 0.8, 0.9, iron, 4, 8)
+        tube((0, 12, 0), (0, 5.6, 0), 0.07, dark, 0, 4)
+        box(0, 4.4, 0, 1.7, 1.3, 1.7, bronze, 4)
+    elif kind == 1:
+        # Frozen wood: a stack of logs in front of dead trees.
+        for row in range(3):
+            for j in range(5 - row):
+                y, z = 0.6 + row * 1.02, (j - (4 - row) / 2) * 1.2
+                tube((-3.6 + u(-0.4, 0.4), y, z), (3.6 + u(-0.4, 0.4), y, z), 0.6, (112, 78, 58), 0, 7)
+        box(0, 3.15, 0, 6.6, 0.3, 2.5, snow, 3)
+        for j in range(9):
+            a = pi * (0.08 + 0.105 * j)
+            tree(u(6, 9) * cos(a), -u(4, 9) * sin(a) - 1, u(7, 13))
+    else:
+        # Steel, cut from the ribs of a wrecked ship.
+        for j in range(6):
+            z = (j - 2.5) * 1.75
+            last = None
+            for k in range(9):
+                a = pi * (0.06 + 0.88 * k / 8)
+                p = (cos(a) * 4.4 * (1 - 0.05 * j), sin(a) * (6.4 - 0.55 * j) - 0.4, z)
+                if last and not (j > 3 and k > 5):
+                    tube(last, p, 0.26, (108, 74, 60), 4, 5)
+                    if j < 4 and k in (2, 3, 7):
+                        q = (last[0], last[1], last[2] + 1.75)
+                        quad(last, p, (p[0], p[1], p[2] + 1.75), q, (82, 66, 62), 4)
+                last = p
+        for j in range(5):
+            box(u(-2.6, 2.6), 0.1 + 0.35 * j, u(-2, 2), 4, 0.3, 1, (90, 92, 104), 4)
+
+
+def brazier():
+    # An oil drum full of burning coal, with crates and a sledge pulled up beside it.
+    cylinder(0, 0, 0, 1.15, 2.1, iron, 4, 12)
+    for y in (0.3, 1.1, 1.8):
+        cylinder(0, y, 0, 1.24, 0.16, bronze, 4, 12)
+    cylinder(0, 2.02, 0, 0.98, 0.2, warm, 1, 12)
+    for j in range(7):
+        a = j * tau / 7
+        lump(0.5 * cos(a), 2.3, 0.5 * sin(a), 0.34, 0.3, 0.34, warm if j % 2 else dark, 1, 6, 0.1)
+        box(1.13 * cos(a), 0.65, 1.13 * sin(a), 0.24, 0.3, 0.24, warm, 1)
+    box(-3.6, 0, 1.2, 1.7, 1.5, 1.7, wood)
+    box(-3.6, 1.5, 1.2, 1.8, 0.25, 1.8, snow, 3)
+    box(-3.1, 0, 2.9, 1.2, 1.1, 1.2, (118, 84, 60))
+    for k in (-1, 1):
+        tube((3 + k * 0.7, 0.9, -1.6), (3 + k * 0.7, 0.9, 2.2), 0.13, wood, 0, 5)
+        tube((3 + k * 0.7, 0.9, 2.2), (3 + k * 0.7, 1.6, 3), 0.13, wood, 0, 5)
+    for j in range(5):
+        box(3, 1.05, -1.3 + j * 0.8, 1.9, 0.14, 0.5, (118, 84, 60))
+    for j in range(4):
+        lump(3 + u(-0.4, 0.4), 1.6, -1 + j * 0.8, 0.6, 0.5, 0.5, (31, 32, 40), 4, 6, 0.2)
+
+
+def crater():
+    # Broken ice cliffs. Ledges hold snow and the faces between them are bare.
+    rows = [(78, -1), (80, 7), (86, 9), (88, 19), (95, 22), (97, 34), (107, 37), (110, 50), (128, 56)]
+    n = 110
+    grid = []
+    for r, y in rows:
+        ring = []
+        for j in range(n):
+            a = j * tau / n
+            wave = 3.4 * sin(5 * a + 1) + 2.4 * sin(11 * a + r * 0.03)
+            x, z = polar(r + wave + u(-1.5, 1.5), a + u(-0.012, 0.012))
+            ring.append((x, y + (u(-1.6, 1.6) + 2 * sin(7 * a + 2) if y > 0 else 0), z))
+        grid.append(ring)
+    for i in range(len(rows) - 1):
+        for j in range(n):
+            a, b, c, d = grid[i][j - 1], grid[i][j], grid[i + 1][j], grid[i + 1][j - 1]
+            if i % 2:
+                quad(a, b, c, d, snow, 3)
+            else:
+                quad(a, b, c, d, tint((104, 140, 176), u(0.72, 1.08)), 7)
+    # Icicle columns where the face has split.
+    for j in range(70):
+        a = u(0, tau)
+        x, z = polar(u(78, 82), a)
+        tube((x, -1, z), (x * 1.03, u(5, 13), z * 1.03), u(1, 2.4), tint((120, 158, 192), u(0.8, 1.1)), 7, 5, 0.4)
 
 
 def winter():
     rng.seed(1886)
     furnace()
-    for x, z, w in ((-39, -20.5, 20), (39, -20.5, 20), (-39, 17.5, 20), (39, 17.5, 20), (0, -34.5, 16)):
-        place(x, 0, z)
-        mill(w, 10, True, x * z < 0)
-    for x, z in ((-59, -1), (59, -1), (-16, 30), (16, 30)):
-        place(x, 0, z, pi if z > 0 else 0)
-        camp()
-    # Pipe bridges, with sagging power lines on the return span.
-    for sign in (-1, 1):
-        for x in (-39, 39):
-            place(x, 0, 0)
+    tower = len(vertices)
+    for i, degrees in enumerate(HALLS):
+        a = degrees * tau / 360
+        x, z = polar(31, a)
+        place(x, 0, z, a)
+        mill(17, 9, True, i % 2 == 0)
+        # A steam pipe on trestles brings the heat over the workers' heads.
+        for k in (-1, 1):
+            tube((k * 5.6, 6.6, 4.5), (k * 1.3, 6.6, 22.6), 0.55, bronze, 4, 8)
+            for t in (0.12, 0.4, 0.68, 0.94):
+                px, pz = k * (5.6 - 4.3 * t), 4.5 + 18.1 * t
+                tube((px, 6.6, pz), (px - k * 0.06, 6.6, pz + 0.4), 0.74, iron, 4, 8)
+        for t in (0.35, 0.72):
+            w, pz = 5.6 - 4.3 * t, 4.5 + 18.1 * t
             for k in (-1, 1):
-                z = sign * 21
-                tube((k * 3, 5, z), (k * 3, 5, sign * 59), 0.77, bronze, 4, 8)
-                for j in range(10):
-                    tube((k * 3, 5, z + sign * j * 4), (k * 3, 5, z + sign * (j * 4 + 0.52)), 1, iron, 4, 8)
-            box(0, 0, sign * 42, 8, 4, 1.44, iron)
-            place(x, 0, sign * 18)
-            for k in (-1, 1):
-                box(k * 10, 1, 0, 0.4, 14, 0.4, iron)
-                box(k * 10, 14, 0, 1.2, 0.3, 1.2, bronze)
-                box(k * 10, 14.4, 0, 0.61, 0.8, 0.61, warm, 1)
+                tube((k * (w + 0.9), 0, pz), (k * w, 6.3, pz), 0.2, iron, 4, 5)
+            box(0, 5.8, pz, w * 2 + 1.4, 0.3, 0.3, iron, 4)
+        x, z = polar(49, a)
+        for k in (-1, 1):
+            place(x + cos(a) * k * 6.2, 0, z + sin(a) * k * 6.2, a + pi + k * 0.25)
+            camp()
+    for i, degrees in enumerate(SITES):
+        a = degrees * tau / 360
+        x, z = polar(51, a)
+        place(x, 0, z, a)
+        site(i % 3)
+        lamp_post(-6.4, 4.2)
+        lamp_post(6.4, 4.2)
+    place(0, 0.5, 36)
+    brazier()
+    for i in range(26):
+        a = (i + 0.5) * tau / 26
+        x, z = polar(70 + 2 * (i % 2), a)
+        place(x, 0.8, z, a)
+        mill(u(11, 14), u(6, 11), False, rng.random() < 0.4)
     place()
-    for x in (-49, -29, 29, 49):
-
-        def wire(t, x=x):
-            return (x, 15 - 17 * t * (1 - t), 36 * t - 18)
-
-        for j in range(14):
-            tube(wire(j / 14), wire((j + 1) / 14), 0.085, dark, 0, 4, caps=False)
-    # Rings of tenements, gantries, and fractured ice along the crater.
-    for count, r in ((24, 68), (32, 85)):
-        for i in range(count):
-            a = (i + 0.21) * tau / count
-            x, z = sin(a) * r, -cos(a) * r * 0.84
-            place(x, 1.4, z, a)
-            mill(u(11, 14), u(6, 11) if z > 0 else u(9, 16), False, rng.random() < 0.31)
-            if rng.random() < 0.32:
-                cylinder(6, 0, 2, 1.8, 20, iron, 4, 8, 1.1)
-                for y in (10, 16, 19):
-                    cylinder(6, y, 2, 1.55, 0.65, bronze, 4, 8)
-            if i % 2 == 0:
-                for k in (-1, 1):
-                    box(6 * k, 1, 6, 0.45, 6, 0.45, iron, 4)
-                    box(k * 6, 7, 6, 0.75, 1, 0.75, warm, 1)
-    place()
-    for i in range(120):
-        a = i * tau / 120
-        r = u(93, 115)
-        x, z = sin(a) * r, cos(a) * r
-        h = u(12, 39) if z < 0 else u(7, 15)
-        lump(x, h * 0.22, z, 11, h, 15, (107, 138, 169), 3, 6, 0.24)
-    for i in range(64):
-        a = tau * i / 64
-        place(0, 0, 0, a)
-        box(0, 0, -94, 2, 24, 2, iron)
-        for y in (21, 24):
-            tube((0, y, -94), (9.22, y, -93.55), 0.66, iron, 0, 5, caps=False)
-        tube((0, 11, -94), (9.22, 21, -93.55), 0.56, bronze, 0, 5, caps=False)
-    place()
+    crater()
     count = len(vertices)
     worker()
-    save("caldera", "snow_depth", {"CITY_VERTS": count, "WORKER_VERTS": len(vertices) - count})
+    save(
+        "caldera",
+        "snow_depth",
+        {"TOWER_VERTS": tower, "CITY_VERTS": count, "WORKER_VERTS": len(vertices) - count},
+    )
 
 
 # The cove. Materials 1-3 are hull, canvas and pennant, 4 and 5 are
