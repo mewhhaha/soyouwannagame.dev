@@ -452,6 +452,7 @@ export const PLAYLISTS: Playlist[] = [
       "physical-yarn",
       "gothic-interior",
       "coloured-light",
+      "eyes-at-night",
       "dramatic-lighting",
       "bloom",
       "tone-mapping",
