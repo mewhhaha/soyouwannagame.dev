@@ -832,18 +832,18 @@ export const TERMS: Term[] = [
     area: "effects",
     game: "Frostpunk",
     aka: ["Deformable snow", "Snow trails", "Snow accumulation"],
-    kw: "snow deformable trails footprints trench accumulation melt heat render texture depth map height map tessellation Frostpunk God of War Red Dead snowfall refill workers paths",
+    kw: "snow deformable trails footprints trench accumulation melt heat render texture depth map height map tessellation Frostpunk generator coal brazier night moonlight God of War Red Dead snowfall refill workers paths",
     short:
       "Watch the first worker struggle through a drift. The next one has an easier trip, and soon a whole shift is walking in the same trench.",
-    body: "A path can form without anyone planning a road. In this Frostpunk-inspired settlement, each patch of ground stores one number, the depth of the snow. A worker presses it down underfoot and pushes loose snow into banks on either side. When the next worker looks for a route to the furnace, a small detour through that trench can be faster than a straight line through a fresh drift. Each trip makes that choice a little more attractive. Snowfall slowly fills abandoned paths, and heat from the generator melts the snow all the way down to the iron plates. The same map that guides the workers also gives the snow its shape. The vertex shader lifts a grid of triangles to the height of the snow. Neighbouring heights tell us which way each slope faces. A second view, looking down from the sun, tells us which banks and buildings cast shadows. Rotate the camera and you can see a trench wall hide a worker’s boots.",
+    body: "A path can form without anyone planning a road. In this Frostpunk-inspired city, each patch of ground stores one number, the depth of the snow. A worker presses it down underfoot and pushes loose snow into banks on either side. When the next worker looks for a route to the coal, the timber or the generator, a small detour through that trench can be faster than a straight line through a fresh drift. Each trip makes that choice a little more attractive. Snowfall slowly fills abandoned paths, and heat from the generator melts the snow all the way down to the iron plates. The same map that guides the workers also gives the snow its shape. The vertex shader lifts a grid of triangles to the height of the snow. Neighbouring heights tell us which way each slope faces. The city is lit twice, by a cold moon and by the generator. For each light, a second picture drawn from where the light stands tells us what it can see, and everything it can’t see is in shadow. Snow banks are too small for that picture, so each bit of snow also takes a few steps along the map toward the light and checks for a higher bank in the way. That is why a trench has one orange wall and one blue wall.",
     prompt:
-      "Plough a shortcut between a workshop and the furnace. Do the workers take it? Set Trail following to zero, then try again.",
+      "Plough a shortcut between a workshop and the furnace. Do the workers take it? Then turn Generator heat down to zero and watch the city go blue.",
     hint: "Move the pointer to cut a path. Use View angle to circle the generator.",
     controls: [
       range("snowfall", "Snowfall", 0, 2, 0.05, 1),
       range("heat", "Generator heat", 0, 36, 1, 13),
       range("follow", "Trail following", 0, 3, 0.1, 1),
-      range("orbit", "View angle", -180, 180, 1, 16),
+      range("orbit", "View angle", -180, 180, 1, 10),
       toggle("slope", "Depth and shadows"),
     ],
     related: ["sand-trails", "falling-sand", "ambient-occlusion"],

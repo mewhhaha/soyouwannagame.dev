@@ -791,7 +791,7 @@ export const TRAILERS: Record<string, Trailer> = {
         d: 3.5,
         at: 44,
         set: { slope: true, heat: 13 },
-        vary: (u) => ({ orbit: 4 + 30 * u }),
+        vary: (u) => ({ orbit: -4 + 24 * u }),
         tag: "Foot traffic",
         tone: "on",
         say: "Each crossing cuts the trench deeper.",
@@ -806,7 +806,7 @@ export const TRAILERS: Record<string, Trailer> = {
       {
         d: 4,
         set: { slope: true, heat: 25 },
-        vary: (u) => ({ orbit: 34 + 25 * u }),
+        vary: (u) => ({ orbit: 20 + 25 * u }),
         tag: "Generator heat",
         tone: "on",
         say: "Heat melts the snow down to the iron.",
