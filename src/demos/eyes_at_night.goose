@@ -493,9 +493,9 @@ let EYE = embed_shader("frag", """
     }
     // Rods add light up over about a tenth of a second, so the grain melts from one pattern into the next.
     float grain(vec2 p, float time) {
-        float t = time * 11.0, k = fract(t), n = mod(floor(t), 997.0);
-        float a = specks(p / 2.3, n) * 0.75 + specks(p / 6.5 + 19.0, n) * 0.75;
-        float b = specks(p / 2.3, n + 1.0) * 0.75 + specks(p / 6.5 + 19.0, n + 1.0) * 0.75;
+        float t = time * 17.0, k = fract(t), n = mod(floor(t), 997.0);
+        float a = specks(p / 1.7, n) * 0.95 + specks(p / 4.6 + 19.0, n) * 0.40;
+        float b = specks(p / 1.7, n + 1.0) * 0.95 + specks(p / 4.6 + 19.0, n + 1.0) * 0.40;
         return mix(a, b, k) / sqrt(k * k + (1.0 - k) * (1.0 - k));
     }
     vec3 show(vec3 c) { return pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2)); }
@@ -517,7 +517,7 @@ let EYE = embed_shader("frag", """
 
         // In the dark many rods report as one. That catches more light and loses the fine detail.
         float sleepy = smoothstep(0.45, 0.17, cones.x);
-        float wide = mix(0.0006, 0.0034, sleepy);
+        float wide = mix(0.0006, 0.0046, sleepy);
         vec3 sharp = vec3(0.0);
         float seen = 0.0, total = 0.0;
         float turn = 6.2832 * hash31(vec3(gl_FragCoord.xy, 3.0));
@@ -528,7 +528,7 @@ let EYE = embed_shader("frag", """
             vec3 x = max(2.2 * c / cones.x - 0.022, 0.0);
             sharp += x * x / (x * (x + 0.55) + 0.05);
             // Rods: blue-green counts most and red hardly at all.
-            float w = exp(-1.5 * r * r);
+            float w = exp(-3.0 * r * r);
             seen += w * min(dot(c, vec3(0.02, 0.45, 0.53)), 0.05);
             total += w;
         }
@@ -544,11 +544,11 @@ let EYE = embed_shader("frag", """
             float hair = 0.55 + 0.45 * sin(a * 23.0 + 3.0 * sin(a * 7.0)) * sin(a * 41.0 + 1.0);
             float ring = exp(-pow((sqrt(r2) - 0.15) * 26.0, 2.0));
             vec3 tint = i == 0 ? vec3(1.0, 0.66, 0.36) : vec3(1.0, 0.95, 0.88);
-            veil += tint * bulbs[i].z * (0.0016 / (r2 + bulbs[i].w) + 0.0011 * hair / (r2 + 0.004) + (i == 0 ? 0.010 : 0.020 + 0.016 / (r2 + 0.16)));
-            veil += vec3(1.0, 0.55, 0.30) * bulbs[i].z * 0.010 * ring * hair;
+            veil += tint * bulbs[i].z * (0.0016 / (r2 + bulbs[i].w) + 0.0005 * hair / (r2 + 0.006) + (i == 0 ? 0.004 : 0.004 + 0.003 / (r2 + 0.10)));
+            veil += vec3(1.0, 0.55, 0.30) * bulbs[i].z * 0.003 * ring;
         }
         // Eyes that were used to the dark are swamped first, and then settle.
-        vec3 v = veil * gaze.z / cones.x * (1.0 + 5.0 * cones.z);
+        vec3 v = veil * gaze.z / cones.x * (1.0 + 3.0 * cones.z);
         v *= v / (v + 0.8);
         vec3 day = sharp + v * 1.1;
         day = 1.0 - exp(-day * 1.25);
@@ -568,29 +568,38 @@ let EYE = embed_shader("frag", """
         float ghost = 1.0 - rest;
 
         // Rods: too bright and they are blinded, too dark and only noise is left.
-        // The centre of the retina has none, so what you look straight at disappears.
-        float centre = 1.0 - 0.93 * exp(-dot(q, q) / 0.0030);
-        float caught = seen * rods.x * centre * exp(-6.0 * worn);
-        float hiss = sqrt(caught * 0.000085 + 1.6e-8) * grain(s * 600.0, cones.w) * rods.z;
+        // The centre of the retina has none. The brain fills the gap with what lies around it, so a
+        // faint thing you look straight at melts into its background.
+        float centre = 0.80 * exp(-dot(q, q) / 0.0016);
+        if (centre > 0.02) {
+            float round_it = 0.0;
+            for (int i = 0; i < 12; i++) {
+                float a = float(i) * 0.5236;
+                vec2 at = gaze.xy + vec2(cos(a), sin(a)) * (0.065 + 0.02 * float(i % 2));
+                round_it += min(dot(unpack(texture(light, at / vec2(1.6, 1.0) + 0.5)), vec3(0.02, 0.45, 0.53)), 0.05) / 12.0;
+            }
+            seen = mix(seen, round_it, centre);
+        }
+        float caught = seen * rods.x * exp(-1.6 * worn);
+        float hiss = sqrt(caught * 0.000024 + 5.0e-9) * grain(s * 600.0, cones.w) * rods.z;
         float night = max((caught + hiss) * rods.y, 0.0);
         night = night / (1.0 + night);
-        night = pow(night, 1.35) * 0.32 * smoothstep(0.50, 0.20, cones.x);
+        night = pow(night, 1.35) * 0.25 * smoothstep(0.50, 0.20, cones.x);
         // Rods cannot tell colours apart. The brain reads their signal as a slightly blue grey.
         vec3 dark = night * mix(vec3(1.0), vec3(0.84, 0.97, 1.16), rods.w);
-        if (rods.w < 0.5) {
-            vec3 c = unpack(texture(light, uv));
-            dark = night * mix(vec3(1.0), c / max(dot(c, vec3(0.25, 0.60, 0.15)), 1e-6), 0.8);
-        }
+        // Moonlight is just enough for the cones to add a hint of colour.
+        vec3 c = unpack(texture(light, uv));
+        dark *= mix(vec3(1.0), c / max(dot(c, vec3(0.25, 0.60, 0.15)), 1e-6), rods.w < 0.5 ? 0.8 : 0.13);
         // Closed eyes in a dark room do not see black. They see this.
-        dark += vec3(0.0052, 0.0052, 0.0066) * (1.0 + 0.35 * rods.z * grain(s * 420.0 + 50.0, cones.w * 0.7)) * sleepy;
+        dark += vec3(0.0052, 0.0052, 0.0066) * (1.0 + 0.16 * rods.z * grain(s * 420.0 + 50.0, cones.w * 0.7)) * (0.35 + 0.65 * sleepy);
 
         // The afterimage drifts through colours as each kind of cone recovers.
-        vec3 hue = mix(vec3(0.10, 0.16, 0.42), mix(vec3(0.55, 0.12, 0.42), vec3(0.30, 0.85, 0.50), smoothstep(0.45, 0.8, ghost)), smoothstep(0.08, 0.40, ghost));
-        vec3 after = hue * smoothstep(0.02, 0.9, ghost) * 0.42 * gaze.z;
+        vec3 hue = mix(vec3(0.20, 0.22, 0.36), mix(vec3(0.46, 0.26, 0.40), vec3(0.44, 0.66, 0.50), smoothstep(0.45, 0.8, ghost)), smoothstep(0.08, 0.40, ghost));
+        vec3 after = hue * smoothstep(0.02, 0.9, ghost) * 0.085 * gaze.z;
 
         vec3 col = day + (dark + after * smoothstep(6.0, 1.0, cones.x)) * (1.0 - day);
         // Lids: a flash makes you squint before you can think about it.
-        float lid = abs(s.y + 0.05 * s.x * s.x) - mix(0.75, 0.20, cones.z);
+        float lid = abs(s.y + 0.05 * s.x * s.x) - mix(0.75, 0.42, cones.z);
         col *= mix(1.0, smoothstep(0.16, -0.10, lid), step(0.001, cones.z)) ;
         color = vec4(show(col) + (hash31(vec3(gl_FragCoord.xy, 1.0)) - 0.5) / 255.0, 1.0);
     }
@@ -610,7 +619,7 @@ let BURNS = 12;
 
 struct Eye {
     cones: f64 = 0.5,   // the brightness the cones are used to
-    pigment: f64 = 0,   // how much light-catching pigment the rods have ready, 0 to 1
+    pigment: f64 = 0.27,   // how much light-catching pigment the rods have ready, 0 to 1
     gain: f64 = 60,     // how far the brain turns up what the rods send
     squint: f64 = 0,
     pupil: f64 = 3,
@@ -672,6 +681,12 @@ fn glance(t: f64, axis: i64) -> f64 {
     let now = t % NIGHT;
     var value = LOOKS[0][axis];
     for i in 1..16 { value += (LOOKS[i][axis] - LOOKS[i - 1][axis]) * soft(0.0, 0.09, now - LOOKS[i][0]); }
+    // Something bright and moving pulls the eye along with it.
+    let car = 62.0 - SPEED * (now - CAR);
+    if now > CAR + 0.3 && car > 5.0 {
+        let at = seen_at(lane_at(car), 0.70, car);
+        value += (at[axis - 1] + 0.012 - value) * soft(CAR + 0.3, CAR + 0.4, now);
+    }
     // A little drift between jumps.
     return value + 0.004 * sin(t * (1.7 + axis)) + 0.003 * sin(t * 2.9 + axis);
 }
@@ -679,19 +694,23 @@ fn glance(t: f64, axis: i64) -> f64 {
 // The share of a change that is done after a moment, at so many times a second.
 fn settle(dt: f64, rate: f64) -> f64 { 1.0 - exp(-dt * rate) }
 
+// How strong each effect is follows measurements where there are some. Ferwerda and others (1996)
+// collected how sharpness, colour and sensitivity change with light. Spencer and others (1995)
+// describe glare, and Kellnhofer and others (2015) the noise we see close to the limit of sight.
+
 // Move the eye forward by a moment. Everything it does follows from the light that reaches it.
 fn adapt(f: Field, dt: f64, pace: f64) {
     // The pupil and the nerves are quick. They cover the first part of the change.
     let used_to = clamp(f.light, 0.16, 9.0);
-    let quick = if used_to > eye.cones { 1.9 } else { 1.5 * pace };
+    let quick = if used_to > eye.cones { 1.9 } else { 3.0 * pace };
     eye.cones *= exp((log(used_to) - log(eye.cones)) * settle(dt, quick));
     let narrowing = if f.light > 0.05 { 5.0 } else { 0.9 * pace };
     eye.pupil += (clamp(3.6 - 1.5 * log10(max(f.light, 0.001)), 2.0, 7.2) - eye.pupil) * settle(dt, narrowing);
     // The pigment is slow. Bright light bleaches it at once, and only time brings it back.
-    eye.pigment += ((1.0 - eye.pigment) * 0.23 * pace - eye.pigment * 9.0 * max(f.light - 0.02, 0.0)) * dt;
+    eye.pigment += ((1.0 - eye.pigment) * 0.20 * pace - eye.pigment * 1.1 * max(f.light - 0.02, 0.0)) * dt;
     eye.pigment = clamp(eye.pigment, 0.0, 1.0);
     // With little to go on, the brain turns the signal up, and the noise with it.
-    let wanted = 0.62 / (0.0012 * sensitivity() + 0.00042);
+    let wanted = 0.62 / (0.0012 * sensitivity() + 0.00045);
     let turning = if wanted > eye.gain { 0.9 } else { 1.6 };
     eye.gain += (wanted - eye.gain) * settle(dt, turning);
     let shock = clamp(log(f.light / eye.cones) * 0.45, 0.0, 1.0);
@@ -702,7 +721,7 @@ fn adapt(f: Field, dt: f64, pace: f64) {
     burn_wait -= dt;
     if burn_wait <= 0 {
         burn_wait = 0.16;
-        if f.beams > 0.5 && f.z > 2.5 && f.z < 40.0 {
+        if f.beams > 0.5 && f.z > 6.0 && f.z < 40.0 {
             for side in 2 { stamp(lane_at(f.z) + (side - 0.5) * 1.16, 0.70, f.z, clamp(14.0 / f.z, 0.0, 1.0)); }
         } else if f.lamp > 0.5 {
             stamp(-1.06, 1.93, 3.72, 0.55);
@@ -710,7 +729,7 @@ fn adapt(f: Field, dt: f64, pace: f64) {
     }
 }
 // Every tenth of pigment that is missing costs a lot more than a tenth of the sensitivity.
-fn sensitivity() -> f64 { exp(-6.6 * (1.0 - eye.pigment)) }
+fn sensitivity() -> f64 { exp(-4.6 * (1.0 - eye.pigment)) }
 fn stamp(x: f64, y: f64, z: f64, power: f64) {
     let at = seen_at(x, y, z);
     // A patch that is already tired only gets more tired.
@@ -797,11 +816,11 @@ export "eyes-at-night" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool
         for side in 2 {
             let at = seen_at(lane_at(f.z) + (side - 0.5) * 1.16, 0.70, f.z);
             // The bend hides the car until it comes through the trees.
-            look.bulbs[side + 1] = float4 { at[0] as f32, at[1] as f32, (f.light * 1.5 * f.beams) as f32, (0.0008 + 0.02 / (f.z + 1.0)) as f32 };
+            look.bulbs[side + 1] = float4 { at[0] as f32, at[1] as f32, (f.light * 0.8 * f.beams) as f32, (0.0008 + 0.02 / (f.z + 1.0)) as f32 };
         }
     }
     for i in BURNS {
-        look.burns[i] = float4 { burns[i].x as f32, burns[i].y as f32, (burns[i].power * on("glare")) as f32, (0.026 + 0.026 * burns[i].power) as f32 };
+        look.burns[i] = float4 { burns[i].x as f32, burns[i].y as f32, (burns[i].power * on("glare")) as f32, (0.030 + 0.020 * burns[i].power) as f32 };
     }
     smooth_begin();
     gfx::bind(eye_shader);
