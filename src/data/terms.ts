@@ -5776,7 +5776,7 @@ export const TERMS: Term[] = [
     kw: "disco elysium painted isometric café oil painting normal map depth buffer height map dynamic lighting shadows occlusion reflections wet street 2.5D",
     short:
       "The café, the port and the wet street are one painting. Move a light across the awning and watch a 3D porter slip behind the painted rail.",
-    body: "The light catches the top of the newsstand and leaves its side in shadow. How does it know where the roof ends? For this scene, we traced the big shapes in a second image. Each pixel stores a height and a surface direction, called a normal. With the camera fixed, that height tells us where the brushstroke sits in 3D. A surface facing the light brightens. A higher surface between it and the light can block the beam. The same map tells us which parts of the porter to hide behind the wall, right down to the gaps under the handrail. For his reflection, we draw his walking pose upside down and break it into streaks with ripples.",
+    body: "The light catches the top of the newsstand and leaves its side in shadow. How does it know where the roof ends? For this scene, we traced the big shapes in a second image. Each pixel stores a height and a surface direction, called a normal. With the camera fixed, that height tells us where the brushstroke sits in 3D. A surface facing the light brightens. A higher surface between it and the light can block the beam. The same map tells us which parts of the porter to hide behind the wall, right down to the gaps under the handrail. The porter himself is a 3D model painted to match. Lamplight falls on him in a few flat steps with ragged edges, then a filter gathers nearby pixels into dabs of a single colour. Follow him to see the brushwork. For his reflection, we draw his walking pose upside down and break it into streaks with ripples.",
     prompt:
       "Sweep the light from the roof of the newsstand down its side. Try it again with Normals off. Then pause when the porter passes the railing and switch Depth off. Which parts of him suddenly appear?",
     hint: "Move or tap to shine a light. Try the roof of the newsstand.",
@@ -5784,6 +5784,7 @@ export const TERMS: Term[] = [
       toggle("normals", "Normals"),
       toggle("shadows", "Depth"),
       toggle("buffers", "Show layers", false),
+      toggle("closeup", "Follow the porter", false),
     ],
     related: ["retro-isometric", "lit-pixel-art", "isometric-sort", "wet-streets"],
   },
