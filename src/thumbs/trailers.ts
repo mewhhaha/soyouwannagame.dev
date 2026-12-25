@@ -1694,6 +1694,50 @@ export const TRAILERS: Record<string, Trailer> = {
       },
     ],
   },
+  "eyes-at-night": {
+    cursor: false,
+    shots: [
+      {
+        d: 1.6,
+        at: 2.7,
+        set: {
+          light: 0,
+          pace: 1,
+          eyes: true,
+          grain: true,
+          grey: true,
+          glare: true,
+          spot: false,
+          meter: false,
+        },
+        tag: "Lamp on",
+        say: "Your eyes are used to the lamp. Then it goes out.",
+      },
+      {
+        d: 3.4,
+        at: 5,
+        speed: 2.6,
+        tag: "Adapting",
+        tone: "on",
+        say: "Grey shapes slowly rise out of the grain.",
+      },
+      {
+        d: 2.6,
+        at: 19.2,
+        tag: "Dazzled",
+        tone: "off",
+        say: "Headlights hide the road and burn spots in.",
+      },
+      {
+        d: 2.4,
+        at: 21.8,
+        speed: 1.6,
+        tag: "Blind again",
+        tone: "off",
+        say: "They pass, and you start again from nothing.",
+      },
+    ],
+  },
   "coloured-light": {
     cursor: false,
     shots: [

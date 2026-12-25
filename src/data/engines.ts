@@ -533,6 +533,20 @@ export const ENGINES: Record<string, EngineDocs> = {
       ["Volume overrides (URP)", urp("Volumes")],
     ],
   },
+  "eyes-at-night": {
+    note: "Auto exposure gives you the slow change in brightness, with one speed for getting brighter and one for getting darker in Unity’s HDRP. The grain, the loss of colour and the afterimages go in your own full-screen shader, driven by a script that remembers how adapted the eye is.",
+    godot: [
+      ["CameraAttributes.auto_exposure_speed", gc("cameraattributes", "property-auto-exposure-speed")],
+      POST_PROCESS,
+    ],
+    unity: [
+      [
+        "Exposure (HDRP)",
+        "https://docs.unity3d.com/Packages/com.unity.render-pipelines.high-definition@17.1/manual/reference-override-exposure.html",
+      ],
+      CUSTOM_PASS,
+    ],
+  },
   "coloured-light": {
     note: "Keep each mood as a small set of colours (key light, accent light, ambient) and blend the lights and the ambient colour between sets over a second or two.",
     godot: [
