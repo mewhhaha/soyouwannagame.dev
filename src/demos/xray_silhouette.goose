@@ -149,7 +149,7 @@ let XRAY_FS = embed_shader("frag", sculpt::HEAD, """
         vec3 paint = paint_of(hit.y, p, n);
         float ao = corners(p, n, 0.10);
         vec3 moon = normalize(vec3(-0.45, 0.80, -0.38));
-        vec3 lit = vec3(0.34, 0.50, 0.92) * max(dot(n, moon), 0.0) * shadow(p + n * 0.03, moon, 5.0, 9.0) * 0.42;
+        vec3 lit = vec3(0.34, 0.50, 0.92) * max(dot(n, moon), 0.0) * (dot(n, moon) > 0.0 ? shadow(p + n * 0.03, moon, 5.0, 9.0) : 0.0) * 0.42;
         lit += vec3(0.055, 0.070, 0.135) * ao * (0.7 + 0.3 * n.y);
         for (int i = 0; i < 2; i++) {
             float side = i == 0 ? -1.0 : 1.0;

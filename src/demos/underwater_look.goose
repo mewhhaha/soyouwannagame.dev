@@ -223,7 +223,7 @@ let OCEAN_FS = embed_shader("frag", sculpt::HEAD, """
         if (hit.y > 0.5) {
             vec3 p = o + d * hit.x, n = facing(p, 0.0025 * hit.x);
             vec3 paint = paint_of(hit.y, p, n);
-            float open = shadow(p + n * 0.03, to_sun, 4.0, 7.0), ao = corners(p, n, 0.09);
+            float open = (dot(n, to_sun) > 0.0 ? shadow(p + n * 0.03, to_sun, 4.0, 7.0) : 0.0), ao = corners(p, n, 0.09);
             float below = deep - p.y;
             vec3 sun_left = true_colour ? exp(-loss * max(below - 3.0, 0.0) * vec3(1.0, 1.2, 1.3)) : vec3(1.0);
             float net = rays_on ? 0.5 + 1.8 * caustic((vec2(p.x + u_time.y, p.z) + vec2(0.35, 0.5) * p.y) * 0.13, when * 0.5) * exp(-below * 0.035) : 0.8;

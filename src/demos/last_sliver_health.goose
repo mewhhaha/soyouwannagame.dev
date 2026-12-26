@@ -263,7 +263,7 @@ let DUEL = embed_shader("frag", sculpt::HEAD, """
                 else if (part < 6.5) { paint = vec3(0.95, 0.64, 0.22); rough = 0.25; metal = 0.5; }
                 else paint = hero ? vec3(0.80, 0.86, 0.90) : vec3(0.86, 0.16, 0.10);
             }
-            float ao = corners(p, n, 0.07), open = shadow(p + n * 0.012, sun, 5.0, 12.0);
+            float ao = corners(p, n, 0.07), open = (dot(n, sun) > 0.0 ? shadow(p + n * 0.012, sun, 5.0, 12.0) : 0.0);
             // The sun is behind them. A big warm bounce from the front keeps faces readable.
             vec3 key = normalize(vec3(-0.45, 0.65, -0.70));
             vec3 lit = vec3(1.0, 0.70, 0.62) * max(dot(n, key), 0.0) * 0.85 + mix(vec3(0.40, 0.16, 0.14), vec3(0.24, 0.20, 0.44), n.y * 0.5 + 0.5) * 0.55 * ao;

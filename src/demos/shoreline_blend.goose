@@ -133,7 +133,7 @@ let SHORE_FS = embed_shader("frag", sculpt::HEAD, """
 
         vec3 n = facing(p, 0.003);
         vec3 paint = paint_of(hit.y, p, level);
-        float open = shadow(p + n * 0.02, TO_SUN, 7.0, 9.0), ao = corners(p, n, 0.07);
+        float open = (dot(n, TO_SUN) > 0.0 ? shadow(p + n * 0.02, TO_SUN, 7.0, 9.0) : 0.0), ao = corners(p, n, 0.07);
         float leaf = hit.y > 10.5 && hit.y < 11.5 ? 1.0 : 0.0, sunny = dot(n, TO_SUN);
         float net = gap > 0.0 ? 0.55 + 1.5 * caustic(p.xz * 0.17, t * 0.5) * smoothstep(0.0, 0.5, depth) : 1.0;
         vec3 lit = vec3(3.0, 2.45, 1.75) * open * mix(max(sunny, 0.0), 0.35 + 0.65 * abs(sunny), leaf) * mix(1.0, net, smoothstep(0.0, 0.25, depth));

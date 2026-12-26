@@ -365,7 +365,7 @@ let KEEP = embed_shader("frag", sculpt::HEAD, """
             float ao = corners(p, n, 0.09);
             // Moonlight from a high window, too weak to give anybody away.
             vec3 moon = normalize(vec3(-0.5, 0.8, -0.35));
-            vec3 lit = vec3(0.10, 0.15, 0.30) * max(dot(n, moon), 0.0) * shadow(p + n * 0.03, moon, 3.0, 8.0);
+            vec3 lit = vec3(0.10, 0.15, 0.30) * max(dot(n, moon), 0.0) * (dot(n, moon) > 0.0 ? shadow(p + n * 0.03, moon, 3.0, 8.0) : 0.0);
             lit += vec3(0.034, 0.042, 0.085) * ao * (0.7 + 0.3 * n.y);
             vec2 at = vec2(p.x * 10.0 + 80.0, 50.0 - p.z * 10.0);
             float person_here = hit.y > 19.0 ? 1.0 : 0.0;

@@ -280,7 +280,7 @@ let HALL = embed_shader("frag", sculpt::HEAD, """
             n = normalize(mix(n, normalize(flat_n), wet));
         }
         vec3 key = normalize(vec3(-0.42, 0.80, 0.43));
-        float open = shadow(p + n * 0.012, key, 5.0, 10.0);
+        float open = (dot(n, key) > 0.0 ? shadow(p + n * 0.012, key, 5.0, 10.0) : 0.0);
         vec3 lit = vec3(0.70, 0.88, 1.0) * 1.25 * max(dot(n, key), 0.0) * open + vec3(0.10, 0.15, 0.20) * ao * (0.7 + 0.3 * n.y);
         lit += vec3(0.20, 0.28, 0.36) * 0.6 * max(dot(n, normalize(vec3(0.35, 0.3, -0.85))), 0.0) * ao;
         // Sodium lamps over the pipes, and the headlight of the walker.

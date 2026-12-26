@@ -150,12 +150,19 @@ let CRYPT = embed_shader("frag", sculpt::HEAD, """
         float lift = 3.35 + 0.16 * min(wall, 1.2);
         near(hit, lift - p.y, 2.0);
         near(hit, max(lift - 0.20 - p.y, rib), 3.0);
-        for (int i = 0; i < 9; i++) {
+        // Only the nearest torch matters here.
+        int i = 0;
+        float least = 1e5;
+        for (int k = 0; k < 9; k++) {
+            vec2 to = at - TORCH[k].xy;
+            float far = dot(to, to);
+            if (far < least) { least = far; i = k; }
+        }
+        float around = length(vec2(sqrt(least), p.y - 1.95)) - 0.6;
+        if (around > 0.3) near(hit, around, 4.0);
+        // Leave out a torch that would hang right in front of the camera.
+        else if (distance(u_eye.xz, vec2(TORCH[i].x, -TORCH[i].y)) > 1.3) {
             vec3 q = p - vec3(TORCH[i].x, 1.95, -TORCH[i].y), w = vec3(TORCH[i].z, 0.0, -TORCH[i].w);
-            float d = length(q) - 0.6;
-            // Leave out a torch that would hang right in front of the camera.
-            if (distance(u_eye.xz, vec2(TORCH[i].x, -TORCH[i].y)) < 1.3) continue;
-            if (d > 0.3) { near(hit, d, 4.0); continue; }
             near(hit, limb(q, w * 0.12 - vec3(0.0, 0.32, 0.0), w * 0.30, 0.025, 0.05), 4.0);
             near(hit, hoop(q - w * 0.29 - vec3(0.0, -0.02, 0.0), 0.06, 0.018), 4.0);
             near(hit, egg(q - w * 0.31 - vec3(0.0, 0.13, 0.0), vec3(0.055, 0.13, 0.055)), 5.0);
@@ -227,11 +234,17 @@ let CRYPT = embed_shader("frag", sculpt::HEAD, """
         for (int i = 0; i < 9; i++) {
             vec3 at = vec3(TORCH[i].x + TORCH[i].z * 0.34, 2.10, -(TORCH[i].y + TORCH[i].w * 0.34)), to = at - p;
             float r2 = dot(to, to);
-            if (r2 > 60.0) continue;
+            if (r2 > 40.0) continue;
             vec3 l = to / sqrt(r2);
             float flick = 0.88 + 0.12 * vnoise(vec2(t * 7.0, float(i) * 3.0));
-            float open = kind < 5.5 && r2 < 30.0 ? shadow(p + n * 0.02, l, sqrt(r2) - 0.35, 7.0) : 1.0;
-            float power = flick * 1.35 / (0.5 + r2) * smoothstep(60.0, 20.0, r2) * open;
+            float open = 1.0, far = sqrt(r2);
+            // Close torches get a true shadow. For the rest it is enough to ask whether a wall is in the way.
+            if (kind < 5.5 && r2 < 7.0) open = shadow(p + n * 0.02, l, far - 0.35, 7.0);
+            else for (int k = 1; k < 8 && open > 0.0; k++) {
+                vec3 on = p + n * 0.05 + l * far * float(k) * 0.12;
+                open = min(open, smoothstep(-0.02, 0.10, room(vec2(on.x, -on.z))));
+            }
+            float power = flick * 1.35 / (0.5 + r2) * smoothstep(40.0, 15.0, r2) * open;
             lit += vec3(1.9, 0.78, 0.24) * power * (0.12 + 0.88 * max(dot(n, l), 0.0)) * (0.4 + 0.6 * ao);
             spark += vec3(1.9, 0.9, 0.35) * shine(n, -d, l, rough) * power * 0.4;
         }

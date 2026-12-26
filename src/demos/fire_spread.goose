@@ -214,6 +214,7 @@ let FIELD = embed_shader("frag", sculpt::HEAD, """
     layout(set = 3, binding = 0) uniform Numbers {
         vec4 u_state;      // time, wind, wet, pointer is here
         vec4 u_match;      // x and z of the match
+        vec4 u_burning;    // the corners of the patch that holds every burning cell
         vec4 u_tree[11];   // x, z, 0 fine to 1 burned down, burning now
         vec4 u_hut[2];     // the same for the huts
     };
@@ -227,12 +228,15 @@ let FIELD = embed_shader("frag", sculpt::HEAD, """
     // 1 ground, 2 leaves, 3 bark, 4 thatch, 5 mud wall, 6 timber, 7 charred, 8 stone.
     vec2 scene(vec3 p) {
         vec2 hit = vec2(1e5, 1.0);
+        if (p.y > 0.75) hit.x = p.y - 0.45;
+        else {
         vec4 l = land_at(p.xz), f = fire_at(p.xz);
         // The grass is a rug of blades: a height that changes quickly from place to place.
         float tall = mix(0.10, 0.30, l.r) * (1.0 - l.g) * (1.0 - l.b) * (1.0 - f.g * 0.93), sway = u_state.y * 0.14 * sin(p.x * 1.4 - u_state.x * 3.0 + p.z * 0.6);
         vec2 q2 = p.xz + vec2((sway + u_state.y * 0.25) * p.y * 2.0, 0.0);
         float blades = tall > 0.02 ? vnoise(q2 * 15.0) * 0.65 + vnoise(q2 * 31.0) * 0.35 : 0.0;
         near(hit, (p.y - tall * blades * 1.4 + 0.10 * l.b - 0.05 * vnoise(p.xz * 1.1) * (1.0 - l.b)) * 0.55, 1.0);
+        }
         for (int i = 0; i < 11; i++) {
             vec4 k = u_tree[i];
             vec3 q = p - vec3(k.x, 0.0, k.y);
@@ -296,6 +300,13 @@ let FIELD = embed_shader("frag", sculpt::HEAD, """
             vec3 p = o + d * at;
             float h = max(p.y, 0.0), lean = u_state.y * (0.30 * h + 0.10 * h * h);
             vec2 root = p.xz - vec2(lean, 0.0);
+            vec2 past = max(u_burning.xy - root, root - u_burning.zw);
+            if (max(past.x, past.y) > 0.5) {
+                // Smoke leans further than flames do.
+                past = p.xz - vec2(u_state.y * (0.55 * h + 0.16 * h * h), 0.0);
+                past = max(u_burning.xy - past, past - u_burning.zw);
+                if (max(past.x, past.y) > 0.2) { at += step_size; continue; }
+            }
             // Tongues: noise that is stretched upward and races up.
             float tongue = vnoise(vec2(root.x * 2.6 + root.y * 1.7, h * 1.9 - t * 4.2)) * 0.62 + vnoise(vec2(root.x * 6.1 - root.y * 4.6, h * 4.2 - t * 6.4)) * 0.38;
             vec4 f = fire_at(root + 0.22 * h * (tongue - 0.5));
@@ -308,7 +319,7 @@ let FIELD = embed_shader("frag", sculpt::HEAD, """
                 clear *= 1.0 - a * 0.7;
             }
             float smoke = textureLod(u_cells, cell(p.xz - vec2(u_state.y * (0.55 * h + 0.16 * h * h), 0.0)), 0.0).r * smoothstep(0.5, 1.6, h) * smoothstep(3.4, 2.4, h);
-            smoke *= smoothstep(0.35, 0.72, fbm(vec2(p.x * 1.2 - u_state.y * t * 1.1, p.z * 1.2 - h * 0.8 + t * 0.8)));
+            if (smoke > 0.0) smoke *= smoothstep(0.35, 0.72, fbm(vec2(p.x * 1.2 - u_state.y * t * 1.1, p.z * 1.2 - h * 0.8 + t * 0.8)));
             if (smoke > 0.0) {
                 float a = 1.0 - exp(-smoke * step_size * 2.6);
                 sum += clear * a * mix(vec3(0.050, 0.040, 0.045), vec3(0.34, 0.12, 0.04), exp(-h * 0.9));
@@ -362,13 +373,14 @@ let FIELD = embed_shader("frag", sculpt::HEAD, """
 
         float ao = corners(p, n, 0.09);
         vec3 sun = normalize(SUN);
-        float open = shadow(p + n * 0.03, sun, 5.0, 8.0);
+        float open = (dot(n, sun) > 0.0 ? shadow(p + n * 0.03, sun, 5.0, 8.0) : 0.0);
         // Late sun, or rain clouds.
         vec3 lit = mix(vec3(1.10, 0.66, 0.38) * 1.35, vec3(0.30, 0.34, 0.42), wet) * max(dot(n, sun), 0.0) * mix(open, 1.0, wet * 0.6);
         lit += mix(vec3(0.17, 0.16, 0.30), vec3(0.20, 0.24, 0.32), wet) * ao * (0.7 + 0.3 * n.y);
         // Firelight: look at the grid in rings round this place.
         float light = 0.0;
-        for (int i = 0; i < 14; i++) {
+        vec2 off_fire = max(u_burning.xy - p.xz, p.xz - u_burning.zw);
+        if (max(off_fire.x, off_fire.y) < 2.8) for (int i = 0; i < 14; i++) {
             float a = float(i) * 2.399, r = 0.35 + 0.17 * float(i);
             light += fire_at(p.xz + r * vec2(cos(a), sin(a))).r / (0.7 + 0.8 * r);
         }
@@ -400,12 +412,29 @@ let FIELD = embed_shader("frag", sculpt::HEAD, """
     }
     """);
 
-struct Numbers { u_state: float4, u_match: float4, u_tree: float4[11], u_hut: float4[2] }
+struct Numbers { u_state: float4, u_match: float4, u_burning: float4, u_tree: float4[11], u_hut: float4[2] }
 var effect = gfx::Pipeline { 0 };
 var cells = gfx::Texture { 0 };
 var ground = gfx::Texture { 0 };
 var soft = gfx::Sampler { 0 };
 var px_buf: u8[64000] = [0; 64000];
+
+// Most of the field is not on fire. The shader only looks for flames near this patch.
+fn burning_patch() -> float4 {
+    var l = W;
+    var r = -1;
+    var t = H;
+    var b = -1;
+    for i in N {
+        if state[i] == BURNING {
+            l = min(l, i % W);
+            r = max(r, i % W);
+            t = min(t, i / W);
+            b = max(b, i / W);
+        }
+    }
+    return float4 { ((l - 80) * 0.1) as f32, ((50 - b - 1) * 0.1) as f32, ((r - 79) * 0.1) as f32, ((50 - t) * 0.1) as f32 };
+}
 
 fn hand_over() {
     for i in N {
@@ -474,6 +503,7 @@ export "fire-spread" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) 
     let numbers = Numbers {
         float4 { time as f32, wind as f32, if wet { 1.0 } else { 0.0 }, if hover { 1.0 } else { 0.0 } },
         float4 { ((px - 80)*0.1) as f32, ((50 - py)*0.1) as f32, 0.0, 0.0 },
+        burning_patch(),
         trees,
         [thing(116, 29, 4), thing(51, 78, 3)],
     };

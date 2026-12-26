@@ -563,7 +563,7 @@ let BASE = embed_shader("frag", sculpt::HEAD, """
             paint = part < 0.5 ? vec3(0.62, 0.66, 0.72) : part < 1.5 ? vec3(0.55, 0.38, 0.30) : part < 2.5 ? vec3(0.16, 0.16, 0.17) : part < 3.5 ? vec3(0.48, 0.52, 0.58) : part < 4.5 ? vec3(0.70, 0.74, 0.80) : vec3(0.06, 0.06, 0.07);
             if (part > 6.5) glow = u_ink[i].rgb * 2.6;
         }
-        float ao = corners(p, n, 0.09), open = shadow(p + n * 0.015, moon, 5.0, 9.0);
+        float ao = corners(p, n, 0.09), open = (dot(n, moon) > 0.0 ? shadow(p + n * 0.015, moon, 5.0, 9.0) : 0.0);
         vec3 lit = vec3(0.34, 0.46, 0.82) * max(dot(n, moon), 0.0) * open * 0.9 + mix(vec3(0.05, 0.06, 0.11), vec3(0.08, 0.12, 0.24), n.y * 0.5 + 0.5) * ao;
         // The torches: exactly the area where a guard can see you.
         for (int i = 0; i < 2; i++) {

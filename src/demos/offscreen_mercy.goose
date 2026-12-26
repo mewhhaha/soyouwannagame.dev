@@ -233,7 +233,7 @@ let COURT = embed_shader("frag", sculpt::HEAD, """
             vec3 paint = paint_of(hit.y, p, glow);
             float ao = corners(p, n, 0.10);
             vec3 moon = normalize(vec3(-0.48, 0.80, 0.30));
-            vec3 lit = vec3(0.62, 0.86, 1.05) * 0.95 * max(dot(n, moon), 0.0) * shadow(p + n * 0.02, moon, 4.0, 8.0);
+            vec3 lit = vec3(0.62, 0.86, 1.05) * 0.95 * max(dot(n, moon), 0.0) * (dot(n, moon) > 0.0 ? shadow(p + n * 0.02, moon, 4.0, 8.0) : 0.0);
             lit += vec3(0.12, 0.18, 0.24) * ao * (0.75 + 0.25 * n.y);
             for (int i = 0; i < 4; i++) {
                 vec3 way = vec3(i < 2 ? -7.35 : 7.35, 1.45, i == 0 || i == 2 ? -2.9 : 3.3) - p;

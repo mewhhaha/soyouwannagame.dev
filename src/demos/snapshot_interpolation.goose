@@ -154,7 +154,7 @@ let TRACK = embed_shader("frag", sculpt::HEAD, """
             else if (part < 5.5) { paint = vec3(0.02, 0.03, 0.05); rough = 0.12; }
             else paint = vec3(0.85, 0.85, 0.82);
         }
-        float ao = corners(p, n, 0.08), open = shadow(p + n * 0.015, sun, 5.0, 10.0);
+        float ao = corners(p, n, 0.08), open = (dot(n, sun) > 0.0 ? shadow(p + n * 0.015, sun, 5.0, 10.0) : 0.0);
         vec3 lit = vec3(1.55, 1.12, 0.72) * 1.35 * max(dot(n, sun), 0.0) * open + mix(vec3(0.24, 0.17, 0.10), vec3(0.20, 0.27, 0.42), n.y * 0.5 + 0.5) * ao;
         vec3 col = paint * lit + glow + vec3(1.3, 1.0, 0.7) * shine(n, -d, sun, rough) * open * 0.45;
         if (kind > 29.5) {

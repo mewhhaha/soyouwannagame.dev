@@ -319,7 +319,7 @@ let WATERLINE_FS = embed_shader("frag", sculpt::HEAD, """
         vec3 paint = hit.y > 26.5 && hit.y < 31.5 ? fish_paint(hit.y, p) : wet_paint(hit.y, p, n);
         vec2 from = p.xz - TO_SUN.xz / TO_SUN.y * p.y;
         float net = caustic(from * 0.16, u_cam.x * 0.55);
-        float open = shadow(p + n * 0.02, TO_SUN, 2.6, 6.0);
+        float open = (dot(n, TO_SUN) > 0.0 ? shadow(p + n * 0.02, TO_SUN, 2.6, 6.0) : 0.0);
         vec3 lit = vec3(2.4, 2.1, 1.7) * open * max(dot(n, TO_SUN), 0.0) * (0.45 + 1.7 * net);
         // Light thrown back by the pale sand reaches the sides that face us.
         lit += (vec3(0.18, 0.30, 0.36) * (0.65 + 0.45 * n.y) + vec3(0.72, 0.64, 0.50) * max(0.55 - 0.45 * n.z - 0.2 * n.y, 0.0)) * corners(p, n, 0.06);

@@ -117,7 +117,7 @@ let NVG_FS = embed_shader("frag", sculpt::HEAD, """
             vec3 p = o + d * hit.x, n = facing(p, 0.003);
             vec3 paint = paint_of(hit.y, p);
             float ao = corners(p, n, 0.12);
-            vec3 lit = vec3(0.020, 0.026, 0.040) * max(dot(n, moon), 0.0) * shadow(p + n * 0.03, moon, 6.0, 8.0) + vec3(0.0062, 0.0078, 0.0115) * ao * (0.6 + 0.4 * n.y);
+            vec3 lit = vec3(0.020, 0.026, 0.040) * max(dot(n, moon), 0.0) * (dot(n, moon) > 0.0 ? shadow(p + n * 0.03, moon, 6.0, 8.0) : 0.0) + vec3(0.0062, 0.0078, 0.0115) * ao * (0.6 + 0.4 * n.y);
             vec3 back = reflect(d, n);
             for (int i = 0; i < 2; i++) {
                 vec3 way = (i == 0 ? LAMP_A : LAMP_B) - vec3(0.0, 0.14, 0.0) - p;

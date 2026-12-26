@@ -226,7 +226,7 @@ let ARENA = embed_shader("frag", sculpt::HEAD, """
             else if (part < 6.5) paint = vec3(0.20, 0.21, 0.25);
             else { paint = vec3(0.08, 0.72, 0.50); rough = 0.25; }
         }
-        float ao = corners(p, n, 0.09), open = shadow(p + n * 0.015, sun, 5.0, 10.0);
+        float ao = corners(p, n, 0.09), open = (dot(n, sun) > 0.0 ? shadow(p + n * 0.015, sun, 5.0, 10.0) : 0.0);
         vec3 lit = vec3(1.05, 0.95, 1.15) * 1.15 * max(dot(n, sun), 0.0) * open + mix(vec3(0.32, 0.12, 0.06), vec3(0.15, 0.16, 0.32), n.y * 0.5 + 0.5) * ao;
         // Lava light creeps in from the sides, and the ball glows.
         vec2 e = abs(p.xz - vec2(0.0, 0.8)) - vec2(7.8, 4.0);

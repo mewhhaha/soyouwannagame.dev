@@ -274,7 +274,7 @@ let ARENA = embed_shader("frag", sculpt::HEAD, """
 
         float ao = corners(p, n, 0.10);
         vec3 sun = normalize(vec3(-0.62, 0.52, 0.42));
-        float open = shadow(p + n * 0.012, sun, 7.0, 12.0);
+        float open = (dot(n, sun) > 0.0 ? shadow(p + n * 0.012, sun, 7.0, 12.0) : 0.0);
         vec3 lit = vec3(1.0, 0.56, 0.30) * 1.35 * max(dot(n, sun), 0.0) * open + vec3(0.10, 0.10, 0.22) * ao * (0.7 + 0.3 * n.y);
         lit += vec3(0.20, 0.20, 0.34) * 0.7 * max(dot(n, normalize(vec3(0.3, 0.35, -0.85))), 0.0) * ao;
         for (int i = 0; i < 6; i++) {

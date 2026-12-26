@@ -379,7 +379,7 @@ let FACTORY = embed_shader("frag", sculpt::HEAD, """
             }
             else { paint = vec3(0.05, 0.22, 0.24); glow = mix(vec3(0.02, 0.60, 0.52), vec3(1.6, 0.62, 0.08), step(-6.1, p.x)) * (0.35 + 0.35 * vnoise(vec2(p.x * 7.0, p.y * 7.0 - t * 1.5))) * step(p.y, 1.05); rough = 0.12; }
         }
-        float ao = corners(p, n, 0.08), open = shadow(p + n * 0.012, sun, 5.0, 10.0);
+        float ao = corners(p, n, 0.08), open = (dot(n, sun) > 0.0 ? shadow(p + n * 0.012, sun, 5.0, 10.0) : 0.0);
         // Sun through a sawtooth roof falls in broad stripes.
         float bar = smoothstep(0.10, 0.22, abs(fract((p.x - p.y * 0.6 + p.z * 0.35) * 0.26 + 0.1) - 0.5));
         vec3 lit = vec3(1.50, 0.98, 0.58) * 1.0 * max(dot(n, sun), 0.0) * open * (0.22 + 0.78 * bar) + mix(vec3(0.14, 0.13, 0.17), vec3(0.24, 0.30, 0.42), n.y * 0.5 + 0.5) * ao;

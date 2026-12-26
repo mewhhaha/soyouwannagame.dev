@@ -132,7 +132,7 @@ let ORRERY = embed_shader("frag", sculpt::HEAD, """
             vec3 key = normalize(vec3(-0.45, 0.75, 0.42)), way = fire - p;
             float far = length(way);
             way /= max(far, 0.001);
-            float open = shadow(p + n * 0.01, key, 4.0, 10.0);
+            float open = (dot(n, key) > 0.0 ? shadow(p + n * 0.01, key, 4.0, 10.0) : 0.0);
             vec3 lit = vec3(0.95, 0.90, 1.0) * 1.5 * max(dot(n, key), 0.0) * open + vec3(0.13, 0.14, 0.26) * ao;
             vec3 warm = vec3(1.0, 0.36, 0.06) * 4.2 * (hit.y == 3.0 ? 0.0 : 1.0) * (0.2 + 0.8 * max(dot(n, way), 0.0)) * ao / (0.35 + far * far);
             vec3 cool = vec3(0.10, 0.50, 1.0) * (hit.y == 4.0 ? 0.0 : 0.8 + 2.2 * beat) * ao / (0.6 + dot(q - vec3(0.0, 1.0, 0.0), q - vec3(0.0, 1.0, 0.0)));

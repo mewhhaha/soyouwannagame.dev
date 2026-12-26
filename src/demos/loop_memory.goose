@@ -159,7 +159,7 @@ let CLEARING = embed_shader("frag", sculpt::HEAD, """
         float ao = corners(p, n, 0.12);
         // The sun goes down over the trip: low gold light turns red, then dim.
         vec3 sun = normalize(vec3(-0.70, mix(0.62, 0.34, late), 0.36));
-        float open = shadow(p + n * 0.015, sun, 7.0, 9.0);
+        float open = (dot(n, sun) > 0.0 ? shadow(p + n * 0.015, sun, 7.0, 9.0) : 0.0);
         vec3 lit = mix(vec3(1.35, 0.92, 0.52), vec3(1.25, 0.30, 0.12), late) * mix(1.7, 0.9, late * late) * max(dot(n, sun), 0.0) * open;
         lit += mix(vec3(0.24, 0.30, 0.46), vec3(0.14, 0.13, 0.32), late) * ao * (0.7 + 0.3 * n.y);
         lit += vec3(0.20, 0.22, 0.36) * 0.7 * max(dot(n, normalize(vec3(0.35, 0.35, -0.85))), 0.0) * ao;

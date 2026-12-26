@@ -316,7 +316,7 @@ let YARD = embed_shader("frag", sculpt::HEAD, """
             else if (part < 4.5) paint = vec3(0.62, 0.40, 0.21);
             else paint = vec3(0.90, 0.80, 0.60);
         }
-        float ao = corners(p, n, 0.08), open = shadow(p + n * 0.012, sun, 5.0, 9.0);
+        float ao = corners(p, n, 0.08), open = (dot(n, sun) > 0.0 ? shadow(p + n * 0.012, sun, 5.0, 9.0) : 0.0);
         // The last sun of the day, floodlights, and the robots' own colour on the ground.
         vec3 lit = vec3(1.55, 0.78, 0.42) * 0.95 * max(dot(n, sun), 0.0) * open + mix(vec3(0.16, 0.12, 0.16), vec3(0.17, 0.21, 0.42), n.y * 0.5 + 0.5) * ao;
         for (int i = 0; i < 4; i++) { vec3 to = lamp(i) - p; lit += vec3(1.5, 1.05, 0.60) * (0.2 + 0.8 * max(dot(n, normalize(to)), 0.0)) * 0.8 / (0.8 + dot(to, to)); }

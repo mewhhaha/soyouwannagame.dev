@@ -263,7 +263,7 @@ let INK = embed_shader("frag", sculpt::HEAD, """
             vec3 p = o + d * far, sun = normalize(vec3(-0.62, 0.62, -0.48));
             float kind = scene(p).y;
             vec3 paint = paint_of(kind, p, n);
-            float open = shadow(p + n * 0.012, sun, 9.0, 24.0), light = dot(n, sun);
+            float open = (dot(n, sun) > 0.0 ? shadow(p + n * 0.012, sun, 9.0, 24.0) : 0.0), light = dot(n, sun);
             // Two flat steps of light instead of a smooth fade.
             float lit = step(0.10, light) * step(0.5, open), full = lit * step(0.55, light);
             float glow = kind > 6.5 && kind < 7.5 ? 1.0 : 0.0;

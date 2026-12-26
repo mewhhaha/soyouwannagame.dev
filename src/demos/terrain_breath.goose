@@ -115,6 +115,11 @@ let ISLAND_FS = embed_shader("frag", sculpt::HEAD, """
         h += (1.0 - bare) * above * 0.05 * sin(p.x * 0.9 + p.y * 2.3 + 5.0 * vnoise(p * 0.12));
         return h + crowns(p, extra(p).r * above, kind);
     }
+    // The most that `land` and `water` can come to here. Cheap, so rays pass high above in few steps.
+    float roof(vec2 p) {
+        vec4 l = layers(p);
+        return max((l.r + l.g + l.b) * TALL + 2.1 + (extra(p).r > 0.29 ? 4.6 : 0.0), SEA * TALL + 0.4);
+    }
     float land(vec2 p) { float k; return land(p, k); }
     float wave(vec2 p) {
         float t = u_scene.x;
@@ -155,6 +160,7 @@ let ISLAND_FS = embed_shader("frag", sculpt::HEAD, """
         for (int i = 1; i < 22; i++) {
             float far = 0.7 * float(i) + 0.05 * float(i * i);
             vec3 q = vec3(p, z + 0.3) + SUN * far;
+            if (q.z - roof(q.xy) > 1.6) continue;
             open = min(open, 0.5 + (q.z - land(q.xy)) * 1.6 / (0.6 + far * 0.18));
             if (open < 0.0) break;
         }
@@ -176,6 +182,8 @@ let ISLAND_FS = embed_shader("frag", sculpt::HEAD, """
         for (int i = 0; i < 110; i++) {
             vec2 p = vec2(s.x, s.y + z);
             if (p.y < TOP) break;
+            float room = z - roof(p);
+            if (room > 0.5) { last = z; z -= clamp(room * 0.36, 0.16, 1.6); continue; }
             float top = max(land(p), water(p, fresh)), gap = z - top;
             if (gap < 0.0) { hit = true; break; }
             last = z;

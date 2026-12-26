@@ -185,7 +185,7 @@ let RUINS = embed_shader("frag", sculpt::HEAD, """
             else paint = vec3(0.80, 0.70, 0.52);
             if (!hero && part > 0.5 && part < 1.5) glow = vec3(1.6, 0.35, 0.02) * 0.25;
         }
-        float ao = corners(p, n, 0.09), open = shadow(p + n * 0.02, sun, 6.0, 9.0);
+        float ao = corners(p, n, 0.09), open = (dot(n, sun) > 0.0 ? shadow(p + n * 0.02, sun, 6.0, 9.0) : 0.0);
         vec3 lit = vec3(1.30, 0.72, 0.42) * max(dot(n, sun), 0.0) * open + mix(vec3(0.20, 0.11, 0.12), vec3(0.17, 0.20, 0.40), n.y * 0.5 + 0.5) * ao;
         float flick = 0.9 + 0.1 * sin(t * 17.0);
         for (int i = 0; i < 4; i++) {

@@ -127,7 +127,7 @@ let ARENA = embed_shader("frag", sculpt::HEAD, """
             float ao = corners(p, n, 0.08);
             if (hit.y < 9.0 || hit.y == 20.0) {
                 // Work out how bright this pixel is, then keep only a number from 0 to 3.
-                float light = max(dot(n, moon), 0.0) * shadow(p + n * 0.02, moon, 1.5, 9.0) * 0.72 + 0.22 * ao + 0.42 * pow(1.0 - max(dot(-d, n), 0.0), 3.0) * step(0.0, n.y + 0.3);
+                float light = max(dot(n, moon), 0.0) * (dot(n, moon) > 0.0 ? shadow(p + n * 0.02, moon, 1.5, 9.0) : 0.0) * 0.72 + 0.22 * ao + 0.42 * pow(1.0 - max(dot(-d, n), 0.0), 3.0) * step(0.0, n.y + 0.3);
                 float part = hit.y;
                 if (part == 20.0) { vec3 q = at_spot(p - vec3(0.0, 0.50, 0.9), -1.95); part = fighter(q).y; }
                 if (part == 2.0 || part == 3.0) light *= 0.72;
@@ -163,7 +163,7 @@ let ARENA = embed_shader("frag", sculpt::HEAD, """
             else paint = vec3(0.26, 0.27, 0.36);
             float w = mod(p.x, 2.6) - 1.3;
             vec3 to = vec3(-w, 2.45 - p.y, 3.6 - p.z);
-            vec3 lit = vec3(0.70, 0.66, 0.95) * max(dot(n, moon), 0.0) * shadow(p + n * 0.02, moon, 4.0, 9.0) * 0.9 + vec3(0.16, 0.12, 0.26) * ao;
+            vec3 lit = vec3(0.70, 0.66, 0.95) * max(dot(n, moon), 0.0) * (dot(n, moon) > 0.0 ? shadow(p + n * 0.02, moon, 4.0, 9.0) : 0.0) * 0.9 + vec3(0.16, 0.12, 0.26) * ao;
             lit += vec3(2.4, 0.95, 0.34) * max(dot(n, normalize(to)), 0.0) / (0.6 + dot(to, to));
             col = paint * lit + glow;
         }

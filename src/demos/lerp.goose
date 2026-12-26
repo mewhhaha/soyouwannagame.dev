@@ -154,7 +154,7 @@ let CITY = embed_shader("frag", sculpt::HEAD, """
         }
         vec3 moon = normalize(vec3(-0.45, 0.80, 0.40));
         float ao = corners(p, n, 0.12);
-        vec3 lit = vec3(0.42, 0.50, 0.95) * max(dot(n, moon), 0.0) * shadow(p + n * 0.02, moon, 5.0, 9.0) * 1.1 + mix(vec3(0.30, 0.12, 0.26), vec3(0.10, 0.12, 0.30), n.y * 0.5 + 0.5) * ao;
+        vec3 lit = vec3(0.42, 0.50, 0.95) * max(dot(n, moon), 0.0) * (dot(n, moon) > 0.0 ? shadow(p + n * 0.02, moon, 5.0, 9.0) : 0.0) * 1.1 + mix(vec3(0.30, 0.12, 0.26), vec3(0.10, 0.12, 0.30), n.y * 0.5 + 0.5) * ao;
         // Everybody carries a searchlight that points straight down.
         for (int i = 0; i < 3; i++) {
             vec2 at = i < 2 ? u_drone[i].xy : u_goal.xy;

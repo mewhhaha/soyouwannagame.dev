@@ -170,7 +170,7 @@ let ROOM = embed_shader("frag", sculpt::HEAD, """
         vec2 hit = march(o, d, 5.0, 30.0, 110);
         vec3 p = o + d * hit.x, n = facing(p, 0.004);
         vec3 to_sun = normalize(vec3(-0.50, 0.80, -0.34));
-        float open = shadow(p + n * 0.02, to_sun, 6.0, 7.0), ao = corners(p, n, 0.13);
+        float open = (dot(n, to_sun) > 0.0 ? shadow(p + n * 0.02, to_sun, 6.0, 7.0) : 0.0), ao = corners(p, n, 0.13);
         vec3 paint = vec3(0.86, 0.88, 0.90), col;
         bool red = hit.y > 19.0 && hit.y < 25.9, weapon = hit.y > 25.9 || hit.y > 15.9 && hit.y < 19.0;
         if (hit.y > 3.5 && hit.y < 4.5) paint = vec3(0.35, 0.42, 0.48);

@@ -296,7 +296,7 @@ let RAYS = """
             float h = scene(p + l * t).x;
             open = min(open, 0.5 + 0.5 * hard * h / t);
             if (open < 0.0 || t > far) break;
-            t += clamp(h, 0.015 + 0.04 * t, 0.7);
+            t += clamp(h, 0.015 + 0.04 * t, 2.5);
         }
         open = clamp(open, 0.0, 1.0);
         return open * open * (3.0 - 2.0 * open);

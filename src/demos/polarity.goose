@@ -295,7 +295,7 @@ let SKY_FORT = embed_shader("frag", sculpt::HEAD, """
             else glow = mix(vec3(2.4, 0.10, 0.5), vec3(4.0, 2.2, 2.6), u_foe[i].w);
             glow += vec3(3.0, 2.6, 2.2) * u_foe[i].z;
         }
-        float ao = corners(p, n, 0.10), open = shadow(p + n * 0.02, sun, 6.0, 12.0);
+        float ao = corners(p, n, 0.10), open = (dot(n, sun) > 0.0 ? shadow(p + n * 0.02, sun, 6.0, 12.0) : 0.0);
         vec3 lit = vec3(1.55, 1.02, 0.68) * max(dot(n, sun), 0.0) * open * 1.25 + mix(vec3(0.16, 0.14, 0.26), vec3(0.22, 0.32, 0.50), n.y * 0.5 + 0.5) * ao;
         vec2 rays = textureLod(u_glow, vec2(p.x / 16.0 + 0.5, 0.5 - p.z / 10.0), 0.0).rb;
         vec3 shot_light = ORANGE * rays.x + BLUE * rays.y;
