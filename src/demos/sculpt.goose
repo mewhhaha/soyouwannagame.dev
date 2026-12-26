@@ -148,6 +148,54 @@ let NATURE = """
     }
     """;
 
+// Somebody who walks. Faces +x, stands on y = 0 and is about 1.8 tall. `swing` is where they are in
+// their stride and `go` how big the steps are. Materials count up from `kind`: 0 coat, 1 skin,
+// 2 leather, 3 trousers, 4 hood and cloak, 5 the dark inside the hood.
+let PEOPLE = """
+    void person(inout vec2 hit, vec3 p, float swing, float go, bool cloaked, float kind) {
+        float d = length(p - vec3(0.0, 0.95, 0.0)) - 1.15;
+        if (d > 0.3) { near(hit, d, kind); return; }
+        p.y -= 0.035 * go * cos(swing * 2.0);
+        p.x -= 0.10 * go * (p.y - 0.9);
+        for (int i = 0; i < 2; i++) {
+            float side = i == 0 ? 1.0 : -1.0, a = swing + (i == 0 ? 0.0 : 3.1415927);
+            float lift = max(-sin(a), 0.0) * go;
+            vec3 hip = vec3(0.0, 0.90, 0.10 * side), ankle = vec3(0.36 * go * cos(a) - 0.02, 0.09 + 0.15 * lift, 0.11 * side);
+            vec3 knee = mix(hip, ankle, 0.5) + vec3(0.04 + 0.13 * lift + 0.03 * go, 0.03 * lift, 0.0);
+            near(hit, min(limb(p, hip, knee, 0.105, 0.075), limb(p, knee, ankle, 0.075, 0.055)), kind + 3.0);
+            near(hit, min(limb(p, ankle + vec3(0.0, 0.10, 0.0), ankle, 0.075, 0.07), limb(p, ankle - vec3(0.02, 0.03, 0.0), ankle + vec3(0.15, -0.045 - 0.05 * lift, 0.0), 0.06, 0.045)), kind + 2.0);
+            vec3 joint = vec3(0.0, 1.38, 0.19 * side), hand = vec3(0.09 - 0.28 * go * cos(a), 0.93 + 0.07 * go * abs(cos(a)), 0.25 * side);
+            vec3 elbow = mix(joint, hand, 0.5) - vec3(0.05 + 0.03 * go, 0.0, -0.03 * side);
+            near(hit, min(limb(p, joint, elbow, 0.075, 0.06), limb(p, elbow, hand, 0.062, 0.045)), kind);
+            near(hit, length(p - hand - vec3(0.015, -0.045, 0.0)) - 0.052, kind + 2.0);
+        }
+        vec3 flat_p = p * vec3(1.0, 1.0, 0.82);
+        d = blend(limb(flat_p, vec3(0.0, 0.93, 0.0), vec3(0.02, 1.32, 0.0), 0.135, 0.165), limb(p, vec3(0.0, 1.39, -0.13), vec3(0.0, 1.39, 0.13), 0.085, 0.085), 0.08);
+        // The coat's skirt.
+        d = blend(d, max(limb(flat_p, vec3(0.0, 0.95, 0.0), vec3(-0.02, 0.62, 0.0), 0.14, 0.21), 0.62 - p.y), 0.06);
+        near(hit, d, kind);
+        near(hit, max(hoop(p * vec3(1.0, 1.0, 0.86) - vec3(0.0, 0.96, 0.0), 0.142, 0.026), -1.0), kind + 2.0);
+        near(hit, limb(p, vec3(0.02, 1.40, 0.0), vec3(0.04, 1.54, 0.0), 0.06, 0.055), kind + 1.0);
+        vec3 h = p - vec3(0.055, 1.635, 0.0);
+        near(hit, blend(egg(h, vec3(0.115, 0.135, 0.10)), egg(h - vec3(0.105, -0.015, 0.0), vec3(0.035, 0.03, 0.02)), 0.03), kind + 1.0);
+        if (cloaked) {
+            float hood = blend(egg(h - vec3(-0.03, 0.015, 0.0), vec3(0.165, 0.185, 0.155)), limb(h, vec3(-0.08, 0.08, 0.0), vec3(-0.21, 0.02, 0.0), 0.08, 0.02), 0.06);
+            hood = max(hood, -egg(h - vec3(0.13, -0.03, 0.0), vec3(0.15, 0.135, 0.10)));
+            hood = blend(hood, egg(p - vec3(-0.01, 1.44, 0.0), vec3(0.17, 0.08, 0.21)), 0.05);
+            near(hit, hood, kind + 4.0);
+            vec3 c = p;
+            float low = clamp((1.42 - p.y) / 1.05, 0.0, 1.0);
+            c.x += 0.26 * go * low * low + 0.05 * low * sin(swing * 2.0 - p.y * 4.0);
+            float r = 0.19 + 0.22 * low + 0.022 * low * sin(atan(c.z, c.x) * 9.0 + swing);
+            d = max(abs(length(c.xz * vec2(1.0, 0.9)) - r) - 0.016, max(c.x + 0.02 - 0.05 * low, max(p.y - 1.44, 0.36 + 0.05 * sin(c.z * 9.0) - p.y)));
+            near(hit, d * 0.75, kind + 4.0);
+        } else {
+            // Short hair.
+            near(hit, max(egg(h - vec3(-0.018, 0.02, 0.0), vec3(0.127, 0.145, 0.115)), 0.02 - h.y + h.x * 0.9), kind + 5.0);
+        }
+    }
+    """;
+
 let RAYS = """
     // Step along a ray until it touches something. Returns the distance and what it touched.
     vec2 march(vec3 o, vec3 d, float from, float far, int steps) {
