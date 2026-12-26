@@ -241,6 +241,33 @@ let PEOPLE = """
     }
     """;
 
+// Somebody whose hands and feet the lesson places itself. Knees and elbows follow. Faces +x, 1.8 m
+// tall. kind +0 coat, +1 skin, +2 leather, +3 trousers. The lesson adds hat, hair and weapon. Needs TOOLS.
+let POSED = """
+    vec3 joint_between(vec3 a, vec3 b, float bone, vec3 way) {
+        vec3 m = (a + b) * 0.5, ab = b - a;
+        way = normalize(way - ab * dot(way, ab) / dot(ab, ab));
+        return m + way * sqrt(max(bone * bone - 0.25 * dot(ab, ab), 0.0));
+    }
+    void posed(inout vec2 hit, vec3 p, vec3 hip, vec3 chest, vec3 head, vec3 h1, vec3 h2, vec3 f1, vec3 f2, float kind) {
+        for (int i = 0; i < 2; i++) {
+            float side = i == 0 ? -1.0 : 1.0;
+            vec3 a = hip + vec3(0.0, 0.0, 0.10 * side), f = i == 0 ? f1 : f2, k = joint_between(a, f, 0.44, vec3(1.0, 0.1, 0.25 * side));
+            near(hit, min(limb(p, a, k, 0.115, 0.078), limb(p, k, f, 0.080, 0.055)), kind + 3.0);
+            near(hit, min(limb(p, mix(f, k, 0.45), f, 0.088, 0.066), limb(p, f - vec3(0.03, 0.03, 0.0), f + vec3(0.15, -0.045, 0.02 * side), 0.060, 0.045)), kind + 2.0);
+            vec3 s = chest + vec3(0.0, 0.03, 0.20 * side), h = i == 0 ? h1 : h2, e = joint_between(s, h, 0.29, vec3(-0.5, -1.0, 0.5 * side));
+            near(hit, min(limb(p, s, e, 0.082, 0.062), limb(p, e, h, 0.062, 0.044)), kind);
+            near(hit, min(limb(p, mix(e, h, 0.55), h, 0.062, 0.055), length(p - h) - 0.062), kind + 2.0);
+        }
+        vec3 q = (p - chest) * vec3(1.0, 1.0, 0.80);
+        vec3 low = (hip - chest) * vec3(1.0, 1.0, 0.80);
+        float d = blend(limb(q, vec3(0.0, -0.05, 0.0), low, 0.165, 0.130), limb(p, chest + vec3(0.0, 0.02, -0.14), chest + vec3(0.0, 0.02, 0.14), 0.09, 0.09), 0.08);
+        near(hit, d, kind);
+        near(hit, limb(p, chest, head, 0.062, 0.055), kind + 1.0);
+        near(hit, blend(egg(p - head, vec3(0.115, 0.135, 0.10)), egg(p - head - vec3(0.105, -0.015, 0.0), vec3(0.035, 0.03, 0.02)), 0.03), kind + 1.0);
+    }
+    """;
+
 let RAYS = """
     // Step along a ray until it touches something. Returns the distance and what it touched.
     vec2 march(vec3 o, vec3 d, float from, float far, int steps) {
