@@ -21,7 +21,6 @@ let HORIZON = 10.0;
 let CURVE = 0.0028;
 let HEIGHT_SCALE = 24.0;
 let FOLLOWERS = 14;
-let FAR_Z = 120.0;
 
 let SS_W = 1920;
 let SS_H = 1200;
@@ -74,30 +73,42 @@ let TERRAIN_FS = embed_shader("frag", """
     }
 
     vec3 sky_col(vec2 p, float limb, float orbit, float now) {
-        float t = clamp((limb - p.y) / 26.0, 0.0, 1.0);
-        float air = (1.0 - t) * (1.0 - t) * (1.0 - t);
-        vec3 space = mix(vec3(0.015, 0.025, 0.095), vec3(0.05, 0.11, 0.28), 1.0 - t);
-        vec3 horizon_c = vec3(0.46, 0.72, 0.96);
-        vec3 col = mix(space, horizon_c, air);
-        col += vec3(0.24, 0.34, 0.45) * exp(-max(limb - p.y, 0.0) * 0.22) * 0.55;
-
-        if (air < 0.65) {
-            vec2 sp = vec2(p.x + orbit * 48.0, p.y);
-            vec2 g = sp * 1.15;
-            vec2 cell = floor(g);
-            vec2 f = fract(g);
-            float h = hash12(cell);
-            if (h > 0.976) {
-                vec2 ctr = vec2(hash12(cell + 7.1), hash12(cell + 31.4)) * 0.6 + 0.2;
-                float d = length(f - ctr);
-                float tw = 0.72 + 0.28 * sin(now * (1.8 + fract(h * 53.0) * 2.5) + h * 45.0);
-                float st = (exp(-d * d / 0.018) * 0.8 + smoothstep(0.16, 0.0, d) * 0.7) * tw;
-                float vis = clamp(1.0 - air * 1.65, 0.0, 1.0);
-                vec3 tint = mix(vec3(0.76, 0.88, 1.0), vec3(1.0, 0.92, 0.76), fract(h * 19.1));
-                col += tint * st * vis;
-            }
+        // The world is a small ball, so evening air is only a thin shell above the edge of it.
+        float up = max(limb - p.y, 0.0);
+        vec3 col = mix(vec3(0.085, 0.050, 0.20), vec3(0.020, 0.018, 0.075), smoothstep(0.0, 30.0, up));
+        col += vec3(1.0, 0.42, 0.20) * exp(-up * 0.16) * 0.85 + vec3(0.75, 0.20, 0.42) * exp(-up * 0.07) * 0.42;
+        vec2 sp = vec2(p.x + orbit * 82.0, p.y);
+        float dust = noise2(sp * 0.05) * 0.6 + noise2(sp * 0.13 + 4.0) * 0.4;
+        col += vec3(0.22, 0.10, 0.36) * smoothstep(0.45, 0.85, dust) * 0.7;
+        for (int i = 0; i < 2; i++) {
+            vec2 g = sp * (0.55 + 0.6 * float(i)), cell = floor(g);
+            float h = hash12(cell + float(i) * 17.0);
+            vec2 ctr = vec2(hash12(cell + 7.1), hash12(cell + 31.4)) * 0.6 + 0.2;
+            float d = length(fract(g) - ctr), tw = 0.6 + 0.4 * sin(now * (1.2 + h * 3.0) + h * 45.0);
+            col += mix(vec3(0.76, 0.88, 1.0), vec3(1.0, 0.85, 0.66), fract(h * 19.1)) * step(0.72, h) * exp(-d * d * 220.0) * tw * smoothstep(2.0, 14.0, up);
         }
+        // A ringed neighbour hangs in the sky. It moves the other way when the camera turns.
+        vec2 q = vec2(mod(sp.x - 40.0, 260.0) - 130.0, p.y - 13.0) / 9.0;
+        q = vec2(q.x * 0.94 + q.y * 0.34, -q.x * 0.34 + q.y * 0.94);
+        float r = length(q), ring = length(vec2(q.x, q.y * 3.6));
+        float bands = smoothstep(1.35, 1.42, ring) * smoothstep(2.05, 1.98, ring) * (0.45 + 0.55 * noise2(vec2(ring * 14.0, 1.0)));
+        if (q.y < 0.0 || r > 1.0) { if (q.y < 0.0) col = mix(col, vec3(0.95, 0.72, 0.56), bands * 0.7); }
+        if (r < 1.0) {
+            vec3 n = vec3(q, sqrt(1.0 - r * r));
+            vec3 stripe = mix(vec3(0.85, 0.42, 0.36), vec3(1.0, 0.76, 0.52), noise2(vec2(q.y * 7.0 + noise2(q * 3.0), 3.0)));
+            col = mix(col, stripe * (0.10 + 1.0 * clamp(dot(n, normalize(vec3(-0.7, 0.35, 0.5))), 0.0, 1.0)), smoothstep(1.0, 0.97, r));
+        }
+        if (q.y >= 0.0) col = mix(col, vec3(0.95, 0.72, 0.56), bands * 0.8);
         return col;
+    }
+
+    float sun_reaches(vec2 wp, float height, vec3 sun) {
+        float open = 1.0;
+        for (int i = 1; i < 12; i++) {
+            float far = float(i) * 0.75;
+            open = min(open, 0.5 + (height + sun.z / length(sun.xy) * far - sample_h(wp + normalize(sun.xy) * far)) * 1.4);
+        }
+        return smoothstep(0.0, 1.0, open);
     }
 
     void main() {
@@ -160,36 +171,47 @@ let TERRAIN_FS = embed_shader("frag", """
                 float hU = texture(u_tex_map, tc - vec2(0.0, e)).r;
                 float hD = texture(u_tex_map, tc + vec2(0.0, e)).r;
                 vec3 norm = normalize(vec3((hL - hR) * 16.0, (hU - hD) * 16.0, 1.0));
-                vec3 sun = normalize(vec3(-0.55, -0.45, 0.70));
-                float ndl = clamp(dot(norm, sun), 0.0, 1.0);
-                float grain = noise2(wp * 2.2) * 0.6 + noise2(wp * 6.5) * 0.4;
+                vec3 sun = normalize(vec3(-0.62, -0.50, 0.42));
+                float ndl = clamp(dot(norm, sun), 0.0, 1.0) * sun_reaches(wp, h * HSCALE_C + 0.2, sun);
+                float broad = noise2(wp * 0.33), grain = noise2(wp * 2.2) * 0.6 + noise2(wp * 6.5) * 0.4;
+                vec3 lit = vec3(1.25, 0.74, 0.40) * 1.55 * ndl + mix(vec3(0.20, 0.17, 0.34), vec3(0.30, 0.30, 0.50), norm.z);
 
                 vec3 surf;
                 if (h <= WATER_C + 0.005) {
                     float deep = clamp((WATER_C - raw_h) * 5.2, 0.0, 1.0);
-                    vec3 shallow = vec3(0.20, 0.66, 0.82);
-                    vec3 deep_c = vec3(0.07, 0.29, 0.58);
-                    surf = mix(shallow, deep_c, deep);
-                    float wv = 0.5 + 0.5 * sin(wp.x * 1.8 + wp.y * 1.4 - now * 2.8 + grain * 2.5);
-                    float shore = exp(-max(WATER_C - raw_h, 0.0) * 32.0);
-                    surf = mix(surf, vec3(0.84, 0.94, 0.98), shore * (0.4 + 0.4 * wv));
-                    float glint = pow(max(wv, 0.0), 8.0) * 0.26;
-                    surf += vec3(0.95, 0.92, 0.78) * glint;
-                } else if (h < 0.34) {
-                    float st = smoothstep(WATER_C + 0.005, 0.34, h);
-                    surf = mix(vec3(0.88, 0.80, 0.56), vec3(0.68, 0.74, 0.42), st) * (0.90 + 0.16 * grain);
-                    surf *= 0.68 + 0.55 * ndl;
+                    vec2 w = vec2(noise2(wp * 1.3 + now * 0.5) - 0.5, noise2(wp * 1.3 + 9.0 - now * 0.4) - 0.5);
+                    surf = mix(vec3(0.12, 0.46, 0.52), vec3(0.03, 0.13, 0.32), deep);
+                    vec3 view = normalize(vec3(ray_dir, -down));
+                    vec3 back = reflect(view, normalize(vec3(w * 0.55, 1.0)));
+                    surf = mix(surf, mix(vec3(0.95, 0.46, 0.34), vec3(0.24, 0.16, 0.42), clamp(back.z * 1.6, 0.0, 1.0)), 0.25 + 0.6 * pow(1.0 - max(back.z, 0.0), 3.0));
+                    surf += vec3(1.5, 0.95, 0.5) * pow(max(dot(back, sun), 0.0), 60.0);
+                    float line = 0.5 + 0.5 * sin((WATER_C - raw_h) * 150.0 + now * 1.8 + grain * 4.0);
+                    surf = mix(surf, vec3(1.0, 0.88, 0.80), exp(-max(WATER_C - raw_h, 0.0) * 42.0) * (0.35 + 0.65 * line));
                 } else {
-                    float ht = clamp((h - 0.34) / 0.52, 0.0, 1.0);
-                    vec3 emerald = vec3(0.34, 0.66, 0.23);
-                    vec3 highland = vec3(0.20, 0.47, 0.19);
-                    surf = mix(emerald, highland, ht) * (0.86 + 0.26 * grain);
-                    float grass = noise2(wp * 11.0);
-                    surf *= 0.92 + 0.14 * grass;
-                    vec3 earth = vec3(0.64, 0.48, 0.30) * (0.88 + 0.22 * grain);
-                    surf = mix(surf, earth, village * 0.86);
-                    surf *= 0.56 + 0.66 * ndl;
-                    surf += vec3(0.04, 0.07, 0.13) * (1.0 - ndl);
+                    vec3 sand = vec3(0.86, 0.66, 0.42) * (0.85 + 0.25 * grain);
+                    float ht = clamp((h - 0.34) / 0.5, 0.0, 1.0);
+                    vec3 grass = mix(mix(vec3(0.20, 0.40, 0.10), vec3(0.42, 0.52, 0.12), broad), vec3(0.16, 0.32, 0.16), ht);
+                    // Tufts: short light strokes, finer near the camera.
+                    float blades = noise2(wp * vec2(9.0, 9.0)) * noise2(wp * 23.0);
+                    grass *= 0.72 + 1.1 * blades;
+                    vec2 cell = floor(wp * 2.6), f = fract(wp * 2.6) - 0.3 - 0.4 * vec2(hash12(cell + 1.0), hash12(cell + 2.0));
+                    float bloom = hash12(cell + 4.0);
+                    if (bloom > 0.80 && length(f) < 0.12 && noise2(wp * 0.6 + 7.0) > 0.45) grass = bloom > 0.93 ? vec3(1.0, 0.82, 0.30) : bloom > 0.87 ? vec3(0.95, 0.95, 0.92) : vec3(0.95, 0.40, 0.55);
+                    // Bare rock shows where it is steep.
+                    float steep = smoothstep(0.80, 0.66, norm.z + 0.10 * (grain - 0.5));
+                    grass = mix(grass, mix(vec3(0.34, 0.25, 0.24), vec3(0.56, 0.42, 0.36), noise2(vec2(h * 60.0, broad * 4.0))), steep);
+                    surf = mix(sand, grass, smoothstep(0.30, 0.37, h + 0.03 * (grain - 0.5)));
+                    // Trodden earth in the village, with a path to every hut.
+                    vec2 v = mod(wp - VILLAGE_C + 64.0, 128.0) - 64.0;
+                    float trod = village;
+                    for (int b = 0; b < 3; b++) {
+                        float ba = 0.6 + float(b) * 2.1;
+                        vec2 to = vec2(cos(ba), sin(ba));
+                        float s = dot(v, to);
+                        trod = max(trod, smoothstep(1.5, 0.5, abs(dot(v, vec2(-to.y, to.x)) + 0.5 * sin(s * 0.7))) * step(0.0, s) * step(s, 12.5));
+                    }
+                    surf = mix(surf, vec3(0.56, 0.38, 0.24) * (0.75 + 0.45 * grain), smoothstep(0.25, 0.75, trod + 0.3 * (grain - 0.5)));
+                    surf *= lit;
                 }
 
                 // Soft grounded ambient occlusion beneath the 3 true-3D Populous village huts!
@@ -204,11 +226,12 @@ let TERRAIN_FS = embed_shader("frag", """
                 // Warm flickering campfire light pool on the village clearing
                 float vd2 = dot(dv, dv);
                 float flick = 0.86 + 0.14 * sin(now * 10.5) + 0.07 * sin(now * 23.0);
-                surf += vec3(1.0, 0.48, 0.12) * exp(-vd2 / 34.0) * 0.56 * flick;
+                surf += vec3(1.0, 0.48, 0.12) * exp(-vd2 / 44.0) * 0.75 * flick;
 
-                float fog = smoothstep(0.32, 1.0, hit_z / far_lim);
-                vec3 fog_col = vec3(0.46, 0.72, 0.96);
-                col = mix(surf, fog_col, fog * 0.92);
+                float fog = smoothstep(0.48, 1.0, hit_z / far_lim);
+                vec3 fog_col = vec3(0.86, 0.46, 0.40);
+                col = mix(surf, fog_col, fog * 0.80);
+                col = pow(clamp(col, 0.0, 4.0), vec3(0.92));
             }
         }
 
@@ -308,7 +331,7 @@ let BLDG_FS = embed_shader("frag", """
         if (v_z < 2.0) discard;
         float now = u_info.x;
         vec3 N = normalize(v_wnrm);
-        vec3 sun = normalize(vec3(-0.55, -0.45, 0.70));
+        vec3 sun = normalize(vec3(-0.62, -0.50, 0.42));
         float ndl = clamp(dot(N, sun), 0.0, 1.0);
         float wrap = clamp(dot(N, sun) * 0.72 + 0.28, 0.0, 1.0);
 
@@ -326,8 +349,8 @@ let BLDG_FS = embed_shader("frag", """
             lit = vec3(0.30, 0.90, 1.15) * pulse;
         } else {
             // Crisp Populous sunlit wooden & thatched lighting + cool night-sky hemisphere fill!
-            vec3 sky_amb = mix(vec3(0.18, 0.22, 0.28), vec3(0.32, 0.44, 0.62), N.z * 0.5 + 0.5);
-            lit = albedo * (sky_amb * 0.68 + vec3(1.12, 1.02, 0.84) * (0.28 + 0.78 * wrap));
+            vec3 sky_amb = mix(vec3(0.20, 0.16, 0.28), vec3(0.36, 0.34, 0.56), N.z * 0.5 + 0.5);
+            lit = albedo * (sky_amb * 0.68 + vec3(1.30, 0.86, 0.54) * (0.10 + 1.05 * wrap));
 
             // Warm flickering bounce light from central village campfire onto inward-facing 3D walls!
             vec3 fire_p = vec3(64.0, 64.0, 13.5);
@@ -341,7 +364,7 @@ let BLDG_FS = embed_shader("frag", """
 
         // Match TERRAIN_FS atmospheric horizon fog
         float fog = smoothstep(26.0, 88.0, v_z);
-        lit = mix(lit, vec3(0.46, 0.72, 0.96), fog * 0.88);
+        lit = mix(lit, vec3(0.86, 0.46, 0.40), fog * 0.88);
         vec3 final_c = lit / (vec3(1.0) + lit * 0.14);
         color = vec4(clamp(final_c, 0.0, 1.0), 1.0);
     }
@@ -351,8 +374,8 @@ let BLDG_FS = embed_shader("frag", """
 let CARD_VS = embed_shader("vert", """
     #version 450
     layout(set = 1, binding = 0) uniform Cards {
-        vec4 u_rect[96];  // cx, feet_y, half_w, height (stage coords 160x100)
-        vec4 u_meta[96];  // z, kind (0 brave, 1 shaman, 2 fire, 3 tree, 4 shadow), param1 (row/variant), param2 (mirror+phase)
+        vec4 u_rect[128];  // cx, feet_y, half_w, height (stage coords 160x100)
+        vec4 u_meta[128];  // z, kind (0 brave, 1 shaman, 2 fire, 3 tree, 4 shadow), param1 (row/variant), param2 (mirror+phase)
     };
     layout(location = 0) out vec2 v_uv;
     layout(location = 1) out vec4 v_meta;
@@ -406,7 +429,7 @@ let CARD_FS = embed_shader("frag", """
         float p2 = v_meta.w;
 
         float fog = smoothstep(28.0, 92.0, z);
-        vec3 fog_col = vec3(0.46, 0.72, 0.96);
+        vec3 fog_col = vec3(0.86, 0.46, 0.40);
 
         // Grounded perspective-foreshortened Blob Shadow card!
         if (kind == 4) {
@@ -435,7 +458,8 @@ let CARD_FS = embed_shader("frag", """
             if (tex_c.a < 0.08) discard;
             // Warm flickering village firelight bounce on nearby walking followers!
             float flick = 0.88 + 0.12 * sin(now * 10.5);
-            tex_c.rgb *= (1.0 + vec3(0.18, 0.09, 0.0) * (1.0 - smoothstep(14.0, 34.0, z)) * flick);
+            tex_c.rgb *= vec3(1.05, 0.88, 0.84);
+            tex_c.rgb *= (1.0 + vec3(0.30, 0.13, 0.0) * (1.0 - smoothstep(14.0, 34.0, z)) * flick);
         } else if (kind == 2) {
             // Animated 4-frame roaring Campfire Flames inside the 3D stone firepit!
             float frame = mod(floor(now * 10.0), 4.0);
@@ -455,6 +479,9 @@ let CARD_FS = embed_shader("frag", """
                                 (0.0     + clamp(v_uv.y, 0.02, 0.98)) / 2.0);
             tex_c = texture(u_props, cell_uv);
             if (tex_c.a < 0.12) discard;
+            // Evening light: warm on one side of the crown, violet on the other.
+            float side = clamp(0.62 - (v_uv.x - 0.5) * 1.1 - (v_uv.y - 0.4) * 0.5, 0.0, 1.0);
+            tex_c.rgb *= mix(vec3(0.42, 0.38, 0.66), vec3(1.28, 0.92, 0.56), side);
         }
 
         tex_c.rgb = mix(tex_c.rgb, fog_col, fog * 0.88);
@@ -497,8 +524,8 @@ struct BldgFragU {
     info: float4,
 }
 struct CardVertNumbers {
-    rects: float4[96],
-    meta: float4[96],
+    rects: float4[128],
+    meta: float4[128],
 }
 struct CardFragNumbers {
     time: float4,
@@ -623,7 +650,7 @@ fn height_at(x: f64, y: f64) -> f64 {
 }
 
 fn add_object(k: i64, x: f64, y: f64) {
-    if total >= 46 { return; }
+    if total >= 62 { return; }
     kind[total] = k;
     wx[total] = x;
     wy[total] = y;
@@ -677,13 +704,13 @@ fn build_world() {
 
     // 24 pre-rendered 2D Populous Trees across the rolling curved hills
     var placed = 0;
-    for i in 90 {
-        let tx = CX + (lattice(i, 3, 128, 31) - 0.5) * 78.0;
-        let ty = CY + (lattice(i, 7, 128, 32) - 0.5) * 78.0;
+    for i in 220 {
+        let tx = CX + (lattice(i, i / 128 + 3, 128, 31) - 0.5) * 78.0;
+        let ty = CY + (lattice(i, i / 128 + 7, 128, 32) - 0.5) * 78.0;
         let dx = tx - CX;
         let dy = ty - CY;
         let h = height_at(tx, ty);
-        if placed < 24 && dx * dx + dy * dy > 19.5 * 19.5 && h > 0.39 {
+        if placed < 44 && dx * dx + dy * dy > 19.5 * 19.5 && h > 0.39 {
             add_object(3, tx, ty);
             placed = placed + 1;
         }
@@ -776,8 +803,8 @@ export "billboard-sprites" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: 
     let fwd_y = sin(orbit);
     let right_x = -fwd_y;
     let right_y = fwd_x;
-    let cam_x = CX - fwd_x * 28.0;
-    let cam_y = CY - fwd_y * 28.0;
+    let cam_x = CX - fwd_x * 23.0;
+    let cam_y = CY - fwd_y * 23.0;
     let cam_h = max(0.5 * HEIGHT_SCALE + 12.0, height_at(cam_x, cam_y) * HEIGHT_SCALE + 5.0);
 
     // Animate 2D followers & Shamans along their village & hill loops
@@ -823,13 +850,13 @@ export "billboard-sprites" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: 
     }
 
     // Pack blob shadows first, then sorted 2D billboard sprite cards!
-    var rects = [float4 { 0.0, 0.0, 0.0, 0.0 }; 96];
-    var metas = [float4 { 0.0, 0.0, 0.0, 0.0 }; 96];
+    var rects = [float4 { 0.0, 0.0, 0.0, 0.0 }; 128];
+    var metas = [float4 { 0.0, 0.0, 0.0, 0.0 }; 128];
     var card_count = 0;
 
     if shadows {
         for a in shown {
-            if card_count >= 96 { break; }
+            if card_count >= 128 { break; }
             let i = order[a];
             let k = kind[i];
             if k == 2 { continue; } // campfire casts light, not a dark blob shadow
@@ -844,7 +871,7 @@ export "billboard-sprites" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: 
     }
 
     for a in shown {
-        if card_count >= 96 { break; }
+        if card_count >= 128 { break; }
         let i = order[a];
         let k = kind[i];
         let z = seen_z[i];

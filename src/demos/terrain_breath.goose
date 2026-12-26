@@ -3,6 +3,7 @@ import stage;
 import std;
 import math;
 import gfx;
+import sculpt;
 
 // From Dust-inspired environment manipulation: a four-layer volcanic island heightfield.
 // Every grid cell holds bedrock (rock), loose slumping sand, flowing freshwater, and
@@ -57,326 +58,258 @@ var was_down = false;
 var last_cool = true;
 var last_slump = true;
 
-let ISLAND_FS = embed_shader("frag", """
-    #version 450
-    layout(location = 0) in vec2 uv;
-    layout(location = 0) out vec4 color;
-
+// The island is a height map seen from the side at a fixed slant: a place (x, y) that is z high is drawn
+// at (x, y - z). So one pixel looks at a slanted line through the island, and the first thing on that
+// line that is lower than the ground is what you see.
+let ISLAND_FS = embed_shader("frag", sculpt::HEAD, """
     layout(set = 3, binding = 0) uniform Numbers {
-        vec4 scn;   // time, cool_on, slump_on, held_kind
-        vec4 orb;   // orb_gx/80, orb_gy/50, orb_amt, action_mode
+        vec4 u_scene;   // time, what the orb holds
+        vec4 u_orb;     // where the orb hovers over the map (0 to 1), how full it is, scooping or pouring
+        vec4 u_ball;    // the orb on the screen: x, y, radius
     };
-    layout(set = 2, binding = 0) uniform sampler2D terrain_tex;
-    layout(set = 2, binding = 1) uniform sampler2D extra_tex;
+    layout(set = 2, binding = 0) uniform sampler2D u_layers;
+    layout(set = 2, binding = 1) uniform sampler2D u_extra;
+    """, sculpt::TOOLS, """
+    const float TALL = 32.0, TOP = 24.0, STRETCH = 74.0, WMAX = 0.40, LMAX = 0.36, SEA = 0.145;
+    const float HORIZON = 0.1936;
+    const vec3 SUN = vec3(-0.752, -0.342, 0.564);
 
-    const float HS = 32.0;
-    const float P0 = 24.0;
-    const float PS = 1.48;
-    const float WMAX = 0.40;
-    const float LMAX = 0.36;
-    const float SEA = 0.145;
-    const float HORIZON_Y = 0.1936; // exact uv.y where flat SEA level meets back edge (P0 - SEA*HS)/100
-    const vec2 TEXEL = vec2(1.0 / 80.0, 1.0 / 50.0);
+    vec2 place(vec2 p) { return vec2(p.x / 160.0, (p.y - TOP) / STRETCH); }
+    // Four soft samples, placed so that they add up to a smooth curve through 16 cells.
+    vec4 layers(vec2 p) {
+        vec2 g = clamp(place(p), 0.006, 0.994) * vec2(80.0, 50.0) - 0.5, i = floor(g), f = g - i;
+        vec2 w0 = (1.0 - f) * (1.0 - f) * (1.0 - f) / 6.0, w3 = f * f * f / 6.0;
+        vec2 w1 = 2.0 / 3.0 - 0.5 * f * f * (2.0 - f), a = w0 + w1, b = 1.0 - a, w2 = b - w3;
+        vec2 h0 = (i - 0.5 + w1 / a) / vec2(80.0, 50.0), h1 = (i + 1.5 + w3 / b) / vec2(80.0, 50.0);
+        vec4 c = a.y * (a.x * textureLod(u_layers, h0, 0.0) + b.x * textureLod(u_layers, vec2(h1.x, h0.y), 0.0))
+               + b.y * (a.x * textureLod(u_layers, vec2(h0.x, h1.y), 0.0) + b.x * textureLod(u_layers, h1, 0.0));
+        return c * vec4(1.0, 1.0, WMAX, LMAX);
+    }
+    vec4 extra(vec2 p) { return textureLod(u_extra, clamp(place(p), 0.006, 0.994), 0.0); }
 
-    vec4 sample_layers(vec2 t) {
-        vec4 c = textureLod(terrain_tex, clamp(t, 0.005, 0.995), 0.0);
-        return vec4(c.r, c.g, c.b * WMAX, c.a * LMAX);
-    }
-    vec4 sample_extra(vec2 t) {
-        return textureLod(extra_tex, clamp(t, 0.005, 0.995), 0.0);
-    }
-    float total_height(vec2 t) {
-        vec4 l = sample_layers(t);
-        return max(l.r + l.g + l.b + l.a, SEA);
-    }
-    vec2 map_pos(float x, float y) {
-        return vec2(x / 160.0, (y - P0) / (PS * 50.0));
-    }
-
-    float hash21(vec2 p) {
-        return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-    }
-    float vnoise(vec2 p) {
-        vec2 i = floor(p);
-        vec2 f = fract(p);
-        f = f * f * (3.0 - 2.0 * f);
-        return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
-                   mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x), f.y);
-    }
-    float fbm(vec2 p) {
-        float v = 0.0;
-        float a = 0.5;
-        for (int i = 0; i < 4; i++) {
-            v += a * vnoise(p);
-            p = p * 2.05 + vec2(17.3, 9.2);
-            a *= 0.5;
+    // Treetops: one round crown in every small cell where enough grows.
+    float crowns(vec2 p, float green, out float kind) {
+        kind = 0.0;
+        if (green < 0.30) return 0.0;
+        float best = 0.0;
+        for (int i = 0; i < 2; i++) {
+            vec2 g = p / 3.1 + float(i) * vec2(0.5, 0.47) + float(i) * 9.0, id = floor(g);
+            float h = hash21(id);
+            if (h > (green - 0.22) * 1.5) continue;
+            vec2 c = (fract(g) - 0.5 - 0.25 * (vec2(hash21(id + 1.0), hash21(id + 2.0)) - 0.5)) / 0.46;
+            float r = length(c), a = atan(c.y, c.x);
+            r *= 1.0 + 0.10 * sin(a * 6.0 + h * 30.0);
+            float up = r < 1.0 ? (2.3 + 2.2 * hash21(id + 4.0)) * (0.45 + 0.55 * sqrt(1.0 - r * r)) : 0.0;
+            if (up > best) { best = up; kind = 1.0 + hash21(id + 5.0); }
         }
-        return v;
+        return best;
     }
-
-    vec3 surface_normal(vec2 t, float include_fluid) {
-        vec4 lx1 = sample_layers(t + vec2(TEXEL.x, 0.0));
-        vec4 lx0 = sample_layers(t - vec2(TEXEL.x, 0.0));
-        vec4 ly1 = sample_layers(t + vec2(0.0, TEXEL.y));
-        vec4 ly0 = sample_layers(t - vec2(0.0, TEXEL.y));
-        float hx = (lx1.r + lx1.g + include_fluid * (lx1.b + lx1.a))
-                 - (lx0.r + lx0.g + include_fluid * (lx0.b + lx0.a));
-        float hy = (ly1.r + ly1.g + include_fluid * (ly1.b + ly1.a))
-                 - (ly0.r + ly0.g + include_fluid * (ly0.b + ly0.a));
-        return normalize(vec3(-hx * HS * 0.62, -hy * HS * 0.62, 1.0));
+    // The height of the land with fine detail added, in screen units.
+    float land(vec2 p, out float kind) {
+        vec4 l = layers(p);
+        float rough = fbm(p * 0.17), bare = 1.0 - smoothstep(0.004, 0.035, l.g);
+        float h = (l.r + l.g) * TALL;
+        // Rock is full of ridges. Sand only has small ripples.
+        float above = smoothstep(SEA, SEA + 0.06, l.r + l.g);
+        h += bare * above * (3.2 * (0.5 - abs(rough - 0.5) * 2.0) + 0.7 * (vnoise(p * 0.8) - 0.5));
+        h += (1.0 - bare) * above * 0.05 * sin(p.x * 0.9 + p.y * 2.3 + 5.0 * vnoise(p * 0.12));
+        return h + crowns(p, extra(p).r * above, kind);
     }
-
-    float soft_shadow(vec2 t, float h0) {
-        vec2 step_dir = vec2(-0.011, -0.013);
-        float sh = 1.0;
-        for (int i = 1; i <= 7; i++) {
-            float fi = float(i);
-            vec2 sp = t + step_dir * fi;
-            if (sp.x < 0.0 || sp.x > 1.0 || sp.y < 0.0 || sp.y > 1.0) break;
-            float sh_h = total_height(sp);
-            float ray_h = h0 + fi * 0.050;
-            float pen = clamp((ray_h - sh_h) * 14.0 + 0.35, 0.0, 1.0);
-            sh = min(sh, pen);
+    // The most that `land` and `water` can come to here. Cheap, so rays pass high above in few steps.
+    float roof(vec2 p) {
+        vec4 l = layers(p);
+        return max((l.r + l.g + l.b) * TALL + 2.1 + (extra(p).r > 0.29 ? 4.6 : 0.0), SEA * TALL + 0.4);
+    }
+    float land(vec2 p) { float k; return land(p, k); }
+    float wave(vec2 p) {
+        float t = u_scene.x;
+        return 0.46 * sin(p.x * 0.16 + p.y * 0.42 + t * 1.1) + 0.20 * sin(p.x * 0.31 - p.y * 0.55 + t * 1.6) + 0.30 * (vnoise(p * vec2(0.45, 0.9) + vec2(t * 0.5, t * 0.3)) - 0.5) + 0.16 * (vnoise(p * vec2(1.1, 2.3) - vec2(t * 0.8, -t * 0.5)) - 0.5);
+    }
+    // The top of the water: the sea, or a river on top of the land.
+    float water(vec2 p, out float fresh) {
+        vec4 l = layers(p);
+        fresh = smoothstep(0.004, 0.012, l.b) * step(SEA - 0.004, l.r + l.g);
+        return fresh > 0.0 ? (l.r + l.g + l.b) * TALL + 0.5 : SEA * TALL + wave(p) * 0.35;
+    }
+    vec3 sky(vec2 at) {
+        float k = clamp(1.0 - at.y / HORIZON, 0.0, 1.0);
+        vec3 c = mix(vec3(1.0, 0.44, 0.17), vec3(0.42, 0.38, 0.44), smoothstep(0.0, 0.42, k));
+        c = mix(c, vec3(0.05, 0.17, 0.38), smoothstep(0.3, 1.0, k));
+        vec2 s = (at - vec2(0.13, 0.125)) * vec2(1.6, 1.0);
+        float r = length(s);
+        c += vec3(0.9, 0.38, 0.09) * exp(-r * 7.0);
+        // Towers of cloud, lit from the side of the sun.
+        vec2 q = vec2(at.x * 5.0 + u_scene.x * 0.01, at.y * 13.0);
+        float low = fbm(q + 0.4 * fbm(q * 2.0)), lit = fbm(q + vec2(-0.16, -0.22) + 0.4 * fbm(q * 2.0 + vec2(-0.3, -0.4)));
+        float cover = smoothstep(0.46, 0.62, low + 0.10 * sin(at.x * 7.0 + 1.0) - 0.10 * smoothstep(0.55, 1.0, k));
+        vec3 puff = mix(vec3(0.23, 0.16, 0.25), vec3(1.25, 0.62, 0.32), clamp(0.5 + (low - lit) * 4.5, 0.0, 1.0));
+        c = mix(c, puff, cover * 0.9);
+        c = mix(c, vec3(5.0, 3.0, 1.2), smoothstep(0.030, 0.024, r) * (1.0 - 0.6 * cover));
+        // Islands far away.
+        float ridge = 0.045 * exp(-pow((at.x - 0.80) * 8.0, 2.0)) + 0.024 * exp(-pow((at.x - 0.90) * 15.0, 2.0)) + 0.020 * exp(-pow((at.x - 0.55) * 14.0, 2.0)) + 0.004 * vnoise(vec2(at.x * 60.0, 1.0));
+        if (at.y > HORIZON - ridge) c = mix(vec3(0.20, 0.14, 0.24), vec3(0.62, 0.30, 0.20), 0.35 + 0.4 * smoothstep(ridge, 0.0, HORIZON - at.y));
+        return c;
+    }
+    vec3 vivid(vec3 c, float much) { return max(mix(vec3(dot(c, vec3(0.30, 0.59, 0.11))), c, much), 0.0); }
+    vec3 film(vec3 x) {
+        x = clamp(x * (2.51 * x + 0.03) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+        return pow(x, vec3(1.0 / 2.2));
+    }
+    float shade(vec2 p, float z) {
+        float open = 1.0;
+        for (int i = 1; i < 22; i++) {
+            float far = 0.7 * float(i) + 0.05 * float(i * i);
+            vec3 q = vec3(p, z + 0.3) + SUN * far;
+            if (q.z - roof(q.xy) > 1.6) continue;
+            open = min(open, 0.5 + (q.z - land(q.xy)) * 1.6 / (0.6 + far * 0.18));
+            if (open < 0.0) break;
         }
-        return mix(0.46, 1.0, sh);
+        return smoothstep(0.0, 1.0, open);
     }
-
-    vec3 render_sky(vec2 u) {
-        vec3 zenith = vec3(0.08, 0.28, 0.52);
-        vec3 mid = vec3(0.26, 0.58, 0.78);
-        vec3 horizon = vec3(0.76, 0.84, 0.84);
-        float g = clamp(u.y / max(HORIZON_Y, 0.01), 0.0, 1.0);
-        vec3 s = mix(zenith, mid, smoothstep(0.0, 0.55, g));
-        s = mix(s, horizon, smoothstep(0.45, 1.0, g));
-
-        vec2 sun_p = vec2(0.16, 0.085);
-        float dsun = length((u - sun_p) * vec2(1.6, 1.0));
-        s += vec3(1.0, 0.92, 0.72) * exp(-dsun * 8.0) * 0.60;
-        s += vec3(1.0, 0.98, 0.90) * smoothstep(0.036, 0.014, dsun) * 0.90;
-
-        float cl = fbm(vec2(u.x * 5.2 + scn.x * 0.012, u.y * 14.0));
-        float cloud_mask = smoothstep(0.54, 0.78, cl) * smoothstep(HORIZON_Y, 0.03, u.y);
-        s = mix(s, vec3(1.0, 0.96, 0.90), cloud_mask * 0.45);
-
-        // Distant hazy volcanic silhouettes sitting right on the horizon
-        float ridge = HORIZON_Y - 0.028 * exp(-pow((u.x - 0.78) * 9.0, 2.0))
-                                - 0.016 * exp(-pow((u.x - 0.87) * 14.0, 2.0))
-                                - 0.018 * exp(-pow((u.x - 0.46) * 11.0, 2.0));
-        if (u.y > ridge && u.y <= HORIZON_Y + 0.004) {
-            s = mix(s, vec3(0.36, 0.53, 0.68), 0.45);
-        }
-        return s;
+    vec3 lava(vec2 p, float deep) {
+        float t = u_scene.x;
+        vec2 q = p * 0.34;
+        float a = fbm(q + vec2(t * 0.10, -t * 0.16) + 1.6 * fbm(q * 1.3 - t * 0.07)), crust = smoothstep(0.42, 0.60, a);
+        return mix(mix(vec3(5.0, 1.9, 0.25), vec3(2.6, 0.32, 0.02), smoothstep(0.28, 0.46, a)), vec3(0.10, 0.020, 0.012), crust * (0.92 - 0.5 * smoothstep(0.05, 0.3, deep)));
     }
-
-    vec3 open_ocean(vec2 u) {
-        vec3 sun_dir = normalize(vec3(-0.62, -0.40, 0.67));
-        vec3 view_dir = normalize(vec3(0.0, 0.52, 0.85));
-        float depth_t = clamp((u.y - HORIZON_Y) / (1.0 - HORIZON_Y), 0.0, 1.0);
-        vec3 deep = vec3(0.04, 0.24, 0.48);
-        vec3 near_c = vec3(0.06, 0.34, 0.56);
-        vec3 oc = mix(deep, near_c, depth_t);
-        float w1 = sin(u.x * 68.0 + u.y * 42.0 + scn.x * 2.4);
-        float w2 = cos(u.x * 46.0 - u.y * 54.0 - scn.x * 2.1);
-        vec3 wn = normalize(vec3(w1 * 0.04, w2 * 0.04, 1.0));
-        vec3 hvec = normalize(sun_dir + view_dir);
-        float spec = pow(max(dot(wn, hvec), 0.0), 48.0);
-        oc += vec3(1.0, 0.96, 0.84) * spec * 0.55;
-        // Silky atmospheric mist blending sea seamlessly into sky at HORIZON_Y!
-        vec3 hor_col = vec3(0.76, 0.84, 0.84);
-        oc = mix(hor_col, oc, smoothstep(0.0, 0.16, depth_t));
-        return oc;
-    }
-
     void main() {
-        float sx = uv.x * 160.0;
-        float sy = uv.y * 100.0;
-        vec3 sky = render_sky(uv);
-
-        // Raymarch terrain heightfield cleanly from z=44 down to sea plane (prevents tall-peak clipping!)
-        float z = 44.0;
-        float z_prev = z;
-        bool found = false;
-        for (int i = 0; i < 160; i++) {
-            float yp = sy + z;
-            vec2 t = map_pos(sx, yp);
-            if (t.y < 0.0) { break; }
-            if (t.y <= 1.0) {
-                float top = total_height(t) * HS;
-                if (z <= top) { found = true; break; }
+        vec2 s = uv * vec2(160.0, 100.0);
+        float t = u_scene.x;
+        vec3 col = sky(uv);
+        float z = 40.0, last = z, kind = 0.0, fresh = 0.0;
+        bool hit = false;
+        // Walk down the slanted line until the ground or the water is higher than the line.
+        for (int i = 0; i < 110; i++) {
+            vec2 p = vec2(s.x, s.y + z);
+            if (p.y < TOP) break;
+            float room = z - roof(p);
+            if (room > 0.5) { last = z; z -= clamp(room * 0.36, 0.16, 1.6); continue; }
+            float top = max(land(p), water(p, fresh)), gap = z - top;
+            if (gap < 0.0) { hit = true; break; }
+            last = z;
+            z -= clamp(gap * 0.36, 0.16, 1.6);
+        }
+        if (hit) {
+            for (int j = 0; j < 6; j++) {
+                float mid = 0.5 * (z + last);
+                vec2 p = vec2(s.x, s.y + mid);
+                if (mid < max(land(p), water(p, fresh))) z = mid; else last = mid;
             }
-            z_prev = z;
-            z -= 0.28;
-        }
-
-        if (!found) {
-            if (uv.y >= HORIZON_Y) {
-                color = vec4(open_ocean(uv), 1.0);
-            } else {
-                color = vec4(sky, 1.0);
+            vec2 p = vec2(s.x, s.y + z);
+            float ground = land(p, kind), wet = water(p, fresh);
+            vec4 l = layers(p), e = extra(p);
+            float k = 0.16;
+            vec3 n = normalize(vec3(land(p - vec2(k, 0.0)) - land(p + vec2(k, 0.0)), land(p - vec2(0.0, k)) - land(p + vec2(0.0, k)), 2.0 * k));
+            float solid = l.r + l.g, open = shade(p, ground);
+            // Light from the sun, the sky, and the glow of lava close by.
+            float hot = 0.0;
+            for (int i = 0; i < 6; i++) { float a = float(i) * 1.047; hot += layers(p + 3.2 * vec2(cos(a), sin(a))).a + layers(p + 6.5 * vec2(cos(a + 0.5), sin(a + 0.5))).a; }
+            float dip = clamp(0.62 + (ground - 0.25 * (land(p + vec2(1.6, 0.0)) + land(p - vec2(1.6, 0.0)) + land(p + vec2(0.0, 1.6)) + land(p - vec2(0.0, 1.6)))) * 0.45, 0.25, 1.15);
+            vec3 lit = vec3(1.30, 0.86, 0.50) * 2.3 * max(dot(n, SUN), 0.0) * open + vec3(0.26, 0.32, 0.46) * dip * (0.6 + 0.4 * n.z);
+            lit += vec3(1.0, 0.24, 0.03) * min(hot * 1.7, 2.6);
+            float grain = fbm(p * 0.7), fine = vnoise(p * 3.1);
+            vec3 rock = mix(vec3(0.055, 0.050, 0.060), vec3(0.20, 0.155, 0.145), smoothstep(0.3, 0.7, grain)) * (0.7 + 0.5 * sin(ground * 2.6 + grain * 5.0) * 0.4 + 0.2 * fine);
+            vec3 sand = mix(vec3(0.62, 0.40, 0.20), vec3(0.92, 0.68, 0.38), grain * 0.7 + fine * 0.3);
+            float damp = clamp(e.a + smoothstep(0.035, 0.0, solid - SEA), 0.0, 1.0);
+            sand *= mix(vec3(1.0), vec3(0.50, 0.44, 0.40), damp * 0.8);
+            vec3 paint = mix(rock, sand, smoothstep(0.006, 0.032, l.g) * smoothstep(0.30, 0.62, n.z));
+            float moss = smoothstep(0.04, 0.34, e.r + 0.20 * (grain - 0.5)) * smoothstep(0.30, 0.6, n.z);
+            paint = mix(paint, mix(vec3(0.08, 0.20, 0.04), vec3(0.34, 0.46, 0.09), grain) * (0.7 + 0.5 * fine), moss);
+            if (kind > 0.5) paint = mix(vec3(0.045, 0.17, 0.05), vec3(0.30, 0.44, 0.08), (kind - 1.0) * 0.7 + 0.3 * fine) * (0.55 + 0.6 * smoothstep(0.3, 0.95, n.z));
+            vec3 dry = paint * lit;
+            if (e.b > 0.02) {
+                float crack = pow(1.0 - abs(2.0 * fbm(p * 0.55 + 4.0) - 1.0), 7.0);
+                dry += vec3(3.2, 0.55, 0.04) * e.b * (0.12 + 1.9 * crack);
             }
-            return;
+            if (l.a > 0.004) dry = mix(dry, lava(p, l.a), smoothstep(0.004, 0.012, l.a));
+            col = dry;
+            if (wet > ground - 0.02 && l.a < 0.01) {
+                float deep = max(wet - ground, 0.0), run = fresh > 0.5 ? 1.0 : 0.0;
+                vec2 flow = run > 0.5 ? vec2(0.0, -t * 5.0) : vec2(0.0);
+                vec2 q = p + flow;
+                vec3 w = normalize(vec3(wave(q - vec2(0.3, 0.0)) - wave(q + vec2(0.3, 0.0)), wave(q - vec2(0.0, 0.3)) - wave(q + vec2(0.0, 0.3)), 1.5));
+                // Light that goes down loses red first. What comes back is turquoise over sand and blue where it is deep.
+                vec3 through = exp(-deep * vec3(0.95, 0.26, 0.20) * mix(0.62, 0.9, run));
+                float net = caustic(p * 0.055 + 0.3, t * 0.7);
+                vec3 bed = paint * (lit + vec3(1.0, 0.9, 0.6) * net * 0.22 * open);
+                vec3 body = mix(vec3(0.006, 0.075, 0.15), vec3(0.02, 0.34, 0.38), exp(-deep * 0.16));
+                vec3 look = normalize(vec3(0.0, 0.72, 0.70)), back = reflect(-look, w);
+                float skim = 0.03 + 0.97 * pow(1.0 - max(dot(look, w), 0.0), 4.0);
+                skim = mix(skim, min(skim + 0.30, 1.0), smoothstep(44.0, TOP, p.y));
+                vec3 mirror = mix(vec3(0.95, 0.46, 0.22), vec3(0.16, 0.27, 0.44), smoothstep(0.1, 0.9, back.z));
+                vec3 sea = bed * through + body * (1.0 - through);
+                sea = mix(sea, mirror, skim);
+                float glint = pow(max(dot(back, normalize(vec3(-0.16, -0.78, 0.62))), 0.0), 420.0) * smoothstep(90.0, 10.0, abs(p.x - 22.0));
+                sea += vec3(1.9, 1.15, 0.55) * glint * 1.4;
+                // Foam: a line that breathes at the shore, and streaks where a river runs steeply.
+                float line = 0.5 + 0.5 * sin(deep * 3.2 - t * 1.7 + 4.0 * vnoise(p * 0.13)), lace = vnoise(p * 1.4 + t * 0.3) * 0.6 + 0.4 * vnoise(p * 3.7 - t * 0.4);
+                float foam = smoothstep(2.4, 0.0, deep) * smoothstep(0.55, 0.95, line + 0.35 * lace) + smoothstep(0.55, 0.0, deep);
+                foam = max(foam * (1.0 - 0.6 * run), run * smoothstep(0.62, 0.85, vnoise(vec2(p.x * 1.1, (p.y - t * 9.0) * 0.32))) * 0.7);
+                sea = mix(sea, vec3(1.15, 1.0, 0.88) * (0.45 + 0.55 * open), clamp(foam * (0.45 + 0.75 * lace), 0.0, 0.92));
+                col = mix(dry, sea, smoothstep(-0.02, 0.10, wet - ground));
+            }
+            // The orb throws its own light down.
+            vec2 off = (place(p) - u_orb.xy) * vec2(160.0, 100.0);
+            vec3 tint = u_scene.y < 0.5 ? vec3(0.35, 0.80, 1.0) : u_scene.y < 1.5 ? vec3(1.0, 0.62, 0.18) : u_scene.y < 2.5 ? vec3(0.10, 0.70, 1.0) : vec3(1.0, 0.22, 0.03);
+            col += tint * (0.25 + 0.6 * u_orb.z + 0.5 * step(0.5, u_orb.w)) * exp(-dot(off, off) * 0.012) * (0.25 + paint);
+            col = mix(col, vec3(0.86, 0.38, 0.17), 0.42 * smoothstep(38.0, TOP + 2.0, p.y) * smoothstep(20.0, 5.0, z));
         }
-
-        // Binary refinement for silky smooth coastlines and ridges
-        float lo = z;
-        float hi = z_prev;
-        for (int j = 0; j < 6; j++) {
-            float mid = 0.5 * (lo + hi);
-            vec2 tm = map_pos(sx, sy + mid);
-            if (mid <= total_height(tm) * HS) { lo = mid; } else { hi = mid; }
+        // Steam over quenched lava and smoke from the crater: walk along the line again and add up what is there.
+        float seen_through = 1.0;
+        vec3 mist = vec3(0.0);
+        for (int i = 0; i < 26; i++) {
+            float up = 58.0 - 1.9 * (float(i) + hash21(gl_FragCoord.xy + fract(t) * 60.0));
+            if (hit && up < z) break;
+            vec2 p = vec2(s.x, s.y + up);
+            float rise = up - 12.0;
+            vec2 lean = vec2(p.x - max(rise, 0.0) * 0.28, p.y);
+            float some = extra(lean).g * smoothstep(26.0, 6.0, up) * 1.3;
+            vec2 c = p - vec2(40.0 + max(up - 20.0, 0.0) * 0.55, 50.6);
+            float wide = 3.0 + max(up - 20.0, 0.0) * 0.26, stem = exp(-dot(c, c) / (wide * wide)) * smoothstep(19.0, 25.0, up);
+            float thick = (some + stem * 1.1) * smoothstep(0.30, 0.72, fbm(vec2(p.x * 0.17 - t * 0.25, (p.y - up) * 0.19 + up * 0.02 + t * 0.55)));
+            if (thick < 0.005) continue;
+            float a = 1.0 - exp(-thick * 0.75);
+            vec3 puff = mix(mix(vec3(0.30, 0.24, 0.27), vec3(0.85, 0.50, 0.33), 0.2 + 0.7 * vnoise(vec2(p.x * 0.3 - t * 0.35, up * 0.26 - t * 0.5))), vec3(1.9, 0.42, 0.06), stem * smoothstep(30.0, 20.0, up) * 0.8);
+            if (some > stem) puff = vec3(1.25, 1.10, 1.0);
+            mist += puff * a * seen_through;
+            seen_through *= 1.0 - a;
         }
-        z = lo;
-        vec2 t = map_pos(sx, sy + z);
-        vec4 lay = sample_layers(t);
-        vec4 ext = sample_extra(t);
-
-        float rock_h = lay.r;
-        float sand_h = lay.g;
-        float water_h = lay.b;
-        float lava_h = lay.a;
-        float veg_v = ext.r;
-        float steam_v = ext.g;
-        float cool_v = ext.b;
-        float wet_v = ext.a;
-
-        float solid_h = rock_h + sand_h;
-        float ocean_depth = max(0.0, SEA - solid_h);
-        float total_water = water_h + ocean_depth;
-
-        vec3 sun_dir = normalize(vec3(-0.62, -0.40, 0.67));
-        vec3 view_dir = normalize(vec3(0.0, 0.52, 0.85));
-        vec3 gn = surface_normal(t, 0.0);
-        float ndl = clamp(dot(gn, sun_dir), 0.0, 1.0);
-        float sh = soft_shadow(t, solid_h + lava_h);
-        float steep = clamp(1.0 - gn.z, 0.0, 1.0);
-
-        vec2 wp = t * vec2(80.0, 50.0);
-        float g1 = vnoise(wp * 1.45);
-        float g2 = vnoise(wp * 3.8);
-        float grain = 0.88 + 0.16 * g1 + 0.08 * g2;
-
-        // 1. Dark volcanic basalt rock (craggy strata, dark obsidian sheen)
-        vec3 basalt_dark = vec3(0.13, 0.13, 0.16);
-        vec3 basalt_mid = vec3(0.25, 0.24, 0.26);
-        vec3 basalt = mix(basalt_dark, basalt_mid, g1 * 0.80 + 0.20 * smoothstep(0.32, 0.80, solid_h));
-        basalt *= 0.88 + 0.15 * sin(solid_h * 50.0 + g1 * 2.2);
-
-        // 2. Warm From Dust golden tropical sand
-        vec3 sand_dry = vec3(0.87, 0.72, 0.45);
-        vec3 sand_warm = vec3(0.75, 0.57, 0.34);
-        vec3 sand_col = mix(sand_warm, sand_dry, 0.45 + 0.55 * g2);
-        float damp = clamp(wet_v * 1.10 + smoothstep(0.042, 0.0, abs(solid_h - SEA)) * 0.52, 0.0, 1.0);
-        sand_col = mix(sand_col, sand_col * vec3(0.64, 0.56, 0.46), damp * 0.70);
-
-        float sand_cov = smoothstep(0.008, 0.038, sand_h) * (1.0 - smoothstep(0.45, 0.78, steep) * 0.52);
-        vec3 land_albedo = mix(basalt, sand_col, sand_cov);
-
-        // 3. Vibrant tropical island greenery blooming along watered valleys & slopes
-        vec3 moss_dark = vec3(0.12, 0.38, 0.15);
-        vec3 moss_bright = vec3(0.30, 0.65, 0.21);
-        vec3 moss_col = mix(moss_dark, moss_bright, 0.35 + 0.65 * g1);
-        float canopy_tex = 0.84 + 0.28 * vnoise(wp * 3.0);
-        float veg_mask = smoothstep(0.06, 0.38, veg_v) * (0.35 + 0.65 * sand_cov);
-        land_albedo = mix(land_albedo, moss_col * canopy_tex, veg_mask);
-
-        vec3 amb = mix(vec3(0.22, 0.30, 0.42), vec3(0.36, 0.38, 0.36), gn.z);
-        vec3 lit_land = land_albedo * (amb + vec3(1.16, 1.07, 0.90) * ndl * sh) * grain;
-
-        // Glowing fiery orange cooling seams inside freshly quenched black basalt dams!
-        if (cool_v > 0.02) {
-            float crack = smoothstep(0.56, 0.76, vnoise(wp * 2.6 + vec2(3.1, 7.4)));
-            vec3 ember = mix(vec3(0.88, 0.16, 0.02), vec3(1.0, 0.76, 0.22), crack);
-            lit_land += ember * cool_v * (0.32 + 1.05 * crack);
+        col = col * seen_through + mist;
+        // The Breath: a ball of whatever it holds.
+        vec2 b = (s - u_ball.xy) / u_ball.z;
+        float r = length(b);
+        vec3 tint = u_scene.y < 0.5 ? vec3(0.25, 0.75, 1.0) : u_scene.y < 1.5 ? vec3(1.0, 0.58, 0.16) : u_scene.y < 2.5 ? vec3(0.08, 0.62, 1.0) : vec3(1.0, 0.20, 0.02);
+        col += tint * 0.35 * exp(-max(r - 1.0, 0.0) * 2.6);
+        if (r < 1.0) {
+            vec3 n = vec3(b, sqrt(1.0 - r * r));
+            vec2 q = n.xy / (0.5 + n.z) * 1.6;
+            q = turn(t * 0.7 + 1.6 * r) * q;
+            float swirl = fbm(q * 1.5 + 1.5 * fbm(q * 1.2 + t * 0.4));
+            vec3 stuff = u_scene.y < 0.5 ? mix(vec3(0.03, 0.10, 0.22), vec3(0.30, 0.65, 0.85), swirl) : u_scene.y < 1.5 ? mix(vec3(0.35, 0.17, 0.06), vec3(1.05, 0.72, 0.34), swirl * 1.2) : u_scene.y < 2.5 ? mix(vec3(0.0, 0.10, 0.30), vec3(0.20, 0.85, 1.05), swirl * 1.2) : mix(vec3(4.0, 1.2, 0.10), vec3(0.22, 0.03, 0.01), smoothstep(0.35, 0.6, swirl));
+            float lit = max(dot(n, normalize(vec3(-0.6, -0.55, 0.6))), 0.0);
+            vec3 ball = stuff * (u_scene.y > 2.5 ? 1.0 : 0.35 + 1.3 * lit) + tint * pow(1.0 - n.z, 2.2) * 1.5;
+            ball += vec3(1.6, 1.4, 1.2) * pow(max(dot(n, normalize(vec3(-0.42, -0.50, 0.76))), 0.0), 60.0);
+            col = mix(col, ball, smoothstep(1.0, 0.93, r));
         }
-
-        vec3 outc = lit_land;
-
-        // 4. Crystal turquoise ocean + sparkling mountain river & pools
-        if (total_water > 0.003 && lava_h < 0.012) {
-            vec3 wn = surface_normal(t, 1.0);
-            float rip1 = sin(wp.x * 1.6 + wp.y * 0.9 + scn.x * 3.0);
-            float rip2 = cos(wp.x * 1.1 - wp.y * 1.7 - scn.x * 2.4);
-            wn = normalize(wn + vec3(rip1 * 0.04, rip2 * 0.04, 0.0));
-
-            float depth = total_water * HS;
-            bool is_river = (water_h > 0.004 && solid_h > SEA - 0.004);
-            vec3 shallow_col = is_river ? vec3(0.14, 0.78, 0.92) : vec3(0.15, 0.72, 0.78);
-            vec3 deep_col = is_river ? vec3(0.05, 0.44, 0.78) : vec3(0.04, 0.24, 0.48);
-            vec3 water_tint = mix(shallow_col, deep_col, 1.0 - exp(-depth * (is_river ? 0.55 : 0.34)));
-
-            float clarity = exp(-depth * (is_river ? 0.90 : 0.58));
-            vec3 refracted = lit_land * vec3(0.66, 0.95, 1.0);
-            vec3 wcol = mix(water_tint, refracted, clarity * 0.62);
-
-            float fresnel = pow(max(1.0 - clamp(dot(wn, view_dir), 0.0, 1.0), 0.0), 3.0);
-            wcol = mix(wcol, vec3(0.68, 0.90, 0.98), fresnel * 0.42);
-            vec3 hvec = normalize(sun_dir + view_dir);
-            float spec = pow(max(dot(wn, hvec), 0.0), 44.0);
-            wcol += vec3(1.0, 0.96, 0.86) * spec * 0.75;
-
-            // Clean, silky lapping shoreline foam (no high-frequency noisy speckles!)
-            float shore_band = smoothstep(0.030, 0.004, total_water) * smoothstep(0.001, 0.006, total_water);
-            float wave = 0.5 + 0.5 * sin(total_water * 140.0 - scn.x * 3.4 + g1 * 3.0);
-            float foam = shore_band * (0.45 + 0.55 * smoothstep(0.35, 0.85, wave));
-            float rapid = (is_river ? 1.0 : 0.0) * smoothstep(0.05, 0.16, 1.0 - wn.z)
-                        * (0.35 + 0.45 * sin(wp.y * 1.8 - scn.x * 5.2 + g1 * 3.0));
-            wcol = mix(wcol, vec3(0.92, 0.98, 1.0), clamp(foam * 0.72 + rapid * 0.38, 0.0, 0.85));
-
-            float cov = smoothstep(0.003, 0.011, total_water);
-            outc = mix(outc, wcol, cov);
-        }
-
-        // 5. Incandescent molten volcanic lava (bright fiery veins + dark crust)
-        if (lava_h > 0.004) {
-            float flow_n = fbm(wp * 1.4 - vec2(scn.x * 0.35, scn.x * 0.55));
-            float crust = smoothstep(0.42, 0.76, flow_n);
-            float heat = clamp(lava_h * 9.0, 0.25, 1.0);
-            vec3 core_col = vec3(1.0, 0.94, 0.48);
-            vec3 magma_col = vec3(1.0, 0.35, 0.04);
-            vec3 crust_col = vec3(0.20, 0.05, 0.03);
-            vec3 lcol = mix(core_col, magma_col, smoothstep(0.14, 0.55, flow_n));
-            lcol = mix(lcol, crust_col, crust * (1.0 - heat * 0.45));
-            float lcov = smoothstep(0.004, 0.014, lava_h);
-            outc = mix(outc, lcol, lcov);
-        }
-
-        // Subtle warm bounce glow around lava
-        float nearby_lava = sample_layers(t + vec2(TEXEL.x * 2.0, 0.0)).a
-                          + sample_layers(t - vec2(TEXEL.x * 2.0, 0.0)).a
-                          + sample_layers(t + vec2(0.0, TEXEL.y * 2.0)).a
-                          + sample_layers(t - vec2(0.0, TEXEL.y * 2.0)).a;
-        outc += vec3(1.0, 0.36, 0.06) * clamp(nearby_lava * 1.2, 0.0, 0.34);
-
-        // Subtle Breath orb light pool cast directly onto terrain
-        vec2 od = (t - orb.xy) * vec2(1.6, 1.0);
-        float odist = length(od);
-        vec3 orb_tint = vec3(0.68, 0.92, 1.0);
-        if (scn.w > 0.5 && scn.w < 1.5) orb_tint = vec3(1.0, 0.80, 0.32);
-        else if (scn.w >= 1.5 && scn.w < 2.5) orb_tint = vec3(0.18, 0.88, 1.0);
-        else if (scn.w >= 2.5) orb_tint = vec3(1.0, 0.42, 0.10);
-        float pool = exp(-odist * odist * 155.0) * (0.12 + 0.14 * orb.z + (orb.w > 0.5 ? 0.10 : 0.0));
-        outc += orb_tint * pool;
-
-        // Billowing white steam puffs where molten lava quenches into basalt rock!
-        if (steam_v > 0.02) {
-            float puff = fbm(wp * 1.6 - vec2(scn.x * 0.30, scn.x * 1.55));
-            float sm = clamp(steam_v * (0.55 + 0.80 * puff), 0.0, 0.88);
-            vec3 steam_col = mix(vec3(0.86, 0.90, 0.95), vec3(1.0, 0.98, 0.94), puff);
-            outc = mix(outc, steam_col, sm);
-        }
-
-        // Seamless horizon haze near back of grid (matches open_ocean(uv) smoothly!)
-        float back_fade = smoothstep(0.12, 0.0, t.y);
-        outc = mix(outc, vec3(0.76, 0.84, 0.84), back_fade * 0.78);
-
-        color = vec4(clamp(outc, 0.0, 1.0), 1.0);
+        col = film(vivid(col * 0.86, 1.10));
+        vec2 v = uv - 0.5;
+        color = vec4(col * (1.0 - 0.5 * dot(v, v)) + (hash21(gl_FragCoord.xy) - 0.5) / 255.0, 1.0);
     }
     """);
 
-struct BreathUniforms {
-    scn: float4,
-    orb: float4,
+struct BreathUniforms { u_scene: float4, u_orb: float4, u_ball: float4 }
+
+fn fill_island(numbers: BreathUniforms) {
+    smooth_begin();
+    gfx::bind(effect);
+    gfx::bind_texture(gfx::FRAGMENT, 0, terrain_tex, linear_sampler);
+    gfx::bind_texture(gfx::FRAGMENT, 1, extra_tex, linear_sampler);
+    gfx::uniforms(gfx::FRAGMENT, 0, numbers);
+    gfx::draw(3);
+    smooth_end();
 }
+
+fn orb_height(time: f64) -> f64 { return 15.0 + 1.1 * sin(time * 3.4) - (if action_mode != 0 { 1.8 } else { 0.0 }); }
 
 var effect = gfx::Pipeline { 0 };
 var terrain_tex = gfx::Texture { 0 };
@@ -901,51 +834,46 @@ fn draw_village_totem(time: f64) {
     let sx, sy, h = surface_screen(hx, hy);
     if h < SEA_LEVEL + 0.015 { return; }
 
-    ell(sx, sy + 0.3, 1.8, 0.65, "rgba(12,14,22,0.34)");
-    rect(sx - 0.85, sy - 4.8, 1.7, 4.9, "#353342");
-    rect(sx - 0.55, sy - 4.4, 0.5, 4.2, "#59556c");
     let pulse = 0.70 + 0.30 * sin(time * 3.8);
-    additive(true);
-    glow(sx, sy - 3.7, 2.8 * pulse, 90, 215, 255);
-    additive(false);
-    ell(sx, sy - 3.7, 0.42, 0.68, "#c2f6ff");
-
-    for k in 2 {
-        let off_x = if k == 0 { -3.5 } else { 3.3 };
-        let off_y = if k == 0 { 1.1 } else { 0.8 };
-        let ux, uy, uh = surface_screen(hx + off_x * 0.55, hy + off_y * 0.6);
-        if uh > SEA_LEVEL + 0.01 {
-            ell(ux, uy + 0.3, 1.85, 0.72, "rgba(16,14,22,0.34)");
-            rect(ux - 1.3, uy - 1.5, 2.6, 1.6, "#664228");
-            tri(ux - 2.0, uy - 1.2, ux + 2.0, uy - 1.2, ux, uy - 3.6, "#c49048");
-            tri(ux - 1.4, uy - 1.2, ux + 0.35, uy - 1.2, ux, uy - 3.5, "#e2b464");
-            rect(ux - 0.32, uy - 0.9, 0.64, 0.9, "#26170d");
+    // Five huts with thatched roofs round a carved stone that glows.
+    for k in 6 {
+        let angle = k * 1.05 + 0.4;
+        let ux, uy, uh = surface_screen(hx + 4.6 * cos(angle), hy + 3.2 * sin(angle));
+        if k == 3 {
+            ell(sx + 1.4, sy + 0.5, 3.0, 1.1, "rgba(12,8,16,0.40)");
+            quad(sx - 1.3, sy + 0.2, sx - 0.9, sy - 9.0, sx + 0.9, sy - 9.4, sx + 1.3, sy + 0.2, "#3b3440");
+            quad(sx - 1.3, sy + 0.2, sx - 0.9, sy - 9.0, sx - 0.2, sy - 9.1, sx - 0.3, sy + 0.2, "#96705c");
+            additive(true);
+            for j in 3 { radial_glow(sx + 0.1, sy - 7.4 + j * 2.4, 1.5 + 0.8 * pulse, "rgba(90,215,255,0.8)", "rgba(40,120,255,0)"); }
+            additive(false);
+            for j in 3 { ell(sx + 0.1, sy - 7.4 + j * 2.4, 0.42, 0.62, "#c2f6ff"); }
+            continue;
         }
+        if uh < SEA_LEVEL + 0.01 { continue; }
+        ell(ux + 1.6, uy + 0.5, 3.6, 1.2, "rgba(12,8,16,0.38)");
+        rect(ux - 1.9, uy - 2.3, 3.8, 2.6, "#5a3420");
+        rect(ux - 1.9, uy - 2.3, 1.5, 2.6, "#a8693c");
+        rect(ux - 0.45, uy - 1.6, 0.95, 1.9, "#ffb54a");
+        tri(ux - 3.0, uy - 1.9, ux + 3.0, uy - 1.9, ux + 0.1, uy - 5.9, "#7c4a22");
+        tri(ux - 3.0, uy - 1.9, ux + 0.2, uy - 1.9, ux + 0.1, uy - 5.9, "#e0a052");
     }
 }
 
 fn draw_breath_orb(time: f64, brush: f64) {
     let gx, gy, gh = surface_screen(orb_x, orb_y);
-    let hover_h = 12.0 + 1.1 * sin(time * 3.4) - (if action_mode != 0 { 1.8 } else { 0.0 });
+    let hover_h = orb_height(time);
     let ox = gx;
     let oy = gy - hover_h;
 
     var core_col = "#e4fbff";
     var mid_col = "#36b8e8";
-    var dark_col = "#165c85";
     var rim_col = "#aef2ff";
-    var r_g = 90.0;
-    var g_g = 215.0;
-    var b_g = 255.0;
     if held_kind == KIND_SAND {
-        core_col = "#fff0b0"; mid_col = "#d4922a"; dark_col = "#7a4a12"; rim_col = "#ffe082";
-        r_g = 255.0; g_g = 190.0; b_g = 68.0;
+        core_col = "#fff0b0"; mid_col = "#d4922a"; rim_col = "#ffe082";
     } else if held_kind == KIND_WATER {
-        core_col = "#d8ffff"; mid_col = "#1aa8dc"; dark_col = "#0c4e82"; rim_col = "#8ef6ff";
-        r_g = 48.0; g_g = 215.0; b_g = 255.0;
+        core_col = "#d8ffff"; mid_col = "#1aa8dc"; rim_col = "#8ef6ff";
     } else if held_kind == KIND_LAVA {
-        core_col = "#fff59e"; mid_col = "#f2480c"; dark_col = "#6e1606"; rim_col = "#ff9d3b";
-        r_g = 255.0; g_g = 95.0; b_g = 22.0;
+        core_col = "#fff59e"; mid_col = "#f2480c"; rim_col = "#ff9d3b";
     }
 
     let rx = brush * 2.0;
@@ -974,24 +902,7 @@ fn draw_breath_orb(time: f64, brush: f64) {
         }
     }
 
-    let orb_r = 2.4 + held_amt * 3.4;
-    glow(ox, oy, orb_r * 2.1, r_g, g_g, b_g);
     additive(false);
-
-    ell(ox, oy, orb_r + 0.42, orb_r + 0.42, "rgba(12,18,30,0.42)");
-    ell(ox, oy, orb_r, orb_r, dark_col);
-    ell(ox - orb_r * 0.08, oy - orb_r * 0.08, orb_r * 0.88, orb_r * 0.88, mid_col);
-
-    for k in 5 {
-        let ang = time * 4.0 + k * 1.2566;
-        let sx_b = ox + cos(ang) * orb_r * 0.36;
-        let sy_b = oy + sin(ang) * orb_r * 0.24;
-        let br = orb_r * (0.26 + 0.10 * sin(ang * 2.0));
-        ell(sx_b, sy_b, br, br * 0.65, core_col);
-    }
-
-    ring_w(ox, oy, orb_r + 0.55, rim_col, 0.50);
-    ell(ox - orb_r * 0.35, oy - orb_r * 0.36, orb_r * 0.28, orb_r * 0.19, "rgba(255,255,255,0.84)");
 }
 
 fn draw_breath_hud(hover: bool) {
@@ -1105,27 +1016,12 @@ export "terrain-breath" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: boo
 
     upload();
 
-    gfx::begin_screen(float4 { 0.05, 0.14, 0.28, 1.0 });
-    gfx::bind(effect);
-    gfx::bind_texture(gfx::FRAGMENT, 0, terrain_tex, linear_sampler);
-    gfx::bind_texture(gfx::FRAGMENT, 1, extra_tex, linear_sampler);
-    gfx::uniforms(gfx::FRAGMENT, 0, BreathUniforms {
-        float4 {
-            time as f32,
-            if cool_on { 1.0 } else { 0.0 },
-            if slump_on { 1.0 } else { 0.0 },
-            held_kind as f32,
-        },
-        float4 {
-            (orb_x / 80.0) as f32,
-            (orb_y / 50.0) as f32,
-            held_amt as f32,
-            action_mode as f32,
-        },
+    let gx, gy, gh = surface_screen(orb_x, orb_y);
+    fill_island(BreathUniforms {
+        float4 { time as f32, held_kind as f32, 0.0, 0.0 },
+        float4 { (orb_x / 80.0) as f32, (orb_y / 50.0) as f32, held_amt as f32, action_mode as f32 },
+        float4 { gx as f32, (gy - orb_height(time)) as f32, (3.4 + held_amt * 3.4) as f32, 0.0 },
     });
-    gfx::draw(3);
-    gfx::end_pass();
-    gpu_present();
 
     draw_village_totem(time);
     draw_breath_orb(time, brush);

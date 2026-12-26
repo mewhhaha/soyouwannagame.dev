@@ -3,6 +3,8 @@ import stage;
 import kit;
 import std;
 import math;
+import vec;
+import gfx;
 
 // Bullet time is one number. Everything in the world advances by its own time step times that
 // number, so bullets crawl, enemies move in slow motion and a jump hangs in the air. The
@@ -190,214 +192,223 @@ fn step(ctrl: Pad, slow: bool, speed: f64, slowaim: bool, hover: bool, px: f64, 
 
 fn start() { w = World {}; }
 
-// ---- Max Payne Neo-Noir Rendering ----
+// ---- the picture ----
 
-fn draw_rain() {
-    // Raindrops fall in world time (`w.wt`), visibly freezing into hanging streaks during Bullet Time!
-    let k = clamp((1.0 - w.scale) / 0.8, 0.0, 1.0);
-    let len = mix_value(5.5, 2.2, k);
-    for i in 36 {
-        let rx = ((i * 19.3 + w.wt * (24.0 + (i % 4) * 5.0)) % 172.0 + 172.0) % 172.0 - 6.0;
-        let ry = ((i * 27.7 + w.wt * (135.0 + (i % 5) * 20.0)) % 84.0 + 84.0) % 84.0;
-        opacity(0.18 + (i % 3) * 0.07);
-        line_w(rx, ry, rx - len * 0.25, ry + len, "#b8d0ec", 0.45);
+// The air in front of a slow bullet can be seen: it bends what is behind it. Bullet time also
+// drains the colour and stretches the edges of the frame toward the middle.
+let SLOW_AIR = embed_shader("frag", """
+    #version 450
+    layout(location = 0) in vec2 uv;
+    layout(location = 0) out vec4 color;
+    layout(set = 2, binding = 0) uniform sampler2D scene;
+    layout(set = 3, binding = 0) uniform Numbers {
+        vec4 slow;        // how slow, seconds, seconds since the hero was hit
+        vec4 shots[14];   // place and direction of each bullet, in stage units
+    };
+    void main() {
+        vec2 p = uv * vec2(160.0, 100.0), bend = vec2(0.0);
+        float glint = 0.0;
+        for (int i = 0; i < 14; i++) {
+            vec2 way = shots[i].zw;
+            if (dot(way, way) < 0.5) continue;
+            vec2 q = p - shots[i].xy;
+            float along = -dot(q, way), across = dot(q, vec2(-way.y, way.x));
+            if (along < -3.0 || along > 34.0) continue;
+            // Rings of pressure trail behind it in a widening cone.
+            float wide = 1.4 + 0.17 * along, edge = across / wide;
+            float ring = sin(along * 1.7) * exp(-along * 0.075) * smoothstep(1.35, 0.8, abs(edge)) * smoothstep(-3.0, 1.0, along);
+            bend += (way * ring * 0.55 + vec2(-way.y, way.x) * edge * 0.6 * ring) * slow.x;
+            glint += (0.5 * max(ring, 0.0) + 0.7 * exp(-pow((abs(edge) - 1.0) * 5.0, 2.0)) * exp(-along * 0.10)) * slow.x;
+        }
+        vec2 at = uv + bend / vec2(160.0, 100.0), mid = at - vec2(0.45, 0.55);
+        vec3 col = vec3(0.0);
+        for (int i = 0; i < 7; i++) {
+            float k = float(i) / 6.0 * 0.022 * slow.x * smoothstep(0.48, 0.85, length(mid));
+            vec2 s = at - mid * k;
+            col += vec3(texture(scene, s + mid * 0.006 * slow.x).r, texture(scene, s).g, texture(scene, s - mid * 0.006 * slow.x).b) / 7.0;
+        }
+        float grey = dot(col, vec3(0.30, 0.59, 0.11));
+        vec3 cold = mix(vec3(grey), col, 0.45) * vec3(0.80, 0.98, 1.10);
+        cold = mix(cold, col * vec3(1.15, 1.0, 0.85), smoothstep(0.42, 0.8, grey));
+        col = mix(col, cold, slow.x);
+        col += vec3(0.65, 0.82, 1.0) * glint * 0.20;
+        col += vec3(0.6, 0.02, 0.02) * exp(-slow.z * 7.0) * smoothstep(0.2, 0.8, length(uv - 0.5));
+        col *= 1.0 - (0.30 + 0.22 * slow.x) * pow(length((uv - vec2(0.5, 0.45)) * vec2(1.0, 0.9)) * 1.35, 3.0);
+        color = vec4(col, 1.0);
     }
-    opacity(1.0);
+    """);
+struct Numbers { slow: float4, shots: float4[14] }
+var effect = gfx::Pipeline { 0 };
+var picture = gfx::Texture { 0 };
+var linear = gfx::Sampler { 0 };
+var built = false;
+
+let FLOOR = 80.0;
+
+// Rain falls in world time too, so in bullet time the drops hang in the air.
+fn draw_rain(near: bool) {
+    let k = clamp((1.0 - w.scale) / 0.8, 0.0, 1.0);
+    let n = if near { 26 } else { 54 };
+    for i in n {
+        let fast = (if near { 260.0 } else { 150.0 }) + (i % 5) * 18.0;
+        let x = 168.0 - (i * 23.7 + w.wt * fast * 0.2) % 176.0;
+        let y = (i * 37.9 + w.wt * fast) % 104.0 - 6.0;
+        let len = (if near { 11.0 } else { 6.0 }) * (1.0 - 0.72 * k);
+        opacity(if near { 0.42 } else { 0.24 });
+        line_w(x, y, x - len * 0.2, y + len, "#bcd6f2", if near { 0.5 } else { 0.3 });
+        if k > 0.4 && near { opacity(0.75 * k); ell(x - len * 0.2, y + len, 0.55, 0.8, "#eaf6ff"); }
+    }
+    for i in 16 {
+        // Splashes on the cobbles.
+        let p = (w.wt * 3.1 + i * 0.37) % 1.0;
+        let x = (i * 47.3 + floor(w.wt * 3.1 + i * 0.37) * 61.7) % 160.0;
+        opacity((1 - p) * 0.5);
+        if near { ell(x, FLOOR + 2 + i % 7, 0.6 + 2.6 * p, 0.2 + 0.5 * p, "#c4dbf0"); }
+    }
+    opacity(1);
 }
 
-fn draw_mobster(f: Foe) {
-    let age = w.wt - f.died;
-    let lit = w.wt - f.flash < 0.12;
-    let fired = w.wt - (f.next - 1.0);
-    let flash_gun = f.alive && fired >= 0.0 && fired < 0.08;
-
-    // Ground contact shadow on wet cobblestone.
-    opacity(0.55);
-    ell(f.x + (if f.alive { 0.0 } else { 7.0 }), 78.8, if f.alive { 6.0 } else { 9.5 }, 1.6, "#04050a");
-    opacity(1.0);
-
+fn flash_at(x: f64, y: f64, size: f64, angle: f64) {
+    additive(true);
+    radial_glow(x, y, size * 3.2, "rgba(255,150,50,0.55)", "rgba(255,90,20,0)");
     save();
-    translate(f.x, 78.0);
-    if !f.alive {
-        rotate(-min(1.52, age * 5.2));
-    }
-    let coat = if lit { "#ffffff" } else { "#1a1f2c" };
-    let trim = if lit { "#ffffff" } else { "#3c485e" };
-    let skin = if lit { "#ffffff" } else { "#d6aa8a" };
+    translate(x, y);
+    rotate(angle);
+    draw_frame("expedition/fire.webp", 0, 1, 4, 2, -size, -size, size * 2, size * 2);
+    tri(0, -size * 0.22, size * 1.7, 0, 0, size * 0.22, "#fff3bd");
+    restore();
+    additive(false);
+}
 
-    // Silhouetted mobster legs & long dark overcoat.
-    rect(-3.0, -8.5, 2.4, 8.5, "#11141e");
-    rect(0.8, -8.5, 2.4, 8.5, "#11141e");
-    quad(-4.6, -6.5, 4.6, -6.5, 3.8, -19.5, -3.8, -19.5, coat);
-    // Warm amber rim light from the alley streetlamp on the right edge.
-    line_w(3.7, -19.2, 4.5, -6.8, if lit { "#ffffff" } else { "#c98b44" }, 0.8);
-    // Crimson tie & white shirt collar.
-    tri(-1.4, -19.5, 1.4, -19.5, 0.0, -15.5, "#dde4f0");
-    line_w(0.0, -19.0, 0.0, -14.2, "#a82436", 0.9);
-    // Head & classic noir fedora hat.
-    ell(0.0, -22.2, 2.9, 3.1, skin);
-    rect(-5.4, -24.8, 10.8, 1.4, coat);
-    round_rect(-3.2, -27.4, 6.4, 3.0, 0.9, coat);
-    rect(-3.1, -25.4, 6.2, 0.8, "#8f2c3c");
-    // Extended arm & submachine gun pointing left.
-    line_w(-1.5, -16.0, -6.2, -13.0, trim, 2.2);
-    rect(-11.5, -14.4, 6.8, 2.2, "#121520");
-    rect(-8.6, -12.2, 1.6, 3.0, "#121520");
+// Lit mist behind a figure lifts its outline off the dark wall.
+fn backlight(x: f64, y: f64, c: const u8[:]) {
+    additive(true);
+    save();
+    translate(x, y);
+    scale(1, 1.25);
+    radial_glow(0, 0, 21, c, "rgba(0,0,0,0)");
+    restore();
+    additive(false);
+}
 
-    if flash_gun {
+fn draw_foe(f: Foe, i: i64) {
+    let age = w.wt - f.died;
+    let fired = w.wt - (f.next - 1.0);
+    let kick = if f.alive && fired >= 0 { 1.6 * exp(-fired * 9.0) } else { 0.0 };
+    let size = 34.0;
+    let fall = if f.alive { 0.0 } else { min(1.0, age * 2.6) };
+    opacity(0.6);
+    ell(f.x + fall * 6, FLOOR + 0.6, 9 + 6 * fall, 1.7, "#04050a");
+    opacity(1);
+    if f.alive { backlight(f.x + 3, 64, "rgba(255,150,70,0.40)"); }
+    save();
+    // Shot down: thrown back off the feet, then flat on the cobbles.
+    translate(f.x + 4 + kick + fall * 7, FLOOR + 1 - 11 * sin(PI * fall) * (1 - fall * 0.4));
+    rotate(1.5 * fall * fall + sin(w.wt * 5 + i * 2) * 0.012);
+    draw_frame("expedition/combat.webp", 0, 1, 3, 2, -size / 2, -size * 0.93, size, size, true);
+    let lit = w.wt - f.flash;
+    if lit >= 0 && lit < 0.10 {
         additive(true);
-        opacity(0.9);
-        radial_glow(-12.5, -13.3, 6.5, "#ffae42", "#00000000");
-        tri(-11.5, -13.3, -17.5, -15.4, -16.8, -11.4, "#fff2b2");
+        opacity(0.8);
+        draw_frame("expedition/combat.webp", 0, 1, 3, 2, -size / 2, -size * 0.93, size, size, true);
+        draw_frame("expedition/combat.webp", 0, 1, 3, 2, -size / 2, -size * 0.93, size, size, true);
+        opacity(1);
         additive(false);
-        opacity(1.0);
     }
     restore();
+    if f.alive && fired >= 0 && fired < 0.09 { flash_at(f.x - 14, 66, 5, PI); }
 }
 
-fn draw_max_payne() {
+fn draw_hero() {
     let h = w.hero;
-    let hurt = w.wt - w.hurt < 0.15;
-    let aim_ang = atan2(w.ay - (h.y - 13.0), w.ax - (h.x + 5.0));
-    let diving = !h.ground;
-    let muzzle = w.wt - w.last_muzzle >= 0.0 && w.wt - w.last_muzzle < 0.055;
-
-    // Ground shadow beneath Max.
-    let lift = max(0.0, 78.0 - h.y);
-    opacity(clamp(0.55 - lift * 0.012, 0.15, 0.55));
-    ell(h.x, 78.8, 7.5 + (if diving { 3.5 } else { 0.0 }), 1.8, "#030408");
-    opacity(1.0);
-
-    let coat = if hurt { "#ffffff" } else { "#181c26" };
-    let highlight = if hurt { "#ffffff" } else { "#424f68" };
-    let skin = if hurt { "#ffffff" } else { "#e6b896" };
-
-    save();
-    translate(h.x, h.y);
-    if diving {
-        // Iconic Max Payne horizontal Shootdodge dive!
-        translate(0.0, -11.0);
-        let tilt = clamp(0.95 + h.vy * 0.0022, 0.55, 1.32);
-        rotate(tilt);
-        // Flowing black leather trenchcoat tail trailing behind in slow-motion!
-        let billow = sin(w.wt * 10.0) * 1.6;
-        quad(-2.8, 4.0, 3.2, 4.0, 5.8 + billow, 16.0, -5.2 + billow, 15.0, "#12151e");
-        // Striding diving boots.
-        line_w(-1.8, 4.0, -4.0, 12.5, "#10131c", 2.6);
-        line_w(1.6, 4.0, 3.4, 11.8, "#1c202e", 2.6);
-        // Trenchcoat torso & popped collar.
-        round_rect(-3.8, -6.5, 7.6, 11.0, 1.5, coat);
-        line_w(3.4, -6.0, 3.8, 4.0, highlight, 0.8);
-        // White shirt & dark noir tie.
-        tri(-1.4, -6.5, 1.4, -6.5, 0.0, -2.5, "#eef2fa");
-        line_w(0.0, -6.0, 0.5, -1.2, "#b5283a", 0.9);
-        // Max's head.
-        ell(0.2, -9.2, 2.8, 3.0, skin);
-        arc_fill(0.0, -9.8, 3.0, 3.3, 6.2, "#1c1714");
-        restore();
-    } else {
-        // Striding noir silhouette on wet alley floor.
-        let stride = if abs(h.vx) > 4.0 { sin(w.wt * 14.0) * 3.8 } else { 1.4 };
-        // Billowing leather trenchcoat.
-        quad(-5.5, -4.0, 4.5, -4.0, 3.4, -17.0, -3.8, -17.0, coat);
-        tri(-4.0, -14.0, -8.5 - abs(h.vx) * 0.04, -3.5, -3.5, -4.0, "#121620");
-        // Legs & boots.
-        line_w(-1.4, -7.5, -1.6 - stride, -0.5, "#10131c", 2.4);
-        line_w(1.4, -7.5, 1.8 + stride, -0.5, "#1c2130", 2.4);
-        // Torso, popped collar & crimson tie.
-        round_rect(-3.6, -18.2, 7.2, 10.5, 1.4, coat);
-        line_w(3.4, -17.8, 4.2, -4.5, highlight, 0.8);
-        tri(-1.2, -18.2, 1.4, -18.2, 0.2, -14.5, "#e8edf8");
-        line_w(0.2, -17.8, 0.2, -13.2, "#b82a3c", 0.9);
-        // Head & swept-back hair.
-        ell(0.2, -21.0, 2.9, 3.1, skin);
-        arc_fill(-0.2, -21.6, 3.1, 3.1, 6.1, "#1e1815");
+    let aim = atan2(w.ay - (h.y - 13.0), w.ax - (h.x + 5.0));
+    let air = clamp((78.0 - h.y) / 12.0, 0.0, 1.0);
+    let since = w.wt - w.last_muzzle;
+    let kick = if since >= 0 { 1.2 * exp(-since * 26.0) } else { 0.0 };
+    opacity(0.62 - 0.35 * air);
+    ell(h.x, FLOOR + 0.8, 11 - 3 * air, 2, "#030408");
+    opacity(1);
+    backlight(h.x - 1, h.y - 14, "rgba(120,170,235,0.42)");
+    let size = 37.0;
+    // Fading copies hang behind a jump in bullet time.
+    let k = clamp((1.0 - w.scale) / 0.8, 0.0, 1.0);
+    for j in 4 {
+        let g = 3 - j;
+        let ghost = if g == 0 { 1.0 } else { 0.13 * k * air * (4 - g) };
+        if ghost < 0.01 { continue; }
+        opacity(ghost);
+        save();
+        translate(h.x - 2 - kick - g * 2.4, h.y + 2 - size * 0.45 + h.vy * g * 0.02);
+        rotate(0.5 * air + aim * 0.35 + (if h.ground { 0.03 * sin(h.stride * 0.52) } else { 0.0 }));
+        draw_frame("expedition/combat.webp", 0, 0, 3, 2, -size / 2, -size * 0.48, size, size);
         restore();
     }
-
-    // Twin Beretta pistols aimed accurately toward the crosshair (w.ax, w.ay).
-    let sx = h.x + 2.0;
-    let sy = h.y - 13.5;
-    let cx = cos(aim_ang);
-    let cy = sin(aim_ang);
-    // Back arm + pistol.
-    line_w(sx - 1.2, sy + 1.2, sx + cx * 5.8 - 1.0, sy + cy * 5.8 + 1.2, "#242c3d", 1.8);
-    line_w(sx + cx * 5.2 - 1.0, sy + cy * 5.2 + 1.2, sx + cx * 9.0 - 1.0, sy + cy * 9.0 + 1.2, "#8c9bb8", 1.3);
-    // Front arm + pistol.
-    line_w(sx, sy, sx + cx * 6.5, sy + cy * 6.5, "#364159", 2.0);
-    line_w(sx + cx * 5.8, sy + cy * 5.8, sx + cx * 10.0, sy + cy * 10.0, "#cad6eb", 1.5);
-
-    if muzzle {
-        let mx = sx + cx * 10.5;
-        let my = sy + cy * 10.5;
+    opacity(1);
+    if w.wt - w.hurt < 0.15 {
         additive(true);
-        opacity(0.92);
-        radial_glow(mx, my, 6.2, "#ffd970", "#00000000");
-        ell(mx + cx * 1.4, my + cy * 1.4, 2.2, 1.4, "#fffbe0");
+        radial_glow(h.x, h.y - 12, 16, "rgba(255,40,30,0.7)", "rgba(255,0,0,0)");
         additive(false);
-        opacity(1.0);
     }
+    if since >= 0 && since < 0.05 { flash_at(h.x + 5 + 11 * cos(aim), h.y - 13 + 11 * sin(aim), 5.5, aim); }
 }
 
 fn draw_shells() {
-    for i in 24 {
-        let sh = w.shells[i];
-        if sh.life > 0 {
-            let alpha = clamp(sh.life * 2.5, 0.0, 1.0);
-            save();
-            translate(sh.x, sh.y);
-            rotate(sh.ang);
-            opacity(alpha);
-            rect(-1.0, -0.45, 2.0, 0.9, "#d49a2a");
-            rect(-0.8, -0.35, 1.4, 0.35, "#fff0a8");
-            restore();
-            opacity(1.0);
-        }
+    for sh in w.shells {
+        if sh.life <= 0 { continue; }
+        save();
+        translate(sh.x, sh.y + 3);
+        rotate(sh.ang);
+        opacity(clamp(sh.life * 2.5, 0.0, 1.0));
+        rect(-1.2, -0.55, 2.4, 1.1, "#b9771c");
+        rect(-1.0, -0.4, 1.8, 0.4, "#fff0a8");
+        restore();
+    }
+    opacity(1);
+}
+
+fn draw_bullets() {
+    let k = clamp((1.0 - w.scale) / 0.8, 0.0, 1.0);
+    for s in w.shots {
+        if !s.live { continue; }
+        let angle = atan2(s.vy, s.vx);
+        save();
+        translate(s.x, s.y);
+        rotate(angle);
+        additive(true);
+        let glow_c = if s.mine { "rgba(255,190,80,0.75)" } else { "rgba(255,80,50,0.8)" };
+        let none = "rgba(255,80,30,0)";
+        grad_rect(-22 + 8 * k, -0.7, 21 - 8 * k, 1.4, none, glow_c, true);
+        radial_glow(0, 0, 5, glow_c, none);
+        additive(false);
+        // Up close it is a real bullet: a brass body and a rounded nose.
+        round_rect(-2.6, -0.95, 3.4, 1.9, 0.4, if s.mine { "#d8922e" } else { "#b5533a" });
+        ell(0.7, 0, 1.6, 0.95, if s.mine { "#ffe2a0" } else { "#ffb59a" });
+        rect(-2.2, -0.65, 3.4, 0.45, "#fff6da");
+        restore();
     }
 }
 
-fn draw_bullets(k: f64) {
-    for i in 40 {
-        let s = w.shots[i];
-        if s.live {
-            let len = max(1.0, hypot(s.vx, s.vy));
-            let ux = s.vx / len;
-            let uy = s.vy / len;
-            let nx = -uy;
-            let ny = ux;
-            let tail = if s.mine { 18.0 } else { 20.0 + 6.0 * k };
-            let core_c = if s.mine { "#fff4c2" } else { "#ffb870" };
-            let glow_c = if s.mine { "#ffcf54" } else { "#ff5c4a" };
-
-            // Shimmering golden bullet shockwave air-wake cone (iconic Max Payne ripple!).
-            additive(true);
-            opacity(0.24 + 0.24 * k);
-            quad(
-                s.x, s.y,
-                s.x - ux * tail + nx * 2.6, s.y - uy * tail + ny * 2.6,
-                s.x - ux * tail - nx * 2.6, s.y - uy * tail - ny * 2.6,
-                s.x, s.y,
-                glow_c
-            );
-            // Shockwave distortion rings trailing along the golden bullet wake.
-            for r in 3 {
-                let dist = 3.2 + r * 4.5;
-                let rx = s.x - ux * dist;
-                let ry = s.y - uy * dist;
-                let spread = 1.2 + r * 0.75;
-                opacity((0.52 - r * 0.14) * (0.55 + 0.45 * k));
-                line_w(rx + nx * spread, ry + ny * spread, rx - nx * spread, ry - ny * spread, "#ffe89e", 0.7);
-            }
-            // Bright molten tracer core.
-            opacity(0.92);
-            line_w(s.x, s.y, s.x - ux * (tail * 0.45), s.y - uy * (tail * 0.45), core_c, if s.mine { 1.1 } else { 1.4 });
-            radial_glow(s.x, s.y, if s.mine { 3.5 } else { 4.8 }, glow_c, "#00000000");
-            additive(false);
-            opacity(1.0);
-            // Brass/crimson bullet slug head.
-            ell(s.x, s.y, if s.mine { 1.1 } else { 1.5 }, if s.mine { 1.1 } else { 1.5 }, "#ffffff");
-        }
-    }
+fn paint_scene() {
+    draw_image("bg/noir-alley.webp", 0, -2, 160, 100);
+    // The lamp flickers, and its light pools on the wet street.
+    additive(true);
+    let flick = 0.8 + 0.2 * sin(w.wt * 9) * sin(w.wt * 23);
+    opacity(0.55 * flick);
+    radial_glow(104, 24, 34, "rgba(255,170,70,0.6)", "rgba(255,120,30,0)");
+    save();
+    translate(104, 84);
+    scale(1, 0.18);
+    radial_glow(0, 0, 60, "rgba(255,160,70,0.55)", "rgba(255,120,30,0)");
+    restore();
+    additive(false);
+    opacity(1);
+    draw_rain(false);
+    for i in 3 { if !w.foes[i].alive { draw_foe(w.foes[i], i); } }
+    for i in 3 { if w.foes[2 - i].alive { draw_foe(w.foes[2 - i], 2 - i); } }
+    draw_shells();
+    draw_hero();
+    draw_bullets();
+    draw_rain(true);
 }
 
 export "bullet-time" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
@@ -410,37 +421,34 @@ export "bullet-time" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) 
         if w.wt >= END { start(); }
         step(tick(pilot()), slow, speed, slowaim, hover, px, py);
     }
-
-    // Moody rainy neo-noir alley backdrop.
-    rect(0.0, 0.0, 160.0, 100.0, "#0b0e18");
-    draw_image("bg/noir-alley.webp", 0.0, 0.0, 160.0, 86.0);
-    // Subtle dark atmosphere wash so hero, mobsters, and golden tracers pop.
-    opacity(0.28);
-    rect(0.0, 0.0, 160.0, 84.0, "#090c14");
-    opacity(1.0);
-
-    // Wet cobblestone alley floor strip with subtle streetlamp reflections.
-    grad_rect(0.0, 77.5, 160.0, 6.5, "#191c26", "#0b0d14");
-    line_w(0.0, 78.0, 160.0, 78.0, "#4a433d", 0.8);
-    opacity(0.25);
-    ell(105.0, 80.5, 24.0, 2.2, "#f0a648");
-    ell(62.0, 81.2, 16.0, 1.8, "#d84c5c");
-    opacity(1.0);
-
-    draw_rain();
-
-    // Silhouetted mobsters on the right.
-    for i in 3 {
-        draw_mobster(w.foes[i]);
+    if !gpu_ready() { return; }
+    if !built {
+        effect = screen_shader(SLOW_AIR);
+        picture = gfx::texture2d(960, 600);
+        linear = gfx::sampler(gfx::LINEAR, gfx::CLAMP);
+        built = true;
     }
-
-    // Spinning brass shell casings & Max Payne!
-    draw_shells();
-    draw_max_payne();
-
-    // Bullet-time intensity factor 0..1.
     let k = clamp((1.0 - w.scale) / 0.8, 0.0, 1.0);
-    draw_bullets(k);
+    buffer_start(960, 600, 6);
+    paint_scene();
+    buffer_end();
+    gpu_upload_buffer(picture.id);
+    var numbers = Numbers { float4 { k as f32, w.wt as f32, (w.wt - w.hurt) as f32, 0.0 }, [float4 { 0.0, 0.0, 0.0, 0.0 }; 14] };
+    var n = 0;
+    for s in w.shots {
+        if s.live && n < 14 {
+            let len = max(1.0, hypot(s.vx, s.vy));
+            numbers.shots[n] = float4 { s.x as f32, s.y as f32, (s.vx / len) as f32, (s.vy / len) as f32 };
+            n += 1;
+        }
+    }
+    gfx::begin_screen(float4 { 0.0, 0.0, 0.0, 1.0 });
+    gfx::bind(effect);
+    gfx::bind_texture(gfx::FRAGMENT, 0, picture, linear);
+    gfx::uniforms(gfx::FRAGMENT, 0, numbers);
+    gfx::draw(3);
+    gfx::end_pass();
+    gpu_present();
 
     // Crosshair & aim lag indicator (a long dashed tether shows the "mud" when slowaim is on).
     var tx = 96.0;
@@ -460,57 +468,21 @@ export "bullet-time" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) 
     line_w(w.ax, w.ay + 2.6, w.ax, w.ay + 6.8, "#fff4c2", 0.9);
     ell(w.ax, w.ay, 0.8, 0.8, "#ff4d5a");
 
-    // Subtle sepia / desaturated Max Payne slow-mo tint & cinematic vignette.
-    if k > 0.01 {
-        opacity(0.16 * k);
-        rect(0.0, 0.0, 160.0, 84.0, "#c89b5a");
-        opacity(0.22 * k);
-        rect(0.0, 0.0, 160.0, 84.0, "#1c1814");
-        opacity(0.55 * k);
-        grad_rect(0.0, 0.0, 160.0, 12.0, "#040302", "#00000000");
-        grad_rect(0.0, 72.0, 160.0, 12.0, "#00000000", "#040302");
-        grad_rect(0.0, 0.0, 14.0, 84.0, "#040302", "#00000000", true);
-        grad_rect(146.0, 0.0, 14.0, 84.0, "#00000000", "#040302", true);
-        opacity(1.0);
-    }
-
-    // Top-left Bullet Time status pill when slowing (clear of the jump indicator).
+    // Meter, world speed and score.
     if k > 0.25 {
-        opacity(0.82 * k);
-        round_rect(21.0, 4.5, 42.0, 8.5, 1.5, "#0d0b0a");
         opacity(k);
-        box(21.0, 4.5, 42.0, 8.5, "#c99a4a");
-        label("BULLET TIME", 25.0, 6.8, "#ffe08a", 3.6);
-        opacity(1.0);
+        label("BULLET TIME", 80, 5, "#ffe08a", 5.4, 1);
+        opacity(1);
     }
-
-    // Sleek Noir HUD Tray along the bottom.
-    grad_rect(0.0, 84.0, 160.0, 16.0, "#12131a", "#08090d");
-    line_w(0.0, 84.0, 160.0, 84.0, "#8f754c", 0.9);
-
-    label("WORLD SPEED", 6.0, 86.0, "#a89c88", 3.5);
-    label_number(w.scale, 2, 6.0, 91.2, if k > 0.2 { "#ffe08a" } else { WHITE }, 5.8);
-
-    // Sleek Noir Focus Gauge (hourglass gold bar).
-    label("FOCUS", 52.0, 86.0, "#a89c88", 3.5);
-    round_rect(51.5, 91.8, 49.0, 5.4, 1.2, "#07080c");
-    let fw = 47.0 * w.meter;
-    if fw > 0.2 {
-        grad_rect(52.5, 92.8, fw, 3.4, if w.spent { "#e03848" } else { "#f2be4c" }, if w.spent { "#8a1822" } else { "#b5741e" }, true);
-        opacity(0.55);
-        rect(52.5, 92.8, fw, 1.1, "#fff6d1");
-        opacity(1.0);
-    }
-    box(51.5, 91.8, 49.0, 5.4, if k > 0.2 && !w.spent { "#f2c86b" } else { "#5e5446" });
-
-    label("HITS", 122.0, 86.0, "#a89c88", 3.5, 2);
-    label_number(w.hits, 0, 122.0, 91.2, if w.hits > 0 { "#ff5d6c" } else { WHITE }, 5.8, 2);
-
-    label("DOWN", 154.0, 86.0, "#a89c88", 3.5, 2);
-    for i in 3 {
-        let bx = 128.0 + i * 9.0;
-        round_rect(bx, 91.8, 7.2, 5.2, 1.0, if w.foes[i].alive { "#1f2433" } else { "#34c77b" });
-        box(bx, 91.8, 7.2, 5.2, if w.foes[i].alive { "#4a536b" } else { "#96ffcb" });
-    }
+    round_rect(4, 88.5, 72, 8.6, 2.2, "rgba(6,8,14,0.80)");
+    label("WORLD", 7.5, 91, "#a89c88", 3.4);
+    label_number(w.scale, 2, 21, 90.2, if k > 0.2 { "#ffe08a" } else { WHITE }, 4.8);
+    round_rect(37, 91, 35, 3.6, 1.8, "#232634");
+    round_rect(37, 91, max(1.8, 35 * w.meter), 3.6, 1.8, if w.spent { "#e03848" } else { "#f2be4c" });
+    round_rect(100, 88.5, 56, 8.6, 2.2, "rgba(6,8,14,0.80)");
+    label("HITS", 103.5, 91, "#a89c88", 3.4);
+    label_number(w.hits, 0, 114.5, 90.2, if w.hits > 0 { "#ff5d6c" } else { WHITE }, 4.8);
+    label("DOWN", 121, 91, "#a89c88", 3.4);
+    for i in 3 { ell(136 + i * 7.0, 92.8, 2.3, 2.3, if w.foes[i].alive { "#3a4157" } else { "#4be08f" }); }
     signal_jump(clock.prev.jump);
 }

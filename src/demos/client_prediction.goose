@@ -3,6 +3,9 @@ import stage;
 import kit;
 import std;
 import math;
+import vec;
+import gfx;
+import sculpt;
 
 // Client-side prediction, as in QuakeWorld. The server owns the game. Your inputs travel to it,
 // and its answers travel back, each taking half the ping. Every step is one tick of the clock.
@@ -106,52 +109,147 @@ fn step(ctrl: Pad, ping: f64, predict: bool) {
 }
 
 // ---- the picture ----
-fn deck(time: f64) {
-    shape3(BLOCK, 80, 52, -5, 520, 380, 4, "#1c2547", GRAIN);
-    shape3(BLOCK, 80, 42, -1.6, 154, 78, 3, "#54628f", METAL);
-    for i in 60 {
-        let x = 6 + (i % 10) * 14.8 + 7.4;
-        let y = 6 + (i / 10) * 12.0 + 6;
-        shape3(BLOCK, x, y, 0, 14.4, 11.6, 0.4, if (i % 10 + i / 10) % 2 == 0 { "#4a6fc0" } else { "#4263b0" });
-    }
-    for k in 2 {
-        let s = k * 2 - 1;
-        shape3(BLOCK, 80, 42 + s * 38, 1.2, 154, 2.4, 3.4, "#3b4670", METAL);
-        shape3(BLOCK, 80 + s * 76, 42, 1.2, 2.4, 78, 3.4, "#3b4670", METAL);
-        rod3(4, 42 + s * 38, 3.2, 156, 42 + s * 38, 3.2, 0.34, "#5ad7ff", NEON);
-        rod3(80 + s * 76, 4, 3.2, 80 + s * 76, 80, 3.2, 0.34, "#5ad7ff", NEON);
-    }
-    // Your computer on the left, the server on the right, and the wire between them.
-    shape3(BLOCK, 13, 91, 0, 17, 11, 1, "#c9d3ee", METAL);
-    push3(13, 86.4, 5.6, 0, 0.25);
-    shape3(BLOCK, 0, 0, 0, 17, 0.9, 10.4, "#c9d3ee", METAL);
-    shape3(BLOCK, 0, 0.6, 0, 15, 0.3, 8.6, "#1c8f77", NEON);
-    pop3();
-    for i in 3 {
-        shape3(BLOCK, 141 + i * 7, 90, 6, 6, 9, 16, "#2f3a63", METAL);
-        for k in 4 {
-            let on = sin(time * (5 + k) + i * 2 + k) > 0;
-            shape3(BLOCK, 141 + i * 7, 94.6, 2 + k * 3.2, 4.4, 0.3, 1.4, if on { "#6fc4ff" } else { "#22406e" }, if on { NEON } else { 0.0 });
+let ARENA = embed_shader("frag", sculpt::HEAD, """
+    layout(set = 3, binding = 0) uniform Numbers {
+        vec4 u_time;     // seconds, the server's copy is worth showing, how far the ball has rolled, which way
+        vec4 u_you;      // x, z, heading, stride
+        vec4 u_copy;     // the same for the server's copy
+        vec4 u_ball;     // x, z, how hard you run, 0
+    };
+    const vec3 EYE = vec3(0.0, 13.0, -6.0);
+    const vec3 SUN = vec3(-0.55, 0.70, 0.35);
+    """, sculpt::TOOLS, sculpt::PEOPLE, """
+    // 1 deck, 2 stone rim, 3 iron, 4 lava, 5 blue lamp, 6 green lamp, 10 ball, 11 spike. 20 you, 30 the server's copy.
+    vec2 scene(vec3 p) {
+        vec2 hit = vec2(p.y + 1.1 + 0.05 * vnoise(p.xz * 3.0 + u_time.x * 0.3), 4.0);
+        // The deck stands on a block of masonry in a lake of lava.
+        vec3 c = p - vec3(0.0, 0.0, 0.8);
+        vec2 g = abs(fract(p.xz / 0.95 + vec2(0.0, 0.16)) - 0.5);
+        float groove = 0.03 * smoothstep(0.455, 0.495, max(g.x, g.y));
+        near(hit, box(c + vec3(0.0, 1.0, 0.0), vec3(7.72, 1.0 - groove, 3.95), 0.02), 1.0);
+        vec2 e = abs(c.xz) - vec2(7.72, 3.92);
+        float rim = length(max(e, 0.0)) + min(max(e.x, e.y), 0.0);
+        near(hit, box(vec3(rim, p.y - 0.02, 0.0), vec3(0.13, 0.17, 1.0), 0.04), 2.0);
+        // Short posts with lamps along the rim.
+        vec3 k = vec3(mod(c.x + 0.97, 1.94) - 0.97, p.y, abs(c.z) - 3.92);
+        near(hit, max(box(k - vec3(0.0, 0.18, 0.0), vec3(0.17, 0.30, 0.17), 0.04), abs(c.x) - 7.9), 2.0);
+        near(hit, max(length(k - vec3(0.0, 0.52, 0.0)) - 0.10, abs(c.x) - 7.9), 5.0);
+        // Below: your computer, the wires, and the server.
+        near(hit, box(p - vec3(0.0, -0.42, -4.12), vec3(7.9, 0.30, 0.62), 0.05), 2.0);
+        near(hit, min(length(p.yz - vec2(-0.08, -3.8)) - 0.075, length(p.yz - vec2(-0.08, -4.4)) - 0.075), 3.0);
+        vec3 q = p - vec3(-6.7, 0.0, -4.1);
+        if (length(q) < 1.8) {
+            near(hit, box(q - vec3(0.0, 0.0, -0.18), vec3(0.62, 0.07, 0.34), 0.03), 3.0);
+            vec3 r = q - vec3(0.0, 0.36, 0.24);
+            r.yz = turn(-0.35) * r.yz;
+            near(hit, box(r, vec3(0.62, 0.38, 0.05), 0.03), 3.0);
+            near(hit, box(r - vec3(0.0, 0.0, -0.04), vec3(0.54, 0.31, 0.025), 0.01), 6.0);
+        } else near(hit, length(q) - 1.3, 3.0);
+        q = p - vec3(6.7, 0.0, -4.1);
+        if (length(q) < 2.2) {
+            q.x = mod(q.x + 0.31, 0.62) - 0.31;
+            float all_of_it = abs(p.x - 6.7) - 0.93;
+            near(hit, max(box(q - vec3(0.0, 0.42, 0.0), vec3(0.28, 0.52, 0.40), 0.03), all_of_it), 3.0);
+            vec3 l = vec3(abs(q.x) - 0.12, mod(p.y, 0.20) - 0.10, q.z + 0.40);
+            near(hit, max(max(box(l, vec3(0.07, 0.03, 0.02), 0.01), abs(p.y - 0.45) - 0.40), all_of_it), 5.0);
+            l = vec3(abs(q.x) - 0.12, p.y - 0.94, mod(p.z, 0.20) - 0.10);
+            near(hit, max(max(box(l, vec3(0.07, 0.02, 0.03), 0.01), abs(p.z + 4.1) - 0.3), all_of_it), 5.0);
+        } else near(hit, length(q) - 1.7, 3.0);
+        // The ball only the server knows about.
+        q = p - vec3(u_ball.x, 0.68, u_ball.y);
+        if (length(q) < 1.3) {
+            q.xz = turn(u_time.w) * q.xz;
+            q.xy = turn(u_time.z) * q.xy;
+            near(hit, length(q) - 0.58, 10.0);
+            for (int i = 0; i < 16; i++) {
+                float z = 1.0 - 2.0 * (float(i) + 0.5) / 16.0, r = sqrt(1.0 - z * z), a = float(i) * 2.39996;
+                vec3 way = vec3(r * cos(a), r * sin(a), z);
+                near(hit, limb(q, way * 0.52, way * 0.84, 0.11, 0.012), 11.0);
+            }
+        } else near(hit, length(q) - 1.0, 10.0);
+        q = p - vec3(u_you.x, 0.0, u_you.y);
+        q.xz = turn(u_you.z) * q.xz;
+        armed = true;
+        person(hit, q / 0.95, u_you.w, u_ball.z, false, 20.0);
+        if (length(q - vec3(0.0, 1.0, 0.0)) < 1.3) {
+            q /= 0.95;
+            near(hit, egg(q - vec3(0.05, 1.66, 0.0), vec3(0.155, 0.165, 0.14)), 27.0);
+            near(hit, egg(vec3(q.x, q.y, abs(q.z)) - vec3(0.0, 1.42, 0.22), vec3(0.13, 0.10, 0.11)), 27.0);
+            near(hit, box(q - vec3(-0.21, 1.20, 0.0), vec3(0.07, 0.17, 0.13), 0.03), 22.0);
         }
+        if (u_time.y > 0.5) {
+            q = p - vec3(u_copy.x, 0.0, u_copy.y);
+            q.xz = turn(u_copy.z) * q.xz;
+            person(hit, q / 0.95, u_copy.w, u_ball.z, false, 30.0);
+        }
+        return hit;
     }
-    for k in 2 { rod3(22, 87.5 + k * 6, 0, 137, 87.5 + k * 6, 0, 0.7, "#0d142c", METAL); }
-}
+    """, sculpt::RAYS, """
+    vec3 lava(vec2 q) {
+        float t = u_time.x * 0.12;
+        float m = fbm(q * 0.9 + vec2(t, -t) + 0.8 * fbm(q * 1.7 - t));
+        return mix(mix(vec3(0.05, 0.010, 0.012), vec3(0.75, 0.07, 0.008), smoothstep(0.36, 0.50, m)), vec3(3.8, 1.10, 0.10), smoothstep(0.52, 0.72, m));
+    }
+    void main() {
+        vec2 s = uv * vec2(160.0, 100.0);
+        vec3 o = EYE, d = normalize(vec3((s.x - 80.0) * 0.1, 0.0, (50.0 - s.y) * 0.1) - EYE);
+        vec2 hit = march(o, d, 9.0, 26.0, 110);
+        vec3 p = o + d * hit.x, n = facing(p, 0.006), paint = vec3(0.3), glow = vec3(0.0), sun = normalize(SUN);
+        float kind = hit.y, rough = 0.55, t = u_time.x;
+        if (kind < 1.5) {
+            vec2 g = p.xz / 0.95 + vec2(0.0, 0.16), id = floor(g), f = abs(fract(g) - 0.5);
+            paint = mix(vec3(0.045, 0.055, 0.095), vec3(0.095, 0.095, 0.15), hash21(id)) * (0.65 + 0.7 * fbm(p.xz * 2.4));
+            paint *= 1.0 - 0.55 * smoothstep(0.45, 0.49, max(f.x, f.y));
+            // Brass inlay: a big ring and a rune in some of the tiles.
+            float r = length(p.xz - vec2(0.0, 0.8));
+            if (abs(r - 2.6) < 0.05 || abs(r - 2.85) < 0.022) { paint = vec3(0.75, 0.46, 0.16); rough = 0.25; }
+            vec2 w = fract(g) - 0.5;
+            if (hash21(id + 9.0) > 0.86 && abs(length(w) - 0.24) < 0.03) { paint = vec3(0.62, 0.38, 0.14); rough = 0.25; }
+            rough = mix(rough, 0.25, smoothstep(0.5, 0.7, fbm(p.xz * 1.1 + 4.0)));
+        }
+        else if (kind < 2.5) paint = mix(vec3(0.10, 0.07, 0.07), vec3(0.19, 0.14, 0.13), vnoise(p.xz * 4.0 + p.y * 5.0));
+        else if (kind < 3.5) { paint = vec3(0.06, 0.065, 0.09); rough = 0.3; }
+        else if (kind < 4.5) glow = lava(p.xz);
+        else if (kind < 5.5) glow = vec3(0.10, 0.75, 3.0) * (p.z < -3.4 ? 0.3 + 0.9 * step(0.45, hash21(floor(p.xy * vec2(8.0, 5.0)) + floor(t * 5.0))) : 0.9);
+        else if (kind < 6.5) {
+            vec2 q = vec2(p.x + 6.7, p.y);
+            glow = vec3(0.02, 0.55, 0.30) * (0.6 + 0.4 * step(0.4, fract(p.y * 9.0))) + vec3(0.1, 1.8, 0.9) * smoothstep(0.05, 0.02, length(q - vec2(0.3 * sin(t), 0.35 + 0.1 * cos(t * 1.7))));
+        }
+        else if (kind < 10.5) { paint = vec3(0.40, 0.055, 0.06); rough = 0.28; vec3 q = p - vec3(u_ball.x, 0.68, u_ball.y); q.xz = turn(u_time.w) * q.xz; q.xy = turn(u_time.z) * q.xy; glow = vec3(3.2, 0.40, 0.02) * smoothstep(0.04, 0.0, abs(vnoise(q.xy * 4.0 + q.z * 3.0) - 0.5)) * 0.9; }
+        else if (kind < 11.5) { paint = vec3(0.80, 0.70, 0.58); rough = 0.25; }
+        else {
+            float part = kind - 20.0;
+            if (part < 0.5) paint = vec3(0.03, 0.46, 0.34);
+            else if (part < 1.5) paint = vec3(0.75, 0.50, 0.36);
+            else if (part < 2.5) paint = vec3(0.12, 0.10, 0.10);
+            else if (part < 3.5) paint = vec3(0.10, 0.24, 0.22);
+            else if (part < 6.5) paint = vec3(0.20, 0.21, 0.25);
+            else { paint = vec3(0.08, 0.72, 0.50); rough = 0.25; }
+        }
+        float ao = corners(p, n, 0.09), open = (dot(n, sun) > 0.0 ? shadow(p + n * 0.015, sun, 5.0, 10.0) : 0.0);
+        vec3 lit = vec3(1.05, 0.95, 1.15) * 1.15 * max(dot(n, sun), 0.0) * open + mix(vec3(0.32, 0.12, 0.06), vec3(0.15, 0.16, 0.32), n.y * 0.5 + 0.5) * ao;
+        // Lava light creeps in from the sides, and the ball glows.
+        vec2 e = abs(p.xz - vec2(0.0, 0.8)) - vec2(7.8, 4.0);
+        lit += vec3(1.8, 0.42, 0.05) * exp(-abs(max(e.x, e.y)) * 1.6) * 0.55;
+        vec3 to = vec3(u_ball.x, 0.6, u_ball.y) - p;
+        lit += vec3(1.7, 0.22, 0.05) * 0.5 / (0.5 + dot(to, to)) * step(0.4, length(to));
+        to = vec3(u_you.x, 1.4, u_you.y) - p;
+        lit += vec3(0.05, 0.75, 0.50) * 0.45 / (0.6 + dot(to, to));
+        vec3 col = paint * lit + glow + vec3(0.9, 0.9, 1.1) * shine(n, -d, sun, rough) * open * 0.16;
+        if (kind > 29.5) {
+            // The server's copy is a ghost made of light.
+            float edge = pow(1.0 - max(dot(n, -d), 0.0), 1.5);
+            col = vec3(0.10, 0.12, 0.17) + vec3(1.2, 1.35, 1.7) * (edge + 0.12) * (0.75 + 0.25 * step(0.5, fract(p.y * 14.0 - t * 2.0)));
+        }
+        // Heat rising over the lava.
+        if (kind > 3.5 && kind < 4.5) col *= 0.85 + 0.3 * vnoise(p.xz * 2.0 + t);
+        vec2 v = uv - 0.5;
+        color = vec4(film(vivid(col, 1.1)) * (1.0 - 0.7 * dot(v, v)), 1.0);
+    }
+    """);
 
-// The heavy ball: a spiked boulder that rolls the way it is going.
-fn boulder(x: f64, y: f64, step: f64) {
-    let ax, ay = ball(step + 1);
-    let head = atan2(ay - y, ax - x);
-    push3(x, y, 7, head, 0, step * STEP * 5);
-    shape3(BALL, 0, 0, 0, 13, 13, 13, "#e33350", METAL);
-    for i in 14 {
-        // Spikes spread evenly over the sphere.
-        let z = 1 - 2 * (i + 0.5) / 14.0;
-        let a = i * 2.39996;
-        let r = sqrt(1 - z * z);
-        rod3(5.6 * r * cos(a), 5.6 * r * sin(a), 5.6 * z, 8.2 * r * cos(a), 8.2 * r * sin(a), 8.2 * z, 0.75, "#ffd0b8", METAL);
-    }
-    pop3();
-}
+struct Numbers { u_time: float4, u_you: float4, u_copy: float4, u_ball: float4 }
+var effect = gfx::Pipeline { 0 };
 
 export "client-prediction" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     let ping = number_control("ping", 200);
@@ -162,49 +260,59 @@ export "client-prediction" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: 
         step(tick(replay()), ping, predict);
     }
 
-    scene3(time, 0.03 * sin(time * 0.3), 0.98, 0.93, "#101a3c", "#46529a", 80, 52, 0, 380);
-    deck(time);
-    // The ball, which only the server knows about.
+    if !gpu_ready() { return; }
+    if effect.id == 0 { effect = screen_shader(ARENA); }
     let bx, by = ball(w.n - 1);
-    boulder(bx, by, w.n - 1.0);
+    let ax, ay = ball(w.n);
+    let off = hypot(w.tx - w.x, w.ty - w.y);
+    let ix, iy = input_at(w.n - 1);
+    let jx, jy = input_at(w.n - 1 - w.d);
+    let going = hypot(ix, iy) > 0.1;
+    fill_screen_smooth(effect, Numbers {
+        float4 { time as f32, if off > 4 { 1.0 } else { 0.0 }, (w.n * STEP * 5) as f32, (-atan2(ay - by, ax - bx)) as f32 },
+        float4 { ((w.x - 80) * 0.1) as f32, ((50 - w.y) * 0.1) as f32, (if going { -atan2(iy, ix) } else { 1.2 }) as f32, (time * 11) as f32 },
+        float4 { ((w.tx - 80) * 0.1) as f32, ((50 - w.ty) * 0.1) as f32, (if hypot(jx, jy) > 0.1 { -atan2(jy, jx) } else { 1.2 }) as f32, (time * 11 + 1) as f32 },
+        float4 { ((bx - 80) * 0.1) as f32, ((50 - by) * 0.1) as f32, if going { 1.0 } else { 0.0 }, 0.0 },
+    });
 
     // The server's copy of you right now, then the newest copy the client has heard of.
-    for k in 8 {
-        let a = k * PI / 4 + time;
-        rod3(w.tx + 6.6 * cos(a), w.ty + 6.6 * sin(a), 0.8, w.tx + 6.6 * cos(a + 0.45), w.ty + 6.6 * sin(a + 0.45), 0.8, 0.5, "#ffffff", NEON);
-    }
-    shape3(CONE, w.tx, w.ty, 19 + sin(time * 5), 3.4, 3.4, 4, "#ffffff", NEON, 0, PI);
-    hoop3(w.rx, w.ry, 0.6, 5, 0.5, "#4aa8ff", NEON);
+    additive(true);
+    radial_glow(w.rx, w.ry, 9, "rgba(40,120,255,0.35)", "#0000");
+    additive(false);
+    ring_w(w.rx, w.ry, 5.4, "#4aa8ff", 0.9);
+    ring_w(w.tx, w.ty, 6.8, WHITE, 0.7, 2.4, 1.6);
+    let head = sculpt::lifted(13, -6, w.tx, w.ty, 2.3);
+    let bob = sin(time * 5) * 0.6;
+    tri(head.x - 2, head.y - 3 + bob, head.x + 2, head.y - 3 + bob, head.x, head.y + bob, WHITE);
     // How far the client's picture is from the server's.
-    let off = hypot(w.tx - w.x, w.ty - w.y);
-    let beads = (off / 3) as i64;
-    for k in beads { shape3(BALL, w.x + (w.tx - w.x) * (k + 0.5) / beads, w.y + (w.ty - w.y) * (k + 0.5) / beads, 1.2, 1, 1, 1, "#ffd447", NEON); }
-
-    // What you see.
-    let ix, iy = input_at(w.n - 1);
-    let moving = hypot(ix, iy) > 0.1;
-    push3(w.x, w.y, 0.2, if moving { atan2(iy, ix) - PI / 2 } else { 0.0 }, 0, 0, 0.95);
-    bot3(if moving { time * 14 } else { 0.0 }, "#2fe0b0");
-    pop3();
+    if off > 4 { line_w(w.x, w.y, w.tx, w.ty, "#ffd447", 0.7, 1.4, 1.4); }
 
     // The wire: your inputs go right, the server's states come back left.
     if w.d > 0 {
         let gap = if w.d > 20 { 4 } else { 2 };
+        additive(true);
         for k in w.d {
             if (w.n - k) % gap != 0 { continue; }
             let u = (k + 0.5) / w.d;
-            let jx, jy = input_at(w.n - 1 - k);
-            let busy = hypot(jx, jy) > 0.1;
-            shape3(ROUND, 22 + 114 * u, 87.5, 1.4, 2.6, 2.6, if busy { 3.0 } else { 1.4 }, "#35f0b8", NEON);
-            shape3(ROUND, 136 - 114 * u, 93.5, 1.4, 2.6, 2.6, 2.2, "#4aa8ff", NEON);
+            let hx, hy = input_at(w.n - 1 - k);
+            let busy = hypot(hx, hy) > 0.1;
+            let x = 21 + 112 * u;
+            let y = 154 - x;
+            radial_glow(x, 88, if busy { 4.2 } else { 2.4 }, "rgba(40,255,180,0.8)", "#0000");
+            additive(false);
+            round_rect(x - 1.4, if busy { 86.4 } else { 87.4 }, 2.8, if busy { 3.2 } else { 1.2 }, 0.6, "#5cf2c0");
+            additive(true);
+            radial_glow(y, 94, 3.4, "rgba(60,150,255,0.8)", "#0000");
+            additive(false);
+            round_rect(y - 1.4, 93, 2.8, 2, 0.6, "#6cb8ff");
+            additive(true);
         }
+        additive(false);
     }
-    finish3();
-
-    label3("your inputs", 48, 83.6, 0.2, 3.4, "#8dffdf");
-    label3("server's answers", 110, 98.2, 0.2, 3.4, "#a5d4ff");
+    label("your inputs", 24, 82.6, "#8dffdf", 3.2);
+    label("server's answers", 132, 96, "#a5d4ff", 3.2, 2);
     opacity(0.86);
-    round_rect(3, 3, 154, 8.4, 2.4, "#101836");
+    round_rect(3, 3, 154, 8.4, 2.4, "#0d0f1f");
     opacity(1);
     ell(8.6, 7.2, 1.7, 1.7, "#35f0b8");
     label("what you see", 12, 5.3, WHITE, 3.6);

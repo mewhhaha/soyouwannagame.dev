@@ -3,6 +3,9 @@ import stage;
 import kit;
 import std;
 import math;
+import vec;
+import gfx;
+import sculpt;
 
 // Rain World-inspired procedural IK locomotion:
 // No walk cycle. Each foot stays planted on the steel deck until its
@@ -150,75 +153,203 @@ fn angle_delta(from: f64, to: f64) -> f64 {
     return d;
 }
 
+// A flooded machine hall in the rain. The floor is the picture: ten units to a metre.
+let HALL = embed_shader("frag", sculpt::HEAD, """
+    layout(set = 3, binding = 0) uniform Numbers {
+        vec4 u_body;       // x, z, heading, height
+        vec4 u_view;       // middle of the picture x and z, time, number of legs
+        vec4 u_state;      // speed, half the length of the body, show home spots
+        vec4 u_hip[12];
+        vec4 u_knee[12];
+        vec4 u_foot[12];   // the last number: 1 on the ground, 0 in the air
+        vec4 u_step[16];   // footprints: x, z, age
+    };
+    const float ZOOM = 1.22;
+    """, sculpt::TOOLS, """
+    // 1 floor, 2 water, 3 orange shell, 4 steel, 5 dark rubber, 6 eye, 7 cream, 8 lit foot, 9 red lamp, 10 pipe, 11 moss, 12 grating.
+    float drains(vec2 p) { return max(abs(abs(p.y) - 2.6) - 0.34, 0.0); }
+    vec2 scene(vec3 p) {
+        vec2 hit = vec2(1e5, 0.0);
+        // Steel plates with bolts; channels of water run between them.
+        vec2 g = p.xz / 1.6, f = (0.5 - abs(fract(g) - 0.5)) * 1.6;
+        float drain = drains(p.xz);
+        float ground = p.y + 0.03 * smoothstep(0.05, 0.015, min(f.x, f.y)) - 0.016 * smoothstep(0.055, 0.04, length(f - 0.16));
+        // Raised tread on the plates: short bars that point two ways.
+        vec2 t = vec2(p.x + p.z, p.x - p.z) * 5.2, tc = fract(t) - 0.5;
+        float flip = mod(floor(t.x) + floor(t.y), 2.0);
+        tc = flip > 0.5 ? tc.yx : tc;
+        if (hash21(floor(g) + 2.0) > 0.35) ground -= 0.010 * smoothstep(0.02, -0.04, max(abs(tc.x) - 0.36, abs(tc.y) - 0.10));
+        near(hit, max(ground, 0.02 - drain) * 0.8, 1.0);
+        near(hit, p.y + 0.30 - 0.010 * sin(p.x * 9.0 + u_view.z * 3.0) * sin(p.z * 13.0 - u_view.z * 2.0), 2.0);
+        // Gratings lie over some of the channel.
+        float bridge = mod(p.x + 1.6, 6.4) - 3.2;
+        vec3 q = vec3(bridge, p.y + 0.02, abs(p.z) - 2.6);
+        if (abs(q.x) < 1.2) near(hit, max(box(q, vec3(0.8, 0.03, 0.40), 0.01), -(0.055 - abs(mod(q.x, 0.16) - 0.08))), 12.0);
+        // Pipes and tanks at the edges, with moss over them.
+        q = vec3(p.x, p.y - 0.42, abs(p.z) - 5.6);
+        near(hit, min(length(q.yz) - 0.32, length(vec2(q.y + 0.18, q.z + 0.55)) - 0.15), 10.0);
+        float ring = abs(mod(p.x, 2.2) - 1.1);
+        near(hit, max(length(q.yz) - 0.38, ring - 0.09), 10.0);
+        q = vec3(abs(p.x) - 9.2, p.y, mod(p.z + 1.3, 2.6) - 1.3);
+        near(hit, can(q - vec3(0.0, 0.7, 0.0), 0.85, 0.7, 0.16), 10.0);
+        near(hit, hoop(q - vec3(0.0, 1.0, 0.0), 0.86, 0.06), 10.0);
+        float mossy = fbm(p.xz * 0.9 + 3.0);
+        if (mossy > 0.52) near(hit, hit.x - 0.10 * smoothstep(0.52, 0.66, mossy) * vnoise(p.xz * 11.0) * smoothstep(3.0, 4.6, max(abs(p.z), abs(p.x) - 3.0)), 11.0);
+
+        // The walker. Legs are a hip, a knee and a foot, wherever the lesson puts them.
+        q = p - vec3(u_body.x, 0.7, u_body.y);
+        float d = length(q) - 3.1;
+        if (d > 0.5) { near(hit, d, 3.0); return hit; }
+        for (int i = 0; i < int(u_view.w); i++) {
+            vec3 hip = u_hip[i].xyz, knee = u_knee[i].xyz, foot = u_foot[i].xyz;
+            float far = length(p - knee) - 1.55;
+            if (far > hit.x) continue;
+            vec3 up = knee - hip, down = foot - knee;
+            near(hit, limb(p, hip, knee, 0.09, 0.07), 4.0);
+            near(hit, limb(p, hip + up * 0.22, knee - up * 0.18, 0.155, 0.12), 3.0);
+            near(hit, length(p - knee) - 0.15, 5.0);
+            near(hit, limb(p, knee, foot, 0.055, 0.045), 4.0);
+            near(hit, limb(p, knee + down * 0.10, knee + down * 0.62, 0.11, 0.075), 5.0);
+            // The piston beside the shin.
+            vec3 side = normalize(vec3(-down.z, 0.0, down.x) + 0.0001) * 0.10;
+            near(hit, limb(p, knee + side, knee + side + down * 0.5, 0.028, 0.028), 4.0);
+            near(hit, max(length(p - foot - vec3(0.0, 0.02, 0.0)) - 0.17, foot.y - 0.10 - p.y), 5.0);
+            near(hit, hoop(p - foot - vec3(0.0, 0.07, 0.0), 0.15, 0.028), 8.0 + 0.1 * u_foot[i].w);
+        }
+        q = p - vec3(u_body.x, u_body.w, u_body.y);
+        q.xz = turn(u_body.z) * q.xz;
+        float half_long = u_state.y;
+        vec3 m = vec3(q.x, q.y, abs(q.z));
+        near(hit, box(q - vec3(0.0, 0.0, 0.0), vec3(half_long, 0.22, 0.46), 0.16), 5.0);
+        d = box(q - vec3(-0.05, 0.20, 0.0), vec3(half_long - 0.05, 0.27, 0.50), 0.22);
+        // Panel lines pressed into the shell.
+        d += 0.022 * smoothstep(0.035, 0.012, min(abs(q.x + half_long * 0.25), abs(q.x + half_long * 0.62)));
+        near(hit, max(d, -box(m - vec3(-half_long * 0.45, 0.46, 0.18), vec3(half_long * 0.12, 0.05, 0.10), 0.02)), 3.0);
+        near(hit, box(m - vec3(-half_long * 0.45, 0.40, 0.18), vec3(half_long * 0.12, 0.03, 0.10), 0.02), 5.0);
+        // The head on a short neck, with two round eyes that look ahead.
+        vec3 h = q - vec3(half_long + 0.20, 0.26, 0.0);
+        near(hit, box(h, vec3(0.30, 0.24, 0.42), 0.18), 7.0);
+        near(hit, box(h - vec3(0.13, 0.02, 0.0), vec3(0.22, 0.15, 0.36), 0.12), 5.0);
+        near(hit, length(vec3(h.x - 0.27, h.y - 0.07, abs(h.z) - 0.16)) - 0.125, 6.0);
+        near(hit, limb(vec3(h.xy, abs(h.z)), vec3(-0.05, 0.2, 0.25), vec3(-0.22, 0.62 + 0.03 * sin(u_view.z * 7.0), 0.42), 0.022, 0.014), 5.0);
+        near(hit, length(vec3(h.x + 0.22, h.y - 0.63 - 0.03 * sin(u_view.z * 7.0), abs(h.z) - 0.42)) - 0.05, 9.0);
+        near(hit, limb(q, vec3(-half_long + 0.1, 0.3, 0.0), vec3(-half_long - 0.35, 0.62, 0.0), 0.07, 0.03), 5.0);
+        near(hit, length(q - vec3(-half_long - 0.37, 0.64, 0.0)) - 0.075, 9.0);
+        return hit;
+    }
+    """, sculpt::RAYS, """
+    void main() {
+        vec3 at = vec3((uv.x - 0.5) * 16.0 / ZOOM + u_view.x, 0.0, (0.5 - uv.y) * 10.0 / ZOOM + u_view.y);
+        vec3 o = vec3(u_view.x, 0.0, u_view.y) + vec3(0.0, 12.0, -7.6) / ZOOM, d = normalize(at - o);
+        vec2 hit = march(o, d, 7.0, 24.0, 120);
+        vec3 p = o + d * hit.x, n = facing(p, 0.003), paint = vec3(0.4), glow = vec3(0.0);
+        float t = u_view.z, kind = hit.y, shiny = 0.3, rough = 0.35;
+        // Rain has left puddles in the low spots. They ripple where a drop lands.
+        float wet = 0.0;
+        if (kind < 1.5) {
+            float worn = fbm(p.xz * 1.7), rust = smoothstep(0.55, 0.68, fbm(p.xz * 1.1 + 8.0) + 0.1 * vnoise(p.xz * 9.0));
+            paint = mix(vec3(0.115, 0.145, 0.165), vec3(0.20, 0.235, 0.25), worn) * (0.8 + 0.4 * hash21(floor(p.xz / 1.6)));
+            paint = mix(paint, vec3(0.26, 0.11, 0.045), rust * 0.8);
+            vec2 g = p.xz / 1.6;
+            if (abs(abs(p.z) - 2.6) < 0.52) paint = fract((p.x + p.z) * 1.4) > 0.5 ? vec3(0.62, 0.42, 0.06) * (0.6 + 0.5 * worn) : vec3(0.05);
+            wet = smoothstep(0.50, 0.60, fbm(p.xz * 0.55 + 21.0)) * step(0.55, abs(abs(p.z) - 2.6));
+            shiny = mix(0.45, 0.2, rust);
+        }
+        else if (kind < 2.5) { paint = vec3(0.008, 0.035, 0.040); wet = 1.0; }
+        else if (kind < 3.5) { paint = mix(vec3(1.0, 0.22, 0.015), vec3(0.42, 0.13, 0.04), smoothstep(0.62, 0.74, fbm(p.xz * 5.0 + p.y * 4.0))); shiny = 0.7; rough = 0.25; }
+        else if (kind < 4.5) { paint = vec3(0.45, 0.50, 0.54); shiny = 1.3; rough = 0.28; }
+        else if (kind < 5.5) { paint = vec3(0.035, 0.045, 0.065); shiny = 0.5; }
+        else if (kind < 6.5) glow = vec3(0.25, 2.6, 2.1) * (0.35 + 0.65 * pow(max(dot(n, -d), 0.0), 2.0)) * (fract(t * 0.23) > 0.97 ? 0.08 : 1.0);
+        else if (kind < 7.5) { paint = vec3(0.86, 0.76, 0.56); shiny = 0.5; }
+        else if (kind < 8.5) glow = kind > 8.05 ? vec3(0.10, 1.6, 1.2) : vec3(3.0, 0.7, 0.05);
+        else if (kind < 9.5) glow = vec3(3.4, 0.20, 0.06) * (0.6 + 0.4 * sin(t * 6.0));
+        else if (kind < 10.5) { paint = mix(vec3(0.16, 0.24, 0.24), vec3(0.30, 0.13, 0.06), smoothstep(0.45, 0.65, fbm(p.xz * 1.6 + p.y * 2.0))); shiny = 0.6; }
+        else if (kind < 11.5) { paint = mix(vec3(0.03, 0.10, 0.03), vec3(0.16, 0.27, 0.05), vnoise(p.xz * 14.0)); shiny = 0.05; }
+        else { paint = vec3(0.16, 0.17, 0.18); shiny = 0.8; }
+
+        float ao = corners(p, n, 0.09);
+        if (wet > 0.0) {
+            vec3 flat_n = vec3(0.0, 1.0, 0.0);
+            for (int i = 0; i < 2; i++) {
+                vec2 g = p.xz * 1.3 + float(i) * 7.7, id = floor(g);
+                float h = hash21(id), age = fract(t * 0.8 + h * 9.0);
+                vec2 c = fract(g) - 0.5 - 0.3 * (vec2(hash21(id + floor(t * 0.8 + h * 9.0)), h) - 0.5);
+                float r = length(c), wave = sin((r - age * 0.45) * 60.0) * smoothstep(0.10, 0.0, abs(r - age * 0.45)) * (1.0 - age);
+                flat_n.xz += c / max(r, 0.01) * wave * 0.22;
+            }
+            n = normalize(mix(n, normalize(flat_n), wet));
+        }
+        vec3 key = normalize(vec3(-0.42, 0.80, 0.43));
+        float open = (dot(n, key) > 0.0 ? shadow(p + n * 0.012, key, 5.0, 10.0) : 0.0);
+        vec3 lit = vec3(0.70, 0.88, 1.0) * 1.25 * max(dot(n, key), 0.0) * open + vec3(0.10, 0.15, 0.20) * ao * (0.7 + 0.3 * n.y);
+        lit += vec3(0.20, 0.28, 0.36) * 0.6 * max(dot(n, normalize(vec3(0.35, 0.3, -0.85))), 0.0) * ao;
+        // Sodium lamps over the pipes, and the headlight of the walker.
+        for (int i = 0; i < 4; i++) {
+            vec3 way = vec3(i < 2 ? -4.5 : 4.5, 2.6, i % 2 == 0 ? 5.0 : -5.0) - p;
+            lit += vec3(1.0, 0.46, 0.12) * 7.0 * ao * (0.2 + 0.8 * max(dot(n, normalize(way)), 0.0)) / (1.2 + dot(way, way));
+        }
+        vec2 ahead = vec2(cos(u_body.z), sin(u_body.z));
+        vec3 eye = vec3(u_body.x, u_body.w + 0.3, u_body.y) + vec3(ahead.x, 0.0, ahead.y) * (u_state.y + 0.45), way = p - eye;
+        float far = length(way), cone = smoothstep(0.80, 0.96, dot(way / far, normalize(vec3(ahead.x, -0.22, ahead.y))));
+        lit += vec3(0.45, 1.0, 0.85) * 7.0 * cone * max(dot(n, -way / far) + 0.25, 0.0) / (1.0 + far * far * 0.55);
+        vec3 back = reflect(d, n);
+        vec3 col = paint * lit * (1.0 - 0.55 * wet) + glow;
+        col += shiny * mix(vec3(0.5), paint, 0.5) * (vec3(0.8, 0.95, 1.0) * shine(n, -d, key, rough) * open * 1.6 + vec3(0.18, 0.24, 0.30) * smoothstep(0.1, 1.0, back.y) * ao);
+        if (wet > 0.0) {
+            // The puddles mirror the walker and the lamps.
+            vec2 echo = march(p + n * 0.03, back, 0.02, 5.0, 40);
+            vec3 seen_in = vec3(0.05, 0.075, 0.095) + vec3(0.30, 0.42, 0.50) * pow(max(dot(back, key), 0.0), 6.0);
+            if (echo.y > 0.5) seen_in = echo.y > 2.5 && echo.y < 3.5 ? vec3(0.42, 0.12, 0.015) : echo.y > 5.5 && echo.y < 6.5 ? vec3(0.1, 1.2, 1.0) : echo.y > 7.5 && echo.y < 8.5 ? vec3(0.06, 0.8, 0.6) : vec3(0.03, 0.035, 0.04);
+            col = mix(col, seen_in, wet * (0.25 + 0.6 * pow(1.0 - max(dot(n, -d), 0.0), 2.0)));
+            col += wet * vec3(0.8, 0.95, 1.0) * shine(n, -d, key, 0.10) * open * 0.12;
+        }
+        if (kind < 2.5 || kind > 11.5) {
+            // Where feet have landed, the plate glows for a moment.
+            for (int i = 0; i < 16; i++) {
+                if (u_step[i].z > 1.3) continue;
+                float r = length(p.xz - u_step[i].xy), k = 1.0 - u_step[i].z / 1.3;
+                col += vec3(0.05, 1.3, 1.05) * k * (0.9 * smoothstep(0.035, 0.01, abs(r - 0.20 - 0.35 * (1.0 - k))) + 0.35 * exp(-r * r * 40.0));
+            }
+        }
+        // Fine streaks of rain in front of everything.
+        vec2 q = uv * vec2(160.0, 100.0);
+        q.x += q.y * 0.10;
+        for (int i = 0; i < 2; i++) {
+            float size = 1.6 + float(i), lane = floor(q.x / size), h = hash11(lane + 100.0 * float(i));
+            float y = fract(q.y / 70.0 - t * (1.7 + h) - h * 7.0);
+            col += vec3(0.35, 0.48, 0.55) * 0.22 * smoothstep(0.93, 1.0, y) * smoothstep(0.10, 0.0, abs(fract(q.x / size) - 0.5)) * step(0.45, h);
+        }
+        col = film(vivid(col * 0.62, 1.15));
+        vec2 v = uv - 0.5;
+        color = vec4(col * (1.0 - 0.8 * dot(v, v)) + (hash21(gl_FragCoord.xy) - 0.5) / 255.0, 1.0);
+    }
+    """);
+
+struct Numbers { u_body: float4, u_view: float4, u_state: float4, u_hip: float4[12], u_knee: float4[12], u_foot: float4[12], u_step: float4[16] }
+var effect = gfx::Pipeline { 0 };
+
+fn spot(x: f64, y: f64, h: f64, extra: f64 = 0.0) -> float4 {
+    return float4 { ((x - 80)*0.1) as f32, (h*0.1) as f32, ((50 - y)*0.1) as f32, extra as f32 };
+}
+
 // The knee is on the perpendicular bisector of the hip-foot line. Bend
 // toward the sky in the vertical plane that contains both endpoints.
-fn leg(i: i64, z: f64) {
-    let ax, ay = hip_of(i);
-    let x = w.fx[i];
-    let y = w.fy[i];
-    let foot = 1.0 + 4.0 * sin(PI * max(0.0, w.air[i]));
+fn knee_of(ax: f64, ay: f64, z: f64, x: f64, y: f64, foot: f64) -> float4 {
     let flat = max(0.01, hypot(x - ax, y - ay));
     let d = hypot(flat, foot - z);
     let h = sqrt(max(0.0, BONE * BONE - d * d * 0.25));
     let u = 0.5 + h * (z - foot) / (flat * d);
-    let kx = ax + u * (x - ax);
-    let ky = ay + u * (y - ay);
-    let kz = (z + foot) * 0.5 + h * flat / d;
-
-    rod3(ax, ay, z, kx, ky, kz, 1.97, "#ff9926");
-    rod3(kx, ky, kz, x, y, foot, 1.0, "#b2c8ce", METAL);
-    rod3(kx, ky, kz, kx + (x-kx)*0.63, ky + (y-ky)*0.63, kz + (foot-kz)*0.63, 1.52, "#253142", METAL);
-    shape3(BALL, kx, ky, kz, 5, 5, 5, "#303548", METAL);
-    shape3(DRUM, kx, ky, kz+2.2, 2.8, 2.8, 0.7, "#ffce62");
-    shape3(DRUM, x, y, foot, 3.8, 3.8, 2, "#182035");
-    shape3(DRUM, x, y, foot+1, 3.6, 3.6, 0.6, if w.air[i] < 0 { "#60ffe2" } else { "#ff7338" }, NEON);
+    return spot(ax + u * (x - ax), ay + u * (y - ay), (z + foot) * 0.5 + h * flat / d);
 }
 
-fn walker(t: f64) {
-    let z = 6.0 + 0.45 * sin(t*18) * hypot(w.vx,w.vy) / SPEED;
-    for i in pairs * 2 { leg(i, z); }
-    let length = 4.0 * pairs + 4;
-    push3(w.x, w.y, z, w.heading);
-    shape3(ROUND, 0, 0, 0, length, 11, 6, "#242c40", METAL);
-    shape3(ROUND, -2, 0, 3, length-3, 10.6, 5.5, "#f47921");
-    for i in 3 {
-        shape3(ROUND, -length*0.5+1+i*1.7, 0, 5.7, 1, 6, 0.54, "#512937");
-    }
-    let front = length*0.5-2;
-    shape3(ROUND, front, 0, 3, 7, 12, 6, "#ffe4ac");
-    shape3(ROUND, front+2.4, 0, 3.5, 4, 10, 4, "#192031");
-    for i in 2 {
-        shape3(BALL, front+4, i*4-2, 4.4, 2, 2.8, 2.3, "#71ffe6", NEON);
-    }
-    rod3(-3, -3, 5, -5, -3, 12, 0.35, "#17243b");
-    shape3(BALL, -5, -3, 12, 2, 2, 2, "#ff4023", NEON);
-    pop3();
-}
-
-fn deck() {
-    shape3(BLOCK,80,50,-2,270,190,3,"#13182a");
-    for i in 12 {
-        for j in 9 {
-            let x = i*22-41;
-            let y = j*22-38;
-            shape3(BLOCK,x,y,-0.6,21.8,21.8,1.2,if (i+j)%2==0 { "#39485d" } else { "#415167" }, METAL);
-            shape3(DRUM,x-9,y-9,0,1.3,1.3,0.2,"#21283a");
-            if j == 2 || j == 6 {
-                shape3(BLOCK,x,y,0,22,3,0.3,"#172337");
-                shape3(BLOCK,x,y,0.2,15,0.6,0.1,"#69cbef",NEON);
-            }
-        }
-    }
-    for i in 160 {
-        let age = sim_time() - w.dots_t[i];
-        if age < 1.25 {
-            let d = 2.5 - 2*age;
-            shape3(DRUM,w.dots_x[i],w.dots_y[i],0.3,d,d,0.1,"#48c1c8",NEON);
-        }
-    }
-}
+let ZOOM = 1.22;
+var mid_x = 80.0;
+var mid_y = 50.0;
+fn on_stage(x: f64, y: f64) -> f64, f64 { return 80 + (x - mid_x)*ZOOM, 50 + (y - mid_y)*ZOOM; }
 
 export "procedural-legs" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
+    if !gpu_ready() { return; }
+    if effect.id == 0 { effect = screen_shader(HALL); }
     let stepping = toggle("stepping");
     let reach = number_control("distance", 7);
     let count = clamp(number_control("legs", 3), 2.0, 6.0) as i64;
@@ -227,21 +358,44 @@ export "procedural-legs" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bo
         pairs = count;
         restart();
     }
-    scene3(time,0,1.06,1.42,"#182136","#264761",80+(w.x-80)*0.46,50+(w.y-50)*0.74,4);
+    mid_x = 80 + (w.x - 80)*0.55;
+    mid_y = 50 + (w.y - 50)*0.8 - 3;
     aiming = hover;
-    aim_x = pick3(0,px,py);
-    aim_y = pick3(1,px,py);
+    aim_x = mid_x + (px - 80)/ZOOM;
+    aim_y = mid_y + (py - 50)/ZOOM;
     for i in steps { step(tick(replay()), reach, stepping); }
-    deck();
-    walker(sim_time());
-    finish3();
+
+    let height = 7.5 + 0.35 * sin(sim_time()*18) * hypot(w.vx, w.vy) / SPEED;
+    let body = spot(w.x, w.y, height);
+    let middle = spot(mid_x, mid_y, 0);
+    var hips = [float4 { 0.0, 0.0, 0.0, 0.0 }; 12];
+    var knees = [float4 { 0.0, 0.0, 0.0, 0.0 }; 12];
+    var feet = [float4 { 0.0, 0.0, 0.0, 0.0 }; 12];
+    for i in pairs * 2 {
+        let ax, ay = hip_of(i);
+        let foot = 0.5 + 4.5 * sin(PI * max(0.0, w.air[i]));
+        hips[i] = spot(ax, ay, height);
+        knees[i] = knee_of(ax, ay, height, w.fx[i], w.fy[i], foot);
+        feet[i] = spot(w.fx[i], w.fy[i], foot, if w.air[i] < 0 { 1.0 } else { 0.0 });
+    }
+    var marks = [float4 { 0.0, 0.0, 9.0, 0.0 }; 16];
+    for i in 16 {
+        let k = (w.next_dot + 159 - i) % 160;
+        marks[i] = float4 { ((w.dots_x[k] - 80)*0.1) as f32, ((50 - w.dots_y[k])*0.1) as f32, min(sim_time() - w.dots_t[k], 9) as f32, 0.0 };
+    }
+    fill_screen_smooth(effect, Numbers {
+        float4 { body.x, body.z, (0 - w.heading) as f32, body.y },
+        float4 { middle.x, middle.z, time as f32, (pairs*2) as f32 },
+        float4 { hypot(w.vx, w.vy) as f32, (0.2*pairs + 0.12) as f32, 0.0, 0.0 },
+        hips, knees, feet, marks,
+    });
     if toggle("homes") {
         for i in pairs*2 {
             let hx, hy = home_of(i);
-            let x = screen3(0,hx,hy,0);
-            let y = screen3(1,hx,hy,0);
-            line_w(x,y,screen3(0,w.fx[i],w.fy[i],0),screen3(1,w.fx[i],w.fy[i],0),"#ffe994",0.48,1,1);
-            ring_w(x,y,2.1,"#ffe994",0.55);
+            let x, y = on_stage(hx, hy);
+            let fx, fy = on_stage(w.fx[i], w.fy[i]);
+            line_w(x,y,fx,fy,"#ffe994",0.6,1,1);
+            ring_w(x,y,2.4,"#ffe994",0.7);
         }
     }
 }

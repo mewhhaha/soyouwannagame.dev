@@ -3,6 +3,9 @@ import stage;
 import kit;
 import std;
 import math;
+import vec;
+import gfx;
+import sculpt;
 
 let RUN = 55.0;        // player speed in pixels per real second
 let SHOT = 60.0;       // bullet speed in pixels per second of game time
@@ -25,6 +28,9 @@ struct World {
     hits: i64 = 0, flash: f64 = 9, cleared: f64 = 0,
 }
 var w = World {};
+var was_x = 20.0;
+var was_y = 80.0;
+var pushing = 0.0;
 
 // The trick: every object in the world advances by this fraction of the real time step.
 // Standing still leaves a sliver of time, so bullets crawl instead of freezing.
@@ -111,76 +117,162 @@ fn step(ctrl: Pad, on: bool) {
     if w.cleared > 2 { w = World {}; }
 }
 
-// Everything in the range except the runner uses the scaled game clock.
-fn range_floor() {
-    scene3(w.clock,0,1.14,0.98,"#6389ad","#90cde6",80,50,2,3000);
-    shape3(BLOCK,80,50,-4,210,150,6,"#477196");
-    for i in 10 {
-        for j in 6 {
-            shape3(BLOCK,8+i*16,10+j*16,-1,15.88,15.88,2,"#b6d5e0");
+// White room, black weapons, red glass people: only what matters has a colour.
+let ROOM = embed_shader("frag", sculpt::HEAD, """
+    layout(set = 3, binding = 0) uniform Numbers {
+        vec4 u_me;        // x, z, heading, stride
+        vec4 u_state;     // game clock, how fast time runs, running, how long since the last hit
+        vec4 u_foe[3];    // x, z, heading, 0 broken, 1 standing, above 1 firing
+        vec4 u_cover[3];  // middle x, middle z, half width, half depth
+    };
+    const vec3 EYE = vec3(0.35, 9.7, -9.8);
+    """, sculpt::TOOLS, sculpt::PEOPLE, """
+    // 1 floor, 2 white wall, 3 white block, 4 dark glass, 10 up the runner, 20 up the red people.
+    vec2 scene(vec3 p) {
+        vec2 f = abs(fract(p.xz / 1.6) - 0.5);
+        vec2 hit = vec2(p.y + 0.012 * smoothstep(0.488, 0.494, max(f.x, f.y)), 1.0);
+        // The room: walls with deep panels, and pillars.
+        vec3 q = p;
+        q.x = abs(q.x);
+        float d = min(8.35 - q.x, 5.3 - q.z);
+        near(hit, d, 2.0);
+        vec3 c = vec3(q.x - 8.35, p.y - 1.6, mod(p.z + 1.3, 2.6) - 1.3);
+        near(hit, box(c, vec3(0.34, 3.0, 0.26), 0.03), 3.0);
+        c = vec3(mod(p.x + 1.6, 3.2) - 1.6, p.y - 1.6, p.z - 5.3);
+        near(hit, box(c, vec3(0.3, 3.0, 0.32), 0.03), 3.0);
+        c = vec3(mod(p.x, 3.2) - 1.6, p.y - 1.75, p.z - 5.3);
+        near(hit, box(c, vec3(0.95, 1.0, 0.1), 0.02), 4.0);
+        near(hit, box(vec3(abs(c.x) - 0.95, c.yz), vec3(0.06, 1.05, 0.16), 0.01), 3.0);
+        for (int i = 0; i < 3; i++) {
+            vec3 b = p - vec3(u_cover[i].x, 0.55, u_cover[i].y);
+            near(hit, box(b, vec3(u_cover[i].z, 0.55, u_cover[i].w), 0.04), 3.0);
+            near(hit, box(b - vec3(0.0, 0.58, 0.0), vec3(u_cover[i].z + 0.06, 0.05, u_cover[i].w + 0.06), 0.02), 3.0);
         }
-    }
-    for j in 2 {
-        let y=96*j+2;
-        shape3(BLOCK,80,y,0.1,160,1,0.2,"#31749b");
-        for i in 10 {
-            shape3(BLOCK,8+16*i,j*110-5,0,15.7,9,6,"#456686",METAL);
-            shape3(BLOCK,8+16*i,j*110-5,3.1,10,0.8,0.3,"#a4ffff",NEON);
+        armed = true;
+        for (int i = 0; i < 3; i++) {
+            if (u_foe[i].w < 0.5) continue;
+            q = p - vec3(u_foe[i].x, 0.0, u_foe[i].y);
+            d = length(q - vec3(0.0, 0.95, 0.0)) - 1.3;
+            if (d > 0.3) { near(hit, d, 20.0); continue; }
+            q.xz = turn(u_foe[i].z) * q.xz;
+            q.x += 0.10 * max(u_foe[i].w - 1.0, 0.0) * smoothstep(0.6, 1.5, q.y);
+            person(hit, q, 0.7 + 0.12 * sin(u_state.x * 2.0 + float(i)), 0.75, false, 20.0);
         }
-        shape3(BLOCK,j*158+1,50,0,2,105,4,"#5b87a0");
+        q = p - vec3(u_me.x, 0.0, u_me.y);
+        q.xz = turn(u_me.z) * q.xz;
+        armed = false;
+        person(hit, q, u_me.w, max(u_state.z, 0.12), false, 10.0);
+        return hit;
     }
-    for c in COVER {
-        let x=c.x+c.w/2;
-        let y=c.y+c.h/2;
-        shape3(ROUND,x,y,5,c.w,c.h,10,"#5994b2",METAL);
-        shape3(BLOCK,x,y,6,c.w+0.12,c.h+0.12,1,"#eaffff",NEON);
-        shape3(ROUND,x,y,10,c.w,c.h,3,"#f7ffff");
-        for i in 3 {
-            shape3(BLOCK,x-2+i*2,y,11.55,0.8,4,0.2,"#7191a9",0,0.4);
+    """, sculpt::RAYS, """
+    void main() {
+        vec3 o = EYE, d = looking(uv, 0.80, 1.10);
+        vec2 hit = march(o, d, 5.0, 30.0, 110);
+        vec3 p = o + d * hit.x, n = facing(p, 0.004);
+        vec3 to_sun = normalize(vec3(-0.50, 0.80, -0.34));
+        float open = (dot(n, to_sun) > 0.0 ? shadow(p + n * 0.02, to_sun, 6.0, 7.0) : 0.0), ao = corners(p, n, 0.13);
+        vec3 paint = vec3(0.86, 0.88, 0.90), col;
+        bool red = hit.y > 19.0 && hit.y < 25.9, weapon = hit.y > 25.9 || hit.y > 15.9 && hit.y < 19.0;
+        if (hit.y > 3.5 && hit.y < 4.5) paint = vec3(0.35, 0.42, 0.48);
+        if (hit.y > 9.0 && hit.y < 15.9) paint = hit.y < 10.5 ? vec3(0.055, 0.06, 0.075) : hit.y < 11.5 ? vec3(0.12, 0.12, 0.14) : vec3(0.03, 0.032, 0.04);
+        if (weapon) paint = vec3(0.012);
+        if (red) {
+            // Red glass: flatten the round shape into facets, each a slightly different angle.
+            vec3 cut = floor(n * 2.2 + 0.5 + 0.35 * sin(floor(p.yxz * 7.0) * 2.3));
+            n = normalize(n * 0.30 + cut * 0.62 + 0.001);
+            float bright = 0.5 + 0.5 * dot(n, to_sun);
+            col = mix(vec3(0.16, 0.0, 0.006), vec3(1.5, 0.05, 0.03), bright * bright);
+            col += vec3(2.4, 0.75, 0.6) * pow(max(dot(reflect(d, n), to_sun), 0.0), 14.0);
+            col += vec3(1.3, 0.12, 0.08) * pow(1.0 - max(dot(n, -d), 0.0), 2.0);
+        } else {
+            vec3 lit = vec3(1.02, 1.0, 0.96) * 0.80 * open * max(dot(n, to_sun), 0.0) + vec3(0.34, 0.38, 0.45) * ao * (0.75 + 0.25 * n.y);
+            // The red people tint the white floor round their feet.
+            for (int i = 0; i < 3; i++) {
+                if (u_foe[i].w < 0.5) continue;
+                vec3 way = vec3(u_foe[i].x, 0.8, u_foe[i].y) - p;
+                lit += vec3(0.55, -0.02, -0.02) * ao / (1.0 + 1.6 * dot(way, way));
+                if (u_foe[i].w > 1.0) lit += vec3(3.0, 1.6, 0.6) * (u_foe[i].w - 1.0) / (0.4 + dot(way, way));
+            }
+            col = paint * lit;
+            float gloss = weapon ? 0.7 : hit.y < 1.5 ? 0.16 : 0.10;
+            col += gloss * pow(1.0 - max(dot(n, -d), 0.0), 4.0) * vec3(0.9, 0.95, 1.0);
+            if (hit.y > 9.0) col += 0.55 * shine(n, -d, to_sun, 0.35) * open;
         }
+        // The colder the picture, the slower time runs.
+        float slow = 1.0 - u_state.y;
+        col = mix(col, col * vec3(0.80, 0.93, 1.12), slow * 0.8);
+        col = pow(clamp(col, 0.0, 1.0), vec3(1.0 / 2.0));
+        vec2 v = uv - 0.5;
+        col *= 1.0 - (0.25 + 0.45 * slow) * dot(v, v);
+        col = mix(col, vec3(0.95, 0.10, 0.08), 0.5 * max(0.0, 1.0 - u_state.w / 0.3) * (0.3 + 1.6 * dot(v, v)));
+        color = vec4(col + (hash21(gl_FragCoord.xy) - 0.5) / 255.0, 1.0);
     }
-}
+    """);
 
-fn gunman(g: Gunman, k: i64) {
-    let a=atan2(w.y-g.y,w.x-g.x);
-    push3(g.x,g.y,0,a);
-    for j in 2 {
-        let s=j*2-1;
-        rod3(0,s*1.6,5,s*2,s*2,0.6,1.3,"#940d39");
-        rod3(0,s*3,7,5,s,6,1.22,"#d21c38");
-    }
-    shape3(ROCK,0,0,6,5.6,8.5,8,"#dd1634");
-    shape3(GEM,0,0,11,7,7,8,"#fa2536",METAL);
-    shape3(BLOCK,2.48,0,11,1.4,4.2,1.5,"#5b1232");
-    shape3(BLOCK,6,0,6,5,1.8,2.4,"#202030");
-    if w.clock-w.flared[k]<0.065 {
-        shape3(GEM,10,0,6,6,4,4,"#ffcc42",NEON);
-    }
-    pop3();
-}
+struct Numbers { u_me: float4, u_state: float4, u_foe: float4[3], u_cover: float4[3] }
+var effect = gfx::Pipeline { 0 };
+let VIEW = sculpt::Lens { 0.35, 9.7, -9.8, 0.80, 1.10 };
 
-fn range_scene() {
-    range_floor();
-    for g,k in GUNMEN { if w.alive[k] { gunman(g,k); } }
-    for s in w.shards {
-        if w.broke<0 { break; }
-        let age=w.clock-w.broke;
-        let z=max(1.0,6+age*(25-46*age));
-        shape3(GEM,s.x,s.y,z,4.4,2.1,3.6,"#e11432",METAL,s.turn+min(age,0.7)*6,s.turn);
+fn metres_x(x: f64) -> f64 { (x - 80) * 0.1 }
+fn metres_z(y: f64) -> f64 { (50 - y) * 0.1 }
+fn at(x: f64, y: f64, h: f64) -> sculpt::Seen { sculpt::seen(VIEW, metres_x(x), h, metres_z(y)) }
+
+fn range_scene(push: f64) {
+    var foes = [float4 { 0.0, 0.0, 0.0, 0.0 }; 3];
+    for g, k in GUNMEN {
+        let flare = clamp(1 - (w.clock - w.flared[k]) / 0.09, 0, 1);
+        foes[k] = float4 { metres_x(g.x) as f32, metres_z(g.y) as f32, (0 - atan2(w.y - g.y, w.x - g.x)) as f32, if w.alive[k] { (1.0 + flare) as f32 } else { 0.0 } };
     }
-    push3(w.x,w.y,0,w.travel,0,0,0.85);
-    scout3(w.stride,"#173657","#253557",false);
-    shape3(ROUND,-3,0,7,3,5,6,"#0ed9ed");
-    shape3(BLOCK,0,0,14.6,4,1.4,0.4,"#52ffff",NEON);
-    pop3();
+    var cover = [float4 { 0.0, 0.0, 0.0, 0.0 }; 3];
+    for c, k in COVER {
+        cover[k] = float4 { metres_x(c.x + c.w / 2) as f32, metres_z(c.y + c.h / 2) as f32, (c.w * 0.05) as f32, (c.h * 0.05) as f32 };
+    }
+    fill_screen_smooth(effect, Numbers {
+        float4 { metres_x(w.x) as f32, metres_z(w.y) as f32, (0 - w.travel) as f32, (w.stride * 0.95) as f32 },
+        float4 { w.clock as f32, w.scale as f32, (push * 0.95) as f32, w.flash as f32 },
+        foes, cover,
+    });
+    // Glass splinters.
+    if w.broke >= 0 {
+        let age = w.clock - w.broke;
+        for s, i in w.shards {
+            for k in 3 {
+                let far = 0.45 + 0.4 * k;
+                let gx = GUNMEN[0].x;
+                let x = s.x + 2.6 * cos(i * 2.1 + k * 1.3) * far;
+                let y = s.y + 2.6 * sin(i * 2.1 + k * 1.3) * far;
+                let h = max(0.04, 0.5 + 0.5 * k + age * (2.6 - 4.6 * age));
+                let c = at(x, y, h);
+                let size = (0.11 + 0.10 * scenic_seed(i * 3.0 + k)) * c.scale;
+                let a = s.turn + min(age, 0.7) * 7 + k;
+                tri(c.x + size * cos(a), c.y + size * sin(a), c.x + size * 0.8 * cos(a + 2.0), c.y + size * 0.8 * sin(a + 2.0), c.x + size * 0.7 * cos(a + 4.1), c.y + size * 0.7 * sin(a + 4.1), if (i + k) % 3 == 0 { "#ff6a55" } else if (i + k) % 3 == 1 { "#e01d1d" } else { "#8e0a12" });
+            }
+        }
+    }
+    // Bullets: black, with a red ribbon as long as the last bit of game time.
     for b in w.bullets {
         if !b.live { continue; }
-        let tail = min(b.age,0.55);
-        rod3(b.x,b.y,6,b.x-b.vx*tail,b.y-b.vy*tail,6,0.27,"#dd2537");
-        shape3(BALL,b.x,b.y,6,3.6,3.6,3.6,"#681330");
-        shape3(BALL,b.x,b.y,7,2.5,2.5,2.5,"#ff2716",NEON);
+        let tail = min(b.age, 0.62);
+        let c = at(b.x, b.y, 1.32);
+        let shade = at(b.x, b.y, 0.0);
+        opacity(0.22);
+        ell(shade.x, shade.y, 1.3, 0.6, "#20303c");
+        for i in 12 {
+            let near_end = at(b.x - b.vx * tail * i / 12, b.y - b.vy * tail * i / 12, 1.32);
+            let far_end = at(b.x - b.vx * tail * (i + 1) / 12, b.y - b.vy * tail * (i + 1) / 12, 1.32);
+            opacity(0.85 * (1 - i / 12.0));
+            let len = max(hypot(far_end.x - near_end.x, far_end.y - near_end.y), 0.01);
+            let nx = (near_end.y - far_end.y) / len * 0.75;
+            let ny = (far_end.x - near_end.x) / len * 0.75;
+            let a = 1 - i / 13.0;
+            let b = 1 - (i + 1) / 13.0;
+            quad(near_end.x + nx * a, near_end.y + ny * a, far_end.x + nx * b, far_end.y + ny * b, far_end.x - nx * b, far_end.y - ny * b, near_end.x - nx * a, near_end.y - ny * a, "#e8231c");
+        }
+        opacity(1);
+        let ahead = at(b.x + b.vx * 0.035, b.y + b.vy * 0.035, 1.32);
+        line_w(c.x, c.y, ahead.x, ahead.y, "#0b0b0e", 1.5);
+        ell(ahead.x, ahead.y, 0.75, 0.75, "#0b0b0e");
     }
-    finish3();
 }
 
 export "time-moves-when-you-move" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
@@ -192,27 +284,18 @@ export "time-moves-when-you-move" fn draw(time: f64, dt: f64, px: f64, py: f64, 
         step(tick(replay), on);
     }
 
-    range_scene();
+    if !gpu_ready() { return; }
+    if effect.id == 0 { effect = screen_shader(ROOM); }
+    let gone = hypot(w.x - was_x, w.y - was_y);
+    was_x = w.x;
+    was_y = w.y;
+    if steps > 0 && !reset { pushing = min(1.0, gone / (max(steps, 1) * STEP * RUN)); }
+    range_scene(pushing);
 
-    // How fast the world runs right now: a cold rim while time is nearly still, and a bar.
-    for k in 6 {
-        opacity(0.1 * (1 - w.scale));
-        rect(k, k, W - 2 * k, 1, "#7f9cff");
-        rect(k, H - k - 1, W - 2 * k, 1, "#7f9cff");
-        rect(k, k + 1, 1, H - 2 * k - 2, "#7f9cff");
-        rect(W - k - 1, k + 1, 1, H - 2 * k - 2, "#7f9cff");
-    }
-    opacity(1);
-    round_rect(2,89,52,9,1,"#152239e8");
-    label("TIME",4,91.6,"#dafbff",3.6);
-    label_number(w.scale,2,52,91,"#ffffff",4.4,2);
-    rect(16,92,22,2.6,"#698298");
-    rect(16, 92, 22 * w.scale, 2.6, "#e8333a");
-    for i in min(w.hits, 10) { rect(156 - i * 4, 4, 3, 3, "#d8142a"); }
-    if w.flash < 0.3 {
-        opacity(0.4 * (1 - w.flash / 0.3));
-        rect(0, 0, W, H, "#ff2a2a");
-        opacity(1);
-        ring(screen3(0,w.x,w.y,5), screen3(1,w.x,w.y,5), 4 + w.flash * 40, "#d8142a");
-    }
+    // How fast the world runs right now.
+    label("TIME", 6, 90.6, "#1b2733", 4.2);
+    round_rect(20, 91.4, 40, 2.6, 1.3, "rgba(27,39,51,0.25)");
+    round_rect(20, 91.4, max(2.6, 40 * w.scale), 2.6, 1.3, "#e8231c");
+    label_number(w.scale, 2, 73, 90.4, "#1b2733", 4.4, 2);
+    for i in min(w.hits, 10) { rect(153 - i * 4, 91, 3, 3, "#e8231c"); }
 }

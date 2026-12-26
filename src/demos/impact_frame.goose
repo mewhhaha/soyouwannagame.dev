@@ -1,508 +1,216 @@
 namespace impact_frame_lesson;
 import stage;
+import sparring;
 import std;
 import math;
 import vec;
 import gfx;
 
-// Dragon Ball FighterZ-inspired Dramatic Finish in four beats:
-//   1. Impact frame(s): razor-sharp high-contrast black-and-white / inverted manga flash with speedlines.
-//   2. Freeze (hit-stop): hold the clash frozen as tension lines & crackling ki surge inward.
-//   3. Zoom: explosive camera punch-in & shake on contact, easing out as the rival rockets away.
-//   4. Aftermath: the fight resumes across the rocky anime canyon sky.
-// Runs slowed down (~4x) so each 1/15s impact beat reads clearly.
+// The finish has four beats:
+//   1. Impact frames: the picture is cut to pure black and white, and flips to its negative.
+//   2. Freeze: the hit is held still while thin lines fly in.
+//   3. Zoom: the camera punches in on the contact and eases back out while the loser is thrown.
+//   4. The fight carries on.
+// It all runs about four times slower than a game would, so that each beat can be read.
 
 let HIT = 1.25;       // game time of the punch landing, in seconds
 let FRAME = 1.0 / 15; // length of one impact frame
-let FREEZE = 0.3;     // how long the picture holds still after the impact frames
-let LOOP = 4.4;       // game time of the whole fight, before it starts again
+let FREEZE = 0.42;    // how long the picture holds still after the impact frames
+let LOOP = 4.6;       // game time of the whole fight, before it starts again
+let FEET = 90.0;
+let HIT_X = 90.0;     // where the fist lands, on the stage
+let HIT_Y = 32.0;
 
-let FIGHT = embed_shader("frag", """
+// The arena and the two fighters are drawn as two ordinary pictures. This shader puts them
+// together, and on an impact frame it throws their colours away.
+let FINISH = embed_shader("frag", """
     #version 450
     layout(location = 0) in vec2 uv;
     layout(location = 0) out vec4 color;
+    layout(set = 2, binding = 0) uniform sampler2D arena;
+    layout(set = 2, binding = 1) uniform sampler2D cast;
     layout(set = 3, binding = 0) uniform Numbers {
-        vec4 u_beat;   // game time, beat (0 fight, 1 impact frame, 2 freeze, 3 after), impact frame number, zoom
-        vec4 u_more;   // seconds since the hit, shake x, finish on, shake y
+        vec4 beat;    // game time, beat (0 fight, 1 impact frame, 2 freeze, 3 after), frame number, zoom
+        vec4 more;    // seconds since the hit in the show, shake x, shake y, progress of the freeze
+        vec4 focus;   // where the hit lands, seconds since the hit in the game, finish on
     };
 
-    const float HIT_T = 1.25;
-    const vec2 FOCUS = vec2(0.86, 0.49); // mid-air clash point
-
     float hash(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
-    float hash2(vec2 p) {
-        p = fract(p * vec2(0.1031, 0.1030));
-        p += dot(p, p.yx + 33.33);
-        return fract((p.x + p.y) * p.x);
-    }
+    float noise(float x) { float i = floor(x), f = fract(x); return mix(hash(i), hash(i + 1.0), f * f * (3.0 - 2.0 * f)); }
 
-    float seg(vec2 q, vec2 a, vec2 b) {
-        vec2 pa = q - a;
-        vec2 ba = b - a;
-        return length(pa - ba * clamp(dot(pa, ba) / max(dot(ba, ba), 0.00001), 0.0, 1.0));
-    }
-
-    // Tapered capsule from a (radius ra) to b (radius rb)
-    float tap_seg(vec2 q, vec2 a, vec2 b, float ra, float rb) {
-        vec2 pa = q - a;
-        vec2 ba = b - a;
-        float h = clamp(dot(pa, ba) / max(dot(ba, ba), 0.00001), 0.0, 1.0);
-        return length(pa - ba * h) - mix(ra, rb, h);
-    }
-
-    // Sharp anime spike / hair lock / sash tail wedge (base a with half-width w -> razor tip b)
-    float sd_spike(vec2 q, vec2 a, vec2 b, float wb) {
-        vec2 pa = q - a;
-        vec2 ba = b - a;
-        float len = max(length(ba), 0.0001);
-        vec2 dir = ba / len;
-        vec2 nrm = vec2(-dir.y, dir.x);
-        float along = dot(pa, dir);
-        float across = abs(dot(pa, nrm));
-        float t = clamp(along / len, 0.0, 1.0);
-        float w = wb * (1.0 - pow(max(t, 0.0), 1.15));
-        if (along < 0.0) return length(vec2(-along, max(across - wb, 0.0)));
-        if (along > len) return length(q - b);
-        return across - w;
-    }
-
-    vec2 turn(vec2 v, float angle) {
-        float c = cos(angle), s = sin(angle);
-        return vec2(c * v.x - s * v.y, s * v.x + c * v.y);
-    }
-
-    vec2 joint(vec2 from, vec2 to, float l1, float l2, float bend) {
-        vec2 dir = to - from;
-        float len = clamp(length(dir), 0.001, l1 + l2 - 0.002);
-        dir = normalize(dir);
-        float along = (len * len + l1 * l1 - l2 * l2) / (2.0 * len);
-        float side = sqrt(max(l1 * l1 - along * along, 0.0));
-        return from + dir * along + vec2(-dir.y, dir.x) * side * bend;
-    }
-
-    // Cel-shaded anime paint helper: fills shape with lit/shadow 2-tone tint & preserves silhouette SDF
-    void paint_cel(inout float dist, inout vec3 col, inout float cel_lit, float shape, vec3 tint, float lit_val) {
-        dist = min(dist, shape);
-        if (shape < 0.0) {
-            // Subtle crisp cel shadow band inside each limb/cloth piece
-            float shade = lit_val > 0.0 ? 1.0 : 0.68;
-            col = tint * shade;
-            cel_lit = lit_val > 0.0 ? 1.0 : 0.0;
-        }
-    }
-
-    // Dynamic sculpted anime martial artist:
-    // Spiky hair silhouette, billowing gi & sash, muscular forearms, shin boots, sharp cel lighting & black ink lines.
-    // Returns vec4(rgb, alpha), plus writes out high-contrast manga luminance to `ink_tone`.
-    vec4 anime_fighter(
-        vec2 p, vec2 hip, float face, float spin, float lean,
-        vec2 fist, vec2 guard, vec2 foot1, vec2 foot2,
-        vec3 gi, vec3 under_col, vec3 skin, vec3 hair_col,
-        float hair_style, float now, float aa, out float ink_tone
-    ) {
-        vec2 q = turn(p - hip, spin);
-        q.x *= face;
-
-        vec2 shoulder = vec2(0.03 + lean, -0.155);
-        vec2 neck = shoulder + vec2(0.025 + lean * 0.25, -0.035);
-        vec2 head = neck + vec2(0.02 + lean * 0.15, -0.048);
-
-        vec2 knee1 = joint(vec2(0.015, 0.01), foot1, 0.105, 0.105, -1.0);
-        vec2 knee2 = joint(vec2(-0.02, 0.01), foot2, 0.105, 0.105, -1.0);
-        vec2 elbow1 = joint(shoulder + vec2(0.01, 0.01), fist, 0.125, 0.125, 1.0);
-        vec2 elbow2 = joint(shoulder + vec2(-0.02, 0.01), guard, 0.12, 0.12, 1.0);
-
-        // Directional anime light from upper-right (clash side)
-        float lit_base = (q.x * 0.6 - q.y * 0.8);
-
-        float dist = 1.0;
-        vec3 col = gi;
-        float clit = 1.0;
-
-        // 1. Billowing trailing martial arts sash tails whipping behind waist
-        float sw1 = 0.022 * sin(now * 16.0);
-        float sw2 = 0.020 * cos(now * 14.0 + 1.2);
-        vec2 sash_root = vec2(-0.04, 0.005);
-        vec2 sash_m1 = sash_root + vec2(-0.11, 0.025 + sw1);
-        vec2 sash_t1 = sash_m1 + vec2(-0.13, 0.045 - sw1 * 1.3);
-        vec2 sash_m2 = sash_root + vec2(-0.09, 0.060 + sw2);
-        vec2 sash_t2 = sash_m2 + vec2(-0.11, 0.070 - sw2);
-        float d_sash = min(
-            min(tap_seg(q, sash_root, sash_m1, 0.018, 0.022), sd_spike(q, sash_m1, sash_t1, 0.022)),
-            min(tap_seg(q, sash_root, sash_m2, 0.015, 0.018), sd_spike(q, sash_m2, sash_t2, 0.018))
-        );
-        paint_cel(dist, col, clit, d_sash, under_col * 0.88, lit_base - 0.05);
-
-        // 2. Back arm (guard / follow-through arm) & wrist wrap
-        float d_b_upper = tap_seg(q, shoulder + vec2(-0.02, 0.01), elbow2, 0.032, 0.026);
-        float d_b_fore = tap_seg(q, elbow2, guard, 0.027, 0.022);
-        paint_cel(dist, col, clit, d_b_upper, skin * 0.84, -1.0);
-        paint_cel(dist, col, clit, d_b_fore, skin * 0.86, -1.0);
-        float d_b_wrap = tap_seg(q, mix(elbow2, guard, 0.65), mix(elbow2, guard, 0.90), 0.025, 0.024);
-        paint_cel(dist, col, clit, d_b_wrap, under_col * 0.85, -1.0);
-        paint_cel(dist, col, clit, length(q - guard) - 0.029, skin * 0.88, 0.2);
-
-        // 3. Back leg (baggy flared anime gi trousers + fitted boots)
-        float d_bl_thigh = tap_seg(q, vec2(-0.02, 0.01), knee2, 0.044, 0.048);
-        float d_bl_shin = tap_seg(q, knee2, mix(knee2, foot2, 0.58), 0.046, 0.032);
-        float d_bl_boot = min(
-            tap_seg(q, mix(knee2, foot2, 0.52), foot2, 0.030, 0.024),
-            tap_seg(q, foot2, foot2 + vec2(0.055, 0.008), 0.022, 0.016)
-        );
-        paint_cel(dist, col, clit, min(d_bl_thigh, d_bl_shin), gi * 0.78, -1.0);
-        paint_cel(dist, col, clit, d_bl_boot, under_col * 0.82, -1.0);
-
-        // 4. Muscular V-tapered Torso, Gi Tunic, V-neck undershirt & Belt
-        float d_torso = tap_seg(q, vec2(0.0, 0.01), shoulder, 0.046, 0.072);
-        paint_cel(dist, col, clit, d_torso, gi, lit_base + 0.08);
-        // Sculpted shoulder gi sleeve flare
-        float d_sleeve = tap_seg(q, shoulder + vec2(-0.01, -0.005), mix(shoulder, elbow1, 0.42), 0.046, 0.036);
-        paint_cel(dist, col, clit, d_sleeve, gi * 1.04, 1.0);
-        // Contrasting V-neck undershirt & muscular chest collar
-        float d_under = sd_spike(q, shoulder + vec2(0.035, -0.025), vec2(0.035, -0.055), 0.036);
-        paint_cel(dist, col, clit, max(d_torso, d_under), under_col, 1.0);
-        // Waist obi sash belt
-        float d_belt = max(d_torso - 0.004, abs(q.y + 0.005) - 0.022);
-        paint_cel(dist, col, clit, d_belt, under_col * 0.95, 0.5);
-
-        // 5. Front leg (baggy anime gi pant + boot)
-        float d_fl_thigh = tap_seg(q, vec2(0.015, 0.01), knee1, 0.046, 0.052);
-        float d_fl_shin = tap_seg(q, knee1, mix(knee1, foot1, 0.58), 0.050, 0.033);
-        float d_fl_boot = min(
-            tap_seg(q, mix(knee1, foot1, 0.52), foot1, 0.031, 0.025),
-            tap_seg(q, foot1, foot1 + vec2(0.062, 0.006), 0.023, 0.017)
-        );
-        paint_cel(dist, col, clit, min(d_fl_thigh, d_fl_shin), gi, lit_base + 0.14);
-        paint_cel(dist, col, clit, d_fl_boot, under_col, 1.0);
-        // Boot trim band
-        float d_boot_trim = tap_seg(q, mix(knee1, foot1, 0.52), mix(knee1, foot1, 0.60), 0.033, 0.032);
-        paint_cel(dist, col, clit, d_boot_trim, vec3(0.96, 0.82, 0.30), 1.0);
-
-        // 6. Neck, Sharp Anime Jawline Head & Fierce Eye
-        paint_cel(dist, col, clit, tap_seg(q, shoulder + vec2(0.015, -0.01), head, 0.024, 0.020), skin * 0.85, -0.5);
-        float d_cranium = length(q - head) - 0.044;
-        float d_jaw = sd_spike(q, head + vec2(0.005, 0.005), head + vec2(0.048, 0.028), 0.030);
-        float d_head = min(d_cranium, d_jaw);
-        paint_cel(dist, col, clit, d_head, skin, (q.x - head.x) + 0.012);
-        // Intense furrowed anime brow & fierce eye
-        float d_eye = seg(q, head + vec2(0.016, -0.002), head + vec2(0.036, 0.003)) - 0.0055;
-        if (d_eye < 0.0) { col = vec3(0.05, 0.05, 0.09); clit = 0.0; }
-        // Glinting bright pupil spark
-        if (length(q - (head + vec2(0.030, 0.002))) < 0.0032) { col = vec3(0.95, 0.98, 1.0); clit = 1.0; }
-
-        // 7. Iconic Spiky Anime Hair Silhouette (7 swept razor spikes!)
-        vec2 hb = head + vec2(-0.008, -0.018);
-        float d_hair = length(q - (head + vec2(-0.012, -0.022))) - 0.044;
-        if (hair_style < 0.5) {
-            // Hero: wild sweeping Super-Saiyan / Goku-inspired spiky flame crown!
-            d_hair = min(d_hair, sd_spike(q, hb + vec2(0.015, -0.015), hb + vec2(0.075, -0.055), 0.026));
-            d_hair = min(d_hair, sd_spike(q, hb + vec2(0.000, -0.024), hb + vec2(0.030, -0.115), 0.030));
-            d_hair = min(d_hair, sd_spike(q, hb + vec2(-0.015, -0.022), hb + vec2(-0.045, -0.122), 0.032));
-            d_hair = min(d_hair, sd_spike(q, hb + vec2(-0.024, -0.012), hb + vec2(-0.118, -0.088), 0.030));
-            d_hair = min(d_hair, sd_spike(q, hb + vec2(-0.026, 0.004), hb + vec2(-0.132, -0.022), 0.028));
-            d_hair = min(d_hair, sd_spike(q, hb + vec2(-0.022, 0.018), hb + vec2(-0.105, 0.035), 0.024));
-            // Forehead bang lock
-            d_hair = min(d_hair, sd_spike(q, hb + vec2(0.024, -0.010), hb + vec2(0.055, 0.015), 0.015));
-        } else {
-            // Rival: tall swept-up sharp flame-spiked anime rival hair!
-            d_hair = min(d_hair, sd_spike(q, hb + vec2(0.010, -0.020), hb + vec2(0.052, -0.110), 0.028));
-            d_hair = min(d_hair, sd_spike(q, hb + vec2(-0.005, -0.024), hb + vec2(-0.008, -0.145), 0.034));
-            d_hair = min(d_hair, sd_spike(q, hb + vec2(-0.020, -0.020), hb + vec2(-0.075, -0.125), 0.030));
-            d_hair = min(d_hair, sd_spike(q, hb + vec2(-0.026, -0.006), hb + vec2(-0.112, -0.068), 0.026));
-            d_hair = min(d_hair, sd_spike(q, hb + vec2(-0.024, 0.012), hb + vec2(-0.092, -0.005), 0.022));
-            d_hair = min(d_hair, sd_spike(q, hb + vec2(0.022, -0.014), hb + vec2(0.048, 0.006), 0.014));
-        }
-        float hair_lit = (q.y < head.y - 0.03 || q.x > head.x - 0.01) ? 1.0 : -1.0;
-        paint_cel(dist, col, clit, d_hair, hair_col, hair_lit);
-
-        // 8. Front Arm (outstretched meteor punch arm with muscular bicep, forearm, wristband & clenched fist)
-        float d_f_upper = tap_seg(q, shoulder + vec2(0.015, 0.01), elbow1, 0.036, 0.029);
-        float d_f_fore = tap_seg(q, elbow1, fist, 0.032, 0.025);
-        paint_cel(dist, col, clit, d_f_upper, skin, 1.0);
-        paint_cel(dist, col, clit, d_f_fore, skin, 1.0);
-        float d_f_wrap = tap_seg(q, mix(elbow1, fist, 0.62), mix(elbow1, fist, 0.88), 0.029, 0.027);
-        paint_cel(dist, col, clit, d_f_wrap, under_col, 1.0);
-        // Sculpted clenched fist
-        float d_fist = length((q - fist) * vec2(0.92, 1.05)) - 0.034;
-        paint_cel(dist, col, clit, d_fist, skin * 1.04, 1.0);
-
-        // Crisp anime rim-highlight on the upper/front facing edge
-        float rim = smoothstep(-0.018, -0.006, dist) * step(0.0, lit_base + 0.05);
-        col = mix(col, min(col * 1.32 + vec3(0.14), vec3(1.0)), rim * 0.48);
-
-        // Bold manga black ink outline around silhouette
-        float outline = smoothstep(-0.0085, -0.0038, dist);
-        col = mix(col, vec3(0.04, 0.03, 0.07), outline);
-
-        // High-contrast ink tone for the dramatic impact frame: bright cel rim/hair -> 1.0, shadow/outline -> 0.0
-        ink_tone = (outline > 0.45) ? 0.0 : (clit > 0.5 && rim > 0.25 ? 1.0 : (dot(col, vec3(0.3, 0.59, 0.11)) > 0.58 ? 1.0 : 0.0));
-
-        return vec4(col, 1.0 - smoothstep(-aa, aa, dist));
-    }
-
-    // Crackling anime ki aura & jagged lightning arcs around a fighter
-    float ki_aura(vec2 p, vec2 center, float radius, float now, float seed) {
-        vec2 o = p - center;
-        float r = length(o * vec2(1.15, 0.72));
-        float ang = atan(o.y, o.x);
-        float tongues = 0.045 * sin(ang * 7.0 + now * 10.0 + seed)
-                      + 0.030 * cos(ang * 13.0 - now * 16.0 + seed * 2.0)
-                      + 0.020 * sin(o.y * 28.0 + now * 22.0);
-        float band = exp(-pow(max((r - radius - tongues) / 0.055, 0.0), 1.8));
-        float inner = (1.0 - smoothstep(radius - 0.04, radius + 0.08 + tongues, r)) * smoothstep(0.04, radius * 0.85, r);
-        return clamp(band * 0.72 + inner * 0.55, 0.0, 1.0);
-    }
-
-    // Jagged electric ki spark bolt between two points
-    float spark_bolt(vec2 p, vec2 a, vec2 b, float seed, float aa) {
-        vec2 ba = b - a;
-        vec2 nrm = normalize(vec2(-ba.y, ba.x));
-        vec2 p0 = a;
-        vec2 p1 = mix(a, b, 0.33) + nrm * (hash(seed + 1.1) - 0.5) * 0.075;
-        vec2 p2 = mix(a, b, 0.67) + nrm * (hash(seed + 2.3) - 0.5) * 0.075;
-        float d = min(seg(p, p0, p1), min(seg(p, p1, p2), seg(p, p2, b)));
-        return 1.0 - smoothstep(0.003, 0.008 + aa, d);
-    }
-
-    // Rocky Dragon Ball canyon wasteland & fiery dramatic sunset sky
-    vec3 arena(vec2 p, float now) {
-        // Dramatic sunset-to-cobalt anime sky
-        vec3 sky_top = vec3(0.09, 0.14, 0.34);
-        vec3 sky_mid = vec3(0.42, 0.25, 0.44);
-        vec3 sky_low = vec3(0.98, 0.56, 0.26);
-        vec3 col = mix(sky_top, sky_mid, smoothstep(0.0, 0.42, p.y));
-        col = mix(col, sky_low, smoothstep(0.32, 0.72, p.y));
-
-        // Blazing low sunset glow behind the mid-air clash
-        float sun_d = length((p - vec2(0.84, 0.54)) * vec2(0.85, 1.0));
-        col += vec3(1.0, 0.78, 0.42) * 0.48 * exp(-sun_d * 2.6);
-        col = mix(col, vec3(1.0, 0.96, 0.84), 1.0 - smoothstep(0.095, 0.115, sun_d));
-
-        // Sweeping cel-shaded backlit anime cloud streaks
-        float c1 = sin(p.x * 5.2 + now * 0.15) * 0.025 + sin(p.x * 11.0) * 0.012;
-        float cloud_a = smoothstep(0.032, 0.0, abs(p.y - (0.24 + c1)));
-        float cloud_b = smoothstep(0.024, 0.0, abs(p.y - (0.37 - c1 * 0.8)));
-        col = mix(col, vec3(0.98, 0.78, 0.58), clamp(cloud_a * 0.38 + cloud_b * 0.30, 0.0, 0.55));
-
-        // Far hazy blue-violet canyon mesas
-        float far_h = 0.70 - 0.11 * smoothstep(0.2, 0.5, fract(p.x * 1.15 + 0.1)) * step(0.45, fract(p.x * 0.85))
-                           - 0.06 * sin(p.x * 4.7) - 0.03 * cos(p.x * 13.0);
-        if (p.y > far_h) {
-            col = mix(vec3(0.28, 0.20, 0.34), vec3(0.44, 0.28, 0.36), smoothstep(far_h, far_h + 0.12, p.y));
-        }
-
-        // Near jagged Dragon Ball wasteland rock spires / buttes framing left & right
-        float mesa_l = 0.76 - 0.26 * smoothstep(0.36, 0.16, p.x) + 0.035 * sin(p.x * 26.0);
-        float mesa_r = 0.76 - 0.28 * smoothstep(1.22, 1.44, p.x) + 0.030 * cos(p.x * 22.0);
-        float near_h = min(mesa_l, mesa_r);
-        if (p.y > near_h) {
-            float rim_edge = 1.0 - smoothstep(0.0, 0.018, p.y - near_h);
-            vec3 rock = mix(vec3(0.30, 0.15, 0.18), vec3(0.16, 0.09, 0.14), smoothstep(near_h, 0.92, p.y));
-            rock += vec3(0.95, 0.55, 0.25) * rim_edge * 0.45;
-            col = rock;
-        }
-
-        // Perspective-rushing cracked wasteland canyon floor below the mid-air duel
-        if (p.y > 0.79) {
-            float depth = (p.y - 0.79) / 0.21;
-            float gx = (p.x - 0.8) / (depth + 0.18);
-            float ridge = step(0.08, fract(gx * 0.55)) * step(0.08, fract(1.0 / (depth + 0.16) * 0.45));
-            vec3 ground_c = mix(vec3(0.48, 0.26, 0.22), vec3(0.18, 0.10, 0.14), depth);
-            ground_c *= mix(0.78, 1.04, ridge);
-            col = mix(col, ground_c, smoothstep(0.79, 0.81, p.y));
-        }
-        return col;
-    }
-
-    // Razor-sharp manga speedlines radiating from FOCUS
-    float manga_speedlines(vec2 p, float count, float seed, float inner) {
-        vec2 off = p - FOCUS;
+    // Wedges that burst from the hit. Each has its own width, and starts at its own distance.
+    float wedges(vec2 off, float count, float seed, float inner, float thick) {
         float r = length(off);
         float s = atan(off.y, off.x) / 6.283185 * count + 0.5;
-        float id = floor(s);
+        float id = mod(floor(s), count);
+        float start = inner * (0.75 + 0.9 * hash(id * 4.7 + seed));
+        float wide = thick * (0.12 + 0.88 * hash(id * 2.3 + seed)) * smoothstep(start, start + 0.65, r);
         float across = abs(fract(s) - 0.5);
-        float jitter = hash(id * 2.3 + seed);
-        float start_r = inner + 0.18 * hash(id * 4.7 + seed);
-        float wide = (0.04 + 0.34 * jitter) * smoothstep(start_r, start_r + 0.52, r);
-        float on = step(0.24, hash(id * 3.1 + seed));
-        return on * (1.0 - smoothstep(wide - 0.02, wide + 0.005, across)) * smoothstep(start_r, start_r + 0.035, r);
+        float soft = count * 0.0016 / max(r, 0.05);
+        return smoothstep(wide + soft, wide - soft, across) * step(start, r);
     }
+    vec2 aim(vec2 p) {
+        return clamp((p - vec2(0.8, 0.5)) / vec2(1.6, 1.0) + 0.5, 0.001, 0.999);
+    }
+    float ink(vec2 at) { return texture(cast, at).a; }
 
     void main() {
-        float time = u_beat.x;
-        int phase = int(u_beat.y + 0.5);
-        float impact_no = u_beat.z;
-        float zoom = u_beat.w;
-        float age = u_more.x;
-        float finish_on = u_more.z;
-
         vec2 p = vec2(uv.x * 1.6, uv.y);
-        // Camera zoomed on the mid-air clash point + impact shake
-        vec2 w = FOCUS + (p - FOCUS) / zoom + vec2(u_more.y, u_more.w);
-        float aa = fwidth(w.y) * 1.15;
-        vec3 bg = arena(w, time);
+        vec2 w = focus.xy + (p - focus.xy) / beat.w + more.yz;
+        vec2 off = w - focus.xy, still = p - focus.xy;
+        float r = length(off), way = atan(off.y, off.x);
+        float since = focus.z;
 
-        // Hero (Fighter A) rushes mid-air from the left and throws a full-extension meteor punch
-        float windup = smoothstep(0.65, 0.98, time) * (1.0 - smoothstep(0.98, 1.18, time));
-        float strike = smoothstep(1.00, 1.22, time) * (1.0 - smoothstep(1.85, 2.45, time));
-        float ax = 0.28 + 0.14 * smoothstep(0.0, 0.55, time) + 0.19 * smoothstep(0.55, 1.22, time)
-                 - 0.26 * smoothstep(2.45, 3.65, time);
-        float ay = 0.55 - 0.03 * smoothstep(0.3, 1.2, time) + 0.015 * sin(time * 7.0) * (1.0 - strike);
-        vec2 ahip = vec2(ax, ay);
-        vec2 afist = mix(vec2(0.08, -0.11), vec2(-0.08, -0.09), windup);
-        afist = mix(afist, vec2(0.25, -0.065), strike);
-        vec2 aguard = mix(vec2(0.11, -0.15), vec2(-0.11, -0.10), strike);
-        vec2 afoot1 = mix(vec2(0.06, 0.17), vec2(0.13, 0.15), strike);
-        vec2 afoot2 = mix(vec2(-0.12, 0.16), vec2(-0.17, 0.13), strike);
+        // The blow pushes a ripple of bent air outward.
+        float front = since * 1.9, ripple = since > 0.0 ? exp(-pow((r - front) * 16.0, 2.0)) * exp(-since * 3.0) : 0.0;
+        vec2 at = aim(w - off / max(r, 0.01) * ripple * 0.035);
 
-        // Rival (Fighter B) braces mid-air in cross-arm guard, then rockets backward spinning on impact!
-        float since = max(0.0, time - HIT_T);
-        float flinch = smoothstep(0.0, 0.10, since);
-        float brace = smoothstep(0.75, 1.22, time) * (1.0 - flinch);
-        vec2 bhip = vec2(
-            0.98 + 0.16 * flinch + 0.92 * since,
-            0.53 - 0.34 * since + 0.014 * sin(time * 6.5) * (1.0 - flinch)
-        );
-        vec2 bfist = mix(vec2(0.10, -0.13), vec2(0.12, -0.09), brace);
-        bfist = mix(bfist, vec2(-0.05, -0.29), flinch);
-        vec2 bguard = mix(vec2(0.08, -0.16), vec2(0.11, -0.14), brace);
-        bguard = mix(bguard, vec2(-0.14, -0.21), flinch);
-        vec2 bfoot1 = mix(vec2(0.05, 0.16), vec2(0.11, 0.12), brace);
-        bfoot1 = mix(bfoot1, vec2(0.10, 0.09), flinch);
-        vec2 bfoot2 = mix(vec2(-0.09, 0.17), vec2(-0.12, 0.14), brace);
-        bfoot2 = mix(bfoot2, vec2(-0.06, 0.14), flinch);
+        // During the zoom the arena streaks toward the hit and the fighters stay sharp.
+        vec3 col = vec3(0.0);
+        float smear = beat.y > 2.5 ? clamp((beat.w - 1.0) * 0.16, 0.0, 0.10) : 0.0;
+        for (int i = 0; i < 9; i++) {
+            float k = 1.0 - smear * float(i) / 8.0;
+            col += texture(arena, aim(focus.xy + off * k)).rgb / 9.0;
+        }
+        col = mix(col, texture(arena, at).rgb, exp(-r * 9.0) * step(0.001, smear));
+        vec4 who = texture(cast, at);
+        vec3 tint = who.rgb / max(who.a, 0.001);
 
-        // Crackling ki energy auras behind both martial artists
-        vec3 col = bg;
-        float aura_a = ki_aura(w, ahip + vec2(0.03, -0.06), 0.17 + 0.05 * strike, time, 1.0);
-        float aura_b = ki_aura(w, bhip + vec2(-0.02, -0.06), 0.15 * (1.0 - 0.55 * flinch), time, 5.2);
-        col += vec3(1.00, 0.80, 0.24) * aura_a * (0.42 + 0.35 * strike);
-        col += vec3(0.45, 0.88, 1.00) * pow(max(aura_a, 0.0), 2.5) * 0.38;
-        col += vec3(0.86, 0.24, 0.95) * aura_b * 0.42;
+        // Power flares around both of them. It is their own outline, looked up a little lower.
+        float halo = 0.0;
+        for (int i = 0; i < 9; i++) {
+            float k = float(i + 1) / 9.0;
+            float lick = (noise(w.x * 34.0 + float(i) * 3.1 + beat.x * 9.0) - 0.5) * 0.05 * k;
+            halo += ink(at + vec2(lick, k * (0.055 + 0.07 * noise(w.x * 21.0 - beat.x * 7.0)))) * (1.15 - k) / 9.0;
+        }
+        float whose = focus.x + 0.06 + 0.5 * max(since, 0.0);
+        vec3 flame = mix(vec3(1.0, 0.60, 0.14), vec3(0.85, 0.24, 1.0), smoothstep(whose - 0.08, whose + 0.08, w.x));
+        float charge = smoothstep(0.1, 1.1, beat.x) * (1.0 - 0.75 * smoothstep(0.2, 1.4, since));
+        col += flame * halo * 2.1 * charge;
+        col *= 1.0 - 0.32 * smoothstep(0.35, 1.2, length(still)) * charge;
+        col = mix(col, tint * (0.95 + 0.25 * charge) + flame * 0.07 * charge, who.a);
 
-        // Render both sculpted anime fighters
-        float ink_b = 0.0;
-        float ink_a = 0.0;
-        vec4 b = anime_fighter(
-            w, bhip, -1.0, -4.6 * since * flinch, -0.08 * flinch + 0.03 * brace,
-            bfist, bguard, bfoot1, bfoot2,
-            vec3(0.24, 0.18, 0.52), vec3(0.88, 0.90, 0.96), vec3(0.86, 0.67, 0.55), vec3(0.14, 0.12, 0.26),
-            1.0, time, aa, ink_b
-        );
-        vec4 a = anime_fighter(
-            w, ahip, 1.0, 0.0, 0.03 + 0.11 * strike - 0.04 * windup,
-            afist, aguard, afoot1, afoot2,
-            vec3(0.06, 0.78, 0.69), vec3(0.17, 0.08, 0.24), vec3(0.80, 0.46, 0.34), vec3(0.97, 0.98, 1.00),
-            0.0, time, aa, ink_a
-        );
-        col = mix(col, b.rgb, b.a);
-        col = mix(col, a.rgb, a.a);
-
-        // Crackling lightning arcs around the fighters & clash point
-        float lseed = floor(time * 24.0);
-        if (strike > 0.35 || (age >= 0.0 && age < 0.7)) {
-            float l1 = spark_bolt(w, FOCUS, FOCUS + vec2(-0.18, -0.14), lseed + 1.0, aa);
-            float l2 = spark_bolt(w, FOCUS, FOCUS + vec2(0.17, 0.13), lseed + 4.0, aa);
-            float l3 = spark_bolt(w, FOCUS, FOCUS + vec2(0.14, -0.16), lseed + 7.0, aa);
-            float l4 = spark_bolt(w, FOCUS, FOCUS + vec2(-0.15, 0.15), lseed + 11.0, aa);
-            float bolts = clamp(l1 + l2 + l3 + l4, 0.0, 1.0);
-            float bolt_str = age >= 0.0 ? exp(-age * 3.2) : strike * 0.6;
-            col = mix(col, vec3(0.82, 0.96, 1.0), bolts * bolt_str * 0.92);
+        if (since >= 0.0) {
+            // Shock ring, and a many-pointed flash.
+            col += vec3(1.0, 0.86, 0.55) * ripple * 0.75;
+            float size = mix(0.13, 0.30, focus.w) * exp(-since * 3.4);
+            float point = 0.22 + 0.78 * pow(abs(cos(way * 4.0 + 0.6)), 7.0) * (0.55 + 0.45 * hash(floor((way + 0.6) * 2.546) + 3.0));
+            float star = size * point;
+            col += vec3(1.0, 0.50, 0.12) * exp(-r * 8.0) * exp(-since * 4.0) * 0.9;
+            col = mix(col, mix(vec3(1.0, 0.72, 0.18), vec3(1.0, 1.0, 0.94), smoothstep(1.0, 0.45, r / max(star, 0.0001))), smoothstep(0.004, -0.004, r - star));
         }
 
-        // Explosive hit starburst & radial shockwave ring on impact
-        if (age >= 0.0) {
-            vec2 o = w - FOCUS;
-            float r = length(o);
-            float ang = atan(o.y, o.x);
-
-            // Expanding golden-white pressure shockwave ring
-            float shock_r = mix(0.05, 0.62, 1.0 - exp(-age * 5.2));
-            float shock_w = mix(0.025, 0.008, clamp(age * 1.4, 0.0, 1.0));
-            float ring = (1.0 - smoothstep(shock_w - aa, shock_w + aa, abs(r - shock_r))) * exp(-age * 2.8);
-            col += vec3(1.0, 0.92, 0.62) * ring * mix(0.45, 1.15, finish_on);
-
-            // Multi-spiked anime clash starburst flash
-            float size = mix(0.09, 0.21, finish_on) * (1.0 - exp(-age * 45.0)) * exp(-age * 2.5);
-            float rays = 0.25 + 0.75 * pow(max(abs(cos(ang * 5.0 + 0.35)), 0.0), 4.5);
-            float star = size * rays;
-            float star_a = 1.0 - smoothstep(star - aa, star + aa, r);
-            vec3 star_col = mix(vec3(1.0, 0.74, 0.18), vec3(1.0, 1.0, 0.96), clamp(1.0 - r / max(star, 0.001), 0.0, 1.0));
-            col = mix(col, star_col, star_a);
+        if (beat.y > 1.5 && beat.y < 2.5) {
+            // Freeze: thin lines rush toward the hit, and everything else sinks back.
+            float rush = more.w;
+            float lines = wedges(still, 90.0, 5.0 + floor(rush * 7.0) * 9.0, 0.42 - 0.10 * rush, 0.34);
+            col = mix(col, col * vec3(0.52, 0.38, 0.62), smoothstep(0.28, 0.9, length(still)) * (1.0 - who.a));
+            col = mix(col, vec3(1.0, 0.97, 0.88), 0.78 * lines);
         }
 
-        // Beat 2: Freeze (hit-stop) — intense inward-rushing anime speedlines & vignette tension
-        if (phase == 2) {
-            vec2 o = p - FOCUS;
-            float lines = manga_speedlines(p, 56.0, 5.0, 0.34);
-            col = mix(col, vec3(1.0, 0.98, 0.90), 0.42 * lines);
-            col *= 1.0 - 0.36 * smoothstep(0.44, 1.15, length(o));
+        if (beat.y > 0.5 && beat.y < 1.5) {
+            // The impact frame. Bright parts of a fighter become paper, dark parts become ink.
+            float flip = mod(beat.z, 2.0), seed = 1.0 + beat.z * 7.0;
+            float light = dot(tint, vec3(0.30, 0.59, 0.11));
+            float body = 1.0 - smoothstep(0.42, 0.46, light);
+            // An edge of paper keeps the two figures apart from the lines behind them.
+            float rim = 0.0;
+            for (int i = 0; i < 12; i++) {
+                float a = float(i) * 0.5236;
+                rim = max(rim, ink(at + vec2(cos(a), sin(a) * 1.6) * 0.0065));
+            }
+            float lines = max(wedges(still, 46.0, seed, 0.16, 0.46), wedges(still, 120.0, seed + 19.0, 0.34, 0.36));
+            float dark = lines;
+            float ring = abs(length(still) - (0.27 + 0.05 * flip) - 0.012 * noise(way * 9.0 + seed));
+            dark = max(dark, smoothstep(0.013, 0.009, ring));
+            dark = mix(dark, 0.0, smoothstep(0.3, 0.7, rim));
+            dark = mix(dark, body, smoothstep(0.45, 0.55, who.a));
+            float spike = 0.05 + 0.17 * pow(abs(cos(way * 5.0 + beat.z)), 9.0) + 0.04 * hash(floor(way * 3.18 + beat.z));
+            dark = mix(dark, 1.0, smoothstep(0.004, -0.004, length(still) - spike - 0.02));
+            dark = mix(dark, 0.0, smoothstep(0.004, -0.004, length(still) - spike));
+            col = vec3(0.985, 0.975, 0.95) * abs(1.0 - dark - flip);
+            col = mix(col, vec3(0.03, 0.025, 0.05), step(col.g, 0.02));
         }
-
-        // Beat 1: High-Contrast Manga Impact Frame!
-        // Pure graphic black-and-white / inverted ink cut with razor-sharp radial manga speedlines & crackling sparks
-        if (phase == 1) {
-            float swap = mod(impact_no, 2.0);
-            vec3 paper = vec3(1.0 - swap);
-            vec3 ink = vec3(swap);
-
-            // Dense razor-sharp primary & fine secondary manga speedlines
-            float speed_main = manga_speedlines(p, 42.0, 1.0 + impact_no * 7.0, 0.08);
-            float speed_fine = manga_speedlines(p, 96.0, 19.0 + impact_no * 11.0, 0.22);
-            float lines = max(speed_main, speed_fine * 0.85);
-
-            // Stark graphic radial shockwave ring & jagged impact cracks around FOCUS
-            vec2 o = w - FOCUS;
-            float r = length(o);
-            float ang = atan(o.y, o.x);
-            float flash_star = 0.18 * (0.28 + 0.72 * pow(max(abs(cos(ang * 6.0 + impact_no * 0.5)), 0.0), 4.0));
-            float shock_ring = 1.0 - smoothstep(0.010, 0.014, abs(r - (0.24 + 0.06 * swap)));
-
-            vec3 flat_col = mix(paper, ink, lines);
-            flat_col = mix(flat_col, ink, shock_ring);
-
-            // Bold high-contrast anime silhouettes of the clashing spiky-haired fighters
-            float fig_a = max(a.a, b.a);
-            float fig_ink = a.a > 0.5 ? ink_a : ink_b;
-            // Solid dramatic silhouette with razor-white cel rims, flipped on odd frames!
-            vec3 fig_col = vec3(abs(fig_ink - swap));
-            col = mix(flat_col, fig_col, fig_a);
-
-            // Blazing contrast starburst core right at the fist-guard impact point
-            float core_mask = 1.0 - smoothstep(flash_star - aa, flash_star + aa, r);
-            float core_inner = 1.0 - smoothstep(flash_star * 0.55 - aa, flash_star * 0.55 + aa, r);
-            col = mix(col, ink, core_mask);
-            col = mix(col, paper, core_inner);
-
-            // Razor manga lightning bolts radiating out over the frame
-            float ml1 = spark_bolt(w, FOCUS, FOCUS + vec2(-0.34, -0.26), impact_no * 13.0 + 2.0, aa);
-            float ml2 = spark_bolt(w, FOCUS, FOCUS + vec2(0.32, 0.24), impact_no * 13.0 + 5.0, aa);
-            float ml3 = spark_bolt(w, FOCUS, FOCUS + vec2(0.28, -0.30), impact_no * 13.0 + 9.0, aa);
-            col = mix(col, paper, clamp(ml1 + ml2 + ml3, 0.0, 1.0));
-        }
-
-        color = vec4(clamp(col, 0.0, 1.0), 1.0);
+        color = vec4(col, 1.0);
     }
     """);
 
-struct Numbers { u_beat: float4, u_more: float4 }
+struct Numbers { beat: float4, more: float4, focus: float4 }
 
 var effect = gfx::Pipeline { 0 };
+var arena = gfx::Texture { 0 };
+var fighters = gfx::Texture { 0 };
+var linear = gfx::Sampler { 0 };
 var built = false;
 
-fn smooth01(x: f64) -> f64 { let c = clamp(x, 0.0, 1.0); return c * c * (3 - 2 * c); }
+fn ramp(t: f64, from: f64, to: f64) -> f64 { let c = clamp((t - from) / (to - from), 0.0, 1.0); return c * c * (3 - 2 * c); }
+
+fn paint_arena(t: f64) {
+    draw_image("bg/monolith.webp", -8, -10, 176, 116);
+    grad_rect(0, 0, W, 60, "rgba(70,28,120,0.62)", "rgba(255,108,60,0.28)");
+    grad_rect(0, 60, W, 40, "rgba(255,108,60,0.28)", "rgba(40,12,62,0.66)");
+    // Gravel lifts off the ground as the punch is charged.
+    let pull = ramp(t, 0.1, 1.1) * (1 - ramp(t, 1.5, 2.6));
+    for i in 26 {
+        let k = scenic_seed(i);
+        let x = 4 + scenic_seed(i + 40) * 152;
+        let up = pull * (10 + 46 * k) + 1.5 * sin(t * 3 + i);
+        let s = 0.8 + 2.2 * scenic_seed(i + 80);
+        opacity(min(1.0, pull * 2));
+        save();
+        translate(x, 88 - up);
+        rotate(i + t * (k - 0.5) * 3);
+        quad(-s, -s * 0.5, s * 0.6, -s, s, s * 0.5, -s * 0.5, s * 0.9, "#4a2f52");
+        quad(-s, -s * 0.5, s * 0.6, -s, s * 0.4, 0, -s * 0.5, 0, "#e79a78");
+        restore();
+    }
+    opacity(1);
+}
+
+fn paint_cast(t: f64) {
+    let since = t - HIT;
+    let idle = (t * 9) as i64 % 8;
+    // Wind up, lunge and hold the punch out, then recover.
+    let lunge = ramp(t, 0.92, HIT);
+    let back = ramp(t, 2.5, 3.5);
+    var punch = idle;
+    if t > 0.45 && t < HIT { punch = 8 + min(6.0, (t - 0.45) / (HIT - 0.45) * 7) as i64; }
+    if since >= 0 { punch = 15 + min(3.0, since * 6) as i64; }
+    if since > 1.0 { punch = 19 + min(6.0, (since - 1.0) * 14) as i64; }
+    if since > 1.6 { punch = idle; }
+    // The other fighter is carried off in an arc, spinning, and comes back on guard for the next round.
+    let away = max(since, 0.0);
+    let gone = 58 * (1 - exp(-away * 1.5)) + 26 * away;
+    let returning = ramp(t, 3.55, 4.2);
+    let flying = since >= 0 && returning == 0;
+    let hurt = if since < 0 { idle } else { 26 + min(9.0, since * 11) as i64 };
+    let x = if flying { 108 + gone } else if since > 0 { 172 - 64 * returning } else { 108.0 };
+    let hop = if flying { max(0.0, 92 * away - 62 * away * away) } else { 0.0 };
+    save();
+    if flying {
+        translate(x, FEET - 34 - hop);
+        rotate(min(1.35, away * 2.1));
+        translate(-x, -(FEET - 34 - hop));
+    }
+    draw_frame("motion/sable.webp", hurt % 8, hurt / 8, 8, 5, x - 120 * 0.62, FEET - hop - 154 * 0.62, 208 * 0.62, 160 * 0.62, true);
+    restore();
+    let left = 30 + 9 * lunge * (1 - back) - 6 * ramp(t, 0.3, 0.9) * (1 - lunge);
+    draw_frame("motion/rook.webp", punch % 8, punch / 8, 8, 5, left - 88 * 0.62, FEET - 154 * 0.62, 208 * 0.62, 160 * 0.62, false);
+}
 
 // One chip in the row that names the current beat.
 fn chip(x: f64, name: const u8[:], lit: bool) {
-    round_rect(x, 90.5, 32, 7.5, 2.0, if lit { SUN } else { "rgba(8,8,20,0.78)" });
-    box(x, 90.5, 32, 7.5, if lit { "#fff6c2" } else { "rgba(141,147,184,0.35)" });
-    label(name, x + 16, 92.2, if lit { INK } else { "#a5accf" }, 4.4, 1.0);
+    round_rect(x, 91.2, 29, 6.6, 3.3, if lit { SUN } else { "rgba(14,8,30,0.72)" });
+    label(name, x + 14.5, 92.6, if lit { INK } else { "#cfc6e8" }, 4, 1.0);
 }
 
 export "impact-frame" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     if !gpu_ready() { return; }
     if !built {
-        effect = screen_shader(FIGHT);
+        effect = screen_shader(FINISH);
+        arena = gfx::texture2d(960, 600);
+        fighters = gfx::texture2d(960, 600);
+        linear = gfx::sampler(gfx::LINEAR, gfx::CLAMP);
         built = true;
     }
     let finish = toggle("finish");
@@ -511,43 +219,59 @@ export "impact-frame" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool)
     let held = if finish { frames * FRAME + FREEZE } else { 0.0 };
     // The whole show is a pure function of the clock, so scrubbing works.
     let t = time % (LOOP + held);
+    let into = t - HIT;
     var game = t;
     var beat = 0.0;
     var number = 0.0;
     var zoom = 1.0;
+    var hold = 0.0;
     var shake_x = 0.0;
     var shake_y = 0.0;
-    if finish && t >= HIT {
-        let into = t - HIT;
+    if finish && into >= 0 {
         let impact = frames * FRAME;
         if into < impact {
             game = HIT;
             beat = 1.0;
             number = floor(into / FRAME);
         } else if into < held {
-            let freeze = (into - impact) / FREEZE;
             game = HIT;
             beat = 2.0;
-            zoom = 1.0 + 0.12 * freeze;
-            shake_x = 0.003 * sin(t * 120);
+            hold = (into - impact) / FREEZE;
+            zoom = 1.0 + 0.14 * hold;
         } else {
             let after = into - held;
             game = t - held;
             beat = 3.0;
             // Punch in quickly, then ease back out.
-            zoom = if after < 0.12 { 1.12 + 0.38 * smooth01(after / 0.12) } else { 1.0 + 0.5 * exp(-(after - 0.12) * 3.0) };
-            shake_x = 0.012 * sin(after * 90) * exp(-after * 9);
-            shake_y = 0.009 * cos(after * 77) * exp(-after * 9);
+            zoom = if after < 0.12 { 1.14 + 0.46 * ramp(after, 0.0, 0.12) } else { 1.0 + 0.6 * exp(-(after - 0.12) * 2.6) };
+            shake_x = 0.016 * sin(after * 90) * exp(-after * 7);
+            shake_y = 0.012 * cos(after * 77) * exp(-after * 7);
         }
     }
-    let age = if t >= HIT { t - HIT } else { -1.0 };
-    fill_screen(effect, Numbers {
+    buffer_start(960, 600, 6);
+    paint_arena(game);
+    buffer_end();
+    gpu_upload_buffer(arena.id);
+    buffer_start(960, 600, 6);
+    paint_cast(game);
+    buffer_end();
+    gpu_upload_buffer(fighters.id);
+
+    gfx::begin_screen(float4 { 0.0, 0.0, 0.0, 1.0 });
+    gfx::bind(effect);
+    gfx::bind_texture(gfx::FRAGMENT, 0, arena, linear);
+    gfx::bind_texture(gfx::FRAGMENT, 1, fighters, linear);
+    gfx::uniforms(gfx::FRAGMENT, 0, Numbers {
         float4 { game as f32, beat as f32, number as f32, zoom as f32 },
-        float4 { age as f32, shake_x as f32, if finish { 1.0 } else { 0.0 }, shake_y as f32 },
+        float4 { into as f32, shake_x as f32, shake_y as f32, hold as f32 },
+        float4 { (HIT_X / 100) as f32, (HIT_Y / 100) as f32, (if into >= 0 { game - HIT } else { -1.0 }) as f32, if finish { 1.0 } else { 0.0 } },
     });
+    gfx::draw(3);
+    gfx::end_pass();
+    gpu_present();
     if finish {
-        chip(30, "impact", beat == 1.0);
-        chip(64, "freeze", beat == 2.0);
-        chip(98, "zoom", beat == 3.0 && t - HIT - held < 1.0);
+        chip(33, "impact", beat == 1.0);
+        chip(65.5, "freeze", beat == 2.0);
+        chip(98, "zoom", beat == 3.0 && into - held < 1.0);
     }
 }

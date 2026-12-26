@@ -3,6 +3,9 @@ import stage;
 import kit;
 import std;
 import math;
+import vec;
+import gfx;
+import sculpt;
 
 // Six spitters circle the player and take turns to shoot. The bright rectangle is the camera.
 // With mercy on, a spitter outside it charges its next shot slowly, so the player is rarely
@@ -14,7 +17,6 @@ let HALF_H = 24.0;
 let SPEED = 34.0;
 let RELOAD = 1.7;       // seconds of charge before a spitter fires
 let SHOT_SPEED = 42.0;
-let FOES = 6;
 
 // Each spitter has a seat on a slow circle around the player: starting angle, spin, distance.
 let PHASE = [0.0, 1.05, 2.1, 3.15, 4.2, 5.25];
@@ -107,66 +109,174 @@ fn step(ctrl: Pad, mercy: bool, rate: f64) {
     }
 }
 
-fn crypt(t: f64) {
-    scene3(t,0,asin(0.8),1,"#162238","#24354a",80,62.5,0,100000);
-    shape3(BLOCK,80,60,-2,179,140,3,"#171830");
-    for i in 160 {
-        let x = i%16*10+5;
-        let y = (i/16)*12.5+6.25;
-        let c = if scenic_seed(i) > 0.6 { "#3b5358" } else { "#31464a" };
-        shape3(BLOCK,x,y,-0.5,9.85,12.35,1,c,GRAIN);
-        if scenic_seed(i+230) > 0.76 {
-            shape3(ROCK,x+3,y+4,0.1,3,4,0.7,"#467052");
-            shape3(ROCK,x+1,y+3,0.1,1.8,2,1.5,"#5e7674");
+// An overgrown temple court, seen from above. The floor is the picture, so the camera rectangle lies on it.
+let COURT = embed_shader("frag", sculpt::HEAD, """
+    layout(set = 3, binding = 0) uniform Numbers {
+        vec4 u_me;       // x, z, heading, stride
+        vec4 u_state;    // time, running, hurt, slow charging on
+        vec4 u_camera;   // middle x and z, half width, half depth
+        vec4 u_foe[6];   // x, z, heading, charge (2 more while it spits)
+    };
+    const vec3 EYE = vec3(0.0, 13.0, -6.6);
+    """, sculpt::TOOLS, sculpt::PEOPLE, """
+    // 1 floor, 2 stone, 3 fire, 4 leaves, 5 hide, 6 horn, 7 eye, 8 spit; 10 up the hero.
+    vec2 scene(vec3 p) {
+        float bump = 0.05 * vnoise(p.xz * 1.1);
+        vec2 q2 = p.xz * 0.8;
+        q2.x += 0.5 * mod(floor(q2.y), 2.0);
+        vec2 f = abs(fract(q2) - 0.5);
+        vec2 hit = vec2(p.y + 0.035 * smoothstep(0.44, 0.49, max(f.x, f.y)) - 0.05 * hash21(floor(q2)) * smoothstep(0.49, 0.42, max(f.x, f.y)), 1.0);
+        vec3 q = vec3(abs(p.x), p.y, p.z);
+        // Low broken walls round the court with braziers on them.
+        vec3 c = vec3(q.x - 8.1, p.y - 0.35, mod(p.z + 0.62, 1.24) - 0.62);
+        float h = 0.45 + 0.35 * hash11(floor((p.z + 0.62) / 1.24) + 7.0);
+        near(hit, box(c, vec3(0.45, h, 0.59), 0.08), 2.0);
+        c = vec3(mod(p.x + 0.7, 1.4) - 0.7, p.y - 0.3, p.z - 5.15);
+        h = 0.55 + 0.5 * hash11(floor((p.x + 0.7) / 1.4) + 31.0);
+        near(hit, box(c, vec3(0.67, h, 0.4), 0.08), 2.0);
+        c = vec3(q.x - 7.35, p.y, abs(p.z - 0.2) - 3.1);
+        near(hit, can(c - vec3(0.0, 0.42, 0.0), 0.30, 0.42, 0.05), 2.0);
+        near(hit, can(c - vec3(0.0, 0.92, 0.0), 0.42, 0.13, 0.05), 2.0);
+        float t = u_state.x * 8.0 + p.x * 3.0 + p.z;
+        vec3 fire = c - vec3(0.05 * sin(t + c.y * 7.0), 1.05, 0.05 * cos(t * 0.9 + c.y * 8.0));
+        near(hit, blend(egg(fire, vec3(0.30, 0.13, 0.30)), egg(fire - vec3(0.0, 0.22, 0.0), vec3(0.17, 0.32 + 0.04 * sin(t), 0.17)), 0.15) * 0.8, 3.0);
+        // Ivy creeps in over the corners.
+        c = vec3(q.x - 7.9, p.y - 0.4, abs(p.z) - 5.0);
+        float d = length(c * vec3(0.55, 1.0, 0.75)) - 0.95;
+        if (d < 0.4) d += 0.16 * sin(p.x * 8.0) * sin(p.y * 9.0 + 1.0) * sin(p.z * 8.5) + 0.05 * sin(p.x * 21.0) * sin(p.z * 23.0);
+        near(hit, d * 0.6, 4.0);
+        for (int i = 0; i < 6; i++) {
+            q = p - vec3(u_foe[i].x, 0.0, u_foe[i].y);
+            d = length(q - vec3(0.0, 0.55, 0.0)) - 1.0;
+            if (d > 0.25) { near(hit, d, 5.0); continue; }
+            q.xz = turn(u_foe[i].z) * q.xz;
+            float beat = u_state.x * 6.0 + float(i) * 1.9, charge = min(u_foe[i].w, 1.0);
+            float lift = 0.62 + 0.04 * sin(beat);
+            vec3 b = q - vec3(-0.04, lift, 0.0);
+            d = egg(b, vec3(0.43, 0.38, 0.42));
+            // Six legs, walking in two sets of three.
+            float a = atan(q.z, q.x), id = floor(a / 1.0471976 + 0.5);
+            float al = a - id * 1.0471976;
+            vec3 l = vec3(length(q.xz) * cos(al), q.y, length(q.xz) * sin(al));
+            float up = 0.10 * max(sin(beat * 1.5 + id * 3.1415927), 0.0);
+            d = blend(d, min(limb(l, vec3(0.28, lift - 0.05, 0.0), vec3(0.62, 0.52 + up, 0.0), 0.10, 0.065), limb(l, vec3(0.62, 0.52 + up, 0.0), vec3(0.76, 0.02 + up, 0.0), 0.065, 0.02)), 0.07);
+            // The snout blows up as it charges.
+            d = blend(d, egg(b - vec3(0.36, -0.10, 0.0), vec3(0.16 + 0.04 * charge, 0.13 + 0.06 * charge, 0.15 + 0.06 * charge)), 0.08);
+            near(hit, d * 0.85, 5.0);
+            vec3 m = vec3(b.x, b.y, abs(b.z));
+            near(hit, limb(m, vec3(0.02, 0.28, 0.24), vec3(-0.16, 0.58, 0.40), 0.085, 0.012), 6.0);
+            near(hit, limb(m, vec3(-0.28, 0.24, 0.0), vec3(-0.50, 0.42, 0.0), 0.07, 0.01), 6.0);
+            near(hit, length(b - vec3(0.20, 0.22, 0.0)) - 0.205, 7.0);
+            near(hit, length(b - vec3(0.50, -0.09, 0.0)) - 0.03 - 0.12 * charge, 8.0);
         }
+        q = p - vec3(u_me.x, 0.0, u_me.y);
+        q.xz = turn(u_me.z) * q.xz;
+        person(hit, q, u_me.w, u_state.y, true, 10.0);
+        near(hit, limb(q, vec3(-0.24, 1.42, -0.16), vec3(-0.34, 0.72, 0.20), 0.03, 0.03), 16.0);
+        return hit;
     }
-    for j in 2 {
-        hoop3(80,60,0.12,35+3*j,0.39,"#938059");
-        for i in 10 {
-            let x = 8+16*i;
-            shape3(BLOCK,x,3+j*117,3,15.8,6,6,"#262944");
-            shape3(BLOCK,x,3+j*117,6,14,5,1.5,"#55526b");
+    """, sculpt::RAYS, """
+    vec3 paint_of(float kind, vec3 p, out float glow) {
+        glow = 0.0;
+        if (kind < 2.5) {
+            vec2 q = p.xz * 0.8;
+            q.x += 0.5 * mod(floor(q.y), 2.0);
+            vec2 f = abs(fract(q) - 0.5);
+            vec3 slab = mix(vec3(0.20, 0.23, 0.24), vec3(0.38, 0.38, 0.34), kind < 1.5 ? hash21(floor(q) + 5.0) : 0.6) * (0.6 + 0.65 * fbm(p.xz * 2.4 + p.y));
+            // Moss lives in the joints and spreads from there.
+            float moss = smoothstep(0.42, 0.66, fbm(p.xz * 1.3 + 3.0) + 0.42 * smoothstep(0.36, 0.5, max(f.x, f.y)) * step(kind, 1.5) + 0.12 * step(1.5, kind));
+            slab = mix(slab, mix(vec3(0.05, 0.10, 0.05), vec3(0.16, 0.23, 0.09), vnoise(p.xz * 13.0)), moss);
+            // A ring of old gold in the middle of the court.
+            float r = length(p.xz - vec2(0.0, 0.1)), a = atan(p.z - 0.1, p.x);
+            if (kind < 1.5 && (abs(r - 3.6) < 0.055 || abs(r - 3.95) < 0.03 || abs(r - 3.77) < 0.07 && fract(a * 7.0) < 0.5)) slab = mix(slab, vec3(0.62, 0.42, 0.14), 0.8 - 0.6 * moss);
+            return slab;
         }
-        for i in 4 {
-            let x = 4+152*j;
-            let y = 16+26*i;
-            shape3(HEX,x,y,4,9,10,8,"#3b3557");
-            shape3(HEX,x,y,8,7,8,1,"#f4741d",NEON);
-            if i%2 == 0 { light3(x,y,10,26); }
+        if (kind < 4.5) return mix(vec3(0.04, 0.14, 0.04), vec3(0.20, 0.40, 0.08), vnoise(p.xz * 7.0 + p.y * 5.0));
+        if (kind < 8.5) {
+            // Work out which beast this is, to know where its eye points and how full it is.
+            int who = 0;
+            float best = 1e5;
+            for (int i = 0; i < 6; i++) { float r = length(p.xz - u_foe[i].xy); if (r < best) { best = r; who = i; } }
+            vec3 q = p - vec3(u_foe[who].x, 0.0, u_foe[who].y);
+            q.xz = turn(u_foe[who].z) * q.xz;
+            float beat = u_state.x * 6.0 + float(who) * 1.9, charge = min(u_foe[who].w, 1.0);
+            q -= vec3(-0.04, 0.62 + 0.04 * sin(beat), 0.0);
+            if (kind < 5.5) return mix(vec3(0.26, 0.05, 0.42), vec3(0.62, 0.16, 0.58), smoothstep(0.1, 0.5, q.x + 0.4 * vnoise(q.xz * 9.0 + q.y * 7.0))) * (sin(length(q.xz) * 26.0) > 0.72 && q.y > 0.1 ? 1.7 : 1.0);
+            if (kind < 6.5) return vec3(0.84, 0.74, 0.55);
+            if (kind < 7.5) {
+                vec3 e = normalize(q - vec3(0.20, 0.22, 0.0));
+                float away = acos(clamp(dot(e, normalize(vec3(0.80, 0.56, 0.0))), -1.0, 1.0));
+                if (away < 0.24) return vec3(0.01);
+                if (away < 0.52) return vec3(1.0, 0.62, 0.05);
+                return vec3(0.95, 0.92, 0.84);
+            }
+            glow = 0.4 + 2.6 * charge * charge;
+            return vec3(1.0, 0.42, 0.08);
         }
+        float k = kind - 10.0;
+        if (k > 5.5) return vec3(0.60, 0.62, 0.68);
+        if (k < 0.5) return vec3(0.74, 0.70, 0.58);
+        if (k < 1.5) return vec3(0.86, 0.58, 0.42);
+        if (k < 2.5) return vec3(0.28, 0.15, 0.07);
+        if (k < 3.5) return vec3(0.18, 0.17, 0.22);
+        return vec3(0.03, 0.30, 0.68);
     }
-    for e,i in w.foes {
-        let pulse = min(e.charge/RELOAD,1.0);
-        let a = atan2((w.y-e.y)*1.25,w.x-e.x);
-        push3(e.x,e.y*1.25+4,0,a);
-        for j in 6 {
-            let b = j*PI/3;
-            let r = 5+sin(t*9+j*3.0);
-            rod3(0,0,4,r*cos(b),r*sin(b),1,1.1,"#5d2785");
-            shape3(BALL,r*cos(b),r*sin(b),1,2.1,2.1,2,"#bf60c6");
+    void main() {
+        vec2 stage = uv * vec2(160.0, 100.0);
+        vec3 ground = vec3((stage.x - 80.0) * 0.1, 0.0, (50.0 - stage.y) * 0.1);
+        vec3 o = EYE, d = normalize(ground - EYE);
+        vec2 hit = march(o, d, 9.0, 26.0, 100);
+        vec3 p = o + d * hit.x, n = facing(p, 0.004), col;
+        if (hit.y > 2.5 && hit.y < 3.5) col = mix(vec3(6.0, 1.5, 0.2), vec3(9.0, 6.0, 2.2), max(dot(n, -d), 0.0));
+        else {
+            float glow;
+            vec3 paint = paint_of(hit.y, p, glow);
+            float ao = corners(p, n, 0.10);
+            vec3 moon = normalize(vec3(-0.48, 0.80, 0.30));
+            vec3 lit = vec3(0.62, 0.86, 1.05) * 0.95 * max(dot(n, moon), 0.0) * (dot(n, moon) > 0.0 ? shadow(p + n * 0.02, moon, 4.0, 8.0) : 0.0);
+            lit += vec3(0.12, 0.18, 0.24) * ao * (0.75 + 0.25 * n.y);
+            for (int i = 0; i < 4; i++) {
+                vec3 way = vec3(i < 2 ? -7.35 : 7.35, 1.45, i == 0 || i == 2 ? -2.9 : 3.3) - p;
+                float far = dot(way, way);
+                lit += vec3(1.0, 0.45, 0.13) * 5.5 * ao * (0.25 + 0.75 * max(dot(n, normalize(way)), 0.0)) / (0.8 + far) * (1.0 + 0.1 * sin(u_state.x * 11.0 + float(i) * 2.0));
+            }
+            for (int i = 0; i < 6; i++) {
+                vec3 way = vec3(u_foe[i].x, 0.6, u_foe[i].y) - p;
+                lit += vec3(1.0, 0.40, 0.08) * min(u_foe[i].w, 1.0) * 0.45 * ao / (0.35 + dot(way, way));
+            }
+            col = paint * lit + paint * glow;
+            col += vec3(0.6, 0.8, 1.0) * shine(n, -d, moon, 0.4) * (hit.y > 4.5 ? 0.25 : 0.06);
+            if (hit.y > 9.0) {
+                col += vec3(0.10, 0.30, 0.55) * pow(1.0 - max(dot(n, -d), 0.0), 2.5);
+                col = mix(col, vec3(1.6, 0.10, 0.05), 0.65 * u_state.z);
+            }
         }
-        let z = 6+0.9*sin(i+t*6);
-        shape3(BALL,0,0,z,9,10,8,"#a046e5");
-        shape3(BALL,2,0,z+2,7,7,6,"#241432");
-        shape3(BALL,3.8,0,z+3,4,4,4,"#ffe489",NEON);
-        shape3(BALL,4.9,0,z+4,2,1.4,2.6,"#3c1330");
-        for j in 2 {
-            shape3(CONE,-2,3*(2*j-1),z+4,3,3,6,"#ecd5ac",0,0,-0.42);
-        }
-        let size = 1+4*pulse;
-        shape3(BALL,5.5,0,z-1,size,size,size,"#ff983d",NEON);
-        pop3();
+        // Whatever lies outside the camera is what the player cannot see: cold, dark and grey.
+        vec2 off = abs(ground.xz - u_camera.xy) - u_camera.zw;
+        float outside = smoothstep(-0.02, 0.04, max(off.x, off.y)) * (hit.y > 2.5 && hit.y < 3.5 ? 0.3 : 1.0);
+        float grey = dot(col, vec3(0.3, 0.59, 0.11));
+        col = mix(col, mix(vec3(grey), col, 0.45) * vec3(0.30, 0.36, 0.50), outside);
+        col = film(vivid(col * 1.2, 1.1));
+        color = vec4(col + (hash21(gl_FragCoord.xy) - 0.5) / 255.0, 1.0);
     }
-    push3(w.x,w.y*1.25+4,0,w.face,0,0,0.99);
-    scout3(w.stride,"#1774da",if w.hurt > 0 { "#ff5443" } else { "#5de5ff" },false);
-    pop3();
-    finish3();
-    for j in 2 {
-        for i in 4 { fire_frame(4+j*152,3+i*20.8,13,t*11+i,false); }
-    }
+    """);
+
+struct Numbers { u_me: float4, u_state: float4, u_camera: float4, u_foe: float4[6] }
+var effect = gfx::Pipeline { 0 };
+var was_x = 80.0;
+var was_y = 50.0;
+var running = 0.0;
+
+fn up(x: f64, y: f64, h: f64) -> sculpt::Spot { sculpt::lifted(13.0, -6.6, x, y, h) }
+
+fn corner(x: f64, y: f64, dx: f64, dy: f64) {
+    line_w(x, y, x + dx, y, "#ffffff", 1.1);
+    line_w(x, y, x, y + dy, "#ffffff", 1.1);
 }
 
 export "offscreen-mercy" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
+    if !gpu_ready() { return; }
+    if effect.id == 0 { effect = screen_shader(COURT); }
     let mercy = toggle("mercy");
     let rate = number_control("rate", 0.05);
     let steps, reset = advance(time, dt, LOOP);
@@ -175,41 +285,69 @@ export "offscreen-mercy" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bo
         step(tick(replay()), mercy, rate);
     }
 
-    crypt(sim_time());
+    if steps > 0 && !reset { running = min(0.95, hypot(w.x - was_x, w.y - was_y) / (steps * STEP) / 15.0); }
+    was_x = w.x;
+    was_y = w.y;
     let cx, cy = camera();
-    // Shots and spitters, with the charge of each spitter drawn under it.
+    var foes = [float4 { 0.0, 0.0, 0.0, 0.0 }; 6];
+    for e, i in w.foes {
+        foes[i] = float4 { ((e.x - 80) * 0.1) as f32, ((50 - e.y) * 0.1) as f32, (0 - atan2(w.y - e.y, w.x - e.x)) as f32, clamp(e.charge / RELOAD, 0, 1) as f32 };
+    }
+    fill_screen_smooth(effect, Numbers {
+        float4 { ((w.x - 80) * 0.1) as f32, ((50 - w.y) * 0.1) as f32, (0 - w.face) as f32, (w.stride * 0.8) as f32 },
+        float4 { sim_time() as f32, running as f32, (w.hurt / 0.35) as f32, 0.0 },
+        float4 { ((cx - 80) * 0.1) as f32, ((50 - cy) * 0.1) as f32, (HALF_W * 0.1) as f32, (HALF_H * 0.1) as f32 },
+        foes,
+    });
+
+    // Shots fly at chest height. Gold ones were fired in sight, red ones from outside it.
+    additive(true);
     for s in w.shots {
         if s.life <= 0 { continue; }
-        line_w(s.x,s.y,s.x-s.vx*0.13,s.y-s.vy*0.13,if s.unseen { RED } else { GOLD },1.2);
-        ell(s.x, s.y, 2.0, 2.0, if s.unseen { RED } else { GOLD });
-        ell(s.x, s.y, 0.9, 0.9, WHITE);
+        let a = up(s.x, s.y, 0.75);
+        for k in 7 {
+            let b = up(s.x - s.vx * 0.022 * k, s.y - s.vy * 0.022 * k, 0.75);
+            opacity(0.5 * (1 - k / 7.0));
+            radial_glow(b.x, b.y, 3.2 - 0.3 * k, if s.unseen { "rgba(255,60,50,0.9)" } else { "rgba(255,176,50,0.9)" }, "rgba(0,0,0,0)");
+        }
+        opacity(1);
+        radial_glow(a.x, a.y, 4.6, if s.unseen { "rgba(255,70,60,0.95)" } else { "rgba(255,190,70,0.95)" }, "rgba(0,0,0,0)");
+        ell(a.x, a.y, 1.15, 1.15, "#fff6dc");
     }
+    additive(false);
+    // How far along each beast is with its next shot.
     for e in w.foes {
-        let hidden = !on_screen(e.x, e.y);
-        let slow = hidden && mercy;
-        if e.flash > 0 { ring(e.x, e.y, 6 + 10 * (0.3 - e.flash), WHITE); }
-
-        rect(e.x - 5, e.y + 6, 10, 1.6, "rgba(14,15,38,0.8)");
-        rect(e.x - 5, e.y + 6, 10 * min(e.charge / RELOAD, 1.0), 1.6, if slow { MINT } else { GOLD });
+        let slow = mercy && !on_screen(e.x, e.y);
+        let a = up(e.x, e.y, 1.35);
+        let ax = clamp(a.x, 7.0, 153.0);
+        round_rect(ax - 5.5, a.y - 1.4, 11, 2.2, 1.1, "rgba(8,10,22,0.8)");
+        let k = min(e.charge / RELOAD, 1.0);
+        if k > 0.05 { round_rect(ax - 5, a.y - 0.9, 10 * k, 1.2, 0.6, if slow { MINT } else { GOLD }); }
+        if slow { label("Z", ax + 7.5, a.y - 3.2, MINT, 3.4, 1); }
     }
-    if w.hurt > 0 { ring(w.x, w.y, 6 + 14 * (0.35 - w.hurt), RED); }
+    if w.hurt > 0 { ring_w(w.x, w.y, 6 + 14 * (0.35 - w.hurt), RED, 1.0); }
 
-    // Everything outside the camera is what the player cannot see.
-    let dim = "rgba(5,6,20,0.49)";
-    rect(0, 0, 160, cy - HALF_H, dim);
-    rect(0, cy + HALF_H, 160, 100 - cy - HALF_H, dim);
-    rect(0, cy - HALF_H, cx - HALF_W, 2 * HALF_H, dim);
-    rect(cx + HALF_W, cy - HALF_H, 160 - cx - HALF_W, 2 * HALF_H, dim);
-    box(cx - HALF_W, cy - HALF_H, 2 * HALF_W, 2 * HALF_H, WHITE);
-    label("CAMERA", cx - HALF_W + 2, cy - HALF_H + 2, WHITE, 3.5);
+    // The camera, drawn like a viewfinder.
+    let l = cx - HALF_W;
+    let r = cx + HALF_W;
+    let t = cy - HALF_H;
+    let b = cy + HALF_H;
+    opacity(0.35);
+    box(l, t, 2 * HALF_W, 2 * HALF_H, WHITE);
+    opacity(1);
+    corner(l, t, 7, 7);
+    corner(r, t, -7, 7);
+    corner(l, b, 7, -7);
+    corner(r, b, -7, -7);
+    label("WHAT YOU SEE", l + 2.5, t + 2.5, WHITE, 3.2);
 
     // Hits taken, split by whether the shooter was on screen when it fired.
-    rect(3, 85, 76, 12, "rgba(14,15,38,0.88)");
-    ell(8, 91, 2, 2, GOLD);
-    label("HITS SEEN", 12, 88.5, "#c4c9ee", 4);
-    label_number(w.seen_hits, 0, 76, 88, GOLD, 5.5, 2);
-    rect(81, 85, 76, 12, "rgba(14,15,38,0.88)");
-    ell(86, 91, 2, 2, RED);
-    label("HITS FROM OFF SCREEN", 90, 88.5, "#c4c9ee", 4);
-    label_number(w.unseen_hits, 0, 154, 88, RED, 5.5, 2);
+    round_rect(4, 88, 62, 8.5, 2, "rgba(8,10,22,0.82)");
+    ell(9, 92.2, 1.7, 1.7, GOLD);
+    label("HITS SEEN COMING", 13, 90.6, "#e6e2cf", 3.4);
+    label_number(w.seen_hits, 0, 62, 89.7, GOLD, 5, 2);
+    round_rect(88, 88, 68, 8.5, 2, "rgba(8,10,22,0.82)");
+    ell(93, 92.2, 1.7, 1.7, RED);
+    label("HITS FROM OFF SCREEN", 97, 90.6, "#e6e2cf", 3.4);
+    label_number(w.unseen_hits, 0, 152, 89.7, RED, 5, 2);
 }

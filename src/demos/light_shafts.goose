@@ -4,175 +4,18 @@ import std;
 import math;
 import vec;
 import gfx;
+import sculpt;
 
-// LIMBO-style atmospheric monochrome forest rendered at 960x600 on the GPU.
-// Layered dark pine silhouettes, gnarled branches, misty clearing, a silhouetted boy
-// with tiny glowing eyes, and screen-space radial volumetric light shafts with occlusion.
-
-// The shafts ask the same question over and over: how much moonlight gets through here? The trees
-// and the boy are slow to work out, so answer it once for every spot, on a small picture. A shaft
-// then only has to read that picture along its way.
-let OPEN_FS = embed_shader("frag", """
-    #version 450
-    layout(location = 0) in vec2 uv;
-    layout(location = 0) out vec4 color;
-    layout(set = 3, binding = 0) uniform Numbers {
-        vec4 u_time;   // time, light x, light y, 24fps frame
-        vec4 u_ctl;    // length, strength, fog, grain
-    };
-
-    float hash12(vec2 p) {
-        vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-        p3 += dot(p3, p3.yzx + 33.33);
-        return fract((p3.x + p3.y) * p3.z);
-    }
-
-    float hash11(float p) {
-        p = fract(p * 0.1031);
-        p *= p + 33.33;
-        p *= p + p;
-        return fract(p);
-    }
-
-    float vnoise(vec2 p) {
-        vec2 i = floor(p);
-        vec2 f = fract(p);
-        vec2 u = f * f * (3.0 - 2.0 * f);
-        return mix(
-            mix(hash12(i), hash12(i + vec2(1.0, 0.0)), u.x),
-            mix(hash12(i + vec2(0.0, 1.0)), hash12(i + vec2(1.0, 1.0)), u.x),
-            u.y
-        );
-    }
-
-    float fbm(vec2 p) {
-        float v = 0.0;
-        float a = 0.5;
-        mat2 rot = mat2(0.8, 0.6, -0.6, 0.8);
-        for (int i = 0; i < 4; i++) {
-            v += a * vnoise(p);
-            p = rot * p * 2.03 + vec2(13.1, 7.7);
-            a *= 0.5;
-        }
-        return v;
-    }
-
-    // Distance to a tapered segment from a to b with radii ra..rb.
+let BOY = """
     float sd_taper(vec2 p, vec2 a, vec2 b, float ra, float rb) {
         vec2 pa = p - a;
         vec2 ba = b - a;
         float h = clamp(dot(pa, ba) / max(dot(ba, ba), 0.0001), 0.0, 1.0);
         return length(pa - ba * h) - mix(ra, rb, h);
     }
-
-    // Irregular bark wobble for tree trunks.
-    float trunk_sd(vec2 p, float bx, float w, float gnd, float lean, float seed) {
-        float h = clamp((gnd - p.y) / max(gnd + 8.0, 1.0), 0.0, 1.0);
-        float cx = bx + lean * h + 0.55 * sin(p.y * 0.11 + seed) + 0.25 * sin(p.y * 0.29 + seed * 2.3);
-        float halfw = w * mix(0.62, 0.34, h) * (1.0 + 0.12 * sin(p.y * 0.45 + seed * 4.1));
-        // Root flare near ground.
-        halfw += w * 0.28 * pow(max(1.0 - h * 5.0, 0.0), 2.0);
-        float dx = abs(p.x - cx) - halfw;
-        float dy = p.y - gnd - 2.0;
-        return max(dx, dy);
-    }
-
-    // Ground contour helpers.
-    float far_gnd(float x) {
-        return 68.5 - 2.4 * sin(x * 0.025 + 0.4) - 1.2 * sin(x * 0.07 - 1.1);
-    }
-    float mid_gnd(float x) {
-        return 75.5 - 2.2 * sin(x * 0.032 - 0.5) + 1.1 * sin(x * 0.085 + 2.0);
-    }
     float near_gnd(float x) {
         return 85.2 - 1.4 * sin(x * 0.028 + 1.2) + 0.7 * sin(x * 0.09 - 0.4) + 0.25 * sin(x * 0.27);
     }
-
-    // Far forest layer SDF (< 0 means solid).
-    float sd_far(vec2 p) {
-        float d = far_gnd(p.x) - p.y;
-        float xs[7] = float[7](7.0, 30.0, 54.0, 79.0, 105.0, 129.0, 152.0);
-        for (int i = 0; i < 7; i++) {
-            float fi = float(i);
-            float bx = xs[i] + 2.0 * sin(fi * 2.3);
-            float ln = 2.4 * sin(fi * 1.7);
-            float g = far_gnd(bx);
-            d = min(d, trunk_sd(p, bx, 3.6 + 0.5 * sin(fi * 3.1), g, ln, fi * 5.7));
-            // High conifer boughs.
-            for (int b = 0; b < 2; b++) {
-                float by = 14.0 + fi * 3.2 + float(b) * 14.0;
-                float side = (mod(fi + float(b), 2.0) < 0.5) ? 1.0 : -1.0;
-                vec2 a = vec2(bx + ln * (1.0 - by / g), by);
-                vec2 e = a + vec2(side * (9.0 + 3.0 * sin(fi + float(b))), -4.5 + float(b) * 2.5);
-                d = min(d, sd_taper(p, a, e, 0.9, 0.2));
-            }
-        }
-        return d;
-    }
-
-    // Mid forest layer SDF (< 0 means solid).
-    float sd_mid(vec2 p) {
-        float d = mid_gnd(p.x) - p.y;
-        float xs[5] = float[5](18.0, 48.0, 88.0, 117.0, 141.0);
-        for (int i = 0; i < 5; i++) {
-            float fi = float(i);
-            float bx = xs[i];
-            float ln = 3.2 * sin(fi * 2.9 + 0.5);
-            float g = mid_gnd(bx);
-            float tw = 6.2 + 1.2 * sin(fi * 2.1);
-            d = min(d, trunk_sd(p, bx, tw, g, ln, fi * 9.3 + 2.0));
-            // Twisted branches.
-            float side = (mod(fi, 2.0) < 0.5) ? 1.0 : -1.0;
-            float by1 = 24.0 + 7.5 * mod(fi, 3.0);
-            vec2 a1 = vec2(bx + ln * (1.0 - by1 / g), by1);
-            vec2 m1 = a1 + vec2(side * 8.0, -3.5);
-            vec2 e1 = m1 + vec2(side * 7.5, -5.0);
-            d = min(d, sd_taper(p, a1, m1, 1.5, 0.85));
-            d = min(d, sd_taper(p, m1, e1, 0.85, 0.25));
-            // Secondary fork twig.
-            vec2 e2 = m1 + vec2(side * 5.0, 2.2);
-            d = min(d, sd_taper(p, m1, e2, 0.65, 0.18));
-        }
-        // Overhead tangled canopy silhouette along top edge.
-        float canopy = p.y - (4.5 + 3.5 * sin(p.x * 0.08 + 0.7) + 2.2 * sin(p.x * 0.21) + 1.2 * sin(p.x * 0.48));
-        d = min(d, canopy);
-        return d;
-    }
-
-    // Near foreground layer SDF (< 0 means solid).
-    float sd_near(vec2 p, float t) {
-        float g = near_gnd(p.x);
-        float d = g - p.y;
-        // Three dramatic foreground trunks.
-        d = min(d, trunk_sd(p, 5.0, 12.5, 102.0, -1.2, 1.1));
-        d = min(d, trunk_sd(p, 67.5, 8.2, 102.0, 1.8, 4.7));
-        d = min(d, trunk_sd(p, 152.0, 13.5, 102.0, 0.8, 8.3));
-        // Overhanging gnarled branches from hero mid-left trunk & right trunk.
-        d = min(d, sd_taper(p, vec2(68.2, 23.0), vec2(77.0, 17.5), 1.9, 1.0));
-        d = min(d, sd_taper(p, vec2(77.0, 17.5), vec2(86.0, 11.5), 1.0, 0.3));
-        d = min(d, sd_taper(p, vec2(74.5, 19.0), vec2(80.5, 22.0), 0.75, 0.2));
-        d = min(d, sd_taper(p, vec2(67.8, 39.0), vec2(59.0, 34.5), 1.5, 0.7));
-        d = min(d, sd_taper(p, vec2(59.0, 34.5), vec2(51.5, 30.5), 0.7, 0.22));
-        d = min(d, sd_taper(p, vec2(150.0, 18.0), vec2(137.0, 14.5), 2.3, 1.0));
-        d = min(d, sd_taper(p, vec2(137.0, 14.5), vec2(126.5, 11.0), 1.0, 0.28));
-        d = min(d, sd_taper(p, vec2(7.0, 26.0), vec2(18.0, 20.5), 2.0, 0.45));
-        // Swaying silhouetted grass tufts along the foreground path.
-        if (p.y > g - 9.0 && p.y < g + 2.0) {
-            float cell = floor(p.x / 2.2);
-            for (int k = -1; k <= 1; k++) {
-                float id = cell + float(k);
-                float gx = (id + 0.5) * 2.2 + (hash11(id * 3.7) - 0.5) * 1.4;
-                float gh = 2.0 + 4.8 * hash11(id * 7.1 + 1.3);
-                float sway = (hash11(id * 5.3 + 2.1) - 0.5) * 2.6 + 1.1 * sin(t * 1.4 + id * 0.9);
-                float gy = near_gnd(gx);
-                d = min(d, sd_taper(p, vec2(gx, gy + 0.5), vec2(gx + sway, gy - gh), 0.36, 0.05));
-            }
-        }
-        return d;
-    }
-
-    // LIMBO boy silhouette SDF (walking left to right across the foreground path).
-    // Returns vec2(body_sd, eye_glow).
     vec2 sd_boy(vec2 p, float t) {
         float bx = -14.0 + mod(t * 8.0, 190.0);
         float gy = near_gnd(bx) + 0.4;
@@ -224,239 +67,35 @@ let OPEN_FS = embed_shader("frag", """
         eye += 0.25 * exp(-de1 * de1 * 2.2) + 0.28 * exp(-de2 * de2 * 2.0);
         return vec2(d, clamp(eye, 0.0, 1.2));
     }
+    """;
 
-    // Fast occlusion transmittance at stage point q (0 = blocked, 1 = open bright sky).
-    float sky_open(vec2 q, float t) {
-        if (q.x < -5.0 || q.x > 165.0 || q.y < -5.0 || q.y > 105.0) return 0.0;
-        float o_near = smoothstep(-0.25, 0.35, sd_near(q, t));
-        if (o_near < 0.02) return 0.0;
-        float o_mid = smoothstep(-0.25, 0.4, sd_mid(q));
-        float o_far = smoothstep(-0.3, 0.5, sd_far(q));
-        float o_boy = smoothstep(-0.15, 0.25, sd_boy(q, t).x);
-        // Near & mid trunks block rays strongly; far trunks filter partially through haze.
-        return o_near * o_boy * (0.08 + 0.92 * o_mid) * (0.35 + 0.65 * o_far);
-    }
-
+// A black forest in front of a moonlit haze, after LIMBO. The trees are grown once, branch by branch,
+// into one picture that holds three layers: red for the far trees, green for the middle ones and blue
+// for the near ones. The shafts ask that picture, over and over, how much light gets through.
+let OPEN_FS = embed_shader("frag", sculpt::HEAD, """
+    layout(set = 2, binding = 0) uniform sampler2D forest;
+    layout(set = 3, binding = 0) uniform Numbers {
+        vec4 u_time;   // time, light x, light y, 24fps frame
+        vec4 u_ctl;    // length, strength, fog, grain
+    };
+    """, sculpt::TOOLS, BOY, """
     void main() {
-        color = vec4(vec3(sky_open(uv * vec2(160.0, 100.0), u_time.x)), 1.0);
+        vec2 p = uv * vec2(160.0, 100.0);
+        vec3 trees = texture(forest, uv).rgb;
+        // Near trees stop the light. Trees further off let some through, because there is haze in front of them.
+        float open_here = (1.0 - trees.b) * (1.0 - 0.92 * trees.g) * (1.0 - 0.60 * trees.r) * smoothstep(-0.15, 0.25, sd_boy(p, u_time.x).x);
+        color = vec4(vec3(open_here), 1.0);
     }
     """);
 
-let SHAFTS_FS = embed_shader("frag", """
-    #version 450
-    layout(location = 0) in vec2 uv;
-    layout(location = 0) out vec4 color;
+let SHAFTS_FS = embed_shader("frag", sculpt::HEAD, """
     layout(set = 2, binding = 0) uniform sampler2D open_sky;
+    layout(set = 2, binding = 1) uniform sampler2D forest;
     layout(set = 3, binding = 0) uniform Numbers {
         vec4 u_time;   // time, light x, light y, 24fps frame
         vec4 u_ctl;    // length, strength, fog, grain
     };
-
-    float hash12(vec2 p) {
-        vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-        p3 += dot(p3, p3.yzx + 33.33);
-        return fract((p3.x + p3.y) * p3.z);
-    }
-
-    float hash11(float p) {
-        p = fract(p * 0.1031);
-        p *= p + 33.33;
-        p *= p + p;
-        return fract(p);
-    }
-
-    float vnoise(vec2 p) {
-        vec2 i = floor(p);
-        vec2 f = fract(p);
-        vec2 u = f * f * (3.0 - 2.0 * f);
-        return mix(
-            mix(hash12(i), hash12(i + vec2(1.0, 0.0)), u.x),
-            mix(hash12(i + vec2(0.0, 1.0)), hash12(i + vec2(1.0, 1.0)), u.x),
-            u.y
-        );
-    }
-
-    float fbm(vec2 p) {
-        float v = 0.0;
-        float a = 0.5;
-        mat2 rot = mat2(0.8, 0.6, -0.6, 0.8);
-        for (int i = 0; i < 4; i++) {
-            v += a * vnoise(p);
-            p = rot * p * 2.03 + vec2(13.1, 7.7);
-            a *= 0.5;
-        }
-        return v;
-    }
-
-    // Distance to a tapered segment from a to b with radii ra..rb.
-    float sd_taper(vec2 p, vec2 a, vec2 b, float ra, float rb) {
-        vec2 pa = p - a;
-        vec2 ba = b - a;
-        float h = clamp(dot(pa, ba) / max(dot(ba, ba), 0.0001), 0.0, 1.0);
-        return length(pa - ba * h) - mix(ra, rb, h);
-    }
-
-    // Irregular bark wobble for tree trunks.
-    float trunk_sd(vec2 p, float bx, float w, float gnd, float lean, float seed) {
-        float h = clamp((gnd - p.y) / max(gnd + 8.0, 1.0), 0.0, 1.0);
-        float cx = bx + lean * h + 0.55 * sin(p.y * 0.11 + seed) + 0.25 * sin(p.y * 0.29 + seed * 2.3);
-        float halfw = w * mix(0.62, 0.34, h) * (1.0 + 0.12 * sin(p.y * 0.45 + seed * 4.1));
-        // Root flare near ground.
-        halfw += w * 0.28 * pow(max(1.0 - h * 5.0, 0.0), 2.0);
-        float dx = abs(p.x - cx) - halfw;
-        float dy = p.y - gnd - 2.0;
-        return max(dx, dy);
-    }
-
-    // Ground contour helpers.
-    float far_gnd(float x) {
-        return 68.5 - 2.4 * sin(x * 0.025 + 0.4) - 1.2 * sin(x * 0.07 - 1.1);
-    }
-    float mid_gnd(float x) {
-        return 75.5 - 2.2 * sin(x * 0.032 - 0.5) + 1.1 * sin(x * 0.085 + 2.0);
-    }
-    float near_gnd(float x) {
-        return 85.2 - 1.4 * sin(x * 0.028 + 1.2) + 0.7 * sin(x * 0.09 - 0.4) + 0.25 * sin(x * 0.27);
-    }
-
-    // Far forest layer SDF (< 0 means solid).
-    float sd_far(vec2 p) {
-        float d = far_gnd(p.x) - p.y;
-        float xs[7] = float[7](7.0, 30.0, 54.0, 79.0, 105.0, 129.0, 152.0);
-        for (int i = 0; i < 7; i++) {
-            float fi = float(i);
-            float bx = xs[i] + 2.0 * sin(fi * 2.3);
-            float ln = 2.4 * sin(fi * 1.7);
-            float g = far_gnd(bx);
-            d = min(d, trunk_sd(p, bx, 3.6 + 0.5 * sin(fi * 3.1), g, ln, fi * 5.7));
-            // High conifer boughs.
-            for (int b = 0; b < 2; b++) {
-                float by = 14.0 + fi * 3.2 + float(b) * 14.0;
-                float side = (mod(fi + float(b), 2.0) < 0.5) ? 1.0 : -1.0;
-                vec2 a = vec2(bx + ln * (1.0 - by / g), by);
-                vec2 e = a + vec2(side * (9.0 + 3.0 * sin(fi + float(b))), -4.5 + float(b) * 2.5);
-                d = min(d, sd_taper(p, a, e, 0.9, 0.2));
-            }
-        }
-        return d;
-    }
-
-    // Mid forest layer SDF (< 0 means solid).
-    float sd_mid(vec2 p) {
-        float d = mid_gnd(p.x) - p.y;
-        float xs[5] = float[5](18.0, 48.0, 88.0, 117.0, 141.0);
-        for (int i = 0; i < 5; i++) {
-            float fi = float(i);
-            float bx = xs[i];
-            float ln = 3.2 * sin(fi * 2.9 + 0.5);
-            float g = mid_gnd(bx);
-            float tw = 6.2 + 1.2 * sin(fi * 2.1);
-            d = min(d, trunk_sd(p, bx, tw, g, ln, fi * 9.3 + 2.0));
-            // Twisted branches.
-            float side = (mod(fi, 2.0) < 0.5) ? 1.0 : -1.0;
-            float by1 = 24.0 + 7.5 * mod(fi, 3.0);
-            vec2 a1 = vec2(bx + ln * (1.0 - by1 / g), by1);
-            vec2 m1 = a1 + vec2(side * 8.0, -3.5);
-            vec2 e1 = m1 + vec2(side * 7.5, -5.0);
-            d = min(d, sd_taper(p, a1, m1, 1.5, 0.85));
-            d = min(d, sd_taper(p, m1, e1, 0.85, 0.25));
-            // Secondary fork twig.
-            vec2 e2 = m1 + vec2(side * 5.0, 2.2);
-            d = min(d, sd_taper(p, m1, e2, 0.65, 0.18));
-        }
-        // Overhead tangled canopy silhouette along top edge.
-        float canopy = p.y - (4.5 + 3.5 * sin(p.x * 0.08 + 0.7) + 2.2 * sin(p.x * 0.21) + 1.2 * sin(p.x * 0.48));
-        d = min(d, canopy);
-        return d;
-    }
-
-    // Near foreground layer SDF (< 0 means solid).
-    float sd_near(vec2 p, float t) {
-        float g = near_gnd(p.x);
-        float d = g - p.y;
-        // Three dramatic foreground trunks.
-        d = min(d, trunk_sd(p, 5.0, 12.5, 102.0, -1.2, 1.1));
-        d = min(d, trunk_sd(p, 67.5, 8.2, 102.0, 1.8, 4.7));
-        d = min(d, trunk_sd(p, 152.0, 13.5, 102.0, 0.8, 8.3));
-        // Overhanging gnarled branches from hero mid-left trunk & right trunk.
-        d = min(d, sd_taper(p, vec2(68.2, 23.0), vec2(77.0, 17.5), 1.9, 1.0));
-        d = min(d, sd_taper(p, vec2(77.0, 17.5), vec2(86.0, 11.5), 1.0, 0.3));
-        d = min(d, sd_taper(p, vec2(74.5, 19.0), vec2(80.5, 22.0), 0.75, 0.2));
-        d = min(d, sd_taper(p, vec2(67.8, 39.0), vec2(59.0, 34.5), 1.5, 0.7));
-        d = min(d, sd_taper(p, vec2(59.0, 34.5), vec2(51.5, 30.5), 0.7, 0.22));
-        d = min(d, sd_taper(p, vec2(150.0, 18.0), vec2(137.0, 14.5), 2.3, 1.0));
-        d = min(d, sd_taper(p, vec2(137.0, 14.5), vec2(126.5, 11.0), 1.0, 0.28));
-        d = min(d, sd_taper(p, vec2(7.0, 26.0), vec2(18.0, 20.5), 2.0, 0.45));
-        // Swaying silhouetted grass tufts along the foreground path.
-        if (p.y > g - 9.0 && p.y < g + 2.0) {
-            float cell = floor(p.x / 2.2);
-            for (int k = -1; k <= 1; k++) {
-                float id = cell + float(k);
-                float gx = (id + 0.5) * 2.2 + (hash11(id * 3.7) - 0.5) * 1.4;
-                float gh = 2.0 + 4.8 * hash11(id * 7.1 + 1.3);
-                float sway = (hash11(id * 5.3 + 2.1) - 0.5) * 2.6 + 1.1 * sin(t * 1.4 + id * 0.9);
-                float gy = near_gnd(gx);
-                d = min(d, sd_taper(p, vec2(gx, gy + 0.5), vec2(gx + sway, gy - gh), 0.36, 0.05));
-            }
-        }
-        return d;
-    }
-
-    // LIMBO boy silhouette SDF (walking left to right across the foreground path).
-    // Returns vec2(body_sd, eye_glow).
-    vec2 sd_boy(vec2 p, float t) {
-        float bx = -14.0 + mod(t * 8.0, 190.0);
-        float gy = near_gnd(bx) + 0.4;
-        float wp = t * 5.4;
-        float stride = sin(wp);
-        float bob = abs(cos(wp)) * 0.75;
-        vec2 hip = vec2(bx, gy - 6.8 - bob);
-        vec2 shoulder = vec2(bx + 0.55, gy - 12.6 - bob);
-        vec2 head_c = vec2(bx + 0.95, gy - 16.0 - bob);
-
-        float d = 999.0;
-        // Head (iconic slightly large Playdead silhouette).
-        d = min(d, length((p - head_c) * vec2(1.0, 0.94)) - 2.65);
-        // Messy spiky hair tufts on crown & back of head.
-        d = min(d, sd_taper(p, head_c + vec2(-1.6, -1.5), head_c + vec2(-3.3, -2.5), 0.9, 0.12));
-        d = min(d, sd_taper(p, head_c + vec2(-0.5, -2.1), head_c + vec2(-1.5, -3.6), 0.85, 0.1));
-        d = min(d, sd_taper(p, head_c + vec2(0.8, -2.0), head_c + vec2(1.5, -3.3), 0.75, 0.1));
-        d = min(d, sd_taper(p, head_c + vec2(-2.1, -0.3), head_c + vec2(-3.4, -0.5), 0.7, 0.12));
-        // Neck & hunched tunic torso.
-        d = min(d, sd_taper(p, head_c + vec2(-0.2, 2.2), shoulder, 0.85, 1.1));
-        d = min(d, sd_taper(p, shoulder + vec2(-0.1, 0.2), hip + vec2(-0.2, -0.4), 1.85, 2.15));
-        // Legs (two-segment stride).
-        float l1 = stride * 3.1;
-        float lift1 = max(0.0, cos(wp)) * 1.1;
-        vec2 knee1 = hip + vec2(l1 * 0.55 + 0.45, 3.2 - lift1 * 0.4);
-        vec2 foot1 = vec2(bx + l1, gy - lift1);
-        d = min(d, sd_taper(p, hip, knee1, 1.05, 0.78));
-        d = min(d, sd_taper(p, knee1, foot1, 0.75, 0.52));
-
-        float l2 = -stride * 3.1;
-        float lift2 = max(0.0, -cos(wp)) * 1.1;
-        vec2 knee2 = hip + vec2(l2 * 0.55 + 0.45, 3.2 - lift2 * 0.4);
-        vec2 foot2 = vec2(bx + l2, gy - lift2);
-        d = min(d, sd_taper(p, hip, knee2, 1.05, 0.78));
-        d = min(d, sd_taper(p, knee2, foot2, 0.75, 0.52));
-
-        // Swinging arms.
-        vec2 hand1 = shoulder + vec2(-stride * 2.4 + 0.3, 4.9 - abs(stride) * 0.4);
-        vec2 hand2 = shoulder + vec2(stride * 2.4 + 0.5, 4.7 - abs(stride) * 0.4);
-        d = min(d, sd_taper(p, shoulder, hand1, 0.72, 0.45));
-        d = min(d, sd_taper(p, shoulder, hand2, 0.72, 0.45));
-
-        // Tiny glowing white eyes (facing right).
-        vec2 e_far = head_c + vec2(1.55, -0.15);
-        vec2 e_near = head_c + vec2(0.75, -0.05);
-        float de1 = length((p - e_far) * vec2(1.25, 1.0));
-        float de2 = length((p - e_near) * vec2(1.2, 1.0));
-        float eye = smoothstep(0.42, 0.14, de1) * 0.92 + smoothstep(0.45, 0.15, de2);
-        eye += 0.25 * exp(-de1 * de1 * 2.2) + 0.28 * exp(-de2 * de2 * 2.0);
-        return vec2(d, clamp(eye, 0.0, 1.2));
-    }
-
-    // Drifting backlit dust motes in the clearing.
+    """, sculpt::TOOLS, BOY, """
     float dust_motes(vec2 p, float t) {
         float acc = 0.0;
         for (int layer = 0; layer < 2; layer++) {
@@ -464,11 +103,11 @@ let SHAFTS_FS = embed_shader("frag", """
             vec2 sp = p + vec2(-t * (1.8 - float(layer) * 0.7), t * (0.55 + float(layer) * 0.35));
             vec2 cell = floor(sp / sc);
             vec2 local = fract(sp / sc) * sc;
-            float h = hash12(cell + float(layer) * 41.0);
+            float h = hash21(cell + float(layer) * 41.0);
             if (h > 0.55) {
-                vec2 ctr = vec2(hash12(cell + 13.7), hash12(cell + 29.3)) * (sc - 3.0) + 1.5;
+                vec2 ctr = vec2(hash21(cell + 13.7), hash21(cell + 29.3)) * (sc - 3.0) + 1.5;
                 ctr += vec2(sin(t * 0.9 + h * 19.0), cos(t * 0.7 + h * 13.0)) * 1.1;
-                float r = 0.22 + 0.25 * hash12(cell + 7.1);
+                float r = 0.22 + 0.25 * hash21(cell + 7.1);
                 float dm = length(local - ctr);
                 float twinkle = 0.55 + 0.45 * sin(t * 2.2 + h * 31.0);
                 acc += smoothstep(r * 2.6, r * 0.2, dm) * twinkle * (layer == 0 ? 0.55 : 0.35);
@@ -476,9 +115,13 @@ let SHAFTS_FS = embed_shader("frag", """
         }
         return acc;
     }
-
     void main() {
         float t = u_time.x;
+        // Layers further away slide less as the view drifts: the forest gains depth.
+        float drift = 0.012 * sin(t * 0.13);
+        float far_cov = texture(forest, uv + vec2(drift * 0.25, 0.0)).r;
+        float mid_cov = texture(forest, uv + vec2(drift * 0.55, 0.0)).g;
+        float near_cov = texture(forest, uv).b;
         vec2 light = u_time.yz;
         float frame = u_time.w;
         float shaft_len = u_ctl.x;
@@ -491,7 +134,7 @@ let SHAFTS_FS = embed_shader("frag", """
         // 1. Moonlit misty clearing sky.
         float sky_grad = smoothstep(0.0, 72.0, p.y);
         float cloud = fbm(vec2(p.x * 0.032 - t * 0.04, p.y * 0.048));
-        float g = mix(0.20, 0.52, sky_grad) * (0.86 + 0.24 * cloud);
+        float g = mix(0.12, 0.30, sky_grad) * (0.86 + 0.24 * cloud);
         // Atmospheric moon halo & bright clearing core.
         float dist_l = length((p - light) * vec2(0.88, 1.0));
         float moon_core = exp(-dist_l * dist_l / 38.0) * 0.95;
@@ -501,29 +144,23 @@ let SHAFTS_FS = embed_shader("frag", """
         g += smoothstep(4.2, 2.2, dist_l) * 0.55;
 
         // 2. Far pine silhouettes + misty veil.
-        float d_far = sd_far(p);
-        float far_cov = 1.0 - smoothstep(-0.35, 0.45, d_far);
         float mist1 = fbm(vec2(p.x * 0.025 + t * 0.05, p.y * 0.04));
-        float far_tone = mix(0.065, 0.36 + 0.14 * mist1, fog * (0.45 + 0.55 * smoothstep(25.0, 75.0, p.y)));
+        float far_tone = mix(0.065, 0.20 + 0.12 * mist1, fog * (0.45 + 0.55 * smoothstep(25.0, 75.0, p.y)));
         g = mix(g, far_tone, far_cov);
 
         // Low-lying valley fog between far and mid planes.
         float valley_fog = fog * (0.28 + 0.52 * smoothstep(32.0, 82.0, p.y)) * (0.78 + 0.32 * mist1);
-        g = mix(g, 0.62 + 0.25 * moon_halo, clamp(valley_fog, 0.0, 0.78));
+        g = mix(g, 0.34 + 0.30 * moon_halo, clamp(valley_fog, 0.0, 0.78));
 
         // 3. Mid forest silhouettes + nearer drifting mist.
-        float d_mid = sd_mid(p);
-        float mid_cov = 1.0 - smoothstep(-0.22, 0.30, d_mid);
         float mist2 = fbm(vec2(p.x * 0.035 - t * 0.07 + 7.0, p.y * 0.055));
-        float mid_tone = mix(0.032, 0.19 + 0.08 * mist2, fog * (0.35 + 0.65 * smoothstep(45.0, 84.0, p.y)));
+        float mid_tone = mix(0.032, 0.10 + 0.06 * mist2, fog * (0.35 + 0.65 * smoothstep(45.0, 84.0, p.y)));
         g = mix(g, mid_tone, mid_cov);
 
         float near_mist = fog * (0.14 + 0.38 * smoothstep(52.0, 90.0, p.y)) * (0.75 + 0.35 * mist2);
-        g = mix(g, 0.55 + 0.22 * moon_halo, clamp(near_mist, 0.0, 0.58));
+        g = mix(g, 0.27 + 0.26 * moon_halo, clamp(near_mist, 0.0, 0.58));
 
         // 4. Foreground silhouettes (trunks, tangled branches, grass) & walking LIMBO boy.
-        float d_near = sd_near(p, t);
-        float near_cov = 1.0 - smoothstep(-0.18, 0.22, d_near);
         vec2 boy = sd_boy(p, t);
         float boy_cov = 1.0 - smoothstep(-0.14, 0.18, boy.x);
         // Subtle backlit rim on boy silhouette facing the light.
@@ -536,9 +173,9 @@ let SHAFTS_FS = embed_shader("frag", """
         // 5. Screen-space radial crepuscular light shafts with real trunk & boy occlusion.
         // Fog is the scattering medium: at fog = 0 the beams almost disappear, and bringing fog
         // back illuminates the shafts dramatically.
-        const int STEPS = 36;
+        const int STEPS = 48;
         vec2 to_light = light - p;
-        float jitter = hash12(gl_FragCoord.xy + vec2(frame * 1.7, frame * 2.9));
+        float jitter = hash21(gl_FragCoord.xy + vec2(frame * 1.7, frame * 2.9));
         float acc = 0.0;
         float norm = 0.0;
         float weight = 1.0;
@@ -547,20 +184,20 @@ let SHAFTS_FS = embed_shader("frag", """
             vec2 q = p + to_light * f;
             float open_k = textureLod(open_sky, q / vec2(160.0, 100.0), 0.0).r;
             float ql = length((q - light) * vec2(0.88, 1.0));
-            float src = exp(-ql / 36.0) * 1.15 + 0.28 * smoothstep(10.0, 62.0, q.y);
+            float src = exp(-ql * ql / 420.0);  // only the glow round the moon sends beams
             acc += open_k * src * weight;
             norm += weight;
             weight *= 0.962;
         }
         float medium = pow(max(fog, 0.0), 0.88);
         float raw_shaft = acc / max(norm, 0.001);
-        float shaft = (1.0 - exp(-6.2 * strength * raw_shaft * medium));
+        float shaft = (1.0 - exp(-11.0 * strength * pow(raw_shaft * (1.0 + dist_l / 15.0), 2.3) * medium));
         // Angular softness & distance attenuation from light source.
-        shaft *= exp(-dist_l / 155.0);
+        shaft *= exp(-dist_l / 170.0);
 
         // Silhouettes stay velvety black; mist and open clearing take the volumetric shafts fully.
-        float take = mix(0.07 + 0.93 * clamp(g * 2.4, 0.0, 1.0), 0.08, fg_cov);
-        float out_g = g_scene * 0.88 + shaft * 0.78 * take;
+        float take = mix(0.25 + 0.75 * clamp(g * 3.0, 0.0, 1.0), 0.10, fg_cov);
+        float out_g = g_scene * 0.88 + shaft * 1.05 * take;
 
         // 6. Drifting backlit dust motes catching the volumetric beams.
         float motes = dust_motes(p, t) * (1.0 - fg_cov * 0.85);
@@ -575,7 +212,7 @@ let SHAFTS_FS = embed_shader("frag", """
         float vig = clamp(1.06 - 0.56 * dot(vig_p, vig_p), 0.10, 1.0);
         out_g *= vig;
 
-        float gn = hash12(floor(gl_FragCoord.xy * 0.5) + vec2(frame * 19.7, frame * 37.3)) - 0.5;
+        float gn = hash21(floor(gl_FragCoord.xy * 0.5) + vec2(frame * 19.7, frame * 37.3)) - 0.5;
         out_g += gn * 0.16 * grain * (0.30 + out_g);
         out_g *= 1.0 + 0.022 * grain * sin(frame * 1.9 + 0.7 * sin(frame * 0.63));
 
@@ -584,10 +221,133 @@ let SHAFTS_FS = embed_shader("frag", """
         vec3 col = out_g * vec3(0.92, 0.94, 0.98);
         // Subtle dark-tone blue-grey depth.
         col += vec3(0.008, 0.011, 0.015) * (1.0 - out_g) * fog;
-        col += (hash12(gl_FragCoord.xy + 11.3) - 0.5) / 255.0;
+        col += (hash21(gl_FragCoord.xy + 11.3) - 0.5) / 255.0;
         color = vec4(clamp(col, 0.0, 1.0), 1.0);
     }
     """);
+
+// ---- growing the forest ----
+var seed = 0.0;
+fn chance() -> f64 { seed += 1.0; return scenic_seed(seed); }
+
+// One tapered stroke with a round end, so the next one joins without a corner.
+fn stroke(x: f64, y: f64, ex: f64, ey: f64, wide: f64, thin: f64, ink: const u8[:]) {
+    let len = max(hypot(ex - x, ey - y), 0.01);
+    let nx = (y - ey) / len;
+    let ny = (ex - x) / len;
+    quad(x + nx * wide, y + ny * wide, ex + nx * thin, ey + ny * thin, ex - nx * thin, ey - ny * thin, x - nx * wide, y - ny * wide, ink);
+    ell(ex, ey, thin, thin, ink);
+}
+
+// A branch crooks a little at every step, thins out, and splits into two or three smaller ones.
+recursive fn branch(x: f64, y: f64, angle: f64, len: f64, wide: f64, forks: i64, ink: const u8[:]) -> void {
+    var bx = x;
+    var by = y;
+    var a = angle;
+    var thick = wide;
+    let bits = 4;
+    for i in bits {
+        a += (chance() - 0.5) * 0.65;
+        let ex = bx + cos(a) * len / bits;
+        let ey = by + sin(a) * len / bits;
+        let next = thick * 0.8;
+        stroke(bx, by, ex, ey, thick, next, ink);
+        if forks > 0 && i > 0 && chance() > 0.25 {
+            let side = if chance() > 0.5 { 1.0 } else { -1.0 };
+            branch(ex, ey, a + side * (0.5 + 0.6 * chance()), len * (0.42 + 0.2 * chance()), next * 0.62, forks - 1, ink);
+        }
+        bx = ex;
+        by = ey;
+        thick = next;
+    }
+    if forks > 0 {
+        branch(bx, by, a - 0.45, len * 0.5, thick * 0.8, forks - 1, ink);
+        branch(bx, by, a + 0.45, len * 0.5, thick * 0.8, forks - 1, ink);
+    }
+}
+
+fn trunk(x: f64, foot: f64, top: f64, wide: f64, forks: i64, ink: const u8[:]) {
+    var tx = x;
+    var y = foot;
+    let bits = 9;
+    let rise = (foot - top) / bits;
+    var lean = (chance() - 0.5) * 0.12;
+    // Roots.
+    for i in 5 {
+        let side = i - 2.0;
+        stroke(x + side * wide * 0.3, foot - wide * 1.6, x + side * wide * 1.15, foot + 1.5, wide * 0.42, wide * 0.12, ink);
+    }
+    for i in bits {
+        lean += (chance() - 0.5) * 0.14;
+        let nx = tx + lean * rise;
+        let a = wide * (1.0 - 0.055 * i);
+        stroke(tx, y, nx, y - rise, a, wide * (1.0 - 0.055 * (i + 1)), ink);
+        if i > 2 && chance() > 0.30 {
+            let side = if chance() > 0.5 { 1.0 } else { -1.0 };
+            branch(nx, y - rise * 0.6, -PI / 2.0 + side * (0.75 + 0.55 * chance()), 9.0 + wide * (3.0 + 3.0 * chance()), wide * 0.36, forks, ink);
+        }
+        tx = nx;
+        y -= rise;
+    }
+}
+
+fn path_y(x: f64) -> f64 { 85.2 - 1.4 * sin(x * 0.028 + 1.2) + 0.7 * sin(x * 0.09 - 0.4) + 0.25 * sin(x * 0.27) }
+
+fn grow_forest() {
+    rect(0, 0, 160, 100, "#000000");
+    additive(true);
+    seed = 11.0;
+    let far = "#ff0000";
+    let mid = "#00ff00";
+    let close = "#0000ff";
+    for i in 21 { trunk(-3.0 + i * 8.2 + 5.0 * (chance() - 0.5), 78.0 + 3.0 * chance(), -6.0, 0.55 + 0.55 * chance(), 1, far); }
+    for i in 40 { ell(i * 4.2, 81.5 + 1.5 * chance(), 4.0, 2.0 + 2.6 * chance(), far); }
+    rect(0, 81, 160, 19, far);
+    let mids = [6.0, 27.0, 45.0, 66.0, 99.0, 121.0, 139.0, 157.0];
+    for x in mids { trunk(x + 3.0 * (chance() - 0.5), 86.0, -6.0, 1.3 + 0.9 * chance(), 2, mid); }
+    for i in 34 { ell(i * 5.0, 88.0 + chance(), 4.0, 1.6 + 2.4 * chance(), mid); }
+    rect(0, 88, 160, 12, mid);
+    // The near trees frame the picture and leave the middle open.
+    trunk(13.0, 95.0, -8.0, 4.6, 3, close);
+    trunk(146.0, 95.0, -8.0, 5.4, 3, close);
+    trunk(86.0, 94.0, -8.0, 2.5, 3, close);
+    branch(-3.0, 6.0, 0.25, 46.0, 2.2, 3, close);
+    branch(163.0, 2.0, PI - 0.35, 44.0, 2.4, 3, close);
+    // An old swing.
+    line_w(112.0, -2.0, 113.6, 62.0, close, 0.45);
+    line_w(121.0, -2.0, 120.6, 64.0, close, 0.45);
+    quad(112.4, 61.4, 121.8, 63.8, 121.6, 65.2, 112.2, 62.8, close);
+    for i in 82 { let x = i * 2.0; quad(x, path_y(x), x + 2.1, path_y(x + 2.1), x + 2.1, 101, x, 101, close); }
+    for i in 150 {
+        let x = chance() * 160.0;
+        let tall = 1.6 + 4.4 * chance() * chance() + (if x < 34 || x > 124 { 2.2 } else { 0.0 });
+        let sway = (chance() - 0.5) * 3.4;
+        stroke(x, path_y(x) + 0.6, x + sway * 0.4, path_y(x) - tall * 0.6, 0.32, 0.2, close);
+        stroke(x + sway * 0.4, path_y(x) - tall * 0.6, x + sway, path_y(x) - tall, 0.2, 0.04, close);
+    }
+    // Ferns.
+    for i in 9 {
+        let x = [4.0, 24.0, 33.0, 61.0, 70.0, 104.0, 129.0, 137.0, 156.0][i];
+        for j in 5 {
+            let a = -PI / 2.0 + (j - 2.0) * 0.52 + 0.2 * (chance() - 0.5);
+            let len = 6.0 + 4.0 * chance();
+            var bx = x;
+            var by = path_y(x);
+            for k in 7 {
+                let bend = a + (j - 2.0) * 0.12 * k;
+                let ex = bx + cos(bend) * len / 7.0;
+                let ey = by + sin(bend) * len / 7.0;
+                stroke(bx, by, ex, ey, 0.17, 0.13, close);
+                let leaf = 2.3 * (1.0 - k / 7.5);
+                stroke(ex, ey, ex + cos(bend + 0.75) * leaf, ey + sin(bend + 0.75) * leaf, 0.26, 0.04, close);
+                stroke(ex, ey, ex + cos(bend - 0.75) * leaf, ey + sin(bend - 0.75) * leaf, 0.26, 0.04, close);
+                bx = ex;
+                by = ey;
+            }
+        }
+    }
+    additive(false);
+}
 
 struct Numbers {
     u_time: float4,
@@ -596,6 +356,7 @@ struct Numbers {
 
 var open_pass = gfx::Pipeline { 0 };
 var effect = gfx::Pipeline { 0 };
+var forest = gfx::Texture { 0 };
 var open_sky = gfx::Texture { 0 };
 var linear = gfx::Sampler { 0 };
 var built = false;
@@ -607,6 +368,11 @@ export "light-shafts" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool)
     if !built {
         open_pass = screen_shader(OPEN_FS);
         effect = screen_shader(SHAFTS_FS);
+        forest = gfx::texture2d(960, 600);
+        buffer_start(960, 600, 6);
+        grow_forest();
+        buffer_end();
+        gpu_upload_buffer(forest.id);
         open_sky = gfx::texture2d(480, 300, gfx::RGBA8, gfx::SAMPLED | gfx::COLOR_TARGET);
         linear = gfx::sampler(gfx::LINEAR, gfx::CLAMP);
         built = true;
@@ -633,6 +399,7 @@ export "light-shafts" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool)
     small.color[0] = open_sky;
     gfx::begin_pass(small);
     gfx::bind(open_pass);
+    gfx::bind_texture(gfx::FRAGMENT, 0, forest, linear);
     gfx::uniforms(gfx::FRAGMENT, 0, numbers);
     gfx::draw(3);
     gfx::end_pass();
@@ -640,6 +407,7 @@ export "light-shafts" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool)
     gfx::begin_screen(float4 { 0.0, 0.0, 0.0, 1.0 });
     gfx::bind(effect);
     gfx::bind_texture(gfx::FRAGMENT, 0, open_sky, linear);
+    gfx::bind_texture(gfx::FRAGMENT, 1, forest, linear);
     gfx::uniforms(gfx::FRAGMENT, 0, numbers);
     gfx::draw(3);
     gfx::end_pass();
