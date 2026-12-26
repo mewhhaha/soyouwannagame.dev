@@ -6407,6 +6407,210 @@ export const TERMS: Term[] = [
     ],
     related: ["lock-before-key", "trap-demonstration", "coin-trail", "hidden-difficulty", "moving-platforms"],
   },
+  {
+    id: "tilt-the-floor",
+    name: "Tilt the floor, not the ball",
+    problem: "Steer a ball by leaning the ground under it",
+    area: "motion",
+    game: "Super Monkey Ball",
+    play: "← → ↑ ↓ to lean the floor",
+    aka: ["Tilting stage", "Labyrinth controls", "Marble game", "Gravity steering"],
+    kw: "tilt lean stage level floor ball marble roll rolling slope gravity camera labyrinth maze monkey physics momentum brake edge fall Marble Madness Switchball",
+    short:
+      "The stick never pushes the ball. It leans the whole floor, and the ball rolls downhill, so stopping means leaning the other way in time.",
+    body: "In Super Monkey Ball you hold the floor, not the monkey. This is how you build it. The stick sets a target lean of up to about 18 degrees, and the floor eases toward it over a few frames. The ball only knows that gravity now points a little sideways, by the sine of the lean, and it speeds up in that direction. The useful trick is that nothing in the level has to move. Keep the floor flat for collision, turn the gravity instead, and tilt the camera and the picture by the same angle. Then holes, walls and pickups stay where they are, and no physics engine has to push a moving floor through a ball. Lean the picture around the ball, not around the middle of the level, or a far corner would swing up and down like a seesaw. The feeling comes from the delay. The ball keeps rolling after you let go, so players learn to lean back before a corner. A bigger lean gives more speed and less time to correct it. Draw the lean clearly. It is the only thing that tells the player where the ball will go next.",
+    prompt:
+      "Turn off Show the lean. The ball rolls exactly as before, but can you still tell why? Then set Most lean to 30 and try to stop before the edge.",
+    controls: [toggle("shown", "Show the lean"), range("most", "Most lean", 6, 30, 1, 18)],
+    related: ["katamari-rolling", "slope-momentum", "world-rotate", "planet-gravity", "log-rolling"],
+  },
+  {
+    id: "axe-recall",
+    name: "The axe that comes back",
+    problem: "Call a thrown weapon back so the catch feels heavy",
+    area: "motion",
+    game: "God of War",
+    play: "X to throw, X again to call it back",
+    aka: ["Weapon recall", "Boomerang throw", "Return to hand", "Leviathan Axe"],
+    kw: "axe throw recall return boomerang catch weapon curve arc bezier spline spin hand homing travel time shake rumble Thor hammer Mjolnir glaive Kratos",
+    short:
+      "The axe flies home on a curve, hurries when it is far away and only turns its handle to the hand just before the catch.",
+    body: "Vince Napoli, who worked on the axe in God of War, has described how the return was made. The first version flew straight back, and the team settled on a curve. This is a way to build it. When the player calls, let the axe shake where it is stuck for about a tenth of a second. That is the answer to the button. Then move it along a curve from where it is to the hand, with a middle point pushed out to one side. Read the position of the hand again on every frame, because the hero keeps moving. Set the speed by distance, but put a limit on the time. In God of War a trip that would take longer than 1.5 seconds is flown faster, so a far throw never leaves the player waiting. Let the axe spin freely on the way. Nobody can check the angle of something that fast. Near the end, blend from the spin to the exact pose of the grip, so the handle lands in the palm. Finish with a small camera shake and a step back of the arm. The weight is in the catch, not in the flight.",
+    prompt:
+      "Turn off Turn into the hand and watch the last moment of the catch. Then set How far to 30 and turn off the time limit. How long does the wait feel?",
+    controls: [
+      toggle("curve", "Fly on a curve"),
+      toggle("limit", "Home within 1.5 seconds"),
+      toggle("settle", "Turn into the hand"),
+      range("far", "How far", 6, 30, 1, 14),
+    ],
+    related: ["pickup-magnet", "hit-stop", "screen-shake", "trajectory-preview", "gun-feel"],
+  },
+  {
+    id: "unseen-statues",
+    name: "Statues that move unseen",
+    problem: "Move something only while nobody is looking at it",
+    area: "camera",
+    game: "Outer Wilds",
+    play: "← → to turn, ↑ ↓ to walk",
+    aka: ["Quantum objects", "Weeping Angels", "Out of sight test", "Off-screen teleport"],
+    kw: "quantum statue look away unseen offscreen off-screen visible visibility frustum cone view test teleport swap horror observe Weeping Angel SCP-173 Boo mannequin moon",
+    short:
+      "A statue may change places only when no part of it is in the light, and only to a place that is just as dark. Then no player ever sees it happen.",
+    body: "Outer Wilds has rocks and a moon that are somewhere else when you look back. The rule is easy to say and easy to get wrong. This is how you build it. On every frame, test whether the player can see the statue. A test of the centre point is not enough, because an elbow at the edge of the view would vanish while the player watches. Test the whole size of the object: widen the view by its radius, or test its box against the camera. When it is out of sight, pick a new place, and test that place in the same way. If the new place is in view, the statue pops into being right in front of the player. If every place is in view, wait. Count shadows as well. A statue that is hidden but throws a visible shadow is still seen, and so is one in a mirror. Then add a short pause after it leaves the view, so that a quick shake of the camera doesn't shuffle everything. The rule also works for quiet work. Games can swap, load or clean up things behind the player's back with this same test.",
+    prompt:
+      "Turn off Check the new place too and count how often a statue is seen to pop. Then turn off Test the whole statue and sweep the light slowly past one.",
+    controls: [
+      toggle("whole", "Test the whole statue"),
+      toggle("check", "Check the new place too"),
+      range("beam", "Width of the light", 30, 110, 2, 64),
+    ],
+    related: ["looping-hallway", "vision-cone", "impossible-geometry", "shadow-casting", "offscreen-mercy"],
+  },
+  {
+    id: "open-the-airlock",
+    name: "Open the airlock on a fire",
+    problem: "Let air, fire and doors work together",
+    area: "top-down",
+    game: "FTL: Faster Than Light",
+    play: "Click or tap a door to open or close it",
+    aka: ["Room oxygen", "Venting a fire", "Air simulation", "Systems that meet"],
+    kw: "oxygen air airlock vent fire room door spaceship ship pressure flow simulation systemic emergent graph node equalise spread crew Oxygen Not Included Barotrauma",
+    short:
+      "Every room holds one number for air. Doors let it even out, space takes it away and fire needs it, so an open airlock becomes a fire extinguisher.",
+    body: "In FTL you can put out a fire by opening the doors to space. Fire burns up the oxygen, and without oxygen it dies. This is how you build a small version. Treat the ship as a list of rooms and a list of doors. A room stores two numbers, its air and its fire. An open door between two rooms moves air from the fuller one to the emptier one, by an amount that follows the difference. A door to space does the same with a room that is always at zero. Work out all the flows first and then apply them, or the order of the list will decide where the air goes. Fire grows while there is air, uses some of it up and shrinks when the air is thin. It can jump through an open door and has a harder time with a closed one. Life support adds a little air to every room. None of these rules mentions putting out a fire. The player finds that out alone, which makes it feel clever. Show the numbers plainly, so that the plan can be made before the door is opened.",
+    prompt:
+      "Close every door and see which rooms burn out by themselves. Then turn off Fire needs air. Does opening the airlock still help?",
+    controls: [
+      toggle("feeds", "Fire needs air"),
+      toggle("pumps", "Life support"),
+      range("flow", "Air through a door", 0.2, 2.5, 0.1, 1),
+    ],
+    related: ["fire-spread", "chain-reaction", "tile-water", "rules-as-objects", "sim-needs"],
+  },
+  {
+    id: "mirror-shield",
+    name: "Light off a mirror shield",
+    problem: "Bounce a beam of light around a room",
+    area: "collision",
+    game: "The Legend of Zelda: Ocarina of Time",
+    play: "← → to turn, ↑ ↓ to walk",
+    aka: ["Light beam puzzle", "Beam reflection", "Raycast bounces", "Sun switch"],
+    kw: "mirror shield reflect reflection reflect vector normal ray raycast laser beam bounce puzzle light sun switch temple angle of incidence dot product zelda spirit temple",
+    short:
+      "Follow the beam to the first thing it meets. If that is a mirror, flip the part of the direction that points into it, and follow it again.",
+    body: "In the Spirit Temple of Ocarina of Time, the Mirror Shield throws sunlight onto switches shaped like a sun. This is how you build such a beam. Cast a ray from the window and find the nearest thing it hits. If that is a plain wall, stop. If it is a mirror, work out a new direction and cast again from the point of the hit. The new direction takes one line. Measure how much of the beam goes straight into the mirror, with a dot product against the mirror's normal, and take away twice that much. The part that runs along the mirror stays, so the beam leaves at the same angle as it came in. Start the next ray a tiny step away from the surface, or it will hit the same mirror again at once. Always limit the number of bounces, because two mirrors that face each other never end. Let a switch fill up over about a second instead of at the first touch. That way a beam that sweeps past by accident solves nothing. Make the target larger than it looks, because aiming by turning your whole body is hard.",
+    prompt:
+      "Set Bounces to 1 and try to reach the sun by the pot. Then watch the two numbers at each mirror while you turn. Are they ever different?",
+    controls: [toggle("angles", "Show the angles"), range("bounces", "Bounces", 0, 5, 1, 4)],
+    related: ["raycast-walls", "portals", "light-shafts", "paddle-angle", "lock-before-key"],
+  },
+  {
+    id: "coaster-speed",
+    name: "A coaster without an engine",
+    problem: "Get the speed of a train from the height of the track",
+    area: "motion",
+    game: "RollerCoaster Tycoon",
+    aka: ["Track physics", "Energy on a rail", "Bead on a wire", "G-force"],
+    kw: "roller coaster rollercoaster train track rail spline gravity potential kinetic energy height speed friction loop g-force gforce lift hill chain ride theme park Planet Coaster",
+    short:
+      "Only the first hill has a motor. After that every metre down is speed, every metre up costs it, and friction takes a little all the time.",
+    body: "A coaster train in RollerCoaster Tycoon has to bring enough speed to get over the next hill, or it rolls back. This is how you build it. The train is on a rail, so forget about positions in space. It needs only two numbers, how far along the track it is and how fast it goes. At every step, look at the slope of the track there. Gravity pulls along the rail by the sine of that slope, and friction takes away a little more. A train is long, so take the average slope under all its cars. That is why the front car is dragged over a hill and the last one is whipped over it. The bar shows the same thing as a sum. Height turns into speed and back, and the part that is missing is what friction ate. So each hill must be lower than the first, and the difference grows along the way. The force on the riders comes from speed squared divided by the radius of the curve, plus gravity. A round loop would be brutal at the bottom, so real ones are shaped like a drop, wide below and tight at the top.",
+    prompt:
+      "Lower First hill until the train no longer makes it round the loop. Then put the hill back and raise the friction instead. Which part of the track fails first?",
+    controls: [
+      range("hill", "First hill", 14, 34, 1, 34),
+      range("drag", "Friction", 0, 4, 0.25, 1),
+      range("camera", "Camera turn", -12, 12, 1, 0),
+    ],
+    related: ["slope-momentum", "hill-diving", "rail-grind", "sense-of-speed", "route-crossing"],
+  },
+  {
+    id: "catch-bar",
+    name: "Fight a fish with one button",
+    problem: "Make one button feel like a struggle",
+    area: "motion",
+    game: "Stardew Valley",
+    play: "Hold Space or X to lift the bar",
+    aka: ["Fishing minigame", "Chase bar", "One-button control", "Tension meter"],
+    kw: "fishing fish minigame mini-game bar catch reel hold button one button momentum velocity acceleration gravity tension meter progress difficulty bobber rod",
+    short:
+      "Holding the button does not move the bar. It pushes it. The bar has weight, so it is always a bit late, and the fish is what you fight with that weight.",
+    body: "Fishing in Stardew Valley uses one button. Hold it and the green bar rises, let go and it sinks, and the fish must stay inside. The bar gathers speed and takes time to turn around, and that is the whole game. This is how you build it. Give the bar a speed. While the button is down, add to the speed, and while it is up, take from it. Then move the bar by its speed. At the bottom, let it bounce a little, so that a long fall costs something. The fish picks a new height every now and then and swims there. Its temper sets how often it changes its mind and how far it goes. A calm fish drifts, and a wild one darts. A meter fills while the fish is inside and drains while it is outside. Start that meter part of the way up, so nobody loses in the first second. Now you have three dials for hundreds of fish: the size of the bar, the temper and how fast the meter drains. A better rod or a higher skill makes the bar longer, and the player can feel that upgrade at once.",
+    prompt:
+      "Turn off The bar has weight, so that the bar moves at a fixed speed. Is it still a fight? Then raise the temper and see how large a bar you need.",
+    controls: [
+      toggle("weight", "The bar has weight"),
+      range("size", "Size of the bar", 12, 50, 1, 26),
+      range("temper", "Temper of the fish", 0, 1, 0.05, 0.5),
+    ],
+    related: ["active-reload", "timed-hits", "lerp", "hidden-difficulty", "gun-feel"],
+  },
+  {
+    id: "points-of-sail",
+    name: "Sail against the wind",
+    problem: "Make the wind matter to the way a ship is steered",
+    area: "top-down",
+    game: "Valheim",
+    play: "← → to steer",
+    aka: ["Sailing model", "Tacking", "No-go zone", "Polar diagram"],
+    kw: "sail sailing boat ship wind tack tacking no-sail zone polar diagram direction helm steer angle dot product viking sea ocean longship Wind Waker Sea of Thieves Sid Meier's Pirates",
+    short:
+      "One curve turns the angle to the wind into speed. A gap in the front of it is enough to make players zigzag, as real sailors do.",
+    body: "In Valheim a ring around the ship shows where the wind comes from, and a dark part of it shows where the sail is useless. This is how you build it. Measure the angle between the bow and the wind, from 0 when you point straight into it to 180 when it comes from behind. Then look up a share of the top speed for that angle. It is zero up to about 45 degrees on each side and climbs quickly after that. It is best with the wind from the side or a little behind, and a bit lower with it straight behind. That curve is the whole sailing model. You can draw it by hand, and no force on the sail has to be simulated. The interesting part follows from the gap. If your goal lies upwind, you can't go straight at it. You sail as close to the wind as you can on one side, turn, and do the same on the other. Give the hull weight, so that it slides through the gap during the turn. A ship that stops there at once feels broken. Swing the sail to the far side by itself, and let the flag, the waves and the streaks of air all show the same wind.",
+    prompt:
+      "Turn off the no-sail zone and watch the ship go straight for the buoy. What happened to the voyage? Then turn the wind to 0 and find the new way.",
+    controls: [
+      toggle("zone", "The wind's direction counts"),
+      range("dead", "No-sail zone", 30, 140, 5, 90),
+      range("wind", "Wind comes from", 0, 355, 5, 45),
+    ],
+    related: ["wind-trails", "tire-grip", "submarine-handling", "ocean-waves", "air-strafing"],
+  },
+  {
+    id: "party-trail",
+    name: "A party that follows in line",
+    problem: "Make friends follow the hero without getting stuck",
+    area: "top-down",
+    game: "Dragon Quest III",
+    play: "← → ↑ ↓ to walk",
+    aka: ["Follow the leader", "Caterpillar party", "Breadcrumb trail", "Snake movement"],
+    kw: "party follow follower follower companions line caterpillar conga snake breadcrumbs trail history path ring buffer record position jrpg rpg pet Earthbound Final Fantasy Undertale Deltarune",
+    short:
+      "The followers don't look for a way. Each one stands where the hero stood a moment ago, and the hero can't have walked through a wall.",
+    body: "In almost every Dragon Quest since the second, the heroes walk in a line behind their leader. You could give each friend a path search. You don't need one. This is how you build it. While the leader walks, write the position down in a list, one entry for each small step. The first friend stands a few entries back, the next one twice as far, and so on. They turn every corner and cross every bridge exactly as the leader did, because they stand on ground the leader has already used. Write by distance and not by time. If you add an entry on every frame, the list fills with the same spot whenever the leader stops, and the friends all walk up and stand inside each other. Only the last few entries matter, so use a ring of fixed size and write over the oldest. Turn each friend toward the next entry, and set the walk animation by how far they moved. Let the leader walk through them, or a dead end becomes a trap. After a door or a teleport, fill the whole list with the new position, so that nobody walks across the map to catch up.",
+    prompt:
+      "Turn off Follow the trail, so that everyone walks straight toward the hero, and look at the river. Then turn off Only while moving and stand still.",
+    controls: [
+      toggle("trail", "Follow the trail"),
+      toggle("moving", "Only while moving"),
+      toggle("shown", "Show the trail"),
+      range("gap", "Distance between them", 6, 18, 1, 11),
+    ],
+    related: ["path-smoothing", "ghost-replay", "time-rewind", "boids", "flow-field"],
+  },
+  {
+    id: "drawn-runes",
+    name: "Cast a spell by drawing it",
+    problem: "Recognise a shape that the player draws",
+    area: "effects",
+    game: "Arx Fatalis",
+    play: "Drag on the picture to draw a rune",
+    aka: ["Gesture recognition", "Rune drawing", "Stroke matching", "Mouse gestures"],
+    kw: "gesture draw drawing rune spell magic cast stroke recognise recognition mouse touch shape match direction chain code template symbol Okami Black & White $1 recognizer unistroke",
+    short:
+      "Turn the line into a few arrows. A shaky hand and a steady one then give the same short word, and the game only has to look it up.",
+    body: "In Arx Fatalis you cast a spell by drawing its runes in the air. The game must accept a shaky line, and still tell one rune from another. This is a simple way to build it. Don't store every point. Put down a new one only when the pointer has moved a set distance from the last, which removes most of the shaking and makes slow and fast hands equal. For each step, take the direction and round it to the nearest of eight. Now the line is a row of arrows with many repeats. Drop an arrow that shows up only once, since it is a wobble or a round corner, and join the ones that are the same. A Z is left with three: right, down to the left, right. Compare that word with the list of spells. Size, speed and place no longer matter, because the word never held them. The order still does, so a Z drawn backwards is another word, and you may want to accept both. Choose runes whose words are far apart. If two of them differ by one arrow, players will get the wrong spell, and will blame the game and not their hand.",
+    prompt:
+      "Draw the fire rune very small, then very large. Then set Distance between points to 2 and draw it with a shaky hand. Which arrows appear?",
+    hint: "Drag on the picture",
+    controls: [
+      toggle("shown", "Show the points"),
+      range("stride", "Distance between points", 2, 12, 1, 5),
+      range("shake", "Shaky hand in the replay", 0, 3, 0.1, 0.8),
+    ],
+    related: ["trajectory-preview", "sword-trail", "beat-window", "sticky-cursor", "god-hand"],
+  },
 ];
 
 export const byId: Record<string, Term | undefined> = Object.fromEntries(TERMS.map((t) => [t.id, t]));

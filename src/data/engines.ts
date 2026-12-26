@@ -2826,4 +2826,112 @@ export const ENGINES: Record<string, EngineDocs> = {
       ["Behaviour.enabled", us("Behaviour-enabled")],
     ],
   },
+  "tilt-the-floor": {
+    note: "Leave the level still. Turn the gravity vector by the lean, and rotate the camera around the ball by the same angle. A ball on a floor that really rotates tends to jitter or sink in.",
+    godot: [
+      ["PhysicsServer3D.area_set_param", gc("physicsserver3d", "method-area-set-param")],
+      ["RigidBody3D", gc("rigidbody3d")],
+    ],
+    unity: [
+      ["Physics.gravity", us("Physics-gravity")],
+      ["Transform.RotateAround", us("Transform.RotateAround")],
+    ],
+  },
+  "axe-recall": {
+    note: "Turn the physics off for the way back and move the axe in code along a curve with three points. Read the hand's position from a bone on every frame, and parent the axe to it at the end.",
+    godot: [
+      ["Vector3.bezier_interpolate", gc("vector3", "method-bezier-interpolate")],
+      ["BoneAttachment3D", gc("boneattachment3d")],
+    ],
+    unity: [
+      ["Quaternion.Slerp", us("Quaternion.Slerp")],
+      ["Transform.SetParent", us("Transform.SetParent")],
+    ],
+  },
+  "unseen-statues": {
+    note: "Both engines can tell you when an object is on screen, but not whether a wall hides it. For the new place, test a box of the statue's size against the camera before you move it.",
+    godot: [
+      ["VisibleOnScreenNotifier3D", gc("visibleonscreennotifier3d")],
+      ["Camera3D.get_frustum", gc("camera3d", "method-get-frustum")],
+    ],
+    unity: [
+      ["GeometryUtility.TestPlanesAABB", us("GeometryUtility.TestPlanesAABB")],
+      ["Renderer.isVisible", us("Renderer-isVisible")],
+    ],
+  },
+  "open-the-airlock": {
+    note: "Not an engine feature. Keep the rooms and doors as plain data, update them a few times a second and let the scene only show the result.",
+    godot: [
+      ["Timer", gc("timer")],
+      ["Resource", gc("resource")],
+    ],
+    unity: [
+      ["ScriptableObject", us("ScriptableObject")],
+      ["MonoBehaviour.FixedUpdate", us("MonoBehaviour.FixedUpdate")],
+    ],
+  },
+  "mirror-shield": {
+    note: "Both engines have a function that reflects a direction. Cast in a loop with a limit, start each ray slightly off the surface and draw the points as a line. Note that Godot's bounce does this, while its reflect does something else.",
+    godot: [
+      ["Vector3.bounce", gc("vector3", "method-bounce")],
+      ["RayCast3D", gc("raycast3d")],
+    ],
+    unity: [
+      ["Vector3.Reflect", us("Vector3.Reflect")],
+      ["Physics.Raycast", us("Physics.Raycast")],
+      ["LineRenderer", us("LineRenderer")],
+    ],
+  },
+  "coaster-speed": {
+    note: "Put the track in a curve and move along it by distance. Keep the speed in your own script and leave the physics engine out of it.",
+    godot: [
+      ["PathFollow3D", gc("pathfollow3d")],
+      ["Curve3D.sample_baked_with_rotation", gc("curve3d", "method-sample-baked-with-rotation")],
+    ],
+    unity: [["Splines package", "https://docs.unity3d.com/Packages/com.unity.splines@2.6/manual/index.html"]],
+  },
+  "catch-bar": {
+    note: "Not an engine feature. Two numbers for the bar, two for the fish and one for the meter. Update them in the fixed step, so that the fight is the same at every frame rate.",
+    godot: [
+      ["Input.is_action_pressed", gc("input", "method-is-action-pressed")],
+      ["TextureProgressBar", gc("textureprogressbar")],
+    ],
+    unity: [
+      ["Input.GetButton", us("Input.GetButton")],
+      ["Mathf.Clamp01", us("Mathf.Clamp01")],
+    ],
+  },
+  "points-of-sail": {
+    note: "Draw the speed for each angle as a curve in the editor, so that you can tune it by hand. Read it with the angle between the bow and the wind.",
+    godot: [
+      ["Curve.sample", gc("curve", "method-sample")],
+      ["Vector3.signed_angle_to", gc("vector3", "method-signed-angle-to")],
+    ],
+    unity: [
+      ["AnimationCurve.Evaluate", us("AnimationCurve.Evaluate")],
+      ["Vector3.SignedAngle", us("Vector3.SignedAngle")],
+    ],
+  },
+  "party-trail": {
+    note: "Keep the trail in an array on the leader. The followers read from it and need no collision of their own.",
+    godot: [
+      ["PackedVector2Array", gc("packedvector2array")],
+      ["AnimatedSprite2D", gc("animatedsprite2d")],
+    ],
+    unity: [
+      ["Vector2.Distance", us("Vector2.Distance")],
+      ["Physics2D.IgnoreCollision", us("Physics2D.IgnoreCollision")],
+    ],
+  },
+  "drawn-runes": {
+    note: "Read the pointer's movement as events and not once per frame, or a fast stroke loses its corners.",
+    godot: [
+      ["InputEventMouseMotion", gc("inputeventmousemotion")],
+      ["Line2D", gc("line2d")],
+    ],
+    unity: [
+      ["LineRenderer", us("LineRenderer")],
+      ["Input.mousePosition", us("Input-mousePosition")],
+    ],
+  },
 };
