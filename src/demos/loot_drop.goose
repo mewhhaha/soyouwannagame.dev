@@ -1,6 +1,7 @@
 namespace loot_drop_lesson;
 import stage;
 import kit;
+import wayfarer;
 import std;
 import math;
 
@@ -149,9 +150,203 @@ fn step() {
     }
 }
 
-// ---- Diablo III gothic cathedral, armored hero, chest & towering sky-beams ----
+// ---- the crypt ----
 
-// Authentic Diablo III rarity palette:
+// The items live on a flat floor in stage units. This is the same floor in the 3D scene.
+fn deep(y: f64) -> f64 { return 50 + (y - 70) * 1.9; }
+let LOOK = 0.60;
+
+fn column3(x: f64, y: f64) {
+    shape3(BLOCK, x, y, 2, 17, 17, 6, "#5b5166", GRAIN);
+    shape3(BLOCK, x, y, 6.5, 14.5, 14.5, 3, "#6d6178", GRAIN);
+    shape3(DRUM, x, y, 34, 10.5, 10.5, 54, "#655a72", GRAIN);
+    for j in 8 {
+        let a = j * PI / 4;
+        shape3(DRUM, x + 5.3 * cos(a), y + 5.3 * sin(a), 34, 2.6, 2.6, 54, "#746882", GRAIN);
+    }
+    shape3(DRUM, x, y, 9.5, 14, 14, 2.4, "#857893");
+}
+
+fn brazier3(x: f64, y: f64, t: f64) {
+    for j in 3 {
+        let a = j * 2.094 + 0.4;
+        rod3(x + 5 * cos(a), y + 5 * sin(a), 0, x + 1.5 * cos(a), y + 1.5 * sin(a), 9, 0.7, "#3a3140", METAL);
+    }
+    shape3(DRUM, x, y, 9.4, 9, 9, 2.2, "#c08a3e", METAL);
+    shape3(DRUM, x, y, 10.8, 10.4, 10.4, 1, "#e2ad58", METAL);
+    for j in 7 {
+        let u = (t * 1.5 + j * 0.143) % 1.0;
+        let a = j * 2.4;
+        let r = (1 - u) * 2.6;
+        let s = 4.6 * (1 - u) + 0.6;
+        shape3(GEM, x + r * cos(a) + sin(t * 7 + j) * u, y + r * sin(a), 11.5 + u * 11, s, s, s * 1.7,
+               if u < 0.35 { "#ffe08a" } else if u < 0.7 { "#ff9a32" } else { "#e2501c" }, NEON, t * 2 + j);
+    }
+}
+
+fn crypt3(t: f64) {
+    // Uneven flagstones, a round dais with a ring of brass, and the back wall in shadow.
+    for i in 17 {
+        for j in 13 {
+            let k = scenic_seed(i * 13.0 + j);
+            let c = if k < 0.3 { "#4c4560" } else if k < 0.65 { "#564e6b" } else { "#615976" };
+            shape3(BLOCK, i * 14 - 32.0, j * 14 - 46.0, -3 + k * 0.7, 13.6, 13.6, 4, c, GRAIN);
+        }
+    }
+    shape3(DRUM, 86, 52, -0.6, 108, 84, 1.6, "#6b5f7b", GRAIN);
+    shape3(DRUM, 86, 52, 0.1, 100, 77, 1.2, "#b98a45", METAL);
+    shape3(DRUM, 86, 52, 0.25, 96, 73, 1.3, "#4a4260", GRAIN);
+    for j in 24 {
+        let a = j * PI / 12;
+        shape3(GEM, 86 + 44 * cos(a), 52 + 33 * sin(a), 1, 2.4, 2.4, 1, "#d8a558", METAL);
+    }
+    shape3(BLOCK, 80, -46, 26, 300, 6, 66, "#3c3550", GRAIN);
+    for j in 5 {
+        let x = 80 + (j - 2) * 38.0;
+        shape3(BLOCK, x, -42.4, 24, 21, 2, 44, "#2b2540", GRAIN);
+        shape3(DRUM, x, -42.4, 45, 21, 21, 2, "#2b2540", 0, 0, PI / 2);
+        // Stained glass, lit from outside.
+        for m in 3 {
+            for n in 5 {
+                let c = if (m + n) % 3 == 0 { "#5b3f9a" } else if (m * n) % 2 == 0 { "#2f5e9e" } else { "#8a3560" };
+                shape3(BLOCK, x + (m - 1) * 5.4, -41.2, 13 + n * 8.0, 4.8, 0.6, 7.2, c, NEON);
+            }
+        }
+    }
+    for j in 4 { column3(80 + (j - 1.5) * 44, -28); }
+    column3(-14, 34);
+    column3(176, 30);
+    brazier3(36, -12, t);
+    brazier3(131, -12, t + 0.4);
+}
+
+// A horned hoarder, stuffed with everything it ever stole.
+fn ogre3(t: f64, hurt: f64, grow: f64) {
+    if grow < 0.05 { return; }
+    let breath = 1 + 0.03 * sin(t * 3);
+    let skin = if hurt > 0.1 { "#ffd9c8" } else { "#b5402f" };
+    let dark = if hurt > 0.1 { "#ffb9a4" } else { "#7d2431" };
+    push3(EX + hurt * 4, 50, 0, 0.35, 0, hurt * 0.2, 1.25 * grow);
+    for i in 2 {
+        let s = i * 2 - 1.0;
+        rod3(s * 3.6, 0, 7, s * 4.2, 1, 1.5, 2.3, dark);
+        shape3(ROUND, s * 4.4, 2, 1.2, 4.6, 6, 2.6, "#4d1826");
+        shape3(BALL, s * 8, 0, 14.5, 6.4, 6, 6, skin);
+        rod3(s * 8.4, 0, 14, s * 10.6, 3.5, 8, 2.1, skin);
+        shape3(BALL, s * 10.8, 4, 7.4, 5.2, 5.2, 5, dark);
+        shape3(ROUND, s * 9.6, 1.8, 10.6, 5, 5, 2, "#d9a04a", METAL);
+        for j in 3 { shape3(CONE, s * 10.8 + (j - 1) * 1.5, 6.4, 6, 1, 1, 2.4, "#f4e3c4", 0, 0, -1.9); }
+    }
+    shape3(BALL, 0, 0, 10, 15 * breath, 12.5 * breath, 13.5, skin);
+    shape3(BALL, 0, 2.6, 9.6, 11 * breath, 9.5 * breath, 10.5, "#e08a5c");
+    shape3(ROUND, 0, 0, 5.8, 13.5, 11.5, 2.4, "#53301f");
+    shape3(DRUM, 0, 6.2, 5.8, 4, 4, 1, "#ffcf5a", METAL, 0, PI / 2);
+    push3(0, 2, 18.6, 0, 0.12 + 0.04 * sin(t * 2.2));
+    shape3(BALL, 0, 0, 0, 10, 9, 8.6, skin);
+    shape3(ROUND, 0, 3.4, -2.6, 8, 3.8, 3, dark);
+    for i in 2 {
+        let s = i * 2 - 1.0;
+        rod3(s * 3.4, 0, 2.8, s * 6.6, 0.4, 4.4, 1.4, "#e9d5ae");
+        rod3(s * 6.6, 0.4, 4.4, s * 7.2, 0.6, 8.2, 0.95, "#f7ead0");
+        shape3(BALL, s * 1.9, 4, 0.9, 2.1, 1.2, 1.8, "#ffd23c", NEON);
+        shape3(BALL, s * 1.8, 4.6, 0.8, 0.7, 0.6, 1.3, "#2c0b14");
+        rod3(s * 0.7, 4.4, 1.7, s * 3.2, 3.8, 2.8, 0.55, dark);
+        shape3(CONE, s * 2.4, 4.9, -1, 1.2, 1.2, 2.6, "#fff3d6");
+    }
+    pop3();
+    // The sack on its back spills coins.
+    shape3(BALL, -1, -6, 13, 12, 9, 13, "#8a6238", GRAIN);
+    shape3(DRUM, -1, -6, 19.6, 4, 4, 2.4, "#6b4826");
+    for j in 6 { shape3(DRUM, -4 + j * 1.3, -5, 20.4 + (j % 3) * 0.5, 2.4, 2.4, 0.5, "#ffce4d", METAL, 0, 0.5 + j, 0.4 * j); }
+    pop3();
+}
+
+// What dropped. The shape says what it is and the glowing rim says how rare.
+fn thing3(it: Item, i: i64, t: f64) {
+    let c = tier_color(it.tier);
+    let fly = it.state != 2;
+    var s = 0.95 + 0.11 * it.tier;
+    if it.state == 3 { s *= max(0.3, 1.0 - it.vx / 400.0); }
+    if it.state == 2 && !burst { s *= min(1.0, it.rest * 6.0 + 0.2); }
+    let y = deep(it.y);
+    let bob = if fly { 0.0 } else { 0.5 + 0.35 * sin(t * 3 + i) };
+    let spin = if fly { it.age * 7 + i } else { t * 0.7 + i };
+    if !fly && it.tier > 0 {
+        shape3(DRUM, it.x, y, 1.15, 9.5 * s, 9.5 * s, 0.25, c, NEON);
+        shape3(DRUM, it.x, y, 1.25, 8.1 * s, 8.1 * s, 0.25, "#2c2540");
+    }
+    push3(it.x, y, 3.4 + it.z * 0.75 + bob, spin, 0, if fly { it.age * 5 } else { 0.0 }, s);
+    let kind = if it.tier == 0 { i % 2 } else { 2 + (i * 7 + it.tier) % 5 };
+    if kind == 0 {
+        for j in 5 { shape3(DRUM, (j % 3) * 1.6 - 1.6, (j % 2) * 1.6 - 0.8, -1.4 + j * 0.45, 3.2, 3.2, 0.6, "#ffcb45", METAL, 0, 0.15 * j); }
+    } else if kind == 1 {
+        shape3(BALL, 0, 0, 0, 4.4, 4.4, 4.2, "#e23a4e", METAL);
+        shape3(DRUM, 0, 0, 2.7, 1.7, 1.7, 2, "#cfe6ee");
+        shape3(DRUM, 0, 0, 3.9, 2, 2, 0.9, "#8a5a34");
+    } else if kind == 2 {
+        // Sword.
+        shape3(BLOCK, 0, 0, 4.6, 1.9, 0.6, 10, "#eef4ff", METAL);
+        shape3(PEAK, 0, 0, 10.3, 1.9, 0.6, 1.8, "#eef4ff", METAL);
+        shape3(BLOCK, 0, 0, 4.4, 0.6, 0.8, 8, c, NEON);
+        shape3(ROUND, 0, 0, -0.6, 6, 1.4, 1.2, "#e0a243", METAL);
+        rod3(0, 0, -0.8, 0, 0, -3.6, 0.6, "#5c3424");
+        shape3(BALL, 0, 0, -4, 1.6, 1.6, 1.6, c, NEON);
+    } else if kind == 3 {
+        // Shield.
+        shape3(DRUM, 0, 0, 1.4, 8.4, 8.4, 1.4, "#b9c3da", METAL, 0, PI / 2);
+        shape3(DRUM, 0, 0.5, 1.4, 6.8, 6.8, 1.2, "#37406a", 0, 0, PI / 2);
+        shape3(GEM, 0, 1.4, 1.4, 4, 2, 4.6, c, NEON);
+    } else if kind == 4 {
+        // Ring.
+        for j in 14 {
+            let a = j * PI / 7;
+            let b = a + PI / 7;
+            rod3(2.7 * cos(a), 0, 2.7 * sin(a), 2.7 * cos(b), 0, 2.7 * sin(b), 0.6, "#ffd05e", METAL);
+        }
+        shape3(GEM, 0, 0, 4, 3, 3, 3.6, c, NEON);
+    } else if kind == 5 {
+        // Helm.
+        shape3(BALL, 0, 0, 1.2, 6.6, 7, 7, "#cdd5e6", METAL);
+        shape3(ROUND, 0, 2.6, 0.6, 4.6, 2.4, 1.4, "#1b1a2c");
+        shape3(BLOCK, 0, 0, 4.6, 0.9, 7, 2.6, c, NEON);
+        shape3(DRUM, 0, 0, -1.8, 6.8, 7, 1.4, "#e0a243", METAL);
+    } else {
+        // Book of spells.
+        shape3(BLOCK, 0, 0, 1, 6, 2.2, 7.6, "#f1e6c8");
+        shape3(BLOCK, 0, 1.2, 1, 6.6, 0.6, 8.2, "#5a2c4a");
+        shape3(BLOCK, 0, -1.2, 1, 6.6, 0.6, 8.2, "#5a2c4a");
+        shape3(GEM, 0, 1.8, 1, 3.4, 1.2, 4.4, c, NEON);
+    }
+    pop3();
+}
+
+fn hero3(t: f64) {
+    // Raise the sword, then bring it down on the frame of the kill.
+    let u = clamp(1 - (w.next_kill - sim_time()) / 0.42, 0.0, 1.0);
+    let raised = if w.alive { smoothly(0.0, 0.55, u) - 1.25 * smoothly(0.72, 1.0, u) } else { -1.25 * exp(-w.pop * 5) };
+    let run = if w.alive && w.born < 0.2 { 0.0 } else { u * (1 - u) * 2 };
+    let near = 24 * smoothly(0.25, 0.95, u) * (if w.alive { 1.0 } else { 0.0 }) + (if w.alive { 0.0 } else { 24 * (1 - smoothly(0.35, 1.2, w.pop)) });
+    let x = HOME_X + near;
+    let y = 60.0;
+    push3(x, y, 0.8, -0.18, 0, 0, 1.5);
+    let hz = 3.2 + 6.5 * raised;
+    let hx = 4.4 - 1.6 * max(0.0, raised);
+    traveller3(Pose { phase: near / 17.4, stride: min(1.0, run * 3), lean: -0.16 * raised, right: 1, rx: hx, ry: 3, rz: hz,
+                      left: 1, lx: 3.4, ly: -3.4, lz: 2.6, blink: if t % 3.1 < 0.12 { 1.0 } else { 0.0 } }, "#3f62b8", "#d8433b", "#6e3b22");
+    push3(hx + 0.2, 3.2, 6.3 + hz, 0, 0, 0.75 - 1.2 * raised);
+    shape3(BLOCK, 0, 0, 6.8, 1.9, 0.5, 11, "#f2f7ff", METAL);
+    shape3(PEAK, 0, 0, 13.2, 1.9, 0.5, 2, "#f2f7ff", METAL);
+    shape3(ROUND, 0, 0, 1, 4.8, 1.3, 1.1, "#e8ad4a", METAL);
+    pop3();
+    push3(4.4, -3.8, 8.6, 0.25);
+    shape3(DRUM, 0, 0, 0, 7.4, 7.4, 1, "#d8dff0", METAL, 0, 0, PI / 2);
+    shape3(DRUM, 0.4, 0, 0, 6, 6, 0.9, "#c93b3b", 0, 0, 0, PI / 2);
+    shape3(GEM, 1, 0, 0, 1, 2.4, 3.4, "#ffd46a", METAL);
+    pop3();
+    pop3();
+}
+
+// One hue per tier:
 // 4 Orange Legendary, 3 Emerald Set, 2 Sapphire Rare, 1 Violet Magic, 0 Common
 fn tier_color(tier: i64) -> const u8[:] {
     if tier == 4 { return "#ff8c1a"; }
@@ -184,7 +379,7 @@ fn tier_rgba_zero(tier: i64) -> const u8[:] {
     return "rgba(184,102,255,0.0)";
 }
 
-// Rotating radiant star flare at the base of rare / set / legendary pillars.
+// A turning star at the foot of a beam.
 fn draw_star_flare(x: f64, y: f64, radius: f64, rot: f64, col: const u8[:], rays: i64) {
     save();
     translate(x, y);
@@ -201,7 +396,7 @@ fn draw_star_flare(x: f64, y: f64, radius: f64, rot: f64, col: const u8[:], rays
     restore();
 }
 
-// Dramatic towering Diablo III vertical sky-beam with ground light pool & rotating radiant star flare!
+// A column of light, drawn over the finished 3D picture. (x, y) is where the item rests on screen.
 fn draw_beam(it: Item, time: f64) {
     if it.tier < 1 { return; }
     var height = 18.0;
@@ -221,7 +416,7 @@ fn draw_beam(it: Item, time: f64) {
 
     additive(true);
 
-    // 1. Lush ground light pool squashed in perspective on the cathedral tiles.
+    // 1. A pool of light on the floor.
     save();
     translate(it.x, it.y);
     scale(1.0, 0.36);
@@ -230,7 +425,7 @@ fn draw_beam(it: Item, time: f64) {
     radial_glow(0, 0, outer_w * 0.65, "rgba(255,255,255,0.65)", zero);
     restore();
 
-    // 2. Towering soft-edged vertical sky-beam (wide outer aura -> bright shaft -> blazing white spine).
+    // 2. The column: a wide soft edge, a bright shaft and a white spine.
     opacity(pulse * appear);
     grad_rect(it.x - outer_w * 0.5, it.y - h, outer_w, h, zero, soft, false);
     grad_rect(it.x - mid_w * 0.5, it.y - h * 0.92, mid_w, h * 0.92, zero, strong, false);
@@ -252,7 +447,7 @@ fn draw_beam(it: Item, time: f64) {
         }
     }
 
-    // 4. Rotating radiant Diablo III Star Flare at the beam origin (most dramatic for Legendary & Set!).
+    // 4. The star at the foot.
     opacity(0.92 * pulse * appear);
     if it.tier == 4 {
         draw_star_flare(it.x, it.y - 2.5, 11.5 * pulse, time * 1.15 + it.x, col, 4);
@@ -270,177 +465,6 @@ fn draw_beam(it: Item, time: f64) {
     additive(false);
 }
 
-// Sparkling bouncing loot silhouettes tailored per rarity tier.
-fn draw_item(it: Item, time: f64) {
-    let col = tier_color(it.tier);
-    let s = 1.0 + it.tier * 0.16;
-    var grow = 1.0;
-    if it.state == 3 { grow = max(0.25, 1.0 - it.vx / 400.0); }
-    if it.state == 2 && !burst { grow = min(1.0, it.rest * 6.0 + 0.2); }
-    let hover_bob = if it.state == 2 { 0.65 * sin(time * 4.2 + it.x) } else { 0.0 };
-    let y = it.y - it.z - 2.2 - hover_bob;
-    let r = 2.9 * s * grow;
-
-    // Subtle crisp dark outline backing so items pop against bright stone & beams.
-    ell(it.x, y, r * 0.95, r * 0.95, "rgba(8,6,14,0.65)");
-
-    if it.tier == 4 {
-        // Blazing Orange Legendary relic crest / star-blade.
-        quad(it.x, y - r * 1.15, it.x + r * 0.95, y, it.x, y + r * 1.15, it.x - r * 0.95, y, "#ff7700");
-        quad(it.x, y - r * 0.85, it.x + r * 0.65, y, it.x, y + r * 0.85, it.x - r * 0.65, y, "#ffd278");
-        ell(it.x, y, r * 0.32, r * 0.32, "#ffffff");
-    } else if it.tier == 3 {
-        // Ornate Emerald Set amulet/cuirass shard.
-        quad(it.x, y - r * 1.05, it.x + r * 0.9, y - r * 0.15, it.x, y + r * 1.05, it.x - r * 0.9, y - r * 0.15, "#19cc66");
-        quad(it.x, y - r * 0.72, it.x + r * 0.55, y - r * 0.1, it.x, y + r * 0.68, it.x - r * 0.55, y - r * 0.1, "#9effc8");
-    } else if it.tier == 2 {
-        // Faceted Sapphire Rare blade crystal.
-        quad(it.x, y - r, it.x + r * 0.78, y, it.x, y + r, it.x - r * 0.78, y, "#2e96f5");
-        quad(it.x, y - r, it.x + r * 0.35, y - r * 0.2, it.x, y + r * 0.2, it.x - r * 0.38, y - r * 0.2, "#bfe6ff");
-    } else if it.tier == 1 {
-        // Violet Magic gem ring.
-        quad(it.x, y - r * 0.95, it.x + r * 0.8, y, it.x, y + r * 0.95, it.x - r * 0.8, y, "#a654f5");
-        ell(it.x - r * 0.18, y - r * 0.2, r * 0.32, r * 0.32, "#ecd4ff");
-    } else {
-        // Glinting silver/gold common coin.
-        ell(it.x, y, r * 0.72, r * 0.72, "#a8b0c6");
-        ell(it.x - r * 0.15, y - r * 0.15, r * 0.38, r * 0.38, "#eef2ff");
-    }
-
-    // Sparkle glint on higher-tier items bouncing or resting!
-    if it.tier >= 2 && it.state < 3 {
-        let twinkle = max(0.0, sin(time * 9.0 + it.x * 1.3));
-        if twinkle > 0.35 {
-            additive(true);
-            opacity(twinkle);
-            line_w(it.x - 2.6, y - r * 0.6, it.x + 2.6, y - r * 0.6, "#ffffff", 0.55);
-            line_w(it.x, y - r * 0.6 - 2.6, it.x, y - r * 0.6 + 2.6, col, 0.55);
-            opacity(1);
-            additive(false);
-        }
-    }
-}
-
-// Detailed gothic armored Crusader / Barbarian hero standing beside the treasure chest.
-fn draw_hero(time: f64) {
-    let x = HOME_X;
-    let y = HOME_Y;
-    let breathe = sin(time * 2.8) * 0.45;
-    ell(x, y + 1.4, 10.5, 3.6, "rgba(0,0,0,0.58)");
-
-    // Flowing crimson cloak behind armor.
-    tri(x - 3.5, y - 16.5 + breathe, x - 11.0, y - 0.5, x + 2.0, y - 1.5, "#6b1522");
-    tri(x - 2.5, y - 15.5 + breathe, x - 8.5, y - 1.5, x + 0.8, y - 2.0, "#9c2234");
-
-    // Armored greaves & steel boots.
-    round_rect(x - 4.4, y - 7.5, 3.3, 7.6, 1.0, "#3a4254");
-    round_rect(x + 1.1, y - 7.5, 3.3, 7.6, 1.0, "#4b556b");
-    rect(x - 4.8, y - 1.6, 4.0, 1.8, "#222733");
-    rect(x + 0.9, y - 1.6, 4.0, 1.8, "#222733");
-
-    // Heavy gothic steel breastplate & gold-trimmed pauldrons.
-    round_rect(x - 6.0, y - 16.5 + breathe, 12.0, 10.2, 2.4, "#2d3445");
-    round_rect(x - 4.8, y - 15.6 + breathe, 9.6, 8.4, 1.8, "#58637d");
-    // Gold filigree chest cross & belt.
-    rect(x - 0.7, y - 15.0 + breathe, 1.4, 6.8, "#d9ad4e");
-    rect(x - 3.6, y - 12.5 + breathe, 7.2, 1.3, "#d9ad4e");
-    rect(x - 5.2, y - 8.0 + breathe, 10.4, 1.6, "#754c24");
-    // Spiked shoulder pauldrons with warm torch rim highlight.
-    ell(x - 5.8, y - 14.8 + breathe, 3.2, 2.8, "#454f66");
-    ell(x - 5.8, y - 15.6 + breathe, 2.1, 1.5, "#a6b2cc");
-    ell(x + 5.8, y - 14.8 + breathe, 3.2, 2.8, "#454f66");
-    ell(x + 5.8, y - 15.6 + breathe, 2.1, 1.5, "#f0c878");
-
-    // Visored knight helmet + crimson crest plume.
-    tri(x - 1.0, y - 22.8 + breathe, x - 6.5, y - 19.5 + breathe, x + 0.5, y - 18.8 + breathe, "#b8283c");
-    ell(x, y - 19.6 + breathe, 4.2, 4.4, "#3a4254");
-    ell(x + 0.6, y - 20.0 + breathe, 3.2, 3.4, "#7a86a3");
-    rect(x + 0.5, y - 20.2 + breathe, 3.2, 1.0, "#121520");
-    // Heater shield on off-hand.
-    round_rect(x - 8.8, y - 13.5 + breathe, 4.6, 7.2, 1.4, "#4b556b");
-    box(x - 8.6, y - 13.3 + breathe, 4.2, 6.8, "#d9ad4e");
-
-    // Gleaming broadsword swinging cleanly before each loot explosion!
-    let ang = -0.85 + w.swing * 1.75;
-    let hx = x + 5.8;
-    let hy = y - 11.8 + breathe;
-    if w.swing > 0.15 {
-        additive(true);
-        opacity(w.swing * 0.7);
-        arc_stroke(hx, hy, 14.5, -1.0, ang, "#ffdfa0", 3.6);
-        arc_stroke(hx, hy, 15.2, -0.7, ang, "#ffffff", 1.2);
-        opacity(1);
-        additive(false);
-    }
-    line_w(hx, hy, hx + cos(ang) * 16.5, hy + sin(ang) * 16.5, "#b8c6e0", 2.0);
-    line_w(hx + cos(ang) * 2.0, hy + sin(ang) * 2.0, hx + cos(ang) * 16.2, hy + sin(ang) * 16.2, "#ffffff", 0.7);
-    // Golden sword hilt crossguard.
-    line_w(hx - sin(ang) * 2.8, hy + cos(ang) * 2.8, hx + sin(ang) * 2.8, hy - cos(ang) * 2.8, "#e6b84c", 1.35);
-}
-
-// Ornate golden Diablo III treasure chest that bursts open in a blazing flash of light!
-fn draw_chest(time: f64) {
-    if w.alive {
-        let rise = min(1.0, w.born / 0.4);
-        let pulse = 0.85 + 0.15 * sin(time * 4.5);
-        save();
-        translate(EX, EY);
-        scale(rise, rise);
-        // Warm golden aura pulsing softly beneath the ornate chest.
-        additive(true);
-        radial_glow(0, -8, 18.0 * pulse, "rgba(255,196,68,0.34)", "rgba(255,140,20,0.0)");
-        additive(false);
-        // Contact shadow.
-        ell(0, 1.5, 13.5, 4.2, "rgba(0,0,0,0.62)");
-        // Chest dark-oak body + heavy iron-and-gold straps.
-        round_rect(-11.0, -12.0, 22.0, 12.5, 1.6, "#3a2214");
-        grad_rect(-10.2, -11.2, 20.4, 11.0, "#6e4222", "#3d2212", false);
-        // Arched golden-trimmed lid.
-        round_rect(-11.6, -18.5, 23.2, 8.2, 3.4, "#59341b");
-        grad_rect(-10.8, -17.8, 21.6, 6.8, "#9c6230", "#543018", false);
-        // Radiant seam glow peeking out from inside the chest!
-        additive(true);
-        rect(-10.2, -11.2, 20.4, 1.2, "rgba(255,224,110,0.85)");
-        additive(false);
-        // Ornate gilded vertical bands & corner brackets.
-        rect(-11.2, -17.8, 2.4, 17.8, "#d4a038");
-        rect(8.8, -17.8, 2.4, 17.8, "#d4a038");
-        rect(-10.8, -17.4, 0.9, 17.0, "#ffe494");
-        rect(9.2, -17.4, 0.9, 17.0, "#ffe494");
-        rect(-11.4, -11.4, 22.8, 1.8, "#c28c2c");
-        // Glowing golden lockplate & ruby clasp.
-        round_rect(-2.4, -13.0, 4.8, 5.2, 1.0, "#f0c250");
-        box(-2.4, -13.0, 4.8, 5.2, "#785012");
-        ell(0, -10.4, 1.1, 1.3, "#26120a");
-        restore();
-    } else {
-        // Opened chest base remaining briefly while fading out after the burst.
-        if w.pop < 1.9 {
-            let fade = clamp(1.0 - max(0.0, w.pop - 1.2) / 0.7, 0.0, 1.0);
-            opacity(fade);
-            ell(EX, EY + 1.5, 13.0, 4.0, "rgba(0,0,0,0.48)");
-            round_rect(EX - 10.5, EY - 9.0, 21.0, 9.5, 1.4, "#2d1a0f");
-            rect(EX - 10.5, EY - 9.0, 2.2, 9.5, "#b8862c");
-            rect(EX + 8.3, EY - 9.0, 2.2, 9.5, "#b8862c");
-            // Open glowing interior.
-            additive(true);
-            radial_glow(EX, EY - 9.5, 12.0 * fade, "rgba(255,204,80,0.42)", "rgba(255,140,20,0.0)");
-            additive(false);
-            opacity(1);
-        }
-        // Dramatic golden burst shockwave & star flash!
-        if w.pop < 0.35 {
-            let u = w.pop / 0.35;
-            additive(true);
-            opacity(1.0 - u);
-            radial_glow(EX, EY - 10, 16.0 + u * 26.0, "rgba(255,244,185,0.95)", "rgba(255,150,24,0.0)");
-            draw_star_flare(EX, EY - 10, 12.0 + u * 22.0, u * 1.4, "#ffd86b", 4);
-            ring_w(EX, EY - 8, 6.0 + u * 44.0, "#ffe496", 1.5);
-            opacity(1);
-            additive(false);
-        }
-    }
-}
 
 export "loot-drop" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     luck = number_control("luck", 40) / 100.0;
@@ -453,75 +477,62 @@ export "loot-drop" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
         step();
     }
 
-    // Torchlit Diablo III Gothic Cathedral 3D Blender diorama!
-    draw_image("blender/diablo-cathedral.webp", 0, 0, W, H);
+    // The camera jumps with the burst.
+    let jolt = if w.alive || !burst { 0.0 } else { exp(-w.pop * 7) };
+    scene3(time, 0.03 * sin(time * 0.3), LOOK, 1.18 + 0.05 * jolt, "#130f22", "#2a2038", 84 + jolt * sin(time * 80), 44 + jolt * cos(time * 71), 9, 260);
+    night3(0.62);
+    let flick = 0.92 + 0.08 * sin(time * 11) * sin(time * 4.3);
+    torch3(36, -12, 15, 0, 2 * PI, 88 * flick, "#ff9a48", 0.9);
+    torch3(131, -12, 15, 0, 2 * PI, 88 * flick, "#ff9a48", 0.9);
+    torch3(84, 90, 40, 0, 2 * PI, 130, "#8f9ad8", 0.25);
+    if !w.alive && burst { torch3(EX, 52, 14, 0, 2 * PI, 90 * exp(-w.pop * 2.4) + 1, "#ffd27a", 1.6 * exp(-w.pop * 3)); }
+    crypt3(time);
+    hero3(time);
+    if w.alive {
+        ogre3(time, 0, smoothly(0.0, 0.45, w.born));
+    } else if burst && w.pop < 0.5 {
+        // Bits of armour and smoke where it stood.
+        for i in 22 {
+            let a = i * 2.4;
+            let r = 5 + w.pop * (30 + 26 * scenic_seed(i));
+            let s = 6.5 * (1 - w.pop * 2) * (0.5 + scenic_seed(i + 9));
+            shape3(BALL, EX + r * cos(a), 50 + r * sin(a) * 0.8, 6 + 34 * w.pop * scenic_seed(i + 30), s, s, s, if i % 3 == 0 { "#ffcf74" } else { "#9a4a56" }, if i % 3 == 0 { NEON } else { 0.0 });
+        }
+    }
+    for i in 32 { if w.items[i].state > 0 { thing3(w.items[i], i, time); } }
+    if w.dust_t < 0.3 {
+        hoop3(w.dust_x, deep(w.dust_y), 1.4, 3 + w.dust_t * 24, 0.35 * (1 - w.dust_t / 0.3), "#d9cbb4");
+    }
+    finish3();
 
-    // Flickering gothic brazier flames & warm rising ember motes on the flanking golden braziers.
-    let f1 = 0.85 + 0.15 * sin(time * 9.0) * cos(time * 5.3);
-    let f2 = 0.85 + 0.15 * sin(time * 8.3 + 1.9) * cos(time * 6.1);
+    // The columns of light go over the finished picture.
+    if beams {
+        for i in 32 {
+            var it = w.items[i];
+            if it.state != 2 { continue; }
+            let sx = screen3(0, it.x, deep(it.y), 1);
+            let sy = screen3(1, it.x, deep(it.y), 1);
+            it.x = sx;
+            it.y = sy;
+            draw_beam(it, time);
+        }
+    }
+    if !w.alive && burst && w.pop < 0.3 { fire_frame(screen3(0, EX, 50, 12), screen3(1, EX, 50, 12), 62, 1 + w.pop * 10, true); }
     additive(true);
-    radial_glow(22.5, 29.0, 26.0 * f1, "rgba(255,168,54,0.34)", "rgba(255,90,16,0.0)");
-    radial_glow(137.5, 29.0, 26.0 * f2, "rgba(255,168,54,0.34)", "rgba(255,90,16,0.0)");
-    // Subtle drifting ember sparks rising from the braziers.
-    for e in 10 {
-        let side_x = if e % 2 == 0 { 22.5 } else { 137.5 };
-        let eu = (time * 0.45 + e * 0.19) % 1.0;
-        let ex = side_x + sin(time * 2.5 + e * 1.7) * 5.0;
-        let ey = 28.0 - eu * 24.0;
-        opacity((1.0 - eu) * 0.65);
-        ell(ex, ey, 0.7, 0.7, "#ffcf70");
+    for i in 14 {
+        let u = (time * 0.32 + i * 0.137) % 1.0;
+        let x = if i % 2 == 0 { 36.0 } else { 131.0 };
+        opacity((1 - u) * 0.8);
+        ell(screen3(0, x, -12, 14) + sin(time * 2 + i * 1.7) * (2 + 6 * u), screen3(1, x, -12, 16) - u * 30, 0.45, 0.45, "#ffc56a");
     }
     opacity(1);
     additive(false);
 
-    // Armored hero & bursting golden treasure chest.
-    draw_hero(time);
-    draw_chest(time);
-
-    // Ground shadows under all airborne & resting items.
-    for i in 32 {
-        let it = w.items[i];
-        if it.state > 0 && it.state < 3 {
-            let sh = max(0.3, 1.0 - it.z / 60.0);
-            ell(it.x, it.y, 3.8 * sh, 1.5 * sh, "rgba(0,0,0,0.62)");
-        }
+    let names = ["LEGEND", "SET", "RARE", "MAGIC"];
+    round_rect(4, 3.5, 84, 7, 3.5, "rgba(10,7,20,0.72)");
+    for i in 4 {
+        let x = 9.0 + i * 20.5;
+        ell(x, 7, 1.5, 1.5, tier_color(4 - i));
+        label(names[i], x + 3, 5.4, tier_color(4 - i), 3.4);
     }
-
-    // Towering glowing Diablo III vertical sky-beams behind the resting loot!
-    if beams {
-        for i in 32 {
-            if w.items[i].state == 2 { draw_beam(w.items[i], time); }
-        }
-    }
-
-    // Sparkling bouncing loot items drawn crisp in front of beams.
-    for i in 32 {
-        if w.items[i].state > 0 { draw_item(w.items[i], time); }
-    }
-
-    // Landing dust ring.
-    if w.dust_t < 0.28 {
-        let u = w.dust_t / 0.28;
-        opacity(0.65 * (1.0 - u));
-        ring_w(w.dust_x, w.dust_y, 2.0 + w.dust_t * 26.0, "#e6d8c0", 0.7);
-        opacity(1);
-    }
-
-    // Sleek dark cathedral rarity key pill at top-left & luck readout at top-right.
-    round_rect(3.0, 2.5, 86.0, 7.6, 1.8, "rgba(8,6,14,0.84)");
-    box(3.2, 2.7, 85.6, 7.2, "rgba(218,166,78,0.42)");
-    ell(7.0, 6.3, 1.4, 1.4, "#ff8c1a");
-    label("LEGEND", 9.6, 4.6, "#ffb25c", 3.2, 0);
-    ell(31.0, 6.3, 1.4, 1.4, "#26f080");
-    label("SET", 33.6, 4.6, "#7affb4", 3.2, 0);
-    ell(48.0, 6.3, 1.4, 1.4, "#38a8ff");
-    label("RARE", 50.6, 4.6, "#85ccff", 3.2, 0);
-    ell(68.0, 6.3, 1.4, 1.4, "#b866ff");
-    label("MAGIC", 70.6, 4.6, "#d7a8ff", 3.2, 0);
-
-    round_rect(121.0, 2.5, 36.0, 7.6, 1.8, "rgba(8,6,14,0.84)");
-    box(121.2, 2.7, 35.6, 7.2, "rgba(218,166,78,0.42)");
-    label("LUCK", 124.5, 4.6, "#d6c29a", 3.3, 0);
-    label_number(luck * 100.0, 0, 151.0, 4.4, "#ffd466", 3.8, 2);
-    label("%", 154.2, 4.6, "#ffd466", 3.3, 2);
 }
