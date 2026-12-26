@@ -576,8 +576,6 @@ extern fn night3(level: f64);
 extern fn torch3(x: f64, y: f64, z: f64, angle: f64, half: f64, reach: f64, colour: const u8[:], core: f64 = 1.0);
 extern fn wall3(x: f64, y: f64, w: f64, h: f64, height: f64 = 12.0);
 extern fn unseen3(on: bool);
-// Shapes made while through3 is on also show where something hides them, in one flat colour.
-extern fn through3(on: bool, colour: const u8[:]);
 extern fn finish3();
 
 // Lay text on the 3D scene, centred on (x, y, z). Call these after finish3.

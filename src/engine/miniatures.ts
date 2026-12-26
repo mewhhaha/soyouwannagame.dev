@@ -181,21 +181,17 @@ uniform mat3 camera;
 uniform vec3 target;
 uniform vec2 lens;
 uniform bool shadow;
-uniform highp int layer;
 out vec3 world, n, lightSpace;
 flat out vec4 pigment;
 void main(){
  world=centre+mat3(i,j,k)*point;
  n=normalize(mat3(i/dot(i,i),j/dot(j,j),k/dot(k,k))*normal);
- // Shapes that show through walls are drawn after everything else.
- bool through=paint.a>=32.;
- pigment=vec4(paint.rgb,through?paint.a-32.:paint.a);
- if(!shadow && through!=(layer>0)){gl_Position=vec4(2.,2.,2.,1.);return;}
+ pigment=paint;
  vec3 L=normalize(vec3(-.72,-.50,1.));
  vec3 U=normalize(cross(L,vec3(0,0,1)));
  vec3 p=world-target;
  lightSpace=vec3(dot(U,p),dot(cross(L,U),p),-dot(L,p))/vec3(128.,128.,300.);
- if(shadow) {gl_Position=(pigment.a==2. || pigment.a==8. || pigment.a>=16.)?vec4(2.,2.,2.,1.):vec4(lightSpace,1.);return;}
+ if(shadow) {gl_Position=(paint.a==2. || paint.a==8. || paint.a>=16.)?vec4(2.,2.,2.,1.):vec4(lightSpace,1.);return;}
  vec3 view=p*camera;
  float w=1.-view.z/lens.y;
  gl_Position=vec4(view.xy*vec2(.0125,-.02)*lens.x,-view.z/420.,w);
@@ -212,8 +208,6 @@ uniform float time;
 uniform sampler2DShadow shadows;
 uniform vec4 drops[14];
 uniform int count;
-uniform highp int layer;
-uniform vec3 ghost;
 uniform vec4 lamps[4];
 uniform int lampCount;
 #ifdef TORCHES
@@ -266,11 +260,6 @@ float shade(vec3 coord,float diffuse){
 }
 void main(){
  vec3 N=normalize(n), V=normalize(eye-world), L=normalize(vec3(-.72,-.50,1.));
- if(layer==1){
-  // The part something else is hiding: one flat colour with a brighter rim.
-  float edge=pow(1.-clamp(abs(dot(N,V)),0.,1.),1.6);
-  frag=vec4(ghost*(.52+.8*edge)*(.86+.14*step(.5,fract(gl_FragCoord.y*.125))),.25+.5*edge);return;
- }
  vec3 base=pigment.rgb;
  int m=int(pigment.a);
 #ifdef TORCHES
@@ -503,9 +492,7 @@ function createRenderer() {
   let torchCount = 0,
     wallCount = 0,
     night = 1,
-    unseen = 0,
-    through = 0,
-    ghost: V = [0, 0, 0];
+    unseen = 0;
   function add(kind: number, b: Basis, x: number, y: number, z: number, c: string, material: number) {
     if (x <= 0 || y <= 0 || z <= 0) return;
     const batch = batches[kind],
@@ -523,7 +510,7 @@ function createRenderer() {
       v[q + 9 + a] = b[3][a];
     }
     v.set(rgb(c), q + 12);
-    v[q + 15] = material + unseen + through;
+    v[q + 15] = material + unseen;
     batch.used += 16;
   }
   function draw(upload: boolean) {
@@ -573,8 +560,7 @@ function createRenderer() {
       distance = lens;
       target = [x, y, z];
       count = 0;
-      lampCount = torchCount = wallCount = unseen = through = 0;
-      ghost = [0, 0, 0];
+      lampCount = torchCount = wallCount = unseen = 0;
       night = 1;
       camera = [
         [cos(a), -sin(a), 0],
@@ -625,10 +611,6 @@ function createRenderer() {
     },
     unseen(on: number) {
       unseen = on ? 16 : 0;
-    },
-    through(on: number, c: string) {
-      through = on ? 32 : 0;
-      if (on) ghost = rgb(c);
     },
     drop(x: number, y: number, z: number, r: number) {
       if (count < 14) drops.set([x, y, z, r], count++ * 4);
@@ -712,20 +694,7 @@ function createRenderer() {
         gl.uniform1i(solid.at("wallCount"), wallCount);
         gl.uniform1f(solid.at("night"), night);
       }
-      gl.uniform1i(solid.at("layer"), 0);
       draw(false);
-      if (ghost[0] + ghost[1] + ghost[2] > 0) {
-        // Where the scene is nearer, the test that normally throws a pixel away keeps it instead.
-        gl.uniform3fv(solid.at("ghost"), ghost);
-        gl.uniform1i(solid.at("layer"), 1);
-        gl.depthFunc(gl.GREATER);
-        gl.depthMask(false);
-        draw(false);
-        gl.depthFunc(gl.LESS);
-        gl.depthMask(true);
-        gl.uniform1i(solid.at("layer"), 2);
-        draw(false);
-      }
       gl.disable(gl.DEPTH_TEST);
       gl.bindVertexArray(null);
       gl.bindTexture(gl.TEXTURE_2D, colour);
@@ -818,7 +787,6 @@ export function miniatureImports(str: (value: bigint) => string, target: () => C
     wall3: (x: number, y: number, w: number, h: number, height: number) => shared!.wall(x, y, w, h, height),
     night3: (level: number) => shared!.night(level),
     unseen3: (on: number) => shared!.unseen(on),
-    through3: (on: number, c: bigint) => shared!.through(on, str(c)),
     drop3: (x: number, y: number, z: number, r: number) => shared!.drop(x, y, z, r),
     finish3: () => shared!.present(target()),
   };

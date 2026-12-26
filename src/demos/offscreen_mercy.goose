@@ -17,7 +17,6 @@ let HALF_H = 24.0;
 let SPEED = 34.0;
 let RELOAD = 1.7;       // seconds of charge before a spitter fires
 let SHOT_SPEED = 42.0;
-let FOES = 6;
 
 // Each spitter has a seat on a slow circle around the player: starting angle, spin, distance.
 let PHASE = [0.0, 1.05, 2.1, 3.15, 4.2, 5.25];

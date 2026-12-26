@@ -11,7 +11,6 @@ import math;
 
 let LOOP = 12.0;
 let PERIOD = 4.0;       // seconds between kills
-let FIRST = 1.0;        // when the first kill lands
 let EX = 92.0;          // where the chest / target sits (screen position of its base)
 let EY = 70.0;
 let GRAVITY = 300.0;

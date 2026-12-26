@@ -11,7 +11,6 @@ import sculpt;
 let FLOOR = 84.0;       // top of the floor; orange portal B lies in it, facing up
 let WALL = 12.0;        // right face of the left wall; blue portal A lies in it, facing right
 let HW = 15.0;          // half the portal opening
-let DEP = 15.0;         // how deep the oval window reaches into the wall behind a portal
 let R = 4.5;            // energy sphere radius
 let GRAVITY = 300.0;
 let LOOP = 4.2;

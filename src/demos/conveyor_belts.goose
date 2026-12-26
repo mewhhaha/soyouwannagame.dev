@@ -216,16 +216,6 @@ fn sim_tick(make_every: i64) {
 
 // ---- drawing ----
 
-fn lane_point(l: i64, s: f64) -> f64[2] {
-    let a = seg_len(l, 0);
-    if s <= a || seg_len(l, 1) < 0.001 {
-        let u = if a < 0.001 { 0.0 } else { clamp(s / a, 0.0, 1.0) };
-        return [LX[l * 3] + (LX[l * 3 + 1] - LX[l * 3]) * u, LY[l * 3] + (LY[l * 3 + 1] - LY[l * 3]) * u];
-    }
-    let u = clamp((s - a) / seg_len(l, 1), 0.0, 1.0);
-    return [LX[l * 3 + 1] + (LX[l * 3 + 2] - LX[l * 3 + 1]) * u, LY[l * 3 + 1] + (LY[l * 3 + 2] - LY[l * 3 + 1]) * u];
-}
-
 let FACTORY = embed_shader("frag", sculpt::HEAD, """
     layout(set = 2, binding = 0) uniform sampler2D u_items;   // for each place on a lane, the nearest item
     layout(set = 3, binding = 0) uniform Numbers {

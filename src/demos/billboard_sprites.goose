@@ -21,7 +21,6 @@ let HORIZON = 10.0;
 let CURVE = 0.0028;
 let HEIGHT_SCALE = 24.0;
 let FOLLOWERS = 14;
-let FAR_Z = 120.0;
 
 let SS_W = 1920;
 let SS_H = 1200;
