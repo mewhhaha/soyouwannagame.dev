@@ -239,4 +239,11 @@ export const TOUCH_PADS: Record<string, TouchPad> = {
   "trap-demonstration": steer,
   "scorch-marks": walk,
   "safe-first-try": run,
+  "tilt-the-floor": pad("xy", [], "Lean back early to slow down."),
+  "axe-recall": pad(undefined, [["action", "Axe"]], "Press once to throw and again to call it back."),
+  "unseen-statues": pad("xy", [], "Left and right turn the light. Look away and look back."),
+  "mirror-shield": pad("xy", [], "Left and right turn the shield. Hold the beam on a sun."),
+  "catch-bar": pad(undefined, [["action", "Reel"]], "Hold to lift the bar and let go to sink."),
+  "points-of-sail": pad("x", [], "Keep the yellow dot out of the grey part of the ring."),
+  "party-trail": walk,
 };

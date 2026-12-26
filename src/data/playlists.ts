@@ -17,6 +17,37 @@ export type Playlist = {
 
 export const PLAYLISTS: Playlist[] = [
   {
+    id: "ten-more-from-games",
+    name: "Ten more lessons from games",
+    group: "Games",
+    description:
+      "One idea from each of ten games. Lean a floor, call back an axe, sail against the wind, starve a fire of air and cast a spell by drawing it. Nine of them can be played.",
+    aliases: [
+      "Super Monkey Ball",
+      "God of War",
+      "Outer Wilds",
+      "FTL",
+      "Ocarina of Time",
+      "RollerCoaster Tycoon",
+      "Stardew Valley",
+      "Valheim",
+      "Dragon Quest",
+      "Arx Fatalis",
+    ],
+    lessons: [
+      "tilt-the-floor",
+      "axe-recall",
+      "unseen-statues",
+      "open-the-airlock",
+      "mirror-shield",
+      "coaster-speed",
+      "catch-bar",
+      "points-of-sail",
+      "party-trail",
+      "drawn-runes",
+    ],
+  },
+  {
     id: "niche-games",
     name: "20 lessons from niche games",
     group: "Games",
@@ -816,6 +847,7 @@ export const PLAYLISTS: Playlist[] = [
       "glory-kill",
       "offscreen-mercy",
       "sword-trail",
+      "axe-recall",
     ],
   },
   {
@@ -861,6 +893,8 @@ export const PLAYLISTS: Playlist[] = [
       "hover-suspension",
       "trajectory-preview",
       "metaballs",
+      "tilt-the-floor",
+      "coaster-speed",
     ],
   },
   {
@@ -1091,6 +1125,8 @@ export const PLAYLISTS: Playlist[] = [
       "damage-numbers",
       "loot-drop",
       "true-hit",
+      "party-trail",
+      "drawn-runes",
     ],
   },
   {
@@ -1108,6 +1144,7 @@ export const PLAYLISTS: Playlist[] = [
       "gravity-flip",
       "seven-bag",
       "grid-inventory",
+      "mirror-shield",
     ],
   },
   {
@@ -1263,6 +1300,8 @@ export const PLAYLISTS: Playlist[] = [
       "offline-progress",
       "fire-spread",
       "falling-sand",
+      "open-the-airlock",
+      "coaster-speed",
     ],
   },
   {
