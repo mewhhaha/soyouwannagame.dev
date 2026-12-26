@@ -1,4 +1,37 @@
 namespace sculpt;
+import std;
+import math;
+
+// Seen from above, a scene can use the floor as its picture: the pixel at stage spot (x, y) looks at the
+// ground at ((x - 80) / 10, 0, (50 - y) / 10) metres. This tells where something `h` metres above such a
+// spot shows up on the stage, for an eye at (ex, ey, ez).
+struct Spot { x: f64, y: f64 }
+fn lifted(ey: f64, ez: f64, x: f64, y: f64, h: f64) -> Spot {
+    let k = ey / (ey - h);
+    return Spot { 80 + (x - 80) * k, 50 - 10 * (ez + ((50 - y) * 0.1 - ez) * k) };
+}
+
+// A plain camera at (x, y, z) that looks along +z, tipped down by `pitch`. The shader side is `looking`.
+struct Lens { x: f64, y: f64, z: f64, pitch: f64, focal: f64 }
+struct Seen { x: f64, y: f64, scale: f64 }   // place on the stage, and stage units to a metre there
+fn seen(l: Lens, x: f64, y: f64, z: f64) -> Seen {
+    let c = cos(l.pitch);
+    let s = sin(l.pitch);
+    let depth = max((z - l.z) * c - (y - l.y) * s, 0.05);
+    let k = 100 * l.focal / depth;
+    return Seen { 80 + (x - l.x) * k, 50 - ((y - l.y) * c + (z - l.z) * s) * k, k };
+}
+// Where on the floor the camera looks through this stage spot.
+fn floor_under(l: Lens, sx: f64, sy: f64) -> Spot {
+    let c = cos(l.pitch);
+    let s = sin(l.pitch);
+    let across = (sx - 80) * 0.01;
+    let rise = (50 - sy) * 0.01;
+    let dy = rise * c - l.focal * s;
+    let dz = l.focal * c + rise * s;
+    let far = l.y / max(0 - dy, 0.01);
+    return Spot { l.x + across * far, l.z + dz * far };
+}
 
 // Shader text shared by the lessons whose whole scene is one distance field: a function that says how
 // far the nearest surface is. Paste them together in this order: HEAD, the lesson's numbers, TOOLS, the
@@ -62,6 +95,10 @@ let TOOLS = """
         return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - round_by;
     }
     float hoop(vec3 p, float r, float thick) { return length(vec2(length(p.xz) - r, p.y)) - thick; }
+    vec3 looking(vec2 at, float pitch, float focal) {
+        vec2 s = (at - 0.5) * vec2(1.6, -1.0);
+        return normalize(vec3(s.x, s.y * cos(pitch) - focal * sin(pitch), focal * cos(pitch) + s.y * sin(pitch)));
+    }
     // Keep whichever of two things is nearer.
     void near(inout vec2 hit, float d, float kind) { if (d < hit.x) hit = vec2(d, kind); }
 
@@ -152,6 +189,7 @@ let NATURE = """
 // their stride and `go` how big the steps are. Materials count up from `kind`: 0 coat, 1 skin,
 // 2 leather, 3 trousers, 4 hood and cloak, 5 the dark inside the hood.
 let PEOPLE = """
+    bool armed = false;   // set this first for somebody who holds a gun ahead of them
     void person(inout vec2 hit, vec3 p, float swing, float go, bool cloaked, float kind) {
         float d = length(p - vec3(0.0, 0.95, 0.0)) - 1.15;
         if (d > 0.3) { near(hit, d, kind); return; }
@@ -166,6 +204,10 @@ let PEOPLE = """
             near(hit, min(limb(p, ankle + vec3(0.0, 0.10, 0.0), ankle, 0.075, 0.07), limb(p, ankle - vec3(0.02, 0.03, 0.0), ankle + vec3(0.15, -0.045 - 0.05 * lift, 0.0), 0.06, 0.045)), kind + 2.0);
             vec3 joint = vec3(0.0, 1.38, 0.19 * side), hand = vec3(0.09 - 0.28 * go * cos(a), 0.93 + 0.07 * go * abs(cos(a)), 0.25 * side);
             vec3 elbow = mix(joint, hand, 0.5) - vec3(0.05 + 0.03 * go, 0.0, -0.03 * side);
+            if (armed) {
+                hand = vec3(i == 0 ? 0.36 : 0.52, 1.28, 0.035 * side);
+                elbow = vec3(0.13, 1.14, 0.25 * side);
+            }
             near(hit, min(limb(p, joint, elbow, 0.075, 0.06), limb(p, elbow, hand, 0.062, 0.045)), kind);
             near(hit, length(p - hand - vec3(0.015, -0.045, 0.0)) - 0.052, kind + 2.0);
         }
@@ -174,6 +216,7 @@ let PEOPLE = """
         // The coat's skirt.
         d = blend(d, max(limb(flat_p, vec3(0.0, 0.95, 0.0), vec3(-0.02, 0.62, 0.0), 0.14, 0.21), 0.62 - p.y), 0.06);
         near(hit, d, kind);
+        if (armed) near(hit, min(box(p - vec3(0.42, 1.335, 0.0), vec3(0.24, 0.04, 0.026), 0.012), limb(p, vec3(0.6, 1.345, 0.0), vec3(0.86, 1.345, 0.0), 0.018, 0.018)), kind + 6.0);
         near(hit, max(hoop(p * vec3(1.0, 1.0, 0.86) - vec3(0.0, 0.96, 0.0), 0.142, 0.026), -1.0), kind + 2.0);
         near(hit, limb(p, vec3(0.02, 1.40, 0.0), vec3(0.04, 1.54, 0.0), 0.06, 0.055), kind + 1.0);
         vec3 h = p - vec3(0.055, 1.635, 0.0);
