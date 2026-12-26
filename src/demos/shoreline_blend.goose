@@ -4,298 +4,178 @@ import std;
 import math;
 import vec;
 import gfx;
+import sculpt;
 
-// Tropical coastline rendered at 960x600 on the GPU.
-// Detailed warm golden sand with wet-sand darkening, smooth 3D-shaded coastal boulders
-// (plus an interactive pointer-dropped rock), depth-absorbed turquoise-to-deep-teal sea,
-// dancing seabed caustics, rolling swash waves, and frothy lacy shoreline foam.
-
-let SHORE_FS = embed_shader("frag", """
-    #version 450
-    layout(location = 0) in vec2 uv;
-    layout(location = 0) out vec4 color;
+// A palm beach seen from a few metres up. Each pixel sends out one ray that finds the ground, and works
+// out where the flat water would be on the way there. The gap between the two is the water's depth, and
+// the soft edge, the foam and the rings around the rocks all come from that one number.
+let SHORE_FS = embed_shader("frag", sculpt::HEAD, """
     layout(set = 3, binding = 0) uniform Numbers {
         vec4 u_time;   // time, swash, rising, width
         vec4 u_ctl;    // soft, foamy, waves, hover
-        vec4 u_ptr;    // px, py, 0, 0
+        vec4 u_ptr;    // where the dropped rock lies on the ground: x, z
     };
-
-    float hash12(vec2 p) {
-        vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-        p3 += dot(p3, p3.yzx + 33.33);
-        return fract((p3.x + p3.y) * p3.z);
+    const vec3 TO_SUN = vec3(-0.62, 0.66, 0.42);
+    """, sculpt::TOOLS, sculpt::NATURE, """
+    // How far up the beach this spot is, in metres. Negative is out at sea.
+    float inland(vec2 p) {
+        return -(p.x * 0.42 + p.y * 0.90) + 1.15 + 0.75 * sin(p.x * 0.55 + 0.6) + 0.25 * sin(p.x * 1.6 + 2.0);
     }
-
-    float vnoise(vec2 p) {
-        vec2 i = floor(p);
-        vec2 f = fract(p);
-        vec2 u = f * f * (3.0 - 2.0 * f);
-        return mix(
-            mix(hash12(i), hash12(i + vec2(1.0, 0.0)), u.x),
-            mix(hash12(i + vec2(0.0, 1.0)), hash12(i + vec2(1.0, 1.0)), u.x),
-            u.y
-        );
+    // The height of the sand. Calm sea level is 0.
+    float ground(vec2 p) {
+        float s = inland(p);
+        float h = s > 0.0 ? 0.105 * s + 0.012 * s * s : 0.13 * s - 0.018 * s * s;
+        return max(h, -2.3) + 0.012 * sin(s * 9.0 + 2.0 * vnoise(p * 0.9)) * smoothstep(1.2, -0.5, s) + 0.05 * (vnoise(p * 1.1) - 0.5) + 0.02 * (vnoise(p * 4.0) - 0.5) * smoothstep(0.8, 2.5, s);
     }
-
-    float fbm(vec2 p) {
-        float v = 0.0;
-        float a = 0.5;
-        mat2 m = mat2(0.8, 0.6, -0.6, 0.8);
-        for (int i = 0; i < 4; i++) {
-            v += a * vnoise(p);
-            p = m * p * 2.03 + vec2(13.7, 5.9);
-            a *= 0.5;
+    float boulder(vec3 p, float r, float seed) {
+        p.y *= 1.35;
+        float d = length(p) - r;
+        if (d > 0.5) return d * 0.6;
+        // Flat faces cut into a ball, then a rough skin.
+        for (int i = 0; i < 6; i++) {
+            float fi = float(i) + seed * 7.0;
+            vec3 n = normalize(vec3(sin(fi * 2.4), 0.55 * sin(fi * 1.7 + 1.0) + 0.25, cos(fi * 2.4)));
+            d = -blend(-d, -(dot(p, n) - r * (0.68 + 0.2 * hash11(fi))), 0.14);
         }
-        return v;
+        return (d + 0.035 * vnoise(p.xz * 5.0 + p.y * 4.0) + 0.016 * vnoise(p.xy * 14.0 + p.z * 9.0)) * 0.62;
     }
-
-    // Curving bay waterline in stage coordinates.
-    float shore_y(float x) {
-        return 46.0 + 11.0 * sin(x * 0.04 + 0.5) + 4.0 * sin(x * 0.115 + 1.0);
-    }
-
-    // Height of coastal boulders (4 permanent rocks + interactive pointer rock).
-    // Returns vec2(rock_height, rock_id).
-    vec2 boulders_h(vec2 p, bool has_ptr, vec2 ptr) {
-        const float RX[4] = float[4](36.0, 92.0, 132.0, 58.0);
-        const float RO[4] = float[4](11.0, 9.0, 13.0, -9.0);
-        const float RR[4] = float[4](11.5, 12.5, 9.5, 7.2);
-
-        float best = 0.0;
-        float bid = -1.0;
-        for (int i = 0; i < 4; i++) {
-            float fi = float(i);
-            vec2 c = vec2(RX[i], shore_y(RX[i]) + RO[i]);
-            vec2 d = p - c;
-            float ang = atan(d.y, d.x);
-            float wobble = 1.0 + 0.16 * sin(ang * 3.0 + fi * 2.4) + 0.09 * cos(ang * 5.0 - fi * 1.7)
-                         + 0.08 * (vnoise(d * 0.16 + fi * 7.0) - 0.5);
-            float r = length(d) / (RR[i] * wobble);
-            if (r < 1.0) {
-                // Smooth domed coastal boulder profile with terraced ridges.
-                float dome = sqrt(max(1.0 - r * r, 0.0));
-                float facet = 0.06 * fbm(p * 0.25 + fi * 11.0);
-                float h = 0.85 * pow(max(dome, 0.0), 0.78) + facet * dome;
-                if (h > best) { best = h; bid = fi; }
+    // 1 sand, 2 rock, 3 starfish, 4 shell, 5 white paint, 6 blue paint, 7 wood, 10 to 12 palm.
+    vec2 scene(vec3 p) {
+        vec2 hit = vec2((p.y - ground(p.xz)) * 0.8, 1.0);
+        near(hit, boulder(p - vec3(-1.95, 0.05, 2.45), 0.62, 1.0), 2.0);
+        near(hit, boulder(p - vec3(-1.05, -0.12, 2.75), 0.38, 4.0), 2.0);
+        near(hit, boulder(p - vec3(1.75, -0.1, 1.55), 0.72, 2.0), 2.0);
+        near(hit, boulder(p - vec3(2.7, -0.2, 1.15), 0.42, 5.0), 2.0);
+        near(hit, boulder(p - vec3(3.6, -0.5, 3.7), 0.95, 3.0), 2.0);
+        near(hit, boulder(p - vec3(-3.9, -0.45, 5.4), 1.0, 6.0), 2.0);
+        if (u_ctl.w > 0.5) near(hit, boulder(p - vec3(u_ptr.x, ground(u_ptr.xy) + 0.16, u_ptr.y), 0.52, 8.0), 2.0);
+        vec3 q;
+        float d;
+        // Two starfish and a few shells.
+        for (int i = 0; i < 2; i++) {
+            q = p - (i == 0 ? vec3(0.95, 0.0, -0.35) : vec3(-2.2, 0.0, 0.85));
+            q.y = p.y - ground(p.xz);
+            d = length(q) - 0.4;
+            if (d < 0.1) {
+                float a = atan(q.z, q.x) + float(i);
+                a = abs(mod(a, 1.2566371) - 0.62831853);
+                float r = length(q.xz);
+                vec2 l = r * vec2(cos(0.62831853 - a), sin(0.62831853 - a));
+                d = length(vec3(max(l.x - 0.21, 0.0), l.y, q.y * 1.4)) - 0.055 + 0.03 * clamp(l.x / 0.21, 0.0, 1.0);
             }
+            near(hit, d * 0.7, 3.0);
         }
-        if (has_ptr) {
-            vec2 d = p - ptr;
-            float ang = atan(d.y, d.x);
-            float wobble = 1.0 + 0.13 * sin(ang * 3.0 + 1.1) + 0.07 * cos(ang * 4.0 - 0.8);
-            float r = length(d) / (8.5 * wobble);
-            if (r < 1.0) {
-                float dome = sqrt(max(1.0 - r * r, 0.0));
-                float h = 0.72 * pow(max(dome, 0.0), 0.82) + 0.05 * fbm(p * 0.28 + 31.0) * dome;
-                if (h > best) { best = h; bid = 4.0; }
-            }
+        for (int i = 0; i < 3; i++) {
+            q = p - (i == 0 ? vec3(0.15, 0.0, 0.05) : i == 1 ? vec3(2.0, 0.0, -0.75) : vec3(-0.9, 0.0, 1.0));
+            q.y = p.y - ground(p.xz);
+            near(hit, egg(q, vec3(0.085, 0.045, 0.07)) + 0.006 * abs(sin(atan(q.z, q.x + 0.06) * 13.0)), 4.0);
         }
-        return vec2(best, bid);
+        // A small rowing boat pulled up on the sand.
+        q = p - vec3(-0.75, 0.52, -1.35);
+        d = length(q) - 1.35;
+        if (d > 0.3) near(hit, d, 5.0);
+        else {
+            q.xz = turn(0.62) * q.xz;
+            q.yz = turn(0.13) * q.yz;
+            float f = clamp(q.x / 1.12, -1.0, 1.0), wide = 0.44 * sqrt(max(1.0 - f * f * (f > 0.0 ? 1.0 : 0.62), 0.0));
+            float rail = 0.10 + 0.14 * f * f, low = clamp((q.y + 0.32) / 0.42, 0.0, 1.0);
+            float side = wide * mix(0.55, 1.0, sqrt(low));
+            float shell = max(max(abs(q.z) - side, abs(q.x) - 1.12), max(q.y - rail, -0.3 - q.y));
+            shell = max(shell, -max(max(abs(q.z) - side + 0.045, abs(q.x) - 1.05), -0.24 - q.y));
+            near(hit, shell * 0.6, abs(q.z) < side - 0.03 ? 7.0 : q.y > rail - 0.07 ? 5.0 : 6.0);
+            near(hit, box(q - vec3(-0.12, 0.02, 0.0), vec3(0.11, 0.018, 0.40), 0.01), 7.0);
+            near(hit, box(q - vec3(-0.68, 0.05, 0.0), vec3(0.11, 0.018, 0.36), 0.01), 7.0);
+            near(hit, limb(q, vec3(-0.9, 0.12, 0.10), vec3(0.75, 0.16, -0.12), 0.022, 0.022), 7.0);
+            near(hit, egg(q - vec3(0.86, 0.165, -0.135), vec3(0.2, 0.02, 0.06)), 7.0);
+        }
+        palm(hit, p - vec3(-4.9, 0.4, 0.4), 2.6, 0.5, 0.3, u_time.x);
+        return hit;
     }
-
-    // Continuous beach & seabed elevation (0 is calm sea level; negative is underwater).
-    float terrain_z(vec2 p, bool has_ptr, vec2 ptr) {
-        float dy = p.y - shore_y(p.x);
-        float z = (dy > 0.0) ? -(0.014 * dy + 0.00045 * dy * dy) : (-0.02 * dy);
-        // Subtle sand bars & seabed ripples.
-        z += 0.011 * sin(p.x * 0.34 + p.y * 0.13 + 1.4 * vnoise(p * 0.06))
-           + 0.009 * (vnoise(p * 0.12) - 0.5);
-        return z + boulders_h(p, has_ptr, ptr).x;
+    """, sculpt::RAYS, """
+    vec3 paint_of(float kind, vec3 p, float level) {
+        if (kind < 1.5) {
+            // Sand that was under water a moment ago is dark, and dries as the wave leaves.
+            float h = ground(p.xz);
+            float damp = smoothstep(0.10, 0.02, h - max(level, u_ctl.z > 0.5 ? 0.09 + 0.04 * u_time.y / 0.17 : 0.0) + 0.03 * vnoise(p.xz * 3.0));
+            vec3 dry = vec3(0.86, 0.66, 0.42) * (0.82 + 0.26 * fbm(p.xz * 3.0)) * (0.93 + 0.14 * hash21(floor(p.xz * 90.0)));
+            return mix(dry, dry * vec3(0.56, 0.52, 0.50), damp);
+        }
+        if (kind < 2.5) return mix(vec3(0.30, 0.25, 0.22), vec3(0.50, 0.42, 0.35), fbm(p.xy * 3.0 + p.z * 2.0)) * mix(vec3(0.42, 0.50, 0.38), vec3(1.0), smoothstep(level + 0.02, level + 0.20, p.y));
+        if (kind < 3.5) return vec3(0.95, 0.24, 0.08) * (0.75 + 0.5 * hash21(floor(p.xz * 40.0)));
+        if (kind < 4.5) return vec3(0.96, 0.76, 0.66);
+        if (kind < 5.5) return vec3(0.90, 0.86, 0.78);
+        if (kind < 6.5) return vec3(0.05, 0.30, 0.52);
+        if (kind < 7.5) return vec3(0.50, 0.29, 0.15) * (0.7 + 0.5 * vnoise(vec2(p.x + p.z, p.x - p.z) * vec2(4.0, 26.0)));
+        if (kind < 10.5) return vec3(0.40, 0.29, 0.19) * (0.75 + 0.25 * sin(p.y * 14.0));
+        if (kind < 11.5) return mix(vec3(0.08, 0.30, 0.04), vec3(0.42, 0.56, 0.08), vnoise(p.xz * 2.0));
+        return vec3(0.26, 0.15, 0.06);
     }
-
-    // Animated shallow-water Voronoi/interference caustics.
-    float caustics_val(vec2 p, float t) {
-        vec2 q1 = p * 0.28 + vec2(t * 0.32, -t * 0.24);
-        vec2 q2 = p * 0.36 + vec2(-t * 0.26, t * 0.30);
-        float w1 = sin(q1.x * 2.1 + 1.6 * sin(q1.y * 1.9 + t * 0.7));
-        float w2 = sin(q2.y * 2.3 + 1.5 * sin(q2.x * 2.0 - t * 0.6));
-        float net = 1.0 - abs(w1 * 0.5 + w2 * 0.5);
-        return pow(max(net, 0.0), 4.2);
-    }
+    vec3 sky(vec3 d) { return mix(vec3(0.62, 0.80, 0.95), vec3(0.10, 0.36, 0.78), sqrt(clamp(d.y, 0.0, 1.0))); }
 
     void main() {
-        float t = u_time.x;
-        float swash = u_time.y;
-        float rising = u_time.z;
-        float width = u_time.w;
+        float t = u_time.x, width = u_time.w;
+        bool soft = u_ctl.x > 0.5, foamy = u_ctl.y > 0.5, waves = u_ctl.z > 0.5;
+        vec3 o = vec3(0.2, 5.4, -4.6);
+        vec3 ahead = normalize(vec3(0.05, -0.80, 0.70)), side = normalize(cross(vec3(0.0, 1.0, 0.0), ahead)), above = cross(ahead, side);
+        vec2 s = (uv - 0.5) * vec2(1.6, -1.0);
+        vec3 d = normalize(ahead * 0.95 + side * s.x + above * s.y);
 
-        bool soft = u_ctl.x > 0.5;
-        bool foamy = u_ctl.y > 0.5;
-        bool waves = u_ctl.z > 0.5;
-        bool has_ptr = u_ctl.w > 0.5;
-        vec2 ptr = u_ptr.xy;
+        vec2 hit = march(o, d, 0.8, 26.0, 120);
+        vec3 p = o + d * hit.x;
+        // Where this ray meets the water, and how much water lies between there and the ground.
+        float level = u_time.y;
+        vec3 w = o + d * (o.y - level) / -d.y;
+        if (waves) level += 0.022 * sin(t * 1.35 + w.x * 1.2 + w.z * 0.5) + 0.010 * sin(t * 2.4 - w.x * 2.6);
+        float to_water = (o.y - level) / -d.y;
+        w = o + d * to_water;
+        float gap = hit.x - to_water;       // along the view ray
+        float depth = level - p.y;          // straight down
 
-        vec2 p = uv * vec2(160.0, 100.0);
-
-        // Evaluate terrain height and rock presence.
-        vec2 rock_info = boulders_h(p, has_ptr, ptr);
-        float rock_h = rock_info.x;
-        float dy = p.y - shore_y(p.x);
-        float base_z = (dy > 0.0) ? -(0.014 * dy + 0.00045 * dy * dy) : (-0.02 * dy);
-        base_z += 0.011 * sin(p.x * 0.34 + p.y * 0.13 + 1.4 * vnoise(p * 0.06))
-                + 0.009 * (vnoise(p * 0.12) - 0.5);
-        float z = base_z + rock_h;
-
-        // Water surface elevation & depth at this pixel (depth > 0 means submerged).
-        float surf_wave = waves ? (0.014 * sin(t * 1.35 + p.x * 0.075) + 0.005 * sin(t * 2.4 - p.x * 0.16)) : 0.0;
-        float level = swash + surf_wave;
-        float depth = level - z;
-
-        // Wetness band on sand & rock collars just above the receding swash.
-        float wet = 0.0;
-        if (waves) {
-            float band = 0.09 + 0.20 * clamp(-rising * 4.2, 0.0, 1.0);
-            wet = clamp(1.0 - (z - level) / band, 0.0, 1.0);
-            wet = wet * wet * (3.0 - 2.0 * wet);
-        }
-        float wet_surf = (depth > 0.0) ? 1.0 : wet;
-
-        // 1. Detailed warm golden sand with ripples, footprints, shells, pebbles & boulder shadows.
-        float grain_fine = hash12(floor(gl_FragCoord.xy * 0.5)) * 0.5 + 0.5 * vnoise(p * 2.8);
-        float sand_rip = 0.5 + 0.5 * sin(p.y * 0.92 + 2.4 * vnoise(p * 0.085));
-        float sand_macro = fbm(p * 0.06);
-        vec3 col = vec3(0.92, 0.81, 0.60) * (0.90 + 0.08 * grain_fine + 0.045 * sand_rip + 0.04 * (sand_macro - 0.5));
-
-        // Footprints walking along the dry curving beach.
-        if (rock_h < 0.02 && dy < -3.0 && dy > -26.0) {
-            float k_idx = clamp(floor((p.x - 4.0) / 11.0), 0.0, 14.0);
-            float fx = 10.0 + k_idx * 11.0 + 2.0 * sin(k_idx * 2.0);
-            float fy = shore_y(fx) - 14.5 - 4.0 * sin(k_idx * 0.7);
-            float side = (mod(k_idx, 2.0) < 0.5) ? -1.4 : 1.4;
-            vec2 fp = (p - vec2(fx + side, fy)) / vec2(0.85, 1.55);
-            float f_d = length(fp);
-            float fp_dent = smoothstep(1.15, 0.45, f_d);
-            // Shaded foot impression (dark bottom-right edge, subtle warm sunlit upper-left rim).
-            float fp_rim = smoothstep(1.3, 0.85, f_d) * smoothstep(0.4, 0.9, f_d) * clamp(-(fp.x + fp.y) * 0.5, 0.0, 1.0);
-            col *= (1.0 - 0.28 * fp_dent);
-            col += vec3(0.10, 0.08, 0.04) * fp_rim;
+        vec3 n = facing(p, 0.003);
+        vec3 paint = paint_of(hit.y, p, level);
+        float open = shadow(p + n * 0.02, TO_SUN, 7.0, 9.0), ao = corners(p, n, 0.07);
+        float leaf = hit.y > 10.5 && hit.y < 11.5 ? 1.0 : 0.0, sunny = dot(n, TO_SUN);
+        float net = gap > 0.0 ? 0.55 + 1.5 * caustic(p.xz * 0.17, t * 0.5) * smoothstep(0.0, 0.5, depth) : 1.0;
+        vec3 lit = vec3(3.0, 2.45, 1.75) * open * mix(max(sunny, 0.0), 0.35 + 0.65 * abs(sunny), leaf) * mix(1.0, net, smoothstep(0.0, 0.25, depth));
+        lit += vec3(0.34, 0.46, 0.66) * ao * (0.6 + 0.4 * n.y) + vec3(0.30, 0.20, 0.10) * ao * max(0.5 - n.y, 0.0);
+        vec3 col = paint * lit;
+        if (hit.y < 2.5) {
+            // A thin film of water left on the sand shines.
+            float film_left = smoothstep(0.07, 0.0, p.y - level) * step(gap, 0.0);
+            col += film_left * (0.35 * sky(reflect(d, n)) * pow(1.0 - max(dot(n, -d), 0.0), 2.0) + 0.5 * shine(n, -d, TO_SUN, 0.28));
         }
 
-        // Tiny scattered shells & smooth pebbles on the dry beach.
-        if (rock_h < 0.02 && dy < -2.0) {
-            vec2 pcell = floor(p / 13.0);
-            vec2 ploc = fract(p / 13.0) * 13.0;
-            float ph = hash12(pcell + 19.3);
-            if (ph > 0.55) {
-                vec2 pc = vec2(hash12(pcell + 3.1), hash12(pcell + 7.7)) * 9.0 + 2.0;
-                float pr = 0.45 + 0.45 * hash12(pcell + 11.5);
-                float pd = length(ploc - pc);
-                float p_cov = smoothstep(pr + 0.2, pr - 0.15, pd);
-                vec3 p_col = (ph > 0.76) ? vec3(0.98, 0.90, 0.84) : vec3(0.56, 0.52, 0.48);
-                float p_sh = 0.72 + 0.35 * clamp(-((ploc.x - pc.x) + (ploc.y - pc.y)) / max(pr, 0.1), -0.5, 1.0);
-                col = mix(col, p_col * p_sh, p_cov);
+        if (gap > 0.0) {
+            vec2 q = w.xz;
+            vec3 rn = normalize(vec3(0.05 * (sin(q.x * 3.1 + t * 1.5 + 1.5 * sin(q.y * 1.7)) + 1.4 * (vnoise(q * 4.0 + t * 0.7) - 0.5)), 1.0, 0.05 * (sin(q.y * 3.7 - t * 1.3 + 1.3 * sin(q.x * 1.9)) + 1.4 * (vnoise(q * 4.0 - t * 0.6 + 30.0) - 0.5))));
+            // Soft: the sand fades out little by little, red first. Hard: the water is one flat sheet.
+            vec3 lets = soft ? exp(-vec3(1.55, 0.42, 0.34) * gap * 1.25) : vec3(0.06, 0.18, 0.20);
+            vec3 body = mix(vec3(0.02, 0.44, 0.48), vec3(0.004, 0.13, 0.30), smoothstep(0.25, 2.1, depth));
+            vec3 back = reflect(d, rn);
+            float fres = 0.02 + 0.98 * pow(1.0 - clamp(dot(rn, -d), 0.0, 1.0), 5.0);
+            vec3 sea = mix(body, col, lets);
+            sea = mix(sea, sky(back), fres * (soft ? smoothstep(0.0, 0.12, gap) : 1.0));
+            sea += vec3(1.0, 0.9, 0.7) * min(shine(rn, -d, TO_SUN, 0.09) * 0.10, 1.2);
+            if (foamy) {
+                // Lace: noise that gets eaten away as the water gets deeper.
+                float lace = 0.55 * vnoise(q * 7.0 + vec2(t * 0.25, -t * 0.2)) + 0.45 * vnoise(q * 17.0 - vec2(t * 0.3, 0.0));
+                float bubbles = abs(vnoise(q * 5.0 + 1.5 * vnoise(q * 3.0) + t * 0.12) - 0.5) * 2.0;
+                float edge = clamp(1.0 - depth / max(width, 0.01), 0.0, 1.0);
+                float foam = smoothstep(0.0, 0.32, edge - lace * 0.75 + 0.22) * smoothstep(1.0, 0.75, 1.0 - edge);
+                foam = max(foam, smoothstep(0.82, 1.0, 1.0 - depth / 0.03) * 0.9);
+                // Bands that ride in with each wave: depth plus time.
+                float ride = fract(depth * 1.35 + t * 0.143);
+                float band = smoothstep(0.10, 0.0, abs(ride - 0.5)) * smoothstep(1.35, 0.35, depth) * smoothstep(width * 0.5, width * 1.6, depth);
+                foam = max(foam, band * smoothstep(0.30, 0.12, bubbles + 0.25 * lace) * 0.95);
+                foam = max(foam, smoothstep(0.15, 0.03, bubbles) * smoothstep(width * 4.5, width, depth) * 0.55);
+                vec3 white = vec3(0.98, 1.0, 1.0) * (0.80 + 0.5 * open * lace + 0.25 * open);
+                sea = mix(sea, white, clamp(foam, 0.0, 1.0));
             }
+            col = sea;
         }
-
-        // Soft cast shadows from coastal boulders onto sand & shallow seabed.
-        float sh_h = boulders_h(p - vec2(3.4, 3.8), has_ptr, ptr).x;
-        float cast_sh = smoothstep(0.05, 0.32, sh_h) * (1.0 - smoothstep(0.01, 0.05, rock_h));
-        col *= mix(vec3(1.0), vec3(0.68, 0.71, 0.78), cast_sh * 0.75);
-
-        // Wet-sand darkening, increased warmth/saturation, and subtle glossy sky sheen!
-        float dark_w = 1.0 - 0.40 * wet_surf;
-        col = vec3(col.r * dark_w, col.g * dark_w * (1.0 - 0.05 * wet_surf), col.b * dark_w * (1.0 - 0.08 * wet_surf));
-        if (depth <= 0.0 && wet > 0.02) {
-            // Wet sand reflects a soft bright tropical sky sheen before drying.
-            col += vec3(0.11, 0.15, 0.17) * wet * wet * (0.65 + 0.35 * sand_rip);
-        }
-
-        // 2. Smooth 3D-shaded coastal boulders (analytic finite-difference normals).
-        if (rock_h > 0.015) {
-            float eps = 0.35;
-            float hx1 = boulders_h(p + vec2(eps, 0.0), has_ptr, ptr).x;
-            float hx0 = boulders_h(p - vec2(eps, 0.0), has_ptr, ptr).x;
-            float hy1 = boulders_h(p + vec2(0.0, eps), has_ptr, ptr).x;
-            float hy0 = boulders_h(p - vec2(0.0, eps), has_ptr, ptr).x;
-            vec3 rn = normalize(vec3(-(hx1 - hx0) * 6.5, -(hy1 - hy0) * 6.5, 1.0));
-
-            vec3 sun_d = normalize(vec3(-0.62, -0.56, 0.55));
-            float ndl = max(dot(rn, sun_d), 0.0);
-            vec3 hvec = normalize(sun_d + vec3(0.0, 0.0, 1.0));
-            float rspec = pow(max(dot(rn, hvec), 0.0), 22.0) * (0.08 + 0.28 * wet_surf);
-
-            float rtex = fbm(p * 0.38 + rock_info.y * 5.0);
-            float strata = 0.90 + 0.14 * sin(rock_h * 22.0 + rtex * 6.0);
-            vec3 r_albedo = mix(vec3(0.42, 0.40, 0.37), vec3(0.62, 0.58, 0.53), rtex) * strata;
-            // Subtle mossy/wet patina near base of boulders.
-            r_albedo = mix(r_albedo, vec3(0.24, 0.30, 0.25), smoothstep(0.32, 0.04, rock_h) * 0.45);
-            vec3 r_col = r_albedo * (vec3(0.30, 0.36, 0.42) + vec3(0.95, 0.88, 0.76) * ndl * 0.95);
-            r_col += vec3(0.85, 0.92, 0.96) * rspec;
-            // Darken wet rock collar.
-            r_col *= (1.0 - 0.32 * wet_surf);
-
-            float r_cov = smoothstep(0.015, 0.055, rock_h);
-            col = mix(col, r_col, r_cov);
-        }
-
-        // 3. Depth-absorbed tropical sea + seabed caustics + surface specular ripples.
-        if (depth > 0.0) {
-            if (!soft) {
-                // Hard naive flat water sheet cutting abruptly through the sand & rocks.
-                vec3 hard_water = vec3(0.13, 0.38, 0.66);
-                col = mix(col, hard_water, 0.90);
-            } else {
-                // Animated seabed caustics refracted onto shallow sand and rock bases.
-                float caus = caustics_val(p + vec2(depth * 2.5, -depth * 2.0), t);
-                float caus_fade = smoothstep(0.01, 0.14, depth) * exp(-depth * 1.45);
-                col += vec3(0.38, 0.52, 0.46) * caus * caus_fade * 0.65;
-
-                // Beer-Lambert color absorption: crystal turquoise shallows -> deep ocean teal.
-                float dt_k = smoothstep(0.0, 1.35, depth);
-                vec3 shallow_c = vec3(0.26, 0.84, 0.78);
-                vec3 mid_c = vec3(0.08, 0.56, 0.66);
-                vec3 deep_c = vec3(0.04, 0.26, 0.48);
-                vec3 w_col = mix(shallow_c, mid_c, smoothstep(0.0, 0.55, dt_k));
-                w_col = mix(w_col, deep_c, smoothstep(0.45, 1.0, dt_k));
-
-                // Smooth depth opacity fade: dissolves completely to 0 right at the waterline!
-                float s_op = clamp(depth / 0.32, 0.0, 1.0);
-                float alpha = 0.94 * (1.0 - pow(1.0 - s_op, 3.0));
-                col = mix(col, w_col, alpha);
-
-                // Subtle animated surface wavelets & tropical sun glints.
-                float w_rip = sin(p.x * 0.24 + p.y * 0.42 - t * 2.1 + 1.5 * vnoise(p * 0.15 + t * 0.2));
-                float w_rip2 = sin(p.x * 0.48 - p.y * 0.30 + t * 1.6);
-                float glint = pow(max(w_rip * 0.55 + w_rip2 * 0.45, 0.0), 10.0) * smoothstep(0.05, 0.35, depth);
-                col += vec3(0.70, 0.94, 0.98) * glint * 0.24;
-            }
-        }
-
-        // 4. Frothy lacy shoreline foam (naturally rings both beach AND every rock!).
-        if (foamy) {
-            float d_foam = depth + 0.014;
-            float foam = 0.0;
-            // Multi-octave organic lacy seafoam texture.
-            float f1 = fbm(vec2(p.x * 0.22 + t * 0.22, p.y * 0.22 - t * 0.18));
-            float f2 = vnoise(vec2(p.x * 0.68 - t * 0.28, p.y * 0.68 + t * 0.16));
-            float f3 = vnoise(vec2(p.x * 1.65 + t * 0.15, p.y * 1.65 - t * 0.22));
-            float lace = 0.52 * f1 + 0.32 * f2 + 0.16 * f3;
-
-            if (d_foam > 0.0 && d_foam < width) {
-                float k = 1.0 - d_foam / max(width, 0.001);
-                // Crisp outer leading foam edge + delicate lacy trailing foam web.
-                float edge_lip = smoothstep(0.0, 0.16, k) * (1.0 - smoothstep(0.18, 0.35, k)) * 0.25;
-                foam = clamp(((k * 1.68 + edge_lip) - lace * 0.84) * 3.4, 0.0, 1.0);
-                foam *= smoothstep(0.0, 0.012, d_foam);
-            }
-            if (waves && d_foam > 0.0) {
-                // Rolling whitecap foam bands riding inward toward the shore.
-                float ph = fract(d_foam * 6.4 + t * 0.40);
-                float band = smoothstep(0.56, 0.84, ph) * smoothstep(1.0, 0.88, ph);
-                float near_k = smoothstep(0.46, 0.04, d_foam);
-                float wave_f = clamp((band * near_k * 1.72 - lace * 0.72) * 3.2, 0.0, 0.88);
-                foam = max(foam, wave_f);
-            }
-            // Subtle shadow rim beneath the foam + bright sunlit ivory-white seafoam.
-            float foam_sh = smoothstep(0.08, 0.45, foam) * (1.0 - smoothstep(0.45, 0.85, foam));
-            col *= (1.0 - 0.14 * foam_sh);
-            vec3 foam_col = mix(vec3(0.84, 0.95, 0.96), vec3(0.98, 0.99, 0.99), smoothstep(0.25, 0.8, foam));
-            col = mix(col, foam_col, foam * 0.94);
-        }
-
-        // Anti-banding dither.
-        col += (hash12(gl_FragCoord.xy + 7.3) - 0.5) / 255.0;
-        color = vec4(clamp(col, 0.0, 1.0), 1.0);
+        col = film(vivid(col, 1.15));
+        col *= 1.0 - 0.22 * dot(uv - 0.5, uv - 0.5) * 2.0;
+        color = vec4(col + (hash21(gl_FragCoord.xy) - 0.5) / 255.0, 1.0);
     }
     """);
 
@@ -323,7 +203,20 @@ export "shoreline-blend" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bo
     let swash = if waves { 0.14 * sin(time * 0.9) + 0.03 * sin(time * 2.3 + 1.0) } else { 0.0 };
     let rising = if waves { 0.14 * 0.9 * cos(time * 0.9) + 0.03 * 2.3 * cos(time * 2.3 + 1.0) } else { 0.0 };
 
-    fill_screen(effect, Numbers {
+    // Send the pointer down the same way as the pixels, to the spot where it meets sea level.
+    let norm = sqrt(0.05 * 0.05 + 0.80 * 0.80 + 0.70 * 0.70);
+    let ax = 0.05 / norm;
+    let ay = -0.80 / norm;
+    let az = 0.70 / norm;
+    let flat = hypot(ax, az);
+    let sx = (px / 160.0 - 0.5) * 1.6;
+    let sy = 0.5 - py / 100.0;
+    let dx = ax * 0.95 + sx * az / flat - sy * ax * ay / flat;
+    let dy = ay * 0.95 + sy * flat;
+    let dz = az * 0.95 - sx * ax / flat - sy * az * ay / flat;
+    let far = 5.4 / max(0 - dy, 0.05);
+
+    fill_screen_smooth(effect, Numbers {
         float4 { time as f32, swash as f32, rising as f32, width as f32 },
         float4 {
             if soft { 1.0 } else { 0.0 },
@@ -331,6 +224,6 @@ export "shoreline-blend" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bo
             if waves { 1.0 } else { 0.0 },
             if hover { 1.0 } else { 0.0 },
         },
-        float4 { px as f32, py as f32, 0.0, 0.0 },
+        float4 { (0.2 + dx * far) as f32, (dz * far - 4.6) as f32, 0.0, 0.0 },
     });
 }

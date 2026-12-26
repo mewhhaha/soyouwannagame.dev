@@ -4,11 +4,11 @@ import std;
 import math;
 import vec;
 import gfx;
+import sculpt;
 
-// Call of Duty-style split-surface swimmer camera crossing the waterline, rendered at 960x600 on the GPU.
-// Sunny tropical sky, volumetric cumulus clouds, palm island, wooden pier & sailboat above;
-// turquoise caustic-lit sandy seabed, Snell's window, tropical fish & rising bubbles below;
-// dynamic curved refractive water meniscus band & realistic glistening droplets running down the glass.
+// A swimmer's camera at the surface of a lagoon. Both worlds are real 3D scenes made of distance fields:
+// an island with stilt huts above, a reef with fish and a turtle below. Each pixel decides on its own
+// which of the two it is in, and that is what draws the waterline across the lens.
 
 let LOOP = 13.0;
 let LEAD = 1.2;
@@ -24,57 +24,18 @@ fn wave_cpu(ru: f64, tm: f64) -> f64 {
     return 0.0022 * sin(ru * 0.09 + tm * 1.3) + 0.0012 * sin(ru * 0.23 - tm * 1.8 + 1.0);
 }
 
-let WATERLINE_FS = embed_shader("frag", """
-    #version 450
-    layout(location = 0) in vec2 uv;
-    layout(location = 0) out vec4 color;
+let WATERLINE_FS = embed_shader("frag", sculpt::HEAD, """
     layout(set = 3, binding = 0) uniform Numbers {
         vec4 u_cam;   // time, ch, roll, since_emerge
         vec4 u_ctl;   // since_dive, per_pixel, wet, centre_diff
     };
-
     const float S_RAY = 0.0165;
     const float K_LENS = 0.0016;
-    const float PITCH = 0.27;
-    const float BED = 2.5;
-    const float SUNX = 0.30;
-    const float SUNY = 0.34;
-
-    float hash11(float p) {
-        p = fract(p * 0.1031);
-        p *= p + 33.33;
-        p *= p + p;
-        return fract(p);
-    }
-
-    float hash12(vec2 p) {
-        vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-        p3 += dot(p3, p3.yzx + 33.33);
-        return fract((p3.x + p3.y) * p3.z);
-    }
-
-    float vnoise(vec2 p) {
-        vec2 i = floor(p);
-        vec2 f = fract(p);
-        vec2 u = f * f * (3.0 - 2.0 * f);
-        return mix(
-            mix(hash12(i), hash12(i + vec2(1.0, 0.0)), u.x),
-            mix(hash12(i + vec2(0.0, 1.0)), hash12(i + vec2(1.0, 1.0)), u.x),
-            u.y
-        );
-    }
-
-    float fbm(vec2 p) {
-        float v = 0.0;
-        float a = 0.5;
-        mat2 m = mat2(0.8, 0.6, -0.6, 0.8);
-        for (int i = 0; i < 4; i++) {
-            v += a * vnoise(p);
-            p = m * p * 2.02 + vec2(11.3, 4.7);
-            a *= 0.5;
-        }
-        return v;
-    }
+    const float PITCH = 0.16;
+    const float BED = 2.6;
+    const vec3 TO_SUN = vec3(-0.443, 0.739, 0.507);
+    """, sculpt::TOOLS, sculpt::NATURE, """
+    bool diving = false;  // which of the two worlds the rays are in
 
     // Dynamic water surface height across the lens, in metres.
     float surf_wave(float ru, float tm) {
@@ -83,254 +44,358 @@ let WATERLINE_FS = embed_shader("frag", """
              + 0.00045 * sin(ru * 0.47 + tm * 2.6 - 0.5);
     }
 
-    float island_h(float az) {
-        float edge = smoothstep(0.12, 0.28, az) * (1.0 - smoothstep(1.10, 1.28, az));
-        return edge * (0.072 + 0.036 * sin(az * 5.3 + 1.0) + 0.018 * sin(az * 14.0) + 0.012 * vnoise(vec2(az * 16.0, 2.0)));
+    // ---- above ----
+    // A hut on stilts: 13 planks, 14 thatch, 15 warm window, 16 white wall.
+    void hut(inout vec2 hit, vec3 p) {
+        float near_by = box(p - vec3(0.0, 1.8, 0.0), vec3(2.3, 2.6, 2.0), 0.0);
+        if (near_by > 0.5) { near(hit, near_by, 13.0); return; }
+        near(hit, box(p - vec3(0.0, 0.72, 0.0), vec3(2.0, 0.07, 1.7), 0.02), 13.0);
+        vec3 q = vec3(abs(p.x) - 1.7, p.y + 0.6, abs(p.z) - 1.4);
+        near(hit, max(length(q.xz) - 0.09, abs(q.y) - 1.35), 13.0);
+        near(hit, box(vec3(abs(p.x) - 1.93, p.y - 1.15, p.z), vec3(0.03, 0.03, 1.6), 0.01), 13.0);
+        near(hit, box(p - vec3(0.0, 1.45, 0.15), vec3(1.35, 0.75, 1.1), 0.03), 16.0);
+        near(hit, box(vec3(abs(p.x) - 0.62, p.y - 1.52, p.z + 0.96), vec3(0.3, 0.34, 0.03), 0.02), 15.0);
+        near(hit, box(vec3(abs(abs(p.x) - 0.62), p.y - 1.52, p.z + 1.0), vec3(0.025, 0.36, 0.03), 0.01), 13.0);
+        q = p - vec3(0.0, 2.0, 0.1);
+        float slope = max(abs(q.x) * 0.62, abs(q.z) * 0.72) * 0.86 + q.y * 0.62 - 0.98;
+        slope += 0.018 * sin(q.x * 31.0 + q.z * 9.0) * sin(q.z * 33.0) + 0.03 * abs(fract(q.y * 2.6) - 0.5);
+        near(hit, max(slope, -q.y) * 0.8, 14.0);
     }
 
-    // Tropical sky, fluffy clouds, blazing sun, palm island, wooden pier, and sailing boat.
-    vec3 eval_sky(float az, float el0, float tm) {
-        float el = max(el0, 0.0);
-        float g = sqrt(clamp(el * 1.65, 0.0, 1.0));
-        vec3 horizon_c = vec3(0.82, 0.93, 0.99);
-        vec3 zenith_c = vec3(0.12, 0.44, 0.86);
-        vec3 col = mix(horizon_c, zenith_c, g);
+    // A small wooden sailing boat: 13 planks, 17 sail, 18 red paint.
+    void sloop(inout vec2 hit, vec3 p) {
+        float near_by = length(p - vec3(0.0, 2.0, 0.0)) - 3.3;
+        if (near_by > 0.5) { near(hit, near_by, 13.0); return; }
+        p.xy = turn(0.035 * sin(u_cam.x * 1.1)) * p.xy;
+        float along = clamp(p.x / 1.9, -1.0, 1.0), wide = 0.55 * (1.0 - along * along * (along > 0.0 ? 1.0 : 0.45));
+        float rail = 0.42 + 0.22 * along * along;
+        float d = max(length(vec2(p.z / max(wide, 0.05), (p.y - rail) / 0.75)) - 1.0, p.y - rail) * 0.4;
+        d = max(d, abs(p.x) - 1.9);
+        near(hit, d, p.y > rail - 0.13 ? 13.0 : 18.0);
+        near(hit, limb(p, vec3(0.2, 0.3, 0.0), vec3(0.2, 4.4, 0.0), 0.05, 0.03), 13.0);
+        near(hit, limb(p, vec3(0.2, 0.95, 0.0), vec3(-1.7, 0.9, 0.0), 0.035, 0.03), 13.0);
+        float up = clamp((p.y - 1.0) / 3.2, 0.0, 1.0);
+        float belly = 0.28 * sin(up * 3.0) * smoothstep(0.1, -0.8, p.x);
+        d = max(abs(p.z - belly) - 0.02, max(p.x - 0.15, max(1.0 - p.y, -(p.x - 0.15) - 1.75 * pow(1.0 - up, 0.75))));
+        near(hit, d * 0.7, 17.0);
+        up = clamp((p.y - 0.8) / 2.9, 0.0, 1.0);
+        d = max(abs(p.z - 0.2 * sin(up * 3.0)) - 0.02, max(0.25 - p.x, max(0.8 - p.y, p.x - 0.25 - 1.45 * (1.0 - up))));
+        near(hit, d * 0.7, 17.0);
+    }
 
-        // Fluffy shaded cumulus clouds drifting gently across the tropical sky.
-        if (el > 0.04) {
-            vec2 cuv = vec2(az * 2.4 - tm * 0.025, el * 7.5);
-            float cn = fbm(cuv + vec2(0.0, 2.1));
-            float cn2 = fbm(cuv * 1.8 + vec2(4.2, -1.3));
-            float band = smoothstep(0.06, 0.22, el) * (1.0 - smoothstep(0.55, 0.88, el));
-            float cloud = smoothstep(0.47, 0.72, cn * 0.72 + cn2 * 0.28) * band;
-            // Lit bright white tops facing the sun, soft blue-lavender shaded bases.
-            float c_lit = smoothstep(0.42, 0.74, cn + 0.14 * (el - 0.22));
-            vec3 c_col = mix(vec3(0.76, 0.84, 0.92), vec3(1.0, 0.99, 0.96), c_lit);
-            col = mix(col, c_col, cloud * 0.88);
-        }
+    float island(vec2 p) {
+        vec2 q = p - vec2(13.0, 25.0);
+        float r = length(q * vec2(0.8, 1.0));
+        return -0.7 + 2.1 * smoothstep(10.5, 3.0, r) + 0.12 * sin(p.x * 1.1) * sin(p.y * 0.9) * smoothstep(9.0, 5.0, r);
+    }
 
-        // Warm tropical sun halo & bright incandescent solar disc.
-        vec2 sd = vec2(az - SUNX, el - SUNY);
-        float d2 = dot(sd, sd);
-        float halo = 0.55 / (1.0 + d2 * 52.0) + 0.22 / (1.0 + d2 * 8.0);
-        col += vec3(1.0, 0.86, 0.52) * halo;
-        float disc = smoothstep(0.056, 0.042, sqrt(d2));
-        col = mix(col, vec3(1.0, 0.99, 0.90), disc);
+    vec2 dry(vec3 p) {
+        vec2 hit = vec2(1e5, 0.0);
+        // The island: 1 sand, 2 bushes, 3 rock.
+        near(hit, (p.y - island(p.xz)) * 0.8, 1.0);
+        vec3 q = p - vec3(15.0, 1.0, 29.0);
+        float d = blend(egg(q, vec3(6.0, 2.6, 3.0)), egg(q - vec3(4.0, 1.0, 3.0), vec3(5.0, 3.6, 3.0)), 1.0);
+        if (d < 1.0) d += 0.32 * sin(p.x * 2.1) * sin(p.y * 2.6 + 1.0) * sin(p.z * 2.3) + 0.13 * sin(p.x * 5.7) * sin(p.y * 5.1) * sin(p.z * 6.1);
+        near(hit, d * 0.6, 2.0);
+        q = p - vec3(5.4, -0.1, 19.0);
+        d = blend(egg(q, vec3(1.3, 1.0, 1.0)), egg(q - vec3(1.5, -0.1, 0.4), vec3(1.0, 0.6, 0.8)), 0.4);
+        if (d < 0.5) d += 0.07 * sin(q.x * 4.0 + q.y * 3.0) * sin(q.z * 5.0 + q.y * 4.0);
+        near(hit, d * 0.8, 3.0);
+        palm(hit, p - vec3(8.4, 0.4, 19.5), 5.2, -2.0, 0.1, u_cam.x);
+        palm(hit, p - vec3(11.0, 0.8, 21.5), 6.6, -1.1, 0.7, u_cam.x);
+        palm(hit, p - vec3(13.4, 0.8, 20.5), 5.4, 1.5, 0.4, u_cam.x);
+        // Huts and the walkway that joins them.
+        q = p - vec3(-9.0, 0.0, 14.5);
+        q.xz = turn(-0.42) * q.xz;
+        hut(hit, q);
+        q = p - vec3(-7.3, 0.0, 22.5);
+        q.xz = turn(-0.3) * q.xz;
+        hut(hit, q);
+        q = p - vec3(-14.5, 0.72, 18.5);
+        near(hit, box(q, vec3(10.0, 0.06, 0.55), 0.01), 13.0);
+        q.x = mod(q.x, 1.8) - 0.9;
+        q.z = abs(q.z) - 0.5;
+        near(hit, max(length(q.xz) - 0.07, max(abs(p.y) - 1.35, p.x + 4.6)), 13.0);
+        sloop(hit, p - vec3(-1.6, 0.03 * sin(u_cam.x * 1.4), 19.0));
+        return hit;
+    }
 
-        // Horizon scenery: tropical palm island, wooden pier, and distant sailboat.
-        if (el < 0.42) {
-            float haze = 0.18;
-            bool hit = false;
-            vec3 obj = vec3(0.0);
+    // ---- below ----
+    float seabed(vec2 p) {
+        return -BED + 0.18 * sin(p.x * 0.6 + 1.0) * sin(p.y * 0.5) + 0.022 * sin(p.y * 9.0 + 2.2 * sin(p.x * 1.1)) + 0.5 * smoothstep(8.0, 20.0, p.y);
+    }
 
-            // Palm island on the right.
-            if (az > 0.08) {
-                float ih = island_h(az);
-                if (el < ih) {
-                    hit = true;
-                    float fol = fbm(vec2(az * 48.0, el * 60.0));
-                    obj = mix(vec3(0.08, 0.28, 0.15), vec3(0.18, 0.46, 0.20), fol);
-                    // Sunlit ridge & golden sand beach along the waterline.
-                    obj *= 0.82 + 0.32 * smoothstep(0.01, ih, el);
-                    if (el < 0.012) {
-                        obj = mix(vec3(0.86, 0.78, 0.56), obj, smoothstep(0.005, 0.012, el));
-                    }
-                }
-                // Four graceful coconut palms with curving trunks & feathery fronds.
+    // 30 shell, 31 skin.
+    void turtle(inout vec2 hit, vec3 p) {
+        float near_by = length(p) - 1.0;
+        if (near_by > 0.3) { near(hit, near_by, 30.0); return; }
+        float flap = sin(u_cam.x * 1.7);
+        vec3 m = vec3(p.x, p.y, abs(p.z));
+        near(hit, max(egg(p, vec3(0.5, 0.2, 0.4)), -p.y - 0.06), 30.0);
+        float d = egg(p + vec3(0.0, 0.05, 0.0), vec3(0.46, 0.1, 0.36));
+        d = blend(d, limb(p, vec3(0.4, 0.02, 0.0), vec3(0.62, 0.07, 0.0), 0.075, 0.095), 0.05);
+        vec3 f = m - vec3(0.26, 0.0, 0.28);
+        f.yz = turn(flap * 0.55 - 0.1) * f.yz;
+        f.xz = turn(0.55) * f.xz;
+        d = blend(d, egg(f - vec3(0.0, 0.0, 0.34), vec3(0.12, 0.028, 0.4)), 0.05);
+        f = m - vec3(-0.4, -0.02, 0.22);
+        f.xz = turn(0.9 + 0.2 * flap) * f.xz;
+        d = blend(d, egg(f - vec3(0.0, 0.0, 0.14), vec3(0.08, 0.025, 0.18)), 0.04);
+        near(hit, d * 0.8, 31.0);
+    }
+
+    vec2 wet_world(vec3 p) {
+        // 20 sand, 21 reef rock, 22 pink coral, 23 cream table coral, 24 brain coral, 25 purple tubes,
+        // 27 orange fish, 28 yellow school, 29 blue fish, 30 and 31 the turtle, 32 golden staghorn.
+        vec2 hit = vec2((p.y - seabed(p.xz)) * 0.8, 20.0);
+        vec3 q;
+        float d;
+        if (p.y < -0.55) {
+            // Two outcrops with a sandy lane between them.
+            q = p - vec3(-3.3, -2.5, 4.6);
+            d = blend(egg(q, vec3(1.7, 1.15, 1.2)), egg(q - vec3(-1.6, 0.2, 1.2), vec3(1.6, 1.6, 1.3)), 0.5);
+            q = p - vec3(3.6, -2.6, 5.4);
+            d = min(d, blend(egg(q, vec3(1.6, 1.0, 1.2)), egg(q - vec3(1.7, 0.3, 1.0), vec3(1.5, 1.7, 1.4)), 0.5));
+            d = min(d, egg(p - vec3(0.6, -2.75, 9.5), vec3(2.4, 1.1, 1.3)));
+            if (d < 0.5) d += 0.10 * sin(p.x * 4.1) * sin(p.y * 4.7 + 1.0) * sin(p.z * 4.3) + 0.04 * sin(p.x * 11.0) * sin(p.y * 9.0) * sin(p.z * 12.0);
+            near(hit, d * 0.65, 21.0);
+            if (d < 1.4) {
+                near(hit, staghorn(p - vec3(-2.75, -1.62, 3.9), 0.26, 0.05), 22.0);
+                near(hit, staghorn(p - vec3(2.7, -1.85, 4.7), 0.28, 0.055), 32.0);
+                near(hit, staghorn(p - vec3(0.2, -1.8, 9.0), 0.3, 0.06), 22.0);
+                q = p - vec3(-3.9, -1.18, 4.4);
+                near(hit, min(can(q, 0.62 + 0.03 * sin(atan(q.z, q.x) * 9.0), 0.035, 0.03), limb(q, vec3(0.0, -0.6, 0.0), vec3(0.0), 0.08, 0.16)) * 0.8, 23.0);
+                q = p - vec3(4.0, -1.45, 5.2);
+                near(hit, min(can(q, 0.72 + 0.03 * sin(atan(q.z, q.x) * 11.0), 0.035, 0.03), limb(q, vec3(0.0, -0.6, 0.0), vec3(0.0), 0.08, 0.18)) * 0.8, 23.0);
+                q = p - vec3(-1.7, -2.35, 3.9);
+                d = length(q) - 0.46;
+                if (d < 0.2) d += 0.025 * sin(q.x * 26.0 + 5.0 * sin(q.y * 8.0)) * sin(q.z * 14.0 + 4.0 * sin(q.x * 7.0));
+                near(hit, d * 0.7, 24.0);
+                // More growth, so that little bare rock is left.
+                near(hit, staghorn(p - vec3(-4.6, -1.05, 5.0), 0.3, 0.06), 34.0);
+                near(hit, staghorn(p - vec3(-2.3, -2.0, 4.5), 0.17, 0.045), 32.0);
+                near(hit, staghorn(p - vec3(4.6, -0.95, 5.6), 0.3, 0.06), 22.0);
+                near(hit, staghorn(p - vec3(2.25, -2.25, 4.6), 0.18, 0.045), 34.0);
+                // A red sea fan: a flat disc cut into a net.
+                q = p - vec3(-3.35, -1.05, 4.9);
+                q.xz = turn(0.3) * q.xz;
+                float ring = length(q.xy);
+                d = max(abs(q.z + 0.15 * q.x * q.x) - 0.012, ring - 0.52 - 0.05 * sin(atan(q.y, q.x) * 13.0));
+                near(hit, max(d, 0.02 - 0.1 * abs(fract(ring * 9.0) - 0.5) * abs(sin(atan(q.x, q.y + 0.6) * 24.0)) * 4.0) * 0.6, 33.0);
+                q = p - vec3(1.2, -2.35, 5.2);
+                near(hit, min(egg(q, vec3(0.34, 0.26, 0.3)), egg(q - vec3(0.45, -0.1, 0.2), vec3(0.24, 0.18, 0.2))), 24.0);
+                q = p - vec3(3.3, -1.9, 4.05);
                 for (int i = 0; i < 4; i++) {
                     float fi = float(i);
-                    float pa = 0.34 + 0.20 * fi + 0.03 * sin(fi * 5.0);
-                    float lean = (mod(fi, 2.0) < 0.5 ? -0.11 : 0.10) + 0.012 * sin(tm * 1.1 + fi * 1.7);
-                    float base = island_h(pa) - 0.004;
-                    float tall = 0.23 + 0.035 * mod(fi, 3.0);
-                    float k = clamp((el - base) / tall, 0.0, 1.0);
-                    float curve = lean * (k * k * 0.7 + k * 0.3) * tall;
-                    float halfw = mix(0.011, 0.005, k);
-                    if (el > base && el < base + tall && abs(az - pa - curve) < halfw) {
-                        hit = true;
-                        float ring = 0.82 + 0.18 * sin(k * 45.0);
-                        obj = vec3(0.32, 0.22, 0.13) * ring;
-                    }
-                    // Arched palm fronds fanning from crown.
-                    vec2 crown = vec2(pa + lean * tall, base + tall);
-                    float fx = az - crown.x;
-                    if (abs(fx) < 0.15) {
-                        float sway = 0.005 * sin(tm * 1.7 + fi + fx * 12.0);
-                        float a1 = crown.y + 0.042 - 2.1 * fx * fx + sway;
-                        float a2 = crown.y + 0.068 - 4.8 * fx * fx + sway * 1.2;
-                        float a3 = crown.y + 0.022 - 1.2 * fx * fx - sway * 0.8;
-                        float leaf_n = 0.005 * sin(fx * 150.0);
-                        bool in_frond = abs(el - a1 + leaf_n) < 0.014 * (1.0 - abs(fx) * 3.5)
-                                     || abs(el - a2 + leaf_n) < 0.011 * (1.0 - abs(fx) * 4.5)
-                                     || abs(el - a3 + leaf_n) < 0.010 * (1.0 - abs(fx) * 3.8);
-                        if (in_frond && el > crown.y - 0.06) {
-                            hit = true;
-                            float sun_f = smoothstep(-0.04, 0.06, el - crown.y);
-                            obj = mix(vec3(0.06, 0.30, 0.14), vec3(0.16, 0.52, 0.21), sun_f);
-                        }
-                    }
+                    vec3 c = q - vec3(0.2 * sin(fi * 2.3), 0.12 * fi - 0.1, 0.18 * cos(fi * 2.9));
+                    c.xy = turn(0.16 * sin(fi * 4.0)) * c.xy;
+                    d = max(can(c, 0.085 + 0.02 * c.y, 0.42, 0.04), -limb(c, vec3(0.0, 0.2, 0.0), vec3(0.0, 0.8, 0.0), 0.05, 0.07));
+                    near(hit, d * 0.9, 25.0);
                 }
-            }
-
-            // Weathered wooden pier on the left with pilings, planks & pier lantern.
-            if (az < -0.18) {
-                // Wooden pilings dipping into the water.
-                float pf = fract((az + 1.4) * 7.5);
-                if (el < 0.088 && pf < 0.18) {
-                    hit = true;
-                    float ps = smoothstep(0.0, 0.18, pf);
-                    obj = vec3(0.22, 0.16, 0.11) * (0.72 + 0.45 * ps);
-                }
-                // Deck planks.
-                if (el > 0.052 && el < 0.078) {
-                    hit = true;
-                    float plank = 0.5 + 0.5 * sin(az * 95.0);
-                    obj = vec3(0.42 + 0.08 * plank, 0.30 + 0.06 * plank, 0.20);
-                    if (el > 0.071) obj = vec3(0.66, 0.52, 0.36);
-                }
-                // Rail post & pier lantern at tip of pier.
-                if (abs(az + 0.25) < 0.008 && el < 0.165) {
-                    hit = true;
-                    obj = vec3(0.22, 0.16, 0.12);
-                }
-                if (abs(az + 0.25) < 0.018 && el > 0.15 && el < 0.185) {
-                    hit = true;
-                    obj = vec3(1.0, 0.92, 0.58);
-                }
-            }
-
-            // Crisp sailboat gently bobbing on the center horizon.
-            float rock = 0.004 * sin(tm * 1.4);
-            float ba = az + 0.01 + rock * el;
-            if (el < 0.030 && abs(ba) < 0.072 + (el - 0.015) * 1.9) {
-                hit = true;
-                obj = (el < 0.012) ? vec3(0.76, 0.19, 0.17) : vec3(0.96, 0.95, 0.91);
-            }
-            if (abs(ba) < 0.0038 && el < 0.195) {
-                hit = true;
-                obj = vec3(0.30, 0.25, 0.21);
-            }
-            // Mainsail (right of mast) & jib sail (left of mast).
-            float sa = ba - 0.005;
-            if (sa > 0.0 && el > 0.032 && el < 0.185 && sa < 0.105 * (1.0 - (el - 0.032) / 0.155)) {
-                hit = true;
-                float billow = 0.90 + 0.10 * sin(sa * 42.0);
-                obj = vec3(0.98, 0.96, 0.91) * billow;
-            }
-            float ja = -ba - 0.005;
-            if (ja > 0.0 && el > 0.036 && el < 0.155 && ja < 0.055 * (1.0 - (el - 0.036) / 0.12)) {
-                hit = true;
-                obj = vec3(0.92, 0.92, 0.89);
-            }
-
-            if (hit) {
-                col = mix(obj, col, haze);
             }
         }
+        float when = u_cam.x;
+        // A school of small yellow fish. Space repeats, so one fish fills the whole school.
+        q = p - vec3(2.2 * sin(when * 0.16 + 0.6), -1.25 + 0.12 * sin(when * 0.6), 5.4);
+        float side = cos(when * 0.16 + 0.6) > 0.0 ? 1.0 : -1.0;
+        d = box(q, vec3(1.65, 0.6, 0.9), 0.0);
+        if (d > 0.3) near(hit, d, 28.0);
+        else {
+            vec3 cell = vec3(0.62, 0.44, 0.66), id = clamp(floor(q / cell + 0.5), vec3(-2.0, -1.0, -1.0), vec3(2.0, 1.0, 1.0));
+            q -= id * cell;
+            float h = hash21(id.xy * 7.0 + id.z * 31.0);
+            q -= 0.26 * (vec3(h, fract(h * 17.0), fract(h * 41.0)) - 0.5);
+            q.x *= side;
+            near(hit, fish(q * 2.3, when * 9.0 + h * 20.0, 0.13) / 2.3 * 0.6, 28.0);
+        }
+        // Three bigger ones that swim by close to the lens.
+        for (int i = 0; i < 3; i++) {
+            float fi = float(i), a = when * (0.2 + 0.03 * fi) + fi * 2.3 + 0.7;
+            q = p - vec3(1.9 * sin(a) + 0.5 * fi - 0.5, -0.62 - 0.3 * fi + 0.07 * sin(when + fi), 2.6 + 0.55 * fi);
+            d = length(q) - 0.6;
+            if (d > 0.2) near(hit, d, 27.0);
+            else {
+                q.x *= cos(a) > 0.0 ? 1.0 : -1.0;
+                near(hit, fish(q * 1.35, when * 7.0 + fi, 0.2) / 1.35 * 0.7, i == 1 ? 29.0 : 27.0);
+            }
+        }
+        q = p - vec3(-1.5 + 1.2 * sin(when * 0.13), -0.75 + 0.1 * sin(when * 0.7), 4.6);
+        q.xz = turn(-0.35) * q.xz;
+        turtle(hit, q / 1.15);
+        return hit;
+    }
+
+    vec2 scene(vec3 p) { return diving ? wet_world(p) : dry(p); }
+    """, sculpt::RAYS, """
+    vec3 heaven(vec3 d) {
+        float up = max(d.y, 0.0);
+        vec3 col = mix(vec3(0.42, 0.70, 0.88), vec3(0.015, 0.13, 0.48), pow(up, 0.6));
+        float s = max(dot(d, TO_SUN), 0.0);
+        vec2 puff = puffs(vec3(d.x, up, d.z), TO_SUN, u_cam.x * 0.012, 0.50);
+        vec3 fluff = mix(vec3(0.42, 0.52, 0.70), vec3(1.5, 1.42, 1.3), puff.y);
+        col = mix(col, fluff, puff.x * 0.92);
+        col += vec3(1.0, 0.82, 0.5) * (0.25 * pow(s, 8.0) + 0.6 * pow(s, 90.0) + 30.0 * smoothstep(0.9992, 0.9997, s) * (1.0 - puff.x));
         return col;
     }
 
-    // Rippled sandy lagoon seabed with smooth mossy rocks and dancing Voronoi caustics.
-    vec3 eval_bed(vec2 w, float t_dist, float tm) {
-        float near_k = 1.0 / (1.0 + t_dist * 0.28);
-        float rip = sin(w.y * 3.6 + sin(w.x * 1.35) * 1.65 + 0.5 * vnoise(w * 2.0));
-        vec3 col = vec3(0.90, 0.80, 0.57) + vec3(0.07, 0.06, 0.05) * rip * near_k;
-
-        // Smooth mossy rocks scattered on the sand.
-        vec2 cid = floor(w / 1.7);
-        float hc = hash12(cid + vec2(17.0, 131.0));
-        if (hc > 0.48) {
-            vec2 rc = (cid + 0.25 + 0.5 * vec2(hash11(hc * 91.0), hash11(hc * 53.0))) * 1.7;
-            float rad = 0.28 + 0.52 * (hc - 0.48);
-            vec2 dd = w - rc;
-            float d = length(dd) / rad;
-            if (d < 1.0) {
-                float nz = sqrt(max(1.0 - d * d, 0.0));
-                float shade = 0.45 + 0.55 * nz - 0.20 * dd.x / rad;
-                float moss = hash11(hc * 7.3);
-                float rtex = 0.85 + 0.30 * vnoise(w * 7.0);
-                col = vec3(0.40 - 0.12 * moss, 0.44 + 0.05 * moss, 0.45 - 0.14 * moss) * shade * rtex;
-            } else if (d < 1.32) {
-                col *= mix(0.76, 1.0, smoothstep(1.0, 1.32, d));
-            }
-        }
-
-        // Vivid animated underwater caustic web.
-        float c1 = 1.0 - abs(sin(w.x * 2.2 + tm * 0.95 + sin(w.y * 1.8 + tm * 0.45) * 1.65));
-        float c2 = 1.0 - abs(sin(w.y * 2.6 - tm * 0.78 + sin(w.x * 1.5 - tm * 0.52) * 1.60 + 0.9));
-        float cau = (pow(max(c1, 0.0), 3.6) + pow(max(c2, 0.0), 3.6)) * 0.44 * near_k;
-        return col + vec3(cau * 0.95, cau * 1.02, cau * 0.92);
+    vec3 dry_paint(float kind, vec3 p, vec3 n) {
+        if (kind < 1.5) return mix(vec3(0.80, 0.68, 0.46), vec3(0.20, 0.38, 0.08), smoothstep(0.75, 1.15, p.y + 0.3 * vnoise(p.xz * 3.0))) * mix(0.62, 1.0, smoothstep(0.02, 0.22, p.y));
+        if (kind < 2.5) return mix(vec3(0.03, 0.13, 0.03), vec3(0.22, 0.40, 0.07), vnoise(p.xy * 5.0 + p.z * 3.0));
+        if (kind < 3.5) return vec3(0.32, 0.29, 0.26) * (0.6 + 0.7 * fbm(p.xy * 3.0 + p.z));
+        if (kind < 10.5) return vec3(0.36, 0.26, 0.17) * (0.7 + 0.3 * sin(p.y * 14.0));
+        if (kind < 11.5) return mix(vec3(0.08, 0.28, 0.04), vec3(0.38, 0.52, 0.08), vnoise(p.xz * 2.0));
+        if (kind < 12.5) return vec3(0.22, 0.13, 0.05);
+        if (kind < 13.5) return vec3(0.42, 0.27, 0.16) * (0.65 + 0.5 * vnoise(vec2(p.x * 3.0 + p.z * 11.0, p.y * 14.0)));
+        if (kind < 14.5) return vec3(0.62, 0.44, 0.22) * (0.55 + 0.7 * vnoise(vec2((p.x + p.z) * 17.0, p.y * 4.0)));
+        if (kind < 15.5) return vec3(1.0, 0.62, 0.25);
+        if (kind < 16.5) return vec3(0.84, 0.76, 0.62);
+        if (kind < 17.5) return vec3(0.95, 0.90, 0.80);
+        return vec3(0.62, 0.06, 0.05);
     }
 
-    // Underwater view: Beer-Lambert absorption, seabed caustics, Snell's window & godrays.
+    vec3 light_dry(vec3 o, vec3 d, vec2 hit, bool full) {
+        vec3 p = o + d * hit.x, n = facing(p, 0.0015 * hit.x + 0.002);
+        vec3 paint = dry_paint(hit.y, p, n);
+        float leaf = hit.y > 10.5 && hit.y < 11.5 ? 1.0 : hit.y > 16.5 && hit.y < 17.5 ? 0.6 : 0.0;
+        float facing_sun = dot(n, TO_SUN);
+        float open = full ? shadow(p + n * 0.03, TO_SUN, 9.0, 9.0) : 1.0;
+        float ao = full ? corners(p, n, 0.12) : 1.0;
+        vec3 lit = vec3(3.2, 2.6, 1.8) * open * mix(max(facing_sun, 0.0), 0.35 + 0.65 * abs(facing_sun), leaf);
+        lit += vec3(0.26, 0.40, 0.62) * ao * (0.65 + 0.35 * n.y);
+        lit += vec3(0.20, 0.42, 0.38) * ao * max(-n.y * 0.6 + 0.4, 0.0) * smoothstep(3.0, 0.0, p.y);
+        vec3 col = paint * lit;
+        if (hit.y > 14.5 && hit.y < 15.5) col = paint * 1.5;
+        return mix(col, vec3(0.42, 0.68, 0.86), 1.0 - exp(-0.005 * hit.x));
+    }
+
+    // Red light is soaked up first, then green. What is left is the colour of the water.
+    vec3 murk(vec3 d) {
+        return mix(vec3(0.002, 0.05, 0.13), vec3(0.02, 0.30, 0.42), smoothstep(-0.45, 0.6, d.y));
+    }
+    const vec3 SOAK = vec3(0.115, 0.050, 0.040);
+
+    vec3 wet_paint(float kind, vec3 p, vec3 n) {
+        if (kind < 20.5) return vec3(0.82, 0.72, 0.52) * (0.8 + 0.3 * fbm(p.xz * 5.0));
+        if (kind < 21.5) return mix(mix(vec3(0.13, 0.10, 0.10), vec3(0.34, 0.12, 0.18), vnoise(p.xy * 3.0 + p.z)), vec3(0.22, 0.34, 0.12), smoothstep(0.45, 0.7, fbm(p.xz * 3.0)) * max(n.y, 0.0));
+        if (kind < 22.5) return vec3(1.0, 0.20, 0.36);
+        if (kind < 23.5) return vec3(0.86, 0.46, 0.22);
+        if (kind < 24.5) return vec3(0.40, 0.55, 0.16);
+        if (kind < 25.5) return vec3(0.52, 0.18, 0.72);
+        if (kind < 32.5) return vec3(0.98, 0.56, 0.08);
+        return kind < 33.5 ? vec3(0.95, 0.12, 0.10) : vec3(0.10, 0.62, 0.58);
+    }
+
+    // Which part of a fish this is can only be told from where it swims, so the pattern is worked out here.
+    vec3 fish_paint(float kind, vec3 p) {
+        float when = u_cam.x;
+        if (kind < 27.5 || kind > 28.5 && kind < 29.5) {
+            float best = 9.0;
+            vec3 at = vec3(0.0);
+            for (int i = 0; i < 3; i++) {
+                float fi = float(i), a = when * (0.2 + 0.03 * fi) + fi * 2.3 + 0.7;
+                vec3 q = p - vec3(1.9 * sin(a) + 0.5 * fi - 0.5, -0.62 - 0.3 * fi + 0.07 * sin(when + fi), 2.6 + 0.55 * fi);
+                q.x *= cos(a) > 0.0 ? 1.0 : -1.0;
+                if (length(q) < best) { best = length(q); at = q * 1.35; }
+            }
+            float eye = length(at.xy - vec2(0.225, 0.045));
+            if (eye < 0.017) return vec3(0.01);
+            if (eye < 0.03) return vec3(0.9);
+            if (kind > 28.5) return at.x < -0.27 ? vec3(1.0, 0.75, 0.05) : mix(vec3(0.02, 0.14, 0.85), vec3(0.01, 0.01, 0.06), smoothstep(0.015, 0.0, abs(length(vec2(at.x * 0.6 + 0.02, at.y - 0.07)) - 0.09) - 0.02));
+            float band = min(abs(at.x - 0.12), min(abs(at.x + 0.06), abs(at.x + 0.24)));
+            return band < 0.03 ? vec3(0.95) : band < 0.042 ? vec3(0.02) : vec3(1.0, 0.30, 0.02);
+        }
+        if (kind < 28.5) return vec3(1.0, 0.78, 0.06);
+        if (kind < 30.5) {
+            vec2 q = p.xz * 7.0;
+            q.x += 0.5 * mod(floor(q.y), 2.0);
+            vec2 f = abs(fract(q) - 0.5);
+            return mix(vec3(0.34, 0.20, 0.06), vec3(0.72, 0.56, 0.24), smoothstep(0.40, 0.47, max(f.x, f.y)));
+        }
+        return mix(vec3(0.16, 0.26, 0.10), vec3(0.66, 0.62, 0.36), smoothstep(0.5, 0.62, vnoise(p.xz * 17.0 + p.y * 9.0)));
+    }
+
+    vec3 light_wet(vec3 o, vec3 d, vec2 hit, float depth) {
+        vec3 p = o + d * hit.x, n = facing(p, 0.002 * hit.x + 0.001);
+        vec3 paint = hit.y > 26.5 && hit.y < 31.5 ? fish_paint(hit.y, p) : wet_paint(hit.y, p, n);
+        vec2 from = p.xz - TO_SUN.xz / TO_SUN.y * p.y;
+        float net = caustic(from * 0.16, u_cam.x * 0.55);
+        float open = shadow(p + n * 0.02, TO_SUN, 2.6, 6.0);
+        vec3 lit = vec3(2.4, 2.1, 1.7) * open * max(dot(n, TO_SUN), 0.0) * (0.45 + 1.7 * net);
+        // Light thrown back by the pale sand reaches the sides that face us.
+        lit += (vec3(0.18, 0.30, 0.36) * (0.65 + 0.45 * n.y) + vec3(0.72, 0.64, 0.50) * max(0.55 - 0.45 * n.z - 0.2 * n.y, 0.0)) * corners(p, n, 0.06);
+        vec3 col = paint * lit + 0.05 * pow(1.0 - max(dot(n, -d), 0.0), 3.0) * vec3(0.4, 0.9, 1.0);
+        return mix(murk(d), col, exp(-SOAK * (hit.x + 0.3 * max(depth - p.y, 0.0))));
+    }
+
     vec3 eval_under(vec3 dir, float depth, float tm) {
-        float hm = max(length(dir.xz), 0.0001);
-        float az = dir.x / hm;
-        float up = clamp(dir.y * 1.2 + 0.35, 0.0, 1.0);
-        vec3 fog_c = vec3(0.02 + 0.13 * up, 0.29 + 0.31 * up, 0.39 + 0.26 * up);
-        vec3 col = fog_c;
-
-        if (dir.y < 0.0) {
-            float t = (depth + BED) / max(-dir.y, 0.001);
-            vec3 b = eval_bed(dir.xz * t, t, tm);
-            vec3 trans = exp(-vec3(0.36, 0.17, 0.10) * t);
-            col = mix(fog_c, b, trans);
-        } else {
-            // Surface seen from below: refracted sky inside Snell's window, total internal
-            // reflection of the caustic-lit seabed outside!
-            float wob = 0.028 * sin(dir.x * 26.0 + tm * 2.2) + 0.022 * sin(dir.z * 21.0 - tm * 1.7 + dir.x * 6.0);
-            float dyp = clamp(dir.y + wob, 0.03, 1.0);
-            float s2 = (1.0 - dyp * dyp) * 1.769; // (1.33)^2 = 1.769 (critical angle ~48.6 deg)
-
-            // Total internal reflection of the seabed.
-            float t = (BED + depth) / dyp;
-            vec3 m = eval_bed(dir.xz * t, t, tm) * 0.84;
-            vec3 trans = exp(-vec3(0.34, 0.16, 0.09) * t);
-            vec3 refl = mix(fog_c, m, trans) + vec3(0.04, 0.09, 0.11) * clamp(dir.y * 9.0, 0.0, 1.0);
-            col = refl;
-
-            if (s2 < 1.0) {
-                vec3 sk = eval_sky(az, sqrt(max(1.0 - s2, 0.0)), tm);
-                float win = smoothstep(1.0, 0.84, s2);
-                col = mix(col, sk * vec3(0.94, 1.0, 1.0), win);
-                // Luminous silvery-cyan rim right at the edge of Snell's window.
-                float rim = exp(-pow((s2 - 0.96) * 14.0, 2.0)) * 0.35;
-                col += vec3(0.65, 0.98, 1.0) * rim;
+        diving = true;
+        vec3 o = vec3(0.0, -depth, 0.0), col;
+        float roof = dir.y > 0.0 ? depth / dir.y : 1e5;
+        vec2 hit = march(o, dir, 0.4, min(roof, 24.0), 80);
+        if (hit.y > 0.5) col = light_wet(o, dir, hit, depth);
+        else if (roof < 24.0) {
+            // The surface from below: sky inside Snell's window, a mirror of the reef outside it.
+            vec3 s = o + dir * roof;
+            vec2 w = s.xz * 3.0;
+            float calm = 1.0 / (1.0 + roof * 0.12);
+            vec3 n = normalize(vec3(calm * 0.10 * (sin(w.x * 1.7 + tm * 1.9 + sin(w.y)) + 0.6 * sin(w.x * 3.1 - w.y * 2.3 + tm * 2.7)), -1.0, calm * 0.10 * (sin(w.y * 1.9 - tm * 1.6 + sin(w.x * 1.3)) + 0.6 * sin(w.y * 3.7 + w.x * 1.9 - tm * 2.4))));
+            vec3 out_way = refract(dir, n, 1.33);
+            vec3 back = reflect(dir, n);
+            float reach = (BED - depth + roof * 0.0 + 0.3) / max(-back.y, 0.04);
+            vec3 floor_at = s + back * reach;
+            vec3 mirrored = mix(murk(back), vec3(0.42, 0.62, 0.52) * (0.5 + caustic(floor_at.xz * 0.16, tm * 0.55)), exp(-SOAK * reach * 1.6));
+            col = mirrored;
+            if (dot(out_way, out_way) > 0.1) {
+                float lets = 1.0 - 0.02 - 0.98 * pow(1.0 - clamp(out_way.y, 0.0, 1.0), 5.0);
+                col = mix(mirrored, heaven(out_way) * vec3(0.85, 1.0, 1.0), lets);
             }
-        }
+            col = mix(murk(dir), col, exp(-SOAK * roof));
+        } else col = murk(dir);
 
-        // Volumetric sunbeams filtering down through the lagoon surface.
-        float sh1 = 0.5 + 0.5 * sin(az * 16.0 + dir.y * 5.5 + tm * 0.38);
-        float sh2 = 0.5 + 0.5 * sin(az * 34.0 - dir.y * 3.0 - tm * 0.24);
-        float shaft = sh1 * sh1 * sh2 * clamp(dir.y + 0.48, 0.0, 1.0) * 0.18;
-        return col + vec3(0.55, 0.96, 0.90) * shaft;
+        // Beams of sun: the bright net on the surface, smeared down along the light.
+        float beam = 0.0, end = min(hit.x, 9.0);
+        float jitter = 0.4 + 0.2 * fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(0.0671, 0.00584))));
+        for (int i = 0; i < 12; i++) {
+            vec3 p = o + dir * end * (float(i) + jitter) / 12.0;
+            vec2 q = p.xz - TO_SUN.xz / TO_SUN.y * p.y;
+            float v = vnoise(q * 1.6 + vec2(tm * 0.16, 0.0)) * vnoise(q * 3.1 - vec2(0.0, tm * 0.2));
+            beam += smoothstep(0.22, 0.62, v) * exp(0.28 * p.y);
+        }
+        return col + vec3(0.12, 0.34, 0.34) * beam / 12.0 * (0.35 + 0.65 * end / 9.0);
     }
 
-    // Above-water view: sky above horizon, Fresnel-reflective rippling sea below horizon.
     vec3 eval_above(vec3 dir, float height, float tm) {
-        float hm = max(length(dir.xz), 0.0001);
-        float az = dir.x / hm;
-        if (dir.y >= 0.0) return eval_sky(az, dir.y, tm);
-
-        float e = -dir.y;
-        float q = (height + 0.05) / (e + 0.02);
-        vec2 wp = dir.xz * q;
-        float amp = clamp(e * 8.5, 0.0, 1.0) * 0.048;
-        float rip = amp * (sin(wp.x * 7.2 + tm * 1.9) + sin(wp.y * 5.6 - tm * 1.45 + sin(wp.x * 3.1) * 1.45)
-                         + 0.45 * sin(wp.x * 13.0 - wp.y * 9.0 + tm * 2.8));
-        vec3 refl = eval_sky(az + rip * 0.35, abs(e + rip), tm);
-        float f1 = clamp(1.0 - e, 0.0, 1.0);
-        float fres = 0.03 + 0.97 * pow(f1, 5.0);
-
-        // Rich tropical turquoise sea absorption color underneath Fresnel reflection.
-        float mixe = clamp(e * 2.0, 0.0, 1.0);
-        vec3 base_sea = vec3(0.04 + 0.07 * mixe, 0.44 + 0.14 * mixe, 0.52 + 0.06 * mixe);
-        vec3 col = mix(base_sea, refl, fres);
-        // Sparkling sunlit glitter along the sun azimuth!
-        float sun_az = exp(-pow((az - SUNX) * 5.5, 2.0));
-        float sparkle = pow(max(0.5 + 0.5 * sin(wp.x * 18.0 + wp.y * 12.0 - tm * 3.2), 0.0), 18.0);
-        col += vec3(1.0, 0.96, 0.80) * sun_az * sparkle * 0.85 * (1.0 - smoothstep(0.35, 0.7, e));
-        return col;
+        diving = false;
+        vec3 o = vec3(0.0, height, 0.0);
+        float sea = dir.y < 0.0 ? height / -dir.y : 1e5;
+        vec2 hit = sea > 3.0 ? march(o, dir, 3.0, min(sea, 70.0), 110) : vec2(sea, 0.0);
+        if (hit.y > 0.5) return light_dry(o, dir, hit, true);
+        if (sea > 400.0) return heaven(dir);
+        vec3 p = o + dir * sea;
+        // Ripples close by, fewer and flatter far away where they would only shimmer.
+        float calm = 1.0 / (1.0 + sea * 0.10);
+        vec2 w = p.xz;
+        vec2 tip = vec2(sin(w.x * 2.3 + tm * 1.6 + 1.7 * sin(w.y * 1.1 - tm * 0.7)) + 0.7 * sin(w.x * 5.1 - w.y * 3.3 + tm * 2.4),
+                        sin(w.y * 2.7 - tm * 1.4 + 1.5 * sin(w.x * 1.3 + tm * 0.6)) + 0.7 * sin(w.y * 6.1 + w.x * 2.9 - tm * 2.2));
+        tip += 1.6 * (vec2(vnoise(w * 9.0 + tm), vnoise(w * 9.0 - tm + 40.0)) - 0.5);
+        vec3 n = normalize(vec3(0.055 * calm * tip.x, 1.0, 0.055 * calm * tip.y));
+        vec3 back = reflect(dir, n);
+        back.y = abs(back.y);
+        vec2 seen = march(p, back, 1.0, 45.0, 46);
+        vec3 mirrored = seen.y > 0.5 ? light_dry(p, back, seen, false) : heaven(back);
+        float fres = 0.02 + 0.98 * pow(1.0 - clamp(dot(n, -dir), 0.0, 1.0), 5.0);
+        // Look down through it to the sand.
+        vec3 into = refract(dir, n, 0.75);
+        float deep = 0.55 + 1.9 * smoothstep(4.0, 14.0, length(p.xz - vec2(13.0, 25.0)) - 6.0);
+        float reach = deep / max(-into.y, 0.1);
+        vec3 bed = p + into * reach;
+        vec3 sand = vec3(0.80, 0.72, 0.52) * (0.62 + 1.1 * caustic(bed.xz * 0.16, tm * 0.55));
+        vec3 body = mix(vec3(0.004, 0.17, 0.27), sand, exp(-vec3(0.85, 0.17, 0.14) * reach * 1.2));
+        vec3 col = mix(body, mirrored, fres);
+        // Foam where the water meets the island.
+        float shore = -island(p.xz) + 0.05 * sin(tm * 0.8 + p.x);
+        col = mix(col, vec3(0.95), 0.8 * smoothstep(0.16, 0.05, shore) * smoothstep(0.35, 0.6, vnoise(p.xz * 5.0 + tm * 0.2) + 0.25));
+        return mix(col, vec3(0.42, 0.68, 0.86), 1.0 - exp(-0.004 * sea));
     }
 
     void main() {
@@ -437,48 +502,11 @@ let WATERLINE_FS = embed_shader("frag", """
             dir = normalize(dir);
             float depth = per_pixel ? max(-diff, 0.0) : max(-centre_diff, 0.0);
             col = eval_under(dir, depth, tm);
-
-            // 6 vibrant tropical reef fish swimming gracefully through the lagoon.
-            for (int i = 0; i < 6; i++) {
-                float fi = float(i);
-                float ang = tm * (0.16 + 0.03 * fi) + fi * 2.1;
-                float fx = 2.8 * sin(ang) + 0.4 * fi - 1.0;
-                float fz = 3.0 + 0.9 * fi + 1.0 * sin(fi * 3.0);
-                float fy = -0.5 - 0.17 * fi + 0.12 * sin(tm * 0.8 + fi) - ch;
-                float fc = fz * cp + fy * sp;
-                float fuc = fy * cp - fz * sp;
-                float fu = fx / (fc * S_RAY);
-                float fv = fuc / (fc * S_RAY);
-                float flen = (0.85 + 0.20 * mod(fi, 3.0)) / (fc * S_RAY);
-                float fdir = (cos(ang) > 0.0) ? 1.0 : -1.0;
-                float ftrans = 1.0 / (1.0 + 0.11 * fz);
-
-                vec2 fd = vec2((ru2 - fu) * fdir, rv2 - fv);
-                if (abs(fd.y) < flen * 0.34 && abs(fd.x) < flen * 0.82) {
-                    float body_d = length(vec2(fd.x / (flen * 0.50), fd.y / (flen * 0.20))) - 1.0;
-                    float tail_w = clamp((-fd.x - flen * 0.38) / (flen * 0.36), 0.0, 1.0);
-                    float tail_h = flen * (0.045 + tail_w * 0.175);
-                    float tail_wag = flen * 0.06 * tail_w * sin(tm * 9.5 + fi);
-                    float tail_d = (fd.x < -flen * 0.36 && fd.x > -flen * 0.76) ? (abs(fd.y - tail_wag) - tail_h) : 10.0;
-                    float cov = 1.0 - smoothstep(-0.08, 0.08, min(body_d * flen * 0.22, tail_d));
-                    if (cov > 0.01) {
-                        vec3 fcol = vec3(1.0, 0.54, 0.15);
-                        if (mod(fi, 3.0) > 0.5 && mod(fi, 3.0) < 1.5) fcol = vec3(0.98, 0.86, 0.24);
-                        if (mod(fi, 3.0) > 1.5) fcol = vec3(0.56, 0.80, 0.94);
-                        float shade = 1.0 - 0.32 * clamp(-fd.y / (flen * 0.20), 0.0, 1.0);
-                        // Tropical body stripe & dark crisp eye.
-                        float stripe = 1.0 - smoothstep(flen * 0.03, flen * 0.06, abs(fd.x - flen * 0.08));
-                        fcol = mix(fcol, fcol * 0.38, stripe);
-                        float eye = 1.0 - smoothstep(flen * 0.028, flen * 0.042, length(fd - vec2(flen * 0.31, flen * 0.04)));
-                        fcol = mix(fcol, vec3(0.05, 0.05, 0.08), eye);
-                        col = mix(col, fcol * shade, cov * ftrans);
-                    }
-                }
-            }
         } else {
             float height = per_pixel ? max(diff, 0.02) : max(centre_diff, 0.02);
             col = eval_above(dir, height, tm);
         }
+        col = film(vivid(col, 1.22));
 
         // Dynamic curved glossy meniscus right along the lens waterline!
         if (wet && per_pixel) {
@@ -516,7 +544,7 @@ let WATERLINE_FS = embed_shader("frag", """
         }
 
         // Clean anti-banding dither.
-        col += (hash12(gl_FragCoord.xy + 5.7) - 0.5) / 255.0;
+        col += (hash21(gl_FragCoord.xy + 5.7) - 0.5) / 255.0;
         color = vec4(clamp(col, 0.0, 1.0), 1.0);
     }
     """);
@@ -574,7 +602,7 @@ export "waterline-crossing" fn draw(time: f64, dt: f64, px: f64, py: f64, hover:
     let since = time - emerge_t;
     let since_dive = time - sub_t;
 
-    fill_screen(effect, Numbers {
+    fill_screen_smooth(effect, Numbers {
         float4 { time as f32, ch as f32, roll as f32, since as f32 },
         float4 {
             since_dive as f32,
