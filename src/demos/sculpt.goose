@@ -190,6 +190,7 @@ let NATURE = """
 // 2 leather, 3 trousers, 4 hood and cloak, 5 the dark inside the hood.
 let PEOPLE = """
     bool armed = false;   // set this first for somebody who holds a gun ahead of them
+    int spare = 0;        // leave out the arm on the right (1) or both arms (2), so that a lesson can pose its own
     void person(inout vec2 hit, vec3 p, float swing, float go, bool cloaked, float kind) {
         float d = length(p - vec3(0.0, 0.95, 0.0)) - 1.15;
         if (d > 0.3) { near(hit, d, kind); return; }
@@ -208,6 +209,7 @@ let PEOPLE = """
                 hand = vec3(i == 0 ? 0.36 : 0.52, 1.28, 0.035 * side);
                 elbow = vec3(0.13, 1.14, 0.25 * side);
             }
+            if (spare == 2 || (spare == 1 && i == 1)) continue;
             near(hit, min(limb(p, joint, elbow, 0.075, 0.06), limb(p, elbow, hand, 0.062, 0.045)), kind);
             near(hit, length(p - hand - vec3(0.015, -0.045, 0.0)) - 0.052, kind + 2.0);
         }

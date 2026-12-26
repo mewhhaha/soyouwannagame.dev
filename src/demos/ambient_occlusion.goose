@@ -218,7 +218,7 @@ let NOOK = embed_shader("frag", sculpt::HEAD, """
             if (u_flags.y > 0.5 && n.y > 0.7 && p.y < 0.09) {
                 // The cheap version: a dark blob drawn on the floor under each thing that stands on it.
                 vec2 q = p.xz;
-                float away = length((q - vec2(u_frame.y, YARN.z)) / 0.30) - 0.4;
+                float away = 1.6 * length(q - vec2(u_frame.y, YARN.z - 0.04)) - 0.22;
                 away = min(away, max(abs(q.x - 0.55), abs(q.y - 1.15)) * 1.0 - 0.72);
                 away = min(away, length((q - vec2(-2.55, 0.62)) / 0.9) - 0.45);
                 away = min(away, length((q - vec2(-1.62, 0.45)) / 0.7) - 0.4);
