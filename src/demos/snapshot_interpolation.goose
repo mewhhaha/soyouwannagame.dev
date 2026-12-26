@@ -78,7 +78,7 @@ let TRACK = embed_shader("frag", sculpt::HEAD, """
         vec2 a = abs(p.xz - vec2(0.0, 1.2)) - vec2(7.0, 2.95);
         float edge = length(max(a, 0.0)) + min(max(a.x, a.y), 0.0) - 0.0;
         float rough = 0.025 * vnoise(p.xz * 3.0) + 0.012 * vnoise(p.xz * 11.0);
-        vec2 hit = edge < 0.0 ? vec2(p.y + 0.05 - rough, 2.0) : vec2((p.y - 0.16 * smoothstep(0.1, 0.5, edge) * vnoise(p.xz * 17.0) - 0.1 * vnoise(p.xz * 2.0)) * 0.6, 1.0);
+        vec2 hit = edge < 0.0 ? vec2(p.y + 0.05 - rough, 2.0) : vec2((p.y - 0.16 * smoothstep(0.35, 0.8, edge) * vnoise(p.xz * 17.0) - 0.1 * smoothstep(0.35, 0.8, edge) * vnoise(p.xz * 2.0)) * 0.6, 1.0);
         near(hit, max(box(vec3(edge - 0.10, p.y, 0.0), vec3(0.13, 0.07 - 0.25 * max(-(edge - 0.10), 0.0), 1.0), 0.03), -1.0), 3.0);
         // Tyres in the corners.
         vec3 c = vec3(abs(p.x) - 6.62, p.y, abs(p.z - 1.2) - 2.58);
@@ -125,17 +125,17 @@ let TRACK = embed_shader("frag", sculpt::HEAD, """
         float broad = fbm(p.xz * 1.1), fine = vnoise(p.xz * 13.0);
         if (kind < 1.5) {
             float band = step(0.5, fract((p.x + p.z * 0.4) * 0.45));
-            paint = mix(vec3(0.10, 0.24, 0.04), vec3(0.24, 0.38, 0.07), 0.6 * broad + 0.4 * band) * (0.6 + 0.7 * fine);
+            paint = mix(vec3(0.035, 0.12, 0.015), vec3(0.11, 0.21, 0.03), 0.6 * broad + 0.4 * band) * (0.6 + 0.7 * fine);
             float pick = hash21(floor(p.xz * 6.0));
             if (pick > 0.975 && length(fract(p.xz * 6.0) - 0.5) < 0.3) paint = pick > 0.988 ? vec3(0.95, 0.90, 0.80) : vec3(0.95, 0.66, 0.10);
         }
         else if (kind < 2.5) {
-            paint = mix(vec3(0.40, 0.21, 0.10), vec3(0.62, 0.38, 0.20), broad) * (0.82 + 0.3 * fine);
+            paint = mix(vec3(0.17, 0.080, 0.035), vec3(0.33, 0.18, 0.085), broad) * (0.82 + 0.3 * fine);
             // Wheel ruts from earlier laps swing round the field.
             float r = length((p.xz - vec2(0.0, 1.2)) / vec2(6.0, 2.0) + 0.10 * vnoise(p.xz * 0.6));
             float ruts = smoothstep(0.35, 0.5, abs(fract(r * 11.0) - 0.5)) * smoothstep(0.35, 0.6, vnoise(p.xz * 1.3 + 5.0));
             paint *= 1.0 - 0.34 * ruts;
-            paint = mix(paint, vec3(0.70, 0.50, 0.32), smoothstep(0.62, 0.8, vnoise(p.xz * 5.0)) * 0.4);
+            paint = mix(paint, vec3(0.40, 0.26, 0.15), smoothstep(0.62, 0.8, vnoise(p.xz * 5.0)) * 0.4);
         }
         else if (kind < 3.5) { vec2 a = abs(p.xz - vec2(0.0, 1.2)) - vec2(7.0, 2.95); float along = a.x > a.y ? p.z : p.x; paint = fract(along * 1.05) > 0.5 ? vec3(0.76, 0.05, 0.05) : vec3(0.84, 0.82, 0.78); paint *= 0.8 + 0.25 * fine; }
         else if (kind < 4.5) paint = mod(floor(p.y / 0.17), 2.0) > 0.5 ? vec3(0.74, 0.72, 0.68) : vec3(0.70, 0.06, 0.05);

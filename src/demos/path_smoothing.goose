@@ -274,7 +274,7 @@ let YARD = embed_shader("frag", sculpt::HEAD, """
         if (kind < 1.5) {
             vec2 g = p.xz / 0.5, f = abs(fract(g) - 0.5);
             float worn = fbm(p.xz * 1.2), big = max(abs(fract(p.x / 2.0) - 0.5), abs(fract(p.z / 2.0) - 0.5));
-            paint = mix(vec3(0.13, 0.15, 0.19), vec3(0.27, 0.27, 0.29), worn) * (0.82 + 0.3 * vnoise(p.xz * 14.0));
+            paint = mix(vec3(0.030, 0.042, 0.068), vec3(0.085, 0.090, 0.115), worn) * (0.82 + 0.3 * vnoise(p.xz * 14.0));
             // The grid the search walks on.
             paint *= 1.0 + 0.45 * smoothstep(0.465, 0.49, max(f.x, f.y));
             paint *= 1.0 - 0.5 * smoothstep(0.488, 0.495, big);
@@ -318,15 +318,15 @@ let YARD = embed_shader("frag", sculpt::HEAD, """
         }
         float ao = corners(p, n, 0.08), open = shadow(p + n * 0.012, sun, 5.0, 9.0);
         // The last sun of the day, floodlights, and the robots' own colour on the ground.
-        vec3 lit = vec3(1.55, 0.78, 0.42) * 1.05 * max(dot(n, sun), 0.0) * open + mix(vec3(0.16, 0.12, 0.16), vec3(0.17, 0.21, 0.42), n.y * 0.5 + 0.5) * ao;
-        for (int i = 0; i < 4; i++) { vec3 to = lamp(i) - p; lit += vec3(1.5, 1.05, 0.60) * (0.2 + 0.8 * max(dot(n, normalize(to)), 0.0)) * 1.3 / (0.8 + dot(to, to)); }
+        vec3 lit = vec3(1.55, 0.78, 0.42) * 0.95 * max(dot(n, sun), 0.0) * open + mix(vec3(0.16, 0.12, 0.16), vec3(0.17, 0.21, 0.42), n.y * 0.5 + 0.5) * ao;
+        for (int i = 0; i < 4; i++) { vec3 to = lamp(i) - p; lit += vec3(1.5, 1.05, 0.60) * (0.2 + 0.8 * max(dot(n, normalize(to)), 0.0)) * 0.8 / (0.8 + dot(to, to)); }
         for (int i = 0; i < 2; i++) {
             if (float(i) >= u_time.w) break;
             vec3 to = vec3(u_robot[i].x, 0.7, u_robot[i].y) - p;
             lit += (i == 0 ? RED : MINT) * 0.10 / (0.25 + dot(to, to));
         }
         vec3 col = paint * lit + glow + vec3(1.4, 0.9, 0.6) * shine(n, -d, sun, rough) * open * 0.45;
-        if (kind < 1.5 && rough < 0.3) col += mix(vec3(0.10, 0.10, 0.20), vec3(0.42, 0.20, 0.16), 0.5 + 0.5 * d.x) * 0.35;
+        if (kind < 1.5 && rough < 0.3) col += mix(vec3(0.10, 0.10, 0.20), vec3(0.42, 0.20, 0.16), 0.5 + 0.5 * d.x) * 0.12;
         vec2 v = uv - 0.5;
         color = vec4(film(vivid(col, 1.1)) * (1.0 - 0.7 * dot(v, v)), 1.0);
     }

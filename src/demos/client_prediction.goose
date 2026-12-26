@@ -126,7 +126,7 @@ let ARENA = embed_shader("frag", sculpt::HEAD, """
         vec3 c = p - vec3(0.0, 0.0, 0.8);
         vec2 g = abs(fract(p.xz / 0.95 + vec2(0.0, 0.16)) - 0.5);
         float groove = 0.03 * smoothstep(0.455, 0.495, max(g.x, g.y));
-        near(hit, box(c + vec3(0.0, 1.0, 0.0), vec3(7.75, 1.0 - groove, 3.95), 0.02), 1.0);
+        near(hit, box(c + vec3(0.0, 1.0, 0.0), vec3(7.72, 1.0 - groove, 3.95), 0.02), 1.0);
         vec2 e = abs(c.xz) - vec2(7.72, 3.92);
         float rim = length(max(e, 0.0)) + min(max(e.x, e.y), 0.0);
         near(hit, box(vec3(rim, p.y - 0.02, 0.0), vec3(0.13, 0.17, 1.0), 0.04), 2.0);
@@ -135,7 +135,7 @@ let ARENA = embed_shader("frag", sculpt::HEAD, """
         near(hit, max(box(k - vec3(0.0, 0.18, 0.0), vec3(0.17, 0.30, 0.17), 0.04), abs(c.x) - 7.9), 2.0);
         near(hit, max(length(k - vec3(0.0, 0.52, 0.0)) - 0.10, abs(c.x) - 7.9), 5.0);
         // Below: your computer, the wires, and the server.
-        near(hit, box(p - vec3(0.0, -0.42, -4.12), vec3(9.0, 0.30, 0.76), 0.05), 2.0);
+        near(hit, box(p - vec3(0.0, -0.42, -4.12), vec3(7.9, 0.30, 0.62), 0.05), 2.0);
         near(hit, min(length(p.yz - vec2(-0.08, -3.8)) - 0.075, length(p.yz - vec2(-0.08, -4.4)) - 0.075), 3.0);
         vec3 q = p - vec3(-6.7, 0.0, -4.1);
         if (length(q) < 1.8) {
@@ -198,7 +198,7 @@ let ARENA = embed_shader("frag", sculpt::HEAD, """
         float kind = hit.y, rough = 0.55, t = u_time.x;
         if (kind < 1.5) {
             vec2 g = p.xz / 0.95 + vec2(0.0, 0.16), id = floor(g), f = abs(fract(g) - 0.5);
-            paint = mix(vec3(0.17, 0.18, 0.26), vec3(0.28, 0.27, 0.35), hash21(id)) * (0.65 + 0.7 * fbm(p.xz * 2.4));
+            paint = mix(vec3(0.045, 0.055, 0.095), vec3(0.095, 0.095, 0.15), hash21(id)) * (0.65 + 0.7 * fbm(p.xz * 2.4));
             paint *= 1.0 - 0.55 * smoothstep(0.45, 0.49, max(f.x, f.y));
             // Brass inlay: a big ring and a rune in some of the tiles.
             float r = length(p.xz - vec2(0.0, 0.8));
@@ -207,8 +207,8 @@ let ARENA = embed_shader("frag", sculpt::HEAD, """
             if (hash21(id + 9.0) > 0.86 && abs(length(w) - 0.24) < 0.03) { paint = vec3(0.62, 0.38, 0.14); rough = 0.25; }
             rough = mix(rough, 0.25, smoothstep(0.5, 0.7, fbm(p.xz * 1.1 + 4.0)));
         }
-        else if (kind < 2.5) paint = mix(vec3(0.30, 0.22, 0.20), vec3(0.46, 0.36, 0.31), vnoise(p.xz * 4.0 + p.y * 5.0));
-        else if (kind < 3.5) { paint = vec3(0.13, 0.14, 0.19); rough = 0.3; }
+        else if (kind < 2.5) paint = mix(vec3(0.10, 0.07, 0.07), vec3(0.19, 0.14, 0.13), vnoise(p.xz * 4.0 + p.y * 5.0));
+        else if (kind < 3.5) { paint = vec3(0.06, 0.065, 0.09); rough = 0.3; }
         else if (kind < 4.5) glow = lava(p.xz);
         else if (kind < 5.5) glow = vec3(0.10, 0.75, 3.0) * (p.z < -3.4 ? 0.3 + 0.9 * step(0.45, hash21(floor(p.xy * vec2(8.0, 5.0)) + floor(t * 5.0))) : 0.9);
         else if (kind < 6.5) {
@@ -230,12 +230,12 @@ let ARENA = embed_shader("frag", sculpt::HEAD, """
         vec3 lit = vec3(1.05, 0.95, 1.15) * 1.15 * max(dot(n, sun), 0.0) * open + mix(vec3(0.32, 0.12, 0.06), vec3(0.15, 0.16, 0.32), n.y * 0.5 + 0.5) * ao;
         // Lava light creeps in from the sides, and the ball glows.
         vec2 e = abs(p.xz - vec2(0.0, 0.8)) - vec2(7.8, 4.0);
-        lit += vec3(1.8, 0.42, 0.05) * exp(-abs(max(e.x, e.y)) * 1.6) * 0.8;
+        lit += vec3(1.8, 0.42, 0.05) * exp(-abs(max(e.x, e.y)) * 1.6) * 0.55;
         vec3 to = vec3(u_ball.x, 0.6, u_ball.y) - p;
         lit += vec3(1.7, 0.22, 0.05) * 0.5 / (0.5 + dot(to, to)) * step(0.4, length(to));
         to = vec3(u_you.x, 1.4, u_you.y) - p;
         lit += vec3(0.05, 0.75, 0.50) * 0.45 / (0.6 + dot(to, to));
-        vec3 col = paint * lit + glow + vec3(0.9, 0.9, 1.1) * shine(n, -d, sun, rough) * open * 0.5;
+        vec3 col = paint * lit + glow + vec3(0.9, 0.9, 1.1) * shine(n, -d, sun, rough) * open * 0.16;
         if (kind > 29.5) {
             // The server's copy is a ghost made of light.
             float edge = pow(1.0 - max(dot(n, -d), 0.0), 1.5);
@@ -299,9 +299,13 @@ export "client-prediction" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: 
             let x = 21 + 112 * u;
             let y = 154 - x;
             radial_glow(x, 88, if busy { 4.2 } else { 2.4 }, "rgba(40,255,180,0.8)", "#0000");
-            round_rect(x - 1.4, if busy { 86.4 } else { 87.4 }, 2.8, if busy { 3.2 } else { 1.2 }, 0.6, "#8dffdf");
+            additive(false);
+            round_rect(x - 1.4, if busy { 86.4 } else { 87.4 }, 2.8, if busy { 3.2 } else { 1.2 }, 0.6, "#5cf2c0");
+            additive(true);
             radial_glow(y, 94, 3.4, "rgba(60,150,255,0.8)", "#0000");
-            round_rect(y - 1.4, 93, 2.8, 2, 0.6, "#a5d4ff");
+            additive(false);
+            round_rect(y - 1.4, 93, 2.8, 2, 0.6, "#6cb8ff");
+            additive(true);
         }
         additive(false);
     }

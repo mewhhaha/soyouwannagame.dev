@@ -3,6 +3,9 @@ import stage;
 import kit;
 import std;
 import math;
+import vec;
+import gfx;
+import sculpt;
 
 // Guards are not "unaware" or "chasing". They are in one of a few states, each with its own
 // behaviour and its own timer, and sight only moves them from one state to the next:
@@ -422,94 +425,184 @@ fn phase_of(g: i64) -> i64 {
     return if w.phase == PATROL && w.guards[g].aware > 0.12 { SUSPICIOUS } else { w.phase };
 }
 
-fn container(b: Box, colour: const u8[:]) {
-    let x = b.x + b.w / 2;
-    let y = b.y + b.h / 2;
-    shape3(BLOCK, x, y, 5, b.w, b.h, 10, colour, GRAIN);
-    shape3(BLOCK, x, y, 10.2, b.w - 0.9, b.h - 0.9, 0.9, "#dbe8f5", GRAIN);
-    // Ribs along the long sides, and steel posts at the corners.
-    let across = b.w > b.h;
-    let ribs = (max(b.w, b.h) / 3.2) as i64;
-    for i in 1..ribs {
-        let u = (i as f64) / ribs;
-        if across {
-            shape3(BLOCK, b.x + b.w * u, y, 4.6, 0.9, b.h + 0.7, 8.4, colour);
-        } else {
-            shape3(BLOCK, x, b.y + b.h * u, 4.6, b.w + 0.7, 0.9, 8.4, colour);
+let BASE = embed_shader("frag", sculpt::HEAD, """
+    layout(set = 3, binding = 0) uniform Numbers {
+        vec4 u_time;      // seconds, how far the guards see, half of their view, a shot is being fired
+        vec4 u_you;       // x, z, heading, stride
+        vec4 u_guard[2];  // the same for the guards
+        vec4 u_ink[2];    // the colour of what each guard is doing
+        vec4 u_box[5];    // the containers: x, z of the middle, and half the size
+        vec4 u_shot;      // from x, z to x, z
+    };
+    const vec3 EYE = vec3(0.0, 13.0, -6.0);
+    const vec3 MOON = vec3(-0.55, 0.66, 0.42);
+    """, sculpt::TOOLS, sculpt::PEOPLE, """
+    float drift(vec2 p) {     // how deep the snow lies
+        vec2 e = abs(p) - vec2(7.2, 4.1);
+        float d = 0.30 * smoothstep(-1.2, 1.0, max(e.x, e.y) + 0.9 * (vnoise(p * 0.9) - 0.5));
+        for (int i = 0; i < 5; i++) {
+            vec2 b = abs(p - u_box[i].xy) - u_box[i].zw;
+            float away = length(max(b, 0.0));
+            d = max(d, 0.20 * exp(-away * 3.4) * (0.5 + vnoise(p * 2.0)));
         }
+        return d + 0.05 * smoothstep(0.50, 0.68, fbm(p * 0.8 + 3.0));
     }
-    for i in 4 {
-        shape3(BLOCK, b.x + b.w * (i % 2), b.y + b.h * (i / 2), 5, 1.3, 1.3, 10.4, "#5d6b7f", METAL);
+    // 1 ground, 2 container, 3 snow on top, 4 frame, 5 post, 6 lamp, 7 crate. 20 you, 30 and 40 the guards.
+    vec2 scene(vec3 p) {
+        vec2 hit = vec2((p.y - drift(p.xz) - 0.012 * vnoise(p.xz * 9.0)) * 0.7, 1.0);
+        for (int i = 0; i < 5; i++) {
+            vec3 q = p - vec3(u_box[i].x, 0.0, u_box[i].y), h = vec3(u_box[i].z, 0.52, u_box[i].w);
+            float d = box(q - vec3(0.0, 0.55, 0.0), h + vec3(0.05, 0.16, 0.05), 0.0);
+            if (d > 0.3) { near(hit, d, 2.0); continue; }
+            q.y -= 0.52;
+            if (i == 4) {
+                // A generator with a pipe.
+                near(hit, box(q, h, 0.05), 7.0);
+                near(hit, can(q - vec3(0.35, 0.55, 0.25), 0.13, 0.28, 0.02), 5.0);
+                near(hit, can(q - vec3(-0.22, 0.50, -0.10), 0.36, 0.10, 0.03), 5.0);
+                continue;
+            }
+            float along = h.x > h.z ? q.x : q.z, rib = 0.022 * smoothstep(-0.3, 0.3, sin(along * 30.0));
+            near(hit, box(q, h - 0.03 + vec3(h.x > h.z ? 0.0 : rib, 0.0, h.x > h.z ? rib : 0.0), 0.01), 2.0);
+            vec3 f = abs(q) - h + 0.03;
+            near(hit, max(min(min(max(abs(f.x), abs(f.y)), max(abs(f.y), abs(f.z))), max(abs(f.x), abs(f.z))) - 0.035, box(q, h + 0.01, 0.0)), 4.0);
+            near(hit, box(q - vec3(0.0, 0.53, 0.0), vec3(h.x - 0.03, 0.05 + 0.06 * vnoise(p.xz * 3.0), h.z - 0.03), 0.06) * 0.8, 3.0);
+        }
+        // A fence at the back and lamp posts.
+        near(hit, max(limb(vec3(mod(p.x + 0.9, 1.8) - 0.9, p.y, p.z - 4.9), vec3(0.0), vec3(0.0, 1.0, 0.0), 0.05, 0.04), -1.0), 5.0);
+        for (int i = 0; i < 3; i++) near(hit, length(vec2(p.y - 0.32 - 0.30 * float(i), p.z - 4.9)) - 0.014, 5.0);
+        for (int i = 0; i < 2; i++) {
+            vec3 q = p - vec3(i == 0 ? -7.5 : 7.5, 0.0, i == 0 ? -1.6 : -4.4);
+            near(hit, limb(q, vec3(0.0), vec3(0.0, 2.0, 0.0), 0.06, 0.04), 5.0);
+            near(hit, length(q - vec3(0.0, 2.05, 0.0)) - 0.12, 6.0);
+        }
+        vec3 q = p - vec3(u_you.x, 0.03, u_you.y);
+        q.xz = turn(u_you.z) * q.xz;
+        float d = length(q - vec3(0.0, 0.8, 0.0)) - 1.05;
+        if (d > 0.3) near(hit, d, 20.0);
+        else {
+            // The sneaker keeps low.
+            q /= 0.80;
+            q.x -= 0.16 * smoothstep(0.6, 1.8, q.y);
+            armed = false;
+            person(hit, q, u_you.w, 0.85, false, 20.0);
+            near(hit, max(hoop((q - vec3(0.045, 1.68, 0.0)) * vec3(1.0, 1.0, 1.1), 0.118, 0.022), -1.0), 27.0);
+            vec3 r = q - vec3(-0.10, 1.68, 0.0);
+            r.z += 0.03 * sin(r.x * 16.0 + u_time.x * 9.0);
+            near(hit, limb(r, vec3(0.0), vec3(-0.36, -0.08, 0.05), 0.025, 0.014), 27.0);
+            near(hit, box(q - vec3(-0.19, 1.18, 0.0), vec3(0.07, 0.15, 0.13), 0.04), 22.0);
+        }
+        for (int i = 0; i < 2; i++) {
+            q = p - vec3(u_guard[i].x, 0.03, u_guard[i].y);
+            q.xz = turn(u_guard[i].z) * q.xz;
+            d = length(q - vec3(0.0, 0.9, 0.0)) - 1.15;
+            float kind = i == 0 ? 30.0 : 40.0;
+            if (d > 0.3) { near(hit, d, kind); continue; }
+            q /= 0.86;
+            armed = true;
+            person(hit, q, u_guard[i].w, 0.6, false, kind);
+            // Helmet, goggles that glow in the colour of the state, and a pack.
+            near(hit, egg(q - vec3(0.03, 1.69, 0.0), vec3(0.155, 0.135, 0.145)), kind + 4.0);
+            near(hit, box(q - vec3(0.155, 1.655, 0.0), vec3(0.03, 0.032, 0.085), 0.02), kind + 7.0);
+            near(hit, box(q - vec3(-0.21, 1.20, 0.0), vec3(0.07, 0.18, 0.15), 0.04), kind + 2.0);
+        }
+        return hit;
     }
-}
+    """, sculpt::RAYS, """
+    // Is the straight line on the floor from a to b free of containers? The guards ask the same thing.
+    float in_view(vec2 a, vec2 b) {
+        vec2 way = b - a, inv = 1.0 / (way + vec2(1e-5));
+        for (int i = 0; i < 5; i++) {
+            vec2 u = (u_box[i].xy - u_box[i].zw - a) * inv, v = (u_box[i].xy + u_box[i].zw - a) * inv;
+            vec2 lo = min(u, v), hi = max(u, v);
+            if (max(max(lo.x, lo.y), 0.0) < min(min(hi.x, hi.y), 1.0)) return 0.0;
+        }
+        return 1.0;
+    }
+    // How much of guard i's torch reaches a place.
+    float torch(int i, vec2 p) {
+        vec2 way = p - u_guard[i].xy, ahead = vec2(cos(u_guard[i].z), sin(u_guard[i].z));
+        float r = length(way), turned = acos(clamp(dot(way, ahead) / max(r, 0.001), -1.0, 1.0));
+        float k = smoothstep(u_time.z, u_time.z - 0.05, turned) * smoothstep(u_time.y, u_time.y - 0.15, r);
+        return k > 0.0 ? k * in_view(u_guard[i].xy, p) * (1.0 - 0.55 * r / u_time.y) : 0.0;
+    }
+    void main() {
+        vec2 s = uv * vec2(160.0, 100.0);
+        vec3 o = EYE, d = normalize(vec3((s.x - 80.0) * 0.1, 0.0, (50.0 - s.y) * 0.1) - EYE);
+        vec2 hit = march(o, d, 9.0, 26.0, 110);
+        vec3 p = o + d * hit.x, n = facing(p, 0.006), paint = vec3(0.3), glow = vec3(0.0), moon = normalize(MOON);
+        float kind = hit.y, rough = 0.6, t = u_time.x;
+        if (kind < 1.5) {
+            float snow = smoothstep(0.012, 0.060, drift(p.xz) + 0.016 * vnoise(p.xz * 12.0));
+            vec2 g = p.xz / 1.6, f = abs(fract(g + 0.25) - 0.5);
+            paint = mix(vec3(0.10, 0.12, 0.15), vec3(0.19, 0.21, 0.24), fbm(p.xz * 1.6)) * (1.0 - 0.6 * smoothstep(0.485, 0.495, max(f.x, f.y)));
+            // The landing mark.
+            vec2 c = p.xz + vec2(0.0, 0.2);
+            float r = length(c), worn = smoothstep(0.35, 0.5, fbm(p.xz * 2.6));
+            if (abs(r - 2.75) < 0.09 || (abs(abs(c.x) - 0.75) < 0.12 && abs(c.y) < 1.0) || (abs(c.y) < 0.11 && abs(c.x) < 0.75)) paint = mix(paint, vec3(0.72, 0.52, 0.10), worn);
+            rough = mix(0.22, 0.7, snow);
+            paint = mix(paint, vec3(0.27, 0.33, 0.44) * (0.9 + 0.1 * vnoise(p.xz * 20.0)), snow);
+        }
+        else if (kind < 2.5) {
+            int i = 0;
+            for (int j = 1; j < 5; j++) { vec2 a = abs(p.xz - u_box[j].xy) - u_box[j].zw, b = abs(p.xz - u_box[i].xy) - u_box[i].zw; if (max(a.x, a.y) < max(b.x, b.y)) i = j; }
+            paint = i == 0 ? vec3(0.42, 0.10, 0.07) : i == 1 ? vec3(0.05, 0.22, 0.33) : i == 2 ? vec3(0.42, 0.10, 0.07) : vec3(0.09, 0.26, 0.17);
+            paint *= 0.7 + 0.5 * fbm(p.xz * 3.0 + p.y * 4.0);
+        }
+        else if (kind < 3.5) paint = vec3(0.27, 0.33, 0.44);
+        else if (kind < 5.5) { paint = vec3(0.12, 0.14, 0.18); rough = 0.35; }
+        else if (kind < 6.5) glow = vec3(3.4, 2.2, 1.0);
+        else if (kind < 7.5) { paint = vec3(0.34, 0.24, 0.07); if (p.y > 0.95) paint = mix(paint, vec3(0.27, 0.33, 0.44), smoothstep(0.45, 0.6, vnoise(p.xz * 3.0))); if (n.z < -0.5 && fract(p.y * 9.0) > 0.5 && abs(p.y - 0.55) < 0.25) paint *= 0.3; }
+        else if (kind < 29.5) {
+            float part = kind - 20.0;
+            paint = part < 0.5 ? vec3(0.07, 0.17, 0.26) : part < 1.5 ? vec3(0.66, 0.44, 0.32) : part < 2.5 ? vec3(0.05, 0.05, 0.06) : part < 3.5 ? vec3(0.06, 0.12, 0.19) : part < 5.5 ? vec3(0.13, 0.08, 0.05) : vec3(0.15, 0.62, 0.85);
+            if (part > 6.5) glow = vec3(0.05, 0.35, 0.55);
+        } else {
+            int i = kind < 39.5 ? 0 : 1;
+            float part = kind - 30.0 - 10.0 * float(i);
+            paint = part < 0.5 ? vec3(0.62, 0.66, 0.72) : part < 1.5 ? vec3(0.55, 0.38, 0.30) : part < 2.5 ? vec3(0.16, 0.16, 0.17) : part < 3.5 ? vec3(0.48, 0.52, 0.58) : part < 4.5 ? vec3(0.70, 0.74, 0.80) : vec3(0.06, 0.06, 0.07);
+            if (part > 6.5) glow = u_ink[i].rgb * 2.6;
+        }
+        float ao = corners(p, n, 0.09), open = shadow(p + n * 0.015, moon, 5.0, 9.0);
+        vec3 lit = vec3(0.34, 0.46, 0.82) * max(dot(n, moon), 0.0) * open * 0.9 + mix(vec3(0.05, 0.06, 0.11), vec3(0.08, 0.12, 0.24), n.y * 0.5 + 0.5) * ao;
+        // The torches: exactly the area where a guard can see you.
+        for (int i = 0; i < 2; i++) {
+            vec3 to = vec3(u_guard[i].x, 1.2, u_guard[i].y) - p;
+            lit += u_ink[i].rgb * torch(i, p.xz - (kind > 1.5 && kind < 7.5 ? -0.06 * n.xz : vec2(0.0))) * (0.45 + 0.75 * max(dot(n, normalize(to)), 0.0)) * 1.5 * (0.5 + 0.5 * ao);
+        }
+        for (int i = 0; i < 2; i++) { vec3 to = vec3(i == 0 ? -7.4 : 7.4, 1.95, i == 0 ? -1.6 : -4.4) - p; lit += vec3(1.7, 0.95, 0.42) * (0.3 + 0.7 * max(dot(n, normalize(to)), 0.0)) * 1.1 / (0.7 + dot(to, to)); }
+        // A little light round you, so that you never lose yourself in the dark.
+        vec3 to = vec3(u_you.x, 1.5, u_you.y) - p;
+        lit += vec3(0.20, 0.55, 0.75) * 0.55 / (0.7 + dot(to, to));
+        if (u_time.w > 0.5) {
+            vec2 gun = u_shot.xy;
+            vec3 g = vec3(gun.x, 1.0, gun.y) - p;
+            lit += vec3(3.0, 1.7, 0.6) / (0.4 + dot(g, g));
+        }
+        vec3 col = paint * lit + glow + vec3(0.7, 0.85, 1.2) * shine(n, -d, moon, rough) * open * 0.4;
+        // Snow in the air catches the torchlight.
+        for (int i = 0; i < 2; i++) {
+            float sum = 0.0;
+            for (int k = 0; k < 4; k++) { vec3 q = o + d * ((0.35 + 0.35 * float(k) - o.y) / d.y); if (q.y > p.y) sum += torch(i, q.xz) * (0.6 + 0.8 * vnoise(q.xz * 2.0 + t * 0.6)); }
+            col += u_ink[i].rgb * sum * 0.022;
+        }
+        vec2 v = uv - 0.5;
+        color = vec4(film(vivid(col, 1.1)) * (1.0 - 0.7 * dot(v, v)), 1.0);
+    }
+    """);
 
-// A snowed-in helipad behind a fence, with containers for cover.
-fn helipad(time: f64) {
-    shape3(BLOCK, 80, 52, -5, 420, 330, 5, "#b9cadd", GRAIN);
-    for i in 40 {
-        let x = (i % 8) * 20 + 10.0;
-        let y = (i / 8) * 20 + 10.0;
-        shape3(BLOCK, x, y, -1.5, 19.6, 19.6, 3, if scenic_seed(i) < 0.5 { "#7f90a6" } else { "#8898ad" }, GRAIN);
-    }
-    // The landing mark.
-    hoop3(80, 52, 0.05, 25, 0.75, "#f4d35e");
-    for s in 2 { shape3(BLOCK, 72 + s * 16.0, 45, 0.05, 2.6, 13, 0.5, "#f4d35e"); }
-    for i in 60 {
-        // Drifts pile up round the edges and thin out toward the middle.
-        let a = i * 2.4;
-        let r = 0.98 + 0.16 * scenic_seed(i);
-        let size = 9 + 14 * scenic_seed(i + 50);
-        shape3(DRUM, 80 + 80 * cos(a) * r, 52 + 52 * sin(a) * r, 0, size * 1.6, size, 0.5 + scenic_seed(i + 9), "#f4faff", GRAIN, a);
-    }
-    for i in 11 {
-        let x = i * 17 - 5.0;
-        rod3(x, -3, 0, x, -3, 10, 0.55, "#5b6a7e", METAL);
-    }
-    for k in 3 { rod3(-6, -3, 3 + k * 3, 166, -3, 3 + k * 3, 0.25, "#8c9db3", METAL); }
-    for s in 2 {
-        let x = s * 176 - 8.0;
-        shape3(BLOCK, x, 8, 8, 7, 7, 16, "#5c6d84", GRAIN);
-        shape3(BLOCK, x, 8, 17, 9, 9, 2, "#e7f1fb", GRAIN);
-        shape3(BALL, x, 12, 14, 2, 2, 2, "#ff5a4a", NEON);
-    }
-    let colours = ["#a4483c", "#2f6f8f", "#a4483c", "#38705c", "#c48a34"];
-    for i in 5 {
-        container(WALLS[i], colours[i]);
-        wall3(WALLS[i].x, WALLS[i].y, WALLS[i].w, WALLS[i].h, 11);
-    }
-}
+struct Numbers { u_time: float4, u_you: float4, u_guard: float4[2], u_ink: float4[2], u_box: float4[5], u_shot: float4 }
+var effect = gfx::Pipeline { 0 };
 
-fn sneaker() {
-    push3(w.px, w.py, 0, w.pface, 0, 0, 0.86);
-    scout3(w.pstride * 0.55, "#2c4a68", "#3b6286", false);
-    // Headband tails flick with each step.
-    for s in 2 {
-        let wag = sin(sim_time() * 7 + s * 2);
-        rod3(-3.8, s * 1.6 - 0.8, 11.4, -8.4, s * 3 - 1.5 + wag, 10.2 + 0.6 * wag, 0.42, "#7de3ff");
-    }
-    pop3();
-}
+fn sx(x: f64) -> f32 { return ((x - 80) * 0.1) as f32; }
+fn sz(y: f64) -> f32 { return ((50 - y) * 0.1) as f32; }
 
-fn guard_figure(gd: Guard, p: i64) {
-    push3(gd.x, gd.y, 0, gd.face, 0, 0, 0.9);
-    scout3(gd.stride * 0.55, "#e4ebf3", "#cbd6e2", true);
-    carbine3();
-    shape3(BLOCK, -1.4, 0, 15, 2.4, 4.6, 1, tone(p), NEON);
-    pop3();
-    // The noticing bar floats over the head and fills from the left.
-    if gd.aware > 0.02 && w.phase != ALERT {
-        shape3(BLOCK, gd.x, gd.y, 17.5, 12, 1, 1.8, "#0c1524");
-        let full = 11.2 * gd.aware;
-        shape3(BLOCK, gd.x - 5.6 + full / 2, gd.y + 0.6, 17.5, full, 1, 1.2, tone(p), NEON);
-    }
-    if w.phase == ALERT {
-        // The famous exclamation mark, popping as the shout goes out.
-        let pop = 1 + 0.5 * clamp((w.shout - 0.8) / 0.4, 0.0, 1.0);
-        push3(gd.x, gd.y, 18, 0, 0.8, 0, pop);
-        shape3(ROUND, 0, 0, 6.6, 3, 1.4, 7, "#ff4a50", NEON);
-        shape3(ROUND, 0, 0, 0.6, 3, 1.4, 2.6, "#ff4a50", NEON);
-        pop3();
-    }
+fn ink(p: i64) -> float4 {
+    if p == SUSPICIOUS { return float4 { 1.0, 0.62, 0.08, 1.0 }; }
+    if p == ALERT { return float4 { 1.0, 0.05, 0.07, 1.0 }; }
+    if p == EVASION { return float4 { 1.0, 0.28, 0.03, 1.0 }; }
+    if p == CAUTION { return float4 { 0.10, 0.50, 1.0, 1.0 }; }
+    return float4 { 0.05, 0.85, 0.40, 1.0 };
 }
 
 export "alert-states" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
@@ -525,50 +618,66 @@ export "alert-states" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool)
     for i in steps { step(tick(replay()), instant); }
 
     // Night. Each guard's view is a torch in the colour of its state, and the containers stop it.
-    scene3(time, 0, 1.04, 0.93, "#0b1626", "#16263c", 80, 43, 0, 420);
-    night3(0.40);
-    helipad(time);
+    if !gpu_ready() { return; }
+    if effect.id == 0 { effect = screen_shader(BASE); }
     let reach = if w.phase == CAUTION { 62.0 } else { 48.0 };
-    for g in 2 {
-        let gd = w.guards[g];
-        torch3(gd.x, gd.y, 10, gd.face, HALF_VIEW, reach, tone(phase_of(g)), 0.9);
-        guard_figure(gd, phase_of(g));
-    }
-    sneaker();
-    torch3(w.px, w.py, 14, 0, PI, 9, "#9fe8ff", 0.5);
+    let a = w.guards[0];
+    let b = w.guards[1];
+    let shooter = w.guards[w.shot_from];
+    let mx = shooter.x + cos(shooter.face) * 7;
+    let my = shooter.y + sin(shooter.face) * 7;
+    var boxes = [float4 { 0.0, 0.0, 0.0, 0.0 }; 5];
+    for wall, i in WALLS { boxes[i] = float4 { sx(wall.x + wall.w / 2), sz(wall.y + wall.h / 2), (wall.w * 0.05) as f32, (wall.h * 0.05) as f32 }; }
+    fill_screen_smooth(effect, Numbers {
+        float4 { time as f32, (reach * 0.1) as f32, HALF_VIEW as f32, if w.shot_t > 0 { 1.0 } else { 0.0 } },
+        float4 { sx(w.px), sz(w.py), (-w.pface) as f32, (w.pstride * 0.42) as f32 },
+        [float4 { sx(a.x), sz(a.y), (-a.face) as f32, (a.stride * 0.42) as f32 }, float4 { sx(b.x), sz(b.y), (-b.face) as f32, (b.stride * 0.42) as f32 }],
+        [ink(phase_of(0)), ink(phase_of(1))],
+        boxes,
+        float4 { sx(mx), sz(my), sx(w.shot_x), sz(w.shot_y) },
+    });
 
     // The last place anyone saw the player, shared by both guards.
     if w.phase == ALERT || w.phase == EVASION {
         let c = tone(w.phase);
         let r = 5 + 1.2 * sin(time * 7);
-        hoop3(w.lkp_x, w.lkp_y, 0.6, r, 0.4, c, NEON);
+        ring_w(w.lkp_x, w.lkp_y, r, c, 0.7);
         for k in 4 {
             let a = k * PI / 2 + time;
-            rod3(w.lkp_x + cos(a) * r, w.lkp_y + sin(a) * r, 0.6, w.lkp_x + cos(a) * (r + 3), w.lkp_y + sin(a) * (r + 3), 0.6, 0.4, c, NEON);
+            line_w(w.lkp_x + cos(a) * r, w.lkp_y + sin(a) * r, w.lkp_x + cos(a) * (r + 3), w.lkp_y + sin(a) * (r + 3), c, 0.7);
         }
     }
     if w.shout > 0 {
         let u = (1.2 - w.shout) / 1.2;
-        hoop3(w.shout_x, w.shout_y, 1, 4 + u * 70, 0.9 * (1 - u), "#ff6a5e", NEON);
+        opacity(1 - u);
+        ring_w(w.shout_x, w.shout_y, 4 + u * 70, "#ff6a5e", 1.4);
+        opacity(1);
     }
     if w.shot_t > 0 {
-        let gd = w.guards[w.shot_from];
-        let mx = gd.x + cos(gd.face) * 11;
-        let my = gd.y + sin(gd.face) * 11;
-        rod3(mx, my, 6.4, w.shot_x, w.shot_y, 6, 0.35, "#fff0b0", NEON);
-        shape3(GEM, mx, my, 6.4, 5, 5, 5, "#ffd76a", NEON, time * 9);
+        let from = sculpt::lifted(13, -6, mx, my, 1.1);
+        let to = sculpt::lifted(13, -6, w.shot_x, w.shot_y, 0.8);
+        additive(true);
+        line_w(from.x, from.y, to.x, to.y, "#ffd890", 0.8);
+        radial_glow(from.x, from.y, 7, "#ffe2a0", "#ff8a2000");
+        additive(false);
     }
-    finish3();
-
     for g in 2 {
         let gd = w.guards[g];
-        if phase_of(g) == SUSPICIOUS || w.phase == EVASION {
-            let c = tone(phase_of(g));
-            let x = screen3(0, gd.x, gd.y, 24);
-            let y = screen3(1, gd.x, gd.y, 24);
-            label("?", x + 0.4, y - 5.6, "#0a1220", 11, 1);
-            label("?", x, y - 6, c, 11, 1);
+        let p = phase_of(g);
+        var head = sculpt::lifted(13, -6, gd.x, gd.y, 1.75);
+        // Keep the marks clear of the panel at the top.
+        if head.y < 33 { head = sculpt::Spot { gd.x + 9, 33 }; }
+        // The noticing bar floats over the head and fills from the left.
+        if gd.aware > 0.02 && w.phase != ALERT {
+            round_rect(head.x - 6.4, head.y - 3.4, 12.8, 2.6, 1.2, "rgba(6,12,22,0.9)");
+            if gd.aware > 0.1 { round_rect(head.x - 5.8, head.y - 2.8, 11.6 * gd.aware, 1.4, 0.7, tone(p)); }
         }
+        let mark = if w.phase == ALERT { "!" } else if p == SUSPICIOUS || w.phase == EVASION { "?" } else { "" };
+        if mark.len == 0 { continue; }
+        // The famous exclamation mark, popping as the shout goes out.
+        let size = 10 * (if w.phase == ALERT { 1.15 + 0.5 * clamp((w.shout - 0.8) / 0.4, 0.0, 1.0) } else { 1.0 });
+        label(mark, head.x + 0.5, head.y - 3.6 - size, "#060c16", size, 1);
+        label(mark, head.x, head.y - 4 - size, tone(p), size, 1);
     }
     opacity(0.7);
     for s in 34 {
