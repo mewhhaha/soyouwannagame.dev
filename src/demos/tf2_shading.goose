@@ -337,44 +337,75 @@ let MERC_SHADER = embed_shader("frag", """
         spec_exp = 10.0;
     }
 
-    // Painterly Badlands desert backdrop that smoothly respects the `background` brightness slider
-    // from dark Badlands canyon dusk (0.0) to blazing sun-bleached desert sky (1.0)!
+    float strokes(vec2 p) { return noise2(p) * 0.55 + noise2(p * 2.1 + 5.0) * 0.3 + noise2(p * 4.3 + 9.0) * 0.15; }
+
+    // A painted desert town behind the character. The `background` slider takes it from the last
+    // light of dusk (0) to white noon (1).
     vec3 eval_badlands_bg(vec2 s, float bright) {
-        float v = clamp(0.5 - s.y, 0.0, 1.0); // 0 top, 1 bottom
+        // Broad brush marks: every edge wanders a little.
+        vec2 q = s + 0.012 * (vec2(noise2(s * 26.0), noise2(s * 26.0 + 7.0)) - 0.5);
+        float up = clamp((q.y + 0.2) / 0.7, 0.0, 1.0);
+        vec3 dusk = mix(vec3(0.86, 0.42, 0.24), vec3(0.42, 0.24, 0.34), smoothstep(0.0, 0.40, up));
+        dusk = mix(dusk, vec3(0.13, 0.14, 0.27), smoothstep(0.25, 0.95, up));
+        vec3 noon = mix(vec3(0.99, 0.94, 0.80), vec3(0.72, 0.86, 0.92), smoothstep(0.1, 1.0, up));
+        // Clouds in long strokes.
+        vec2 c = vec2(q.x * 2.2 + 1.0, q.y * 8.0);
+        float low = strokes(c), there = strokes(c + vec2(0.12, 0.30)), cloud = smoothstep(0.50, 0.66, low) * smoothstep(0.02, 0.2, up);
+        dusk = mix(dusk, mix(vec3(0.30, 0.18, 0.28), vec3(1.0, 0.56, 0.30), clamp(0.5 + (low - there) * 4.0, 0.0, 1.0)), cloud * 0.8);
+        noon = mix(noon, mix(vec3(0.84, 0.86, 0.88), vec3(1.0, 0.99, 0.94), clamp(0.6 + (low - there) * 4.0, 0.0, 1.0)), cloud * 0.8);
+        vec2 sun_at = q - vec2(-0.52, 0.06);
+        dusk += vec3(0.55, 0.26, 0.09) * exp(-length(sun_at) * 5.0);
+        if (length(sun_at) < 0.055) dusk = vec3(1.0, 0.84, 0.52);
 
-        // Dark Badlands dusk palette (deep twilight slate -> warm dusk terracotta glow).
-        vec3 dark_top = vec3(0.08, 0.10, 0.16);
-        vec3 dark_mid = vec3(0.18, 0.14, 0.18);
-        vec3 dark_bot = vec3(0.26, 0.18, 0.15);
-        vec3 dark_sky = mix(dark_top, dark_mid, smoothstep(0.0, 0.55, v));
-        dark_sky = mix(dark_sky, dark_bot, smoothstep(0.45, 1.0, v));
-
-        // Bright sun-bleached Badlands pale desert sky (approaching near-white at bright = 1.0!).
-        vec3 pale_top = vec3(0.86, 0.89, 0.90);
-        vec3 pale_mid = vec3(0.95, 0.93, 0.87);
-        vec3 pale_bot = vec3(0.98, 0.94, 0.86);
-        vec3 pale_sky = mix(pale_top, pale_mid, smoothstep(0.0, 0.55, v));
-        pale_sky = mix(pale_sky, pale_bot, smoothstep(0.45, 1.0, v));
-
-        vec3 bg = mix(dark_sky, pale_sky, bright);
-
-        // Subtle painterly Badlands red-rock mesa silhouettes along the lower horizon.
-        float mesa = -0.14 + 0.085 * clamp(2.6 * sin(s.x * 2.4 + 0.8) - 0.55, 0.0, 1.0)
-                           + 0.055 * clamp(2.8 * sin(s.x * 5.2 - 1.2) - 0.35, 0.0, 1.0);
-        if (s.y < mesa) {
-            float m_fade = smoothstep(mesa, mesa - 0.015, s.y);
-            vec3 dark_mesa = vec3(0.17, 0.11, 0.12);
-            vec3 pale_mesa = vec3(0.86, 0.78, 0.68);
-            bg = mix(bg, mix(dark_mesa, pale_mesa, bright), m_fade * 0.72);
+        // Mesas, far and near, with their layers of rock.
+        for (int i = 0; i < 2; i++) {
+            float k = float(i), x = q.x * (1.0 + 0.5 * k) + 0.7 * k;
+            float top = -0.12 - 0.05 * k + (0.16 - 0.03 * k) * smoothstep(0.30, 0.42, abs(fract(x * 0.75 + 0.42) - 0.5)) + 0.07 * smoothstep(0.36, 0.40, abs(fract(x * 1.9 + 0.2) - 0.5)) + 0.012 * noise2(vec2(x * 22.0, 1.0));
+            if (q.y < top) {
+                float layer = noise2(vec2(x * 3.0, q.y * 70.0)), crag = noise2(vec2(x * 46.0, q.y * 6.0));
+                vec3 rock = mix(vec3(0.46, 0.19, 0.17), vec3(0.72, 0.34, 0.22), layer * 0.6 + crag * 0.4);
+                dusk = mix(rock * (0.80 - 0.18 * k), vec3(0.66, 0.34, 0.28), 0.42 - 0.26 * k);
+                noon = mix(rock * 1.45 + 0.10, vec3(0.97, 0.90, 0.78), 0.55 - 0.2 * k);
+            }
         }
-
-        // Subtle painterly golden sun haze behind the bust.
-        float glow = exp(-dot(s - vec2(0.0, 0.05), s - vec2(0.0, 0.05)) * 2.2);
-        bg += mix(vec3(0.14, 0.09, 0.05), vec3(0.04, 0.03, 0.02), bright) * glow;
-
-        // Subtle painterly brushstroke canvas texture.
-        float canvas = (noise2(s * vec2(26.0, 9.0)) - 0.5) * 0.025;
-        return clamp(bg + vec3(canvas), 0.0, 1.0);
+        // A water tower on the left.
+        vec2 w = q - vec2(-0.60, -0.02);
+        float legs = min(min(abs(w.x + 0.045 - 0.10 * w.y), abs(w.x - 0.045 + 0.10 * w.y)), abs(abs(w.x) - 0.5 * abs(fract(w.y * 9.0) - 0.5) * 0.18));
+        float tank = max(abs(w.x) - 0.085, abs(w.y - 0.10) - 0.062), roof = max(w.y - 0.215, abs(w.x) - 0.11 + (w.y - 0.16) * 1.7);
+        if (w.y < 0.045 && w.y > -0.30 && legs < 0.0045) { dusk = vec3(0.17, 0.10, 0.12); noon = vec3(0.50, 0.40, 0.33); }
+        if (tank < 0.0 || (roof < 0.0 && w.y > 0.16)) {
+            float plank = 0.85 + 0.25 * noise2(vec2(w.x * 90.0, w.y * 4.0)), lit = smoothstep(0.09, -0.08, w.x);
+            vec3 wood = w.y > 0.16 ? vec3(0.42, 0.20, 0.16) : abs(w.y - 0.10) < 0.014 ? vec3(0.86, 0.72, 0.50) : vec3(0.60, 0.25, 0.18);
+            dusk = wood * plank * mix(0.34, 1.15, lit);
+            noon = wood * plank * mix(0.95, 1.5, lit) + 0.12;
+        }
+        // The side of a red barn on the right.
+        vec2 b = q - vec2(0.62, -0.10);
+        float eave = 0.26 - 0.55 * max(abs(b.x) - 0.06, 0.0);
+        if (abs(b.x) < 0.27 && b.y < eave) {
+            float board = fract(b.x * 26.0), grain = noise2(vec2(floor(b.x * 26.0) * 3.0, b.y * 9.0)) * 0.5 + 0.5 * noise2(vec2(b.x * 160.0, b.y * 6.0));
+            vec3 wood = vec3(0.56, 0.17, 0.13) * (0.68 + 0.5 * grain) * (board < 0.06 ? 0.55 : 1.0);
+            // The team's round sign, a loft door, and a pale trim along the roof.
+            vec2 m = b - vec2(-0.02, 0.10);
+            if (abs(m.x) < 0.075 && abs(m.y) < 0.075) { wood = vec3(0.22, 0.10, 0.09); if (abs(abs(m.x) - abs(m.y)) < 0.010 || max(abs(m.x), abs(m.y)) > 0.063) wood = vec3(0.82, 0.68, 0.48) * (0.8 + 0.3 * grain); }
+            if (eave - b.y < 0.022) wood = vec3(0.84, 0.70, 0.50);
+            float lit = 0.62 + 0.30 * smoothstep(0.20, -0.27, b.x);
+            dusk = wood * lit * 1.10 + vec3(0.04, 0.015, 0.02);
+            noon = wood * 1.55 + 0.13;
+        }
+        // Dry ground and a fence.
+        if (q.y < -0.27) {
+            float g = strokes(vec2(q.x * 7.0, q.y * 40.0));
+            dusk = mix(vec3(0.33, 0.17, 0.14), vec3(0.62, 0.33, 0.20), g);
+            noon = mix(vec3(0.84, 0.66, 0.46), vec3(0.97, 0.85, 0.64), g);
+        }
+        vec2 r = vec2(abs(fract(q.x * 5.0) - 0.5) / 5.0, q.y + 0.24);
+        if ((r.x < 0.007 && abs(r.y) < 0.07) || abs(abs(r.y - 0.02) - 0.022) < 0.005) { dusk = vec3(0.24, 0.13, 0.12); noon = vec3(0.62, 0.48, 0.36); }
+        vec3 col = mix(dusk * 0.80, noon, smoothstep(0.0, 1.0, bright));
+        // Paint is never quite even, and the far things sit back behind the character.
+        col *= 0.93 + 0.14 * strokes(s * vec2(30.0, 13.0));
+        float soft = dot(col, vec3(0.3, 0.59, 0.11));
+        return clamp(mix(vec3(soft), col, 0.86), 0.0, 1.0);
     }
 
     void main() {
