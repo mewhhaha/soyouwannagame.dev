@@ -49,7 +49,7 @@ fn step(ctrl: Pad, cost: f64, rough: f64, stored: bool) {
         if w.moving { w.climbs += STEP * 1.6; }
     }
     if rest && calm { w.grip = min(1.0, w.grip + 0.7 * STEP); }
-    else { w.grip -= cost / 100 * (if w.shake > 0.3 { if w.hold { 1.7 } else { 0.0 } } else if ledge(w.up) { 0.0 } else { 0.7 }) * STEP; }
+    else { w.grip -= cost / 100 * (if w.shake > 0.3 { if w.hold { 1.0 } else { 0.0 } } else if ledge(w.up) { 0.0 } else { 0.35 }) * STEP; }
     if w.up > HIGH - 9 && calm && ctrl.action_pressed && w.won < 0 { w.hits += 1; w.hit = now; w.won = now; }
     let x, z = spot(w.up, w.side, now);
     // Without the giant's own coordinates, the hero stays behind in the world.
@@ -62,7 +62,7 @@ fn step(ctrl: Pad, cost: f64, rough: f64, stored: bool) {
 fn pilot(t: f64) -> Input {
     let beat = t % 6.0;
     if w.won > 0 { return Input {}; }
-    if beat > 3.9 && beat < 6.0 { return Input { action: true }; }
+    if beat > 3.9 || w.shake > 0.1 { return Input { action: true }; }
     if w.up > HIGH - 7.5 { return Input { action: (t % 0.4) < 0.2 }; }
     // Rest on a ledge until the grip is back.
     if ledge(w.up) && w.grip < 0.97 { return Input {}; }
@@ -116,7 +116,7 @@ export "hold-the-giant" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: boo
     if falls { p.air = 1; p.left = 1; p.right = 1; p.lx = 0; p.ly = -5; p.lz = 11; p.rx = 0; p.ry = 5; p.rz = 11; }
     else { let k = w.climbs * 2 * PI; p.left = 1; p.right = 1; p.lx = 3; p.ly = -2.2; p.lz = 10 + 1.8 * sin(k); p.rx = 3; p.ry = 2.2; p.rz = 10 - 1.8 * sin(k); if ledge(w.up) && !w.hold && !w.moving { p.left = 0; p.right = 0; } }
     let deep = if w.up < 21 { 51.0 } else if w.up < 48 { 55.6 } else { 53.0 };
-    push3(ax, deep, az, -PI / 2, if hold { -0.5 - 0.5 * sin(t * 13) } else { 0.0 }, if falls && w.fz <= 0 { PI / 2 } else { 0.0 }, 0.8);
+    push3(ax, deep, az, -PI / 2, if hold { -0.25 - 0.4 * sin(t * 13) } else { 0.0 }, if falls && w.fz <= 0 { PI / 2 } else { 0.0 }, 0.8);
     traveller3(p, if falls { "#c9d2e6" } else { "#ff4b3c" }, "#fff0d6", "#2b2230");
     pop3();
     if w.shake > 0.25 { for k in 8 { let u = (t * 1.4 + k / 8.0) % 1; shape3(ROCK, 80 + 34 * cos(k * 2.4) * (0.7 + 0.5 * u), 50, 52 - 48 * u * u, 2.4, 2.4, 2.4, "#cfc7b4", GRAIN, k); } }

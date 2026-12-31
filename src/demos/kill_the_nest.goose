@@ -15,7 +15,7 @@ let NESTS = [[134.0, 30.0], [136.0, 80.0], [74.0, 26.0]];
 
 struct Ghost { on: bool = false, x: f64 = 0, y: f64 = 0, born: f64 = 0, from: i64 = 0 }
 struct Axe { on: bool = false, x: f64 = 0, y: f64 = 0, dx: f64 = 0, dy: f64 = 0, far: f64 = 0 }
-struct World { x: f64 = 20, y: f64 = 62, face: f64 = 0, foot: f64 = 0, moving: bool = false, all: Ghost[30] = [Ghost {}; 30], axes: Axe[4] = [Axe {}; 4], life: f64 = 100, nest: i64[3] = [4; 3], next: f64[3] = [0.4, 0.8, 1.2], hit: f64[3] = [-9.0; 3], slain: i64 = 0, made: i64 = 0, wait: f64 = 0, hurt: f64 = -9, px: f64 = 0, py: f64 = 0, poof: f64 = -9, falls: i64 = 0 }
+struct World { x: f64 = 20, y: f64 = 62, face: f64 = 0, foot: f64 = 0, moving: bool = false, all: Ghost[30] = [Ghost {}; 30], axes: Axe[4] = [Axe {}; 4], life: f64 = 100, nest: i64[3] = [3; 3], next: f64[3] = [0.4, 0.8, 1.2], hit: f64[3] = [-9.0; 3], slain: i64 = 0, made: i64 = 0, wait: f64 = 0, hurt: f64 = -9, px: f64 = 0, py: f64 = 0, poof: f64 = -9, falls: i64 = 0 }
 var w = World {};
 
 fn blocked(x: f64, y: f64) -> bool {
@@ -44,7 +44,7 @@ fn step(ctrl: Pad, rate: f64, cap: i64, stops: bool) {
         if !a.on { continue; }
         a.x += a.dx * 95 * STEP; a.y += a.dy * 95 * STEP; a.far += 95 * STEP;
         for &g in w.all { if g.on && a.on && hypot(g.x - a.x, g.y - a.y) < 6 { g.on = false; a.on = false; w.slain += 1; w.px = g.x; w.py = g.y; w.poof = now; } }
-        for c, i in NESTS { if a.on && w.nest[i] > 0 && hypot(c[0] - a.x, c[1] - a.y) < 8 { a.on = false; w.hit[i] = now; w.nest[i] -= 1; } }
+        for c, i in NESTS { if a.on && w.nest[i] > 0 && hypot(c[0] - a.x, c[1] - a.y) < 10.5 { a.on = false; w.hit[i] = now; w.nest[i] -= 1; } }
         if a.far > 100 || blocked(a.x, a.y) { a.on = false; }
     }
     for c, i in NESTS {
@@ -66,7 +66,7 @@ fn step(ctrl: Pad, rate: f64, cap: i64, stops: bool) {
         var gy = (w.y - g.y) / max(d, 1.0) * 13;
         for h in w.all { if h.on { let e = hypot(h.x - g.x, h.y - g.y); if e > 0.01 && e < 8 { gx += (g.x - h.x) / e * 9; gy += (g.y - h.y) / e * 9; } } }
         g.x += gx * STEP; g.y += gy * STEP;
-        if d < 6 { g.on = false; w.life -= 8; w.hurt = now; w.px = g.x; w.py = g.y; w.poof = now; }
+        if d < 6 { g.on = false; w.life -= 6; w.hurt = now; w.px = g.x; w.py = g.y; w.poof = now; }
     }
 }
 
@@ -74,12 +74,12 @@ fn step(ctrl: Pad, rate: f64, cap: i64, stops: bool) {
 let WAY = [[24.0, 62.0], [62.0, 62.0], [74.0, 58.0], [74.0, 43.0], [84.0, 44.0], [118.0, 44.0], [122.0, 30.0], [118.0, 44.0], [118.0, 80.0]];
 var leg = 0;
 fn pilot(t: f64) -> Input {
-    if t < 0.2 { leg = 0; }
+    if t < 0.2 || w.x == 20 { leg = 0; }
     // Aim at the closest ghost in front.
     var best = 34.0; var gx = 0.0; var gy = 0.0;
     for g in w.all { if g.on { let d = hypot(g.x - w.x, g.y - w.y); if d < best { best = d; gx = g.x - w.x; gy = g.y - w.y; } } }
     let throw = (t % 0.3) < 0.15;
-    if t < 7 || best < 13 {
+    if t < 7 || best < 9 {
         if best > 26 { return Input {}; }
         let a = (atan2(gy, gx) / (PI / 4) + 8.5) as i64 % 8;
         return Input { x: if a == 0 || a == 1 || a == 7 { 1.0 } else if a >= 3 && a <= 5 { -1.0 } else { 0.0 }, y: if a >= 1 && a <= 3 { 1.0 } else if a >= 5 { -1.0 } else { 0.0 }, action: throw, .. };

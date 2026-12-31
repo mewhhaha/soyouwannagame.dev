@@ -38,11 +38,11 @@ fn step(ctrl: Pad, more: f64, lead: f64, rage: bool) {
         if h.wait <= 0 {
             h.wait += GAP[i]; h.hit = now;
             // In the middle of the fight the wizard forgets to hold back.
-            let burst = if i == 2 && rage && now > 9 && now < 18 { 2.6 } else { 1.0 };
+            let burst = if i == 2 && rage && now > 9 && now < 17 { 5.0 } else { 1.0 };
             let hurt = RATE[i] * GAP[i] * burst;
             if i < 3 { w.damage += hurt; }
             h.threat += hurt * (if i == KNIGHT { more } else if i == 3 { 0.5 } else { 1.0 });
-            if i == 3 { for &o in w.all { if o.down < 0 { o.life = min(100.0, o.life + 4.6); } } }
+            if i == 3 { for &o in w.all { if o.down < 0 { o.life = min(100.0, o.life + 9); } } }
         }
         // The wizard steps back from a boss that comes too close.
         let far = hypot(HOME[i][0] - w.bx, HOME[i][1] - w.by);
@@ -73,7 +73,7 @@ fn step(ctrl: Pad, more: f64, lead: f64, rage: bool) {
     }
 }
 
-fn pilot(t: f64) -> Input { return Input { action: t > 19 && t < 19.2 }; }
+fn pilot(t: f64) -> Input { return Input { action: t > 14.7 && t < 14.9 }; }
 
 let COAT = ["#3f7be0", "#43b070", "#a14fe0", "#fff0d6"];
 let NAMES = ["KNIGHT", "ARCHER", "WIZARD", "HEALER"];
@@ -87,7 +87,7 @@ export "threat-table" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool)
     if reset { start(); }
     for i in steps { step(tick(pilot(sim_time())), more, lead, rage); }
     let t = sim_time();
-    scene3(t, 0, 0.86, 1.0, "#2a1420", "#5a2a2a", 80, 52, 6, 380);
+    scene3(t, 0, 0.86, 1.0, "#2a1420", "#5a2a2a", 80, 50, 8, 380);
     night3(0.42);
     // A round arena over lava.
     shape3(BLOCK, 80, 50, -18, 800, 600, 6, "#ff5a1a", NEON);
@@ -137,14 +137,14 @@ export "threat-table" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool)
     // The table itself, longest bar first in the boss's eyes.
     var top = 1.0;
     for h in w.all { top = max(top, h.threat); }
-    round_rect(3, 3, 60, 31, 2.4, PANEL_INK);
+    round_rect(3, 66, 60, 31, 2.4, PANEL_INK);
     for h, i in w.all {
-        let y = 5.4 + i * 7.0;
+        let y = 68.4 + i * 7.0;
         label(NAMES[i], 6, y, INK[i], 3.6);
         round_rect(26, y, 34, 3.8, 1.2, "#3a4270");
         if h.threat > 0 { round_rect(26, y, max(1.4, 34 * h.threat / top), 3.8, 1.2, INK[i]); }
         if i == w.target { round_rect(23, y, 1.8, 3.8, 0.8, "#ff5d4a"); }
     }
-    counter("KNOCKED OUT", w.falls, 108, 3, 48, if w.falls > 0 { "#ff8d98" } else { "#7df7a8" });
+    counter("KNOCKED OUT", w.falls, 4, 3, 48, if w.falls > 0 { "#ff8d98" } else { "#7df7a8" });
     gauge("TAUNT", clamp(1 - (w.ready - t) / 6, 0, 1), 116, 14, 40, "#8fc0ff");
 }
