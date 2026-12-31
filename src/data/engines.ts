@@ -2934,4 +2934,557 @@ export const ENGINES: Record<string, EngineDocs> = {
       ["Input.mousePosition", us("Input-mousePosition")],
     ],
   },
+  "traffic-jams": {
+    note: "Sort the cars on each lane once, so that every car knows its neighbour by index and needs no search.",
+    godot: [
+      ["PathFollow2D", gc("pathfollow2d")],
+      ["Curve2D", gc("curve2d")],
+    ],
+    unity: [
+      ["Mathf.MoveTowards", us("Mathf.MoveTowards")],
+      ["Time.deltaTime", us("Time-deltaTime")],
+    ],
+  },
+  "wall-kicks": {
+    note: "Store the kicks as data, one row for each turn, and test them with the same function that tests a normal move.",
+    godot: [
+      ["Vector2i", gc("vector2i")],
+      ["TileMapLayer.get_cell_source_id", gc("tilemaplayer", "method-get-cell-source-id")],
+    ],
+    unity: [
+      ["Vector2Int", us("Vector2Int")],
+      ["Tilemap.GetTile", us("Tilemaps.Tilemap.GetTile")],
+    ],
+  },
+  "carry-together": {
+    note: "Parent the helpers to slots on the thing while they carry, and hand them back to their own movement when it arrives.",
+    godot: [
+      ["PathFollow2D", gc("pathfollow2d")],
+      ["Node.reparent", gc("node", "method-reparent")],
+    ],
+    unity: [
+      ["Transform.SetParent", us("Transform.SetParent")],
+      ["NavMeshAgent", us("AI.NavMeshAgent")],
+    ],
+  },
+  "take-cover": {
+    note: "Bake the four sides into the grid when the map loads, and update only the neighbours when a crate is destroyed.",
+    godot: [
+      ["AStarGrid2D", gc("astargrid2d")],
+      ["Vector2i", gc("vector2i")],
+    ],
+    unity: [
+      ["Vector2.Dot", us("Vector2.Dot")],
+      ["Physics.Raycast", us("Physics.Raycast")],
+    ],
+  },
+  "bomb-cross": {
+    note: "Keep the bombs in the same grid as the walls, so the blast needs no collision checks at all.",
+    godot: [
+      ["TileMapLayer.get_used_cells", gc("tilemaplayer", "method-get-used-cells")],
+      ["Timer", gc("timer")],
+    ],
+    unity: [
+      ["Tilemap.GetTile", us("Tilemaps.Tilemap.GetTile")],
+      ["Coroutines", um("Coroutines")],
+    ],
+  },
+  "quarter-circle": {
+    note: "Record directions in the fixed step and not per drawn frame, so the same motion works at every frame rate.",
+    godot: [
+      ["Input.get_vector", gc("input", "method-get-vector")],
+      ["Input.is_action_just_pressed", gc("input", "method-is-action-just-pressed")],
+    ],
+    unity: [
+      ["Input.GetButtonDown", us("Input.GetButtonDown")],
+      ["MonoBehaviour.FixedUpdate", us("MonoBehaviour.FixedUpdate")],
+    ],
+  },
+  "who-to-shoot": {
+    note: "Ask the physics engine who is in reach, then score only those. Don't loop over the whole wave for every tower.",
+    godot: [
+      ["Area2D", gc("area2d")],
+      ["PathFollow2D", gc("pathfollow2d")],
+    ],
+    unity: [
+      ["Physics2D.OverlapCircleAll", us("Physics2D.OverlapCircleAll")],
+      ["Vector2.Distance", us("Vector2.Distance")],
+    ],
+  },
+  "cut-the-rope": {
+    note: "Built-in joints work for one rope. For many, a small solver of your own is steadier and cheaper.",
+    godot: [
+      ["PinJoint2D", gc("pinjoint2d")],
+      ["Line2D", gc("line2d")],
+    ],
+    unity: [
+      ["DistanceJoint2D", us("DistanceJoint2D")],
+      ["LineRenderer.SetPositions", us("LineRenderer.SetPositions")],
+    ],
+  },
+  "first-click-safe": {
+    note: "Seed the board after the click, and save the seed together with the click if you want to replay a game.",
+    godot: [
+      ["TileMapLayer", gc("tilemaplayer")],
+      ["Array.shuffle", gc("array", "method-shuffle")],
+    ],
+    unity: [
+      ["Random.Range", us("Random.Range")],
+      ["Tilemap.SetTile", us("Tilemaps.Tilemap.SetTile")],
+    ],
+  },
+  "look-down-the-lane": {
+    note: "Keep one array of enemies for each lane. When someone changes lanes, move them between the arrays in one place.",
+    godot: [
+      ["RayCast2D", gc("raycast2d")],
+      ["Timer", gc("timer")],
+    ],
+    unity: [
+      ["Physics2D.Raycast", us("Physics2D.Raycast")],
+      ["Coroutines", um("Coroutines")],
+    ],
+  },
+  "lemming-jobs": {
+    note: "Keep the ground as a bitmap and test a few pixels for each walker. Physics bodies are too much for this.",
+    godot: [
+      ["BitMap", gc("bitmap")],
+      ["Image.set_pixel", gc("image", "method-set-pixel")],
+    ],
+    unity: [
+      ["Texture2D.SetPixels32", us("Texture2D.SetPixels32")],
+      ["Texture2D.GetPixel", us("Texture2D.GetPixel")],
+    ],
+  },
+  "push-the-attack": {
+    note: "Work out the target tile from the enemy's place every time you need it. A stored tile will be wrong after the first push.",
+    godot: [
+      ["Vector2i", gc("vector2i")],
+      ["TileMapLayer.set_cell", gc("tilemaplayer", "method-set-cell")],
+    ],
+    unity: [
+      ["Vector2Int", us("Vector2Int")],
+      ["Tilemap.SetColor", us("Tilemaps.Tilemap.SetColor")],
+    ],
+  },
+  "branching-map": {
+    note: "Save the seed and not the map. The same walkers will draw it again.",
+    godot: [
+      ["RandomNumberGenerator.seed", gc("randomnumbergenerator", "property-seed")],
+      ["AStar2D", gc("astar2d")],
+    ],
+    unity: [
+      ["Random.InitState", us("Random.InitState")],
+      ["ScriptableObject", us("ScriptableObject")],
+    ],
+  },
+  "shuffled-potions": {
+    note: "Keep the effect on the item and look up its colour through the table. Never store the colour on the item.",
+    godot: [
+      ["Array.shuffle", gc("array", "method-shuffle")],
+      ["Dictionary", gc("dictionary")],
+    ],
+    unity: [
+      ["Random.InitState", us("Random.InitState")],
+      ["ScriptableObject", us("ScriptableObject")],
+    ],
+  },
+  "culture-borders": {
+    note: "Store the numbers in one array per player and update them once per turn. Redraw only the tiles whose owner changed.",
+    godot: [
+      ["TileMapLayer.set_cell", gc("tilemaplayer", "method-set-cell")],
+      ["Image.set_pixel", gc("image", "method-set-pixel")],
+    ],
+    unity: [
+      ["Tilemap.SetColor", us("Tilemaps.Tilemap.SetColor")],
+      ["Texture2D.SetPixels32", us("Texture2D.SetPixels32")],
+    ],
+  },
+  brownout: {
+    note: "Group machines into nets when a pole is placed or removed. After that, each net is two sums per step.",
+    godot: [
+      ["Array", gc("array")],
+      ["Node._process", gc("node", "private-method-process")],
+    ],
+    unity: [
+      ["Mathf.Clamp01", us("Mathf.Clamp01")],
+      ["MonoBehaviour.FixedUpdate", us("MonoBehaviour.FixedUpdate")],
+    ],
+  },
+  "next-stop": {
+    note: "Recompute the table when the network changes and not each frame. A few dozen stations take well under a millisecond.",
+    godot: [
+      ["Dictionary", gc("dictionary")],
+      ["AStar2D", gc("astar2d")],
+    ],
+    unity: [
+      ["NavMesh.CalculatePath", us("AI.NavMesh.CalculatePath")],
+      ["ScriptableObject", us("ScriptableObject")],
+    ],
+  },
+  "block-signals": {
+    note: "Update the lists when the front of a train enters a block and when its tail leaves it. No distance checks are needed.",
+    godot: [
+      ["PathFollow2D", gc("pathfollow2d")],
+      ["Area2D", gc("area2d")],
+    ],
+    unity: [
+      ["MonoBehaviour.OnTriggerEnter2D", us("MonoBehaviour.OnTriggerEnter2D")],
+      ["MonoBehaviour.OnTriggerExit2D", us("MonoBehaviour.OnTriggerExit2D")],
+    ],
+  },
+  "items-by-place": {
+    note: "Store the table as a resource that designers can edit, and log what was given at which place while you test.",
+    godot: [
+      ["RandomNumberGenerator.rand_weighted", gc("randomnumbergenerator", "method-rand-weighted")],
+      ["Resource", gc("resource")],
+    ],
+    unity: [
+      ["ScriptableObject", us("ScriptableObject")],
+      ["Random.Range", us("Random.Range")],
+    ],
+  },
+  "after-touch": {
+    note: "Apply the push in the physics step, straight across the ball's direction, so that it bends and does not speed up.",
+    godot: [
+      ["RigidBody3D.apply_central_force", gc("rigidbody3d", "method-apply-central-force")],
+      ["Input.get_vector", gc("input", "method-get-vector")],
+    ],
+    unity: [
+      ["Rigidbody.AddForce", us("Rigidbody.AddForce")],
+      ["AnimationCurve.Evaluate", us("AnimationCurve.Evaluate")],
+    ],
+  },
+  "swing-meter": {
+    note: "Compare the time of the press with the time the mark reaches the line, not the mark's drawn position.",
+    godot: [
+      ["ProgressBar", gc("progressbar")],
+      ["Time.get_ticks_msec", gc("time", "method-get-ticks-msec")],
+    ],
+    unity: [
+      ["Time.time", us("Time-time")],
+      ["Input.GetButtonDown", us("Input.GetButtonDown")],
+    ],
+  },
+  "flipper-tip": {
+    note: "Rotate the flipper as a kinematic body in the physics step. If you turn it by hand, the ball gets no speed from it.",
+    godot: [
+      ["AnimatableBody2D", gc("animatablebody2d")],
+      ["RigidBody2D.continuous_cd", gc("rigidbody2d", "property-continuous-cd")],
+    ],
+    unity: [
+      ["HingeJoint2D", us("HingeJoint2D")],
+      ["Rigidbody2D.collisionDetectionMode", us("Rigidbody2D-collisionDetectionMode")],
+    ],
+  },
+  "cut-the-field": {
+    note: "Run the fill once when the line closes. With a grid of 160 by 90 cells it takes about a millisecond.",
+    godot: [
+      ["Image.set_pixel", gc("image", "method-set-pixel")],
+      ["Geometry2D", gc("geometry2d")],
+    ],
+    unity: [
+      ["Texture2D.SetPixels32", us("Texture2D.SetPixels32")],
+      ["Vector2Int", us("Vector2Int")],
+    ],
+  },
+  "rings-as-health": {
+    note: "Take the scattered rings from a pool, and turn off collision between them. They only need the floor and the hero.",
+    godot: [
+      ["RigidBody2D", gc("rigidbody2d")],
+      ["PackedScene.instantiate", gc("packedscene", "method-instantiate")],
+    ],
+    unity: [
+      ["Rigidbody2D.AddForce", us("Rigidbody2D.AddForce")],
+      ["Physics2D.IgnoreLayerCollision", us("Physics2D.IgnoreLayerCollision")],
+    ],
+  },
+  "formation-slots": {
+    note: "Don't parent the ship to the formation while it dives. Attach it again when it reaches the slot.",
+    godot: [
+      ["PathFollow2D", gc("pathfollow2d")],
+      ["Curve2D", gc("curve2d")],
+    ],
+    unity: [
+      ["Vector2.MoveTowards", us("Vector2.MoveTowards")],
+      ["Transform.TransformPoint", us("Transform.TransformPoint")],
+    ],
+  },
+  "kill-the-nest": {
+    note: "Count a nest's living ghosts by letting each one report to the nest when it dies.",
+    godot: [
+      ["Timer", gc("timer")],
+      ["PackedScene.instantiate", gc("packedscene", "method-instantiate")],
+    ],
+    unity: [
+      ["Object.Instantiate", us("Object.Instantiate")],
+      ["Coroutines", um("Coroutines")],
+    ],
+  },
+  "roll-twice": {
+    note: "Roll first, then play an animation that ends on that number. A physics die is lovely, but it shouldn't decide the result.",
+    godot: [
+      ["RandomNumberGenerator.randi_range", gc("randomnumbergenerator", "method-randi-range")],
+      ["RigidBody3D", gc("rigidbody3d")],
+    ],
+    unity: [
+      ["Random.Range", us("Random.Range")],
+      ["Quaternion.Slerp", us("Quaternion.Slerp")],
+    ],
+  },
+  "move-range": {
+    note: "Built-in path finders answer one route at a time. For a whole range, run your own search once per selection.",
+    godot: [
+      ["AStarGrid2D", gc("astargrid2d")],
+      ["TileMapLayer.set_cell", gc("tilemaplayer", "method-set-cell")],
+    ],
+    unity: [
+      ["Tilemap.SetColor", us("Tilemaps.Tilemap.SetColor")],
+      ["Vector2Int", us("Vector2Int")],
+    ],
+  },
+  "ball-shakes": {
+    note: "Decide the result first and pass the number of shakes to the animation. The animation must never decide anything.",
+    godot: [
+      ["RandomNumberGenerator", gc("randomnumbergenerator")],
+      ["Tween.tween_property", gc("tween", "method-tween-property")],
+    ],
+    unity: [
+      ["Random.value", us("Random-value")],
+      ["Animator.SetTrigger", us("Animator.SetTrigger")],
+    ],
+  },
+  "threat-table": {
+    note: "Keep the list on the enemy and send it events. Remove a hero from it when they die or leave.",
+    godot: [
+      ["Dictionary", gc("dictionary")],
+      ["Array.sort_custom", gc("array", "method-sort-custom")],
+    ],
+    unity: [
+      ["ScriptableObject", us("ScriptableObject")],
+      ["Animator.SetTrigger", us("Animator.SetTrigger")],
+    ],
+  },
+  "shrinking-circle": {
+    note: "Compute the circle from the match time on every machine. Then only the seed has to be sent over the network.",
+    godot: [
+      ["RandomNumberGenerator", gc("randomnumbergenerator")],
+      ["CircleShape2D", gc("circleshape2d")],
+    ],
+    unity: [
+      ["Random.insideUnitCircle", us("Random-insideUnitCircle")],
+      ["Vector2.Lerp", us("Vector2.Lerp")],
+    ],
+  },
+  "swim-up": {
+    note: "Test the free space with a shape query before you switch anything off, and lock the player's input until the move ends.",
+    godot: [
+      ["RayCast3D", gc("raycast3d")],
+      [
+        "PhysicsDirectSpaceState3D.intersect_shape",
+        gc("physicsdirectspacestate3d", "method-intersect-shape"),
+      ],
+    ],
+    unity: [
+      ["Physics.SphereCast", us("Physics.SphereCast")],
+      ["Physics.OverlapBox", us("Physics.OverlapBox")],
+    ],
+  },
+  "stored-hits": {
+    note: "Freeze the body instead of setting its speed to zero each frame, and apply the stored push once when it wakes.",
+    godot: [
+      ["RigidBody3D.apply_central_impulse", gc("rigidbody3d", "method-apply-central-impulse")],
+      ["Engine.time_scale", gc("engine", "property-time-scale")],
+    ],
+    unity: [
+      ["Rigidbody.AddForce", us("Rigidbody.AddForce")],
+      ["Rigidbody", us("Rigidbody")],
+    ],
+  },
+  "fading-signal": {
+    note: "Update only the tiles that changed and their neighbours. Going over the whole map each time is too slow for a big world.",
+    godot: [
+      ["TileMapLayer.get_cell_tile_data", gc("tilemaplayer", "method-get-cell-tile-data")],
+      ["Vector2i", gc("vector2i")],
+    ],
+    unity: [
+      ["Tilemap.SetTile", us("Tilemaps.Tilemap.SetTile")],
+      ["Vector2Int", us("Vector2Int")],
+    ],
+  },
+  "hold-the-giant": {
+    note: "Attach to the nearest bone, and keep the offset in that bone's space. Update the hero after the animation has run.",
+    godot: [
+      ["BoneAttachment3D", gc("boneattachment3d")],
+      ["Transform3D", gc("transform3d")],
+    ],
+    unity: [
+      ["Transform.TransformPoint", us("Transform.TransformPoint")],
+      ["Transform.SetParent", us("Transform.SetParent")],
+    ],
+  },
+  "right-clothes": {
+    note: "Put the list on the area and not on the guard. Then a new room needs no new code.",
+    godot: [
+      ["Area2D", gc("area2d")],
+      ["RayCast2D", gc("raycast2d")],
+    ],
+    unity: [
+      ["MonoBehaviour.OnTriggerEnter2D", us("MonoBehaviour.OnTriggerEnter2D")],
+      ["ScriptableObject", us("ScriptableObject")],
+    ],
+  },
+  "confirm-in-threes": {
+    note: "Check the whole list in one place, a moment after the last change. Never send a hint that a single entry was right.",
+    godot: [
+      ["Timer", gc("timer")],
+      ["Dictionary", gc("dictionary")],
+    ],
+    unity: [
+      ["Coroutines", um("Coroutines")],
+      ["ScriptableObject", us("ScriptableObject")],
+    ],
+  },
+  "marble-chain": {
+    note: "Bake the curve into points at equal distances. Then a place on it is one lookup.",
+    godot: [
+      ["Curve2D", gc("curve2d")],
+      ["PathFollow2D", gc("pathfollow2d")],
+    ],
+    unity: [
+      ["LineRenderer", us("LineRenderer")],
+      ["AnimationCurve.Evaluate", us("AnimationCurve.Evaluate")],
+    ],
+  },
+  "cut-them-loose": {
+    note: "Do both searches on the grid and not on physics bodies. Give a bubble a body only when it starts to fall.",
+    godot: [
+      ["Vector2i", gc("vector2i")],
+      ["RigidBody2D", gc("rigidbody2d")],
+    ],
+    unity: [
+      ["GridLayout.CellLayout", us("GridLayout.CellLayout")],
+      ["Rigidbody2D.gravityScale", us("Rigidbody2D-gravityScale")],
+    ],
+  },
+  "wanted-circle": {
+    note: "Check sight a few times a second and not every frame. Take turns, one car per frame.",
+    godot: [
+      ["NavigationAgent2D", gc("navigationagent2d")],
+      ["PhysicsDirectSpaceState2D.intersect_ray", gc("physicsdirectspacestate2d", "method-intersect-ray")],
+    ],
+    unity: [
+      ["NavMeshAgent.SetDestination", us("AI.NavMeshAgent.SetDestination")],
+      ["Physics.Raycast", us("Physics.Raycast")],
+    ],
+  },
+  "slice-fruit": {
+    note: "Handle every pointer event and not only the last of the frame, and clear the last dot when the finger lifts.",
+    godot: [
+      ["InputEventMouseMotion", gc("inputeventmousemotion")],
+      ["Geometry2D", gc("geometry2d")],
+    ],
+    unity: [
+      ["Input.mousePosition", us("Input-mousePosition")],
+      ["Physics2D.Linecast", us("Physics2D.Linecast")],
+    ],
+  },
+  "dock-with-spin": {
+    note: "Set the angular damping of the ship to zero. Most engines have some by default.",
+    godot: [
+      ["RigidBody3D.angular_damp", gc("rigidbody3d", "property-angular-damp")],
+      ["Basis", gc("basis")],
+    ],
+    unity: [
+      ["Rigidbody.angularDamping", us("Rigidbody-angularDamping")],
+      ["Mathf.LerpAngle", us("Mathf.LerpAngle")],
+    ],
+  },
+  "rally-health": {
+    note: "Draw two bars on top of each other. The lower one shows the claim and follows with a delay.",
+    godot: [
+      ["TextureProgressBar", gc("textureprogressbar")],
+      ["Timer", gc("timer")],
+    ],
+    unity: [
+      ["Mathf.MoveTowards", us("Mathf.MoveTowards")],
+      ["UI Image", um("script-Image")],
+    ],
+  },
+  "payload-cart": {
+    note: "Let the server count the players and move the cart. The players' machines only show it.",
+    godot: [
+      ["PathFollow3D", gc("pathfollow3d")],
+      ["Area3D", gc("area3d")],
+    ],
+    unity: [
+      ["Physics.OverlapSphere", us("Physics.OverlapSphere")],
+      ["MonoBehaviour.OnTriggerEnter", us("MonoBehaviour.OnTriggerEnter")],
+    ],
+  },
+  "moving-hole": {
+    note: "Put the ground near the hole on its own collision layer, and switch a body off that layer when it is over the hole.",
+    godot: [
+      ["CollisionPolygon2D", gc("collisionpolygon2d")],
+      ["RigidBody3D", gc("rigidbody3d")],
+    ],
+    unity: [
+      ["Physics2D.IgnoreCollision", us("Physics2D.IgnoreCollision")],
+      ["Stencil", um("SL-Stencil")],
+    ],
+  },
+  "put-it-back": {
+    note: "Save the home when the level loads, from where you placed the object. Then designers only have to put it down.",
+    godot: [
+      ["NavigationAgent2D", gc("navigationagent2d")],
+      ["Area2D", gc("area2d")],
+    ],
+    unity: [
+      ["NavMeshAgent", us("AI.NavMeshAgent")],
+      ["Transform.position", us("Transform-position")],
+    ],
+  },
+  "pull-the-other-way": {
+    note: "Take the dot product of the two directions after you have made both one long. A gamepad stick is often a bit shorter.",
+    godot: [
+      ["Vector2.dot", gc("vector2", "method-dot")],
+      ["Line2D", gc("line2d")],
+    ],
+    unity: [
+      ["Vector2.Dot", us("Vector2.Dot")],
+      ["LineRenderer", us("LineRenderer")],
+    ],
+  },
+  slipstream: {
+    note: "Cast a ray forward from the nose, and turn the distance to the car ahead into a drag factor.",
+    godot: [
+      ["RayCast3D", gc("raycast3d")],
+      ["RigidBody3D.apply_central_force", gc("rigidbody3d", "method-apply-central-force")],
+    ],
+    unity: [
+      ["Physics.Raycast", us("Physics.Raycast")],
+      ["Rigidbody.linearDamping", us("Rigidbody-linearDamping")],
+    ],
+  },
+  "braking-line": {
+    note: "Bake the speeds along the track once, and again when the car changes. At run time it is only a comparison.",
+    godot: [
+      ["Curve3D.sample_baked_with_rotation", gc("curve3d", "method-sample-baked-with-rotation")],
+      ["Path2D", gc("path2d")],
+    ],
+    unity: [
+      ["AnimationCurve.Evaluate", us("AnimationCurve.Evaluate")],
+      ["LineRenderer", us("LineRenderer")],
+    ],
+  },
+  "rocket-ball": {
+    note: "Add the push in the collision callback, once per touch. If it runs on every step of a long touch, the ball will shoot away.",
+    godot: [
+      ["RigidBody3D.apply_central_impulse", gc("rigidbody3d", "method-apply-central-impulse")],
+      ["PhysicsDirectBodyState2D", gc("physicsdirectbodystate2d")],
+    ],
+    unity: [
+      ["Rigidbody.AddForce", us("Rigidbody.AddForce")],
+      ["Collision.relativeVelocity", us("Collision-relativeVelocity")],
+    ],
+  },
 };

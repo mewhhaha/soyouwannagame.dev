@@ -33,6 +33,7 @@ const shared = new Set([
   "tabletop.goose",
   "wayfarer.goose",
   "sculpt.goose",
+  "playset.goose",
 ]);
 const temp = mkdtempSync(path.join(tmpdir(), "goose-lessons-"));
 
