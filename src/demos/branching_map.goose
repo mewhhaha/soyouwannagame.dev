@@ -28,6 +28,12 @@ fn crosses(c: i64, a: i64, b: i64, upto: i64) -> bool {
     return false;
 }
 
+fn crossings() -> i64 {
+    var n = 0;
+    for c in COLS - 1 { for k in w.made { if crosses(c, w.walk[k * COLS + c], w.walk[k * COLS + c + 1], k) { n += 1; } } }
+    return n;
+}
+
 fn build(seed: i64, many: i64, tidy: bool) {
     w = World { seed: seed, made: many, .. };
     var dice = seed * 7919 + 5;
@@ -122,7 +128,7 @@ fn room(kind: i64, x: f64, y: f64, size: f64, lit: bool, t: f64) {
 export "branching-map" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
     let many = number_control("walkers", 6) as i64;
     let tidy = toggle("tidy");
-    let seed = number_control("seed", 3) as i64;
+    let seed = number_control("seed", 13) as i64;
     let steps, reset = advance(time, dt, LOOP);
     if reset || many != w.made { build(seed, many, tidy); }
     for i in steps { let was = clock.prev; step(tick(pilot(sim_time())), was, many, tidy); }
@@ -176,5 +182,6 @@ export "branching-map" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool
     var rooms = 0;
     for k in w.kind { if k >= 0 { rooms += 1; } }
     counter("WALKERS", many, 4, 3, 40);
+    counter("CROSSINGS", crossings(), 58, 3, 46, if crossings() > 0 { "#ff8d98" } else { "#7df7a8" });
     counter("ROOMS", rooms, 122, 3, 34);
 }

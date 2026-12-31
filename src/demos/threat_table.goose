@@ -80,7 +80,7 @@ let NAMES = ["KNIGHT", "ARCHER", "WIZARD", "HEALER"];
 let INK = ["#8fc0ff", "#8df0b0", "#d8a6ff", "#fff0d6"];
 
 export "threat-table" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
-    let more = number_control("knight", 4);
+    let more = number_control("knight", 3);
     let lead = number_control("lead", 120);
     let rage = toggle("burst");
     let steps, reset = advance(time, dt, LOOP);

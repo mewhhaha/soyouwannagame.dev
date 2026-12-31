@@ -9,7 +9,7 @@ import math;
 // A closed line splits the open field in two. Which half is yours? Fill outward from the enemy:
 // every open square the fill can't reach belongs to you.
 
-let LOOP = 18.0;
+let LOOP = 23.0;
 let COLS = 32;
 let ROWS = 18;
 let ALL = 576;
@@ -104,7 +104,13 @@ fn step(ctrl: Pad, speed: f64, by_enemy: bool) {
 // Corners the replay walks to, one after the other.
 let PATH = [[0, 13], [8, 13], [8, 17], [15, 17], [15, 12], [23, 12], [23, 17], [31, 17], [31, 5], [26, 5], [26, 0], [12, 0], [12, 5], [0, 5], [0, 9], [12, 9], [12, 5], [18, 5], [18, 0]];
 fn pilot(t: f64) -> Input {
-    if t < 0.8 || w.leg >= PATH.len as i64 { return Input {}; }
+    if t < 0.8 || w.leg > PATH.len as i64 { return Input {}; }
+    // The last cut waits until the spark is in the narrow part, and shuts it in there.
+    if w.leg == PATH.len as i64 {
+        if w.x > 14 && !w.drawing { return Input { x: -1, .. }; }
+        if t < 18.5 && at(w.x, w.y + 1) == 0 { return Input {}; }
+        return Input { y: 1, .. };
+    }
     let p = PATH[w.leg];
     if w.x == p[0] && w.y == p[1] { w.leg += 1; return Input {}; }
     if w.x != p[0] { return Input { x: if p[0] > w.x { 1.0 } else { -1.0 }, .. }; }

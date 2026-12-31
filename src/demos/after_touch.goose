@@ -83,8 +83,8 @@ fn player(x: f64, y: f64, yaw: f64, coat: const u8[:], hop: f64, run: f64, arms:
 }
 
 export "after-touch" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
-    let window = number_control("window", 0.6);
-    let bend = number_control("bend", 170);
+    let window = number_control("window", 0.9);
+    let bend = number_control("bend", 190);
     let line = toggle("line");
     let steps, reset = advance(time, dt, LOOP);
     if reset { w = World {}; place(0); }

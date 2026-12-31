@@ -70,12 +70,12 @@ fn step(ctrl: Pad) {
     if floor(from / N) != floor(w.s / N) { let now = sim_time(); w.last = now - w.lap_at; w.lap_at = now; w.laps += 1; }
 }
 
-// The first lap brakes in the corner, the others brake for the line.
-fn pilot(t: f64) -> Input {
+// The first lap brakes in the corner, the others brake for the line. Without a line, every lap is a first lap.
+fn pilot(line: bool) -> Input {
     let i, j, f = spot(w.s + 1);
     let k, _, _ = spot(w.s + w.v * 0.05 + 1);
     let limit = w.limit[k];
-    if w.laps == 0 { let bend = abs(w.bend[i]); return Input { y: if bend > 0.06 && w.v > 17 { 1.0 } else if w.v < 44 { -1.0 } else { 0.0 } }; }
+    if w.laps == 0 || !line { let bend = abs(w.bend[i]); return Input { y: if bend > 0.06 && w.v > 17 { 1.0 } else if w.v < 44 { -1.0 } else { 0.0 } }; }
     return Input { y: if w.v > limit * 0.97 { 1.0 } else if w.v < limit * 0.92 { -1.0 } else { 0.0 } };
 }
 
@@ -86,7 +86,7 @@ export "braking-line" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool)
     let steps, reset = advance(time, dt, LOOP);
     if reset { w = World {}; lay(grip, brake); w.s = 2; }
     if grip != w.grip || brake != w.brake { lay(grip, brake); }
-    for i in steps { step(tick(pilot(sim_time()))); }
+    for i in steps { step(tick(pilot(line))); }
     let t = sim_time();
     scene3(t, 0, 0.98, 1.0, "#8fd6f2", "#fdf2d2", 80, 55, 0, 420);
     shape3(BLOCK, 80, 50, -5, 700, 600, 8.2, "#7fc85a", GRAIN);

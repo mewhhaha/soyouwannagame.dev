@@ -9,7 +9,7 @@ import math;
 // Look straight up. Is there a ceiling within reach? Is there room to stand on top of it? Then the
 // hero turns collision off, swims through the rock, and comes out above.
 
-let LOOP = 15.0;
+let LOOP = 20.0;
 let COLS = 20;
 let ROWS = 12;
 let S = 8.0;
@@ -19,7 +19,7 @@ let MAP = "....................\n....................\n.............t......\n...
 fn solid(c: i64, r: i64) -> bool { if c < 0 || c >= COLS { return true; } if r < 0 { return false; } if r >= ROWS { return true; } return MAP[r * (COLS + 1) + c] == '#'; }
 fn floor_z(r: i64) -> f64 { return (ROWS - 2 - r) * S; }   // bottom edge of row r
 
-struct World { x: f64 = 14, z: f64 = 0, vx: f64 = 0, vz: f64 = 0, face: f64 = 1, foot: f64 = 0, swim: f64 = -9, from: f64 = 0, to: f64 = 0, state: i64 = 0, hit: f64 = 0, top: f64 = 0, trips: i64 = 0, got: bool = false, no: f64 = -9, out: f64 = -9, stand: bool = true }
+struct World { x: f64 = 132, z: f64 = 0, vx: f64 = 0, vz: f64 = 0, face: f64 = 1, foot: f64 = 0, swim: f64 = -9, from: f64 = 0, to: f64 = 0, state: i64 = 0, hit: f64 = 0, top: f64 = 0, trips: i64 = 0, got: bool = false, no: f64 = -9, out: f64 = -9, stand: bool = true }
 var w = World {};
 
 fn row_at(z: f64) -> i64 { return ROWS - 1 - floor(z / S) as i64 - 1; }
@@ -66,13 +66,13 @@ fn step(ctrl: Pad, reach: f64, room: bool) {
     }
 }
 
-// Where to walk and swim: up to the first shelf, on to the high one, across, and to the chest.
-let WAY = [[28.0, 1], [36.0, 1], [76.0, 0], [100.0, 1], [113.0, 0]];
+// Where to walk and swim: try the spot without room, then up to the first shelf, on to the high one, across, and to the chest.
+let WAY = [[124.0, 1], [28.0, 1], [36.0, 1], [76.0, 0], [100.0, 1], [113.0, 0]];
 var leg = 0;
 var held = 0.0;
 fn pilot(t: f64) -> Input {
     if t < 0.1 { leg = 0; held = 0; }
-    if w.swim > 0 || leg >= 5 || t < 0.6 { return Input {}; }
+    if w.swim > 0 || leg >= 6 || t < 0.6 { return Input {}; }
     let p = WAY[leg];
     if abs(p[0] - w.x) > 1.2 { held = t; return Input { x: if p[0] > w.x { 1.0 } else { -1.0 }, .. }; }
     if t - held < 0.8 { return Input {}; }

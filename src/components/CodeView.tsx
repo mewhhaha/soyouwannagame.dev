@@ -125,6 +125,12 @@ export function CodeView(props: { demo: string; initialHtml?: string }) {
             <a href={blob("src/demos/tabletop.goose")}>Table, light and shadows</a> ·{" "}
           </>
         )}
+        {playlistById.get("fifty-from-games")?.lessons.includes(props.demo) && (
+          <>
+            <a href={blob("src/demos/playset.goose")}>Shared props, people and labels</a> ·{" "}
+            <a href={blob("src/engine/miniatures.ts")}>3D meshes and lighting</a> ·{" "}
+          </>
+        )}
         {WAYFARER.includes(props.demo) && (
           <>
             <a href={blob("src/demos/wayfarer.goose")}>Hero and cameras</a> ·{" "}

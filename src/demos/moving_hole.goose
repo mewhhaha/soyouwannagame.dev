@@ -54,11 +54,11 @@ fn step(ctrl: Pad, grow: f64, checks: bool) {
     }
 }
 
-fn pilot(t: f64) -> Input {
+fn pilot(t: f64, checks: bool) -> Input {
     if t < 0.6 { return Input {}; }
-    // Always the nearest thing that fits.
+    // Always the nearest thing that fits. If nothing has to fit, start with the biggest.
     var best = 999.0; var gx = 0.0; var gy = 0.0;
-    for a in w.all { if a.fall < 0 && a.r < w.size * 0.93 { let d = hypot(a.x - w.x, a.y - w.y) - a.r * 3; if d < best { best = d; gx = a.x - w.x; gy = a.y - w.y; } } }
+    for a in w.all { if a.fall < 0 && (!checks || a.r < w.size * 0.93) { let d = hypot(a.x - w.x, a.y - w.y) - a.r * (if checks { 3.0 } else { 40.0 }); if d < best { best = d; gx = a.x - w.x; gy = a.y - w.y; } } }
     if best > 900 { return Input {}; }
     let d = hypot(gx, gy);
     return Input { x: if d > 1 { gx / d } else { 0.0 }, y: if d > 1 { gy / d } else { 0.0 }, .. };
@@ -76,11 +76,11 @@ fn thing3(kind: i64, i: i64, t: f64) {
 }
 
 export "moving-hole" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
-    let grow = number_control("grow", 90);
+    let grow = number_control("grow", 45);
     let checks = toggle("fits");
     let steps, reset = advance(time, dt, LOOP);
     if reset { start(); }
-    for i in steps { step(tick(pilot(sim_time())), grow, checks); }
+    for i in steps { step(tick(pilot(sim_time(), checks)), grow, checks); }
     let t = sim_time();
     scene3(t, 0, 0.94, 1.0, "#8fd4f0", "#fff0d0", 80, 56, 0, 420);
     shape3(BLOCK, 80, 50, -5, 700, 600, 8.4, "#eec98a", GRAIN);

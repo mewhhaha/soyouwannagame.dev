@@ -103,8 +103,8 @@ fn wall(x: f64, y: f64, wide: f64, deep: f64) {
 }
 
 export "kill-the-nest" fn draw(time: f64, dt: f64, px: f64, py: f64, hover: bool) {
-    let rate = number_control("rate", 45);
-    let cap = number_control("cap", 6) as i64;
+    let rate = number_control("rate", 35);
+    let cap = number_control("cap", 5) as i64;
     let stops = toggle("stops");
     let steps, reset = advance(time, dt, LOOP);
     if reset { w = World {}; }
